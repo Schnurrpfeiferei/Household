@@ -2,16 +2,14 @@ package com.schnurrpfeiferei.household
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -27,13 +25,20 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK), 0)
         }
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-            MaterialTheme(colorScheme = colors) {
-                Surface {
-                    val model: HouseholdViewModel = viewModel()
-                    val snapshot by model.snapshot.collectAsStateWithLifecycle()
-                    HouseholdScreen(snapshot, model::send)
+            val model: HouseholdViewModel = viewModel()
+            val snapshot by model.snapshot.collectAsStateWithLifecycle()
+            val dark = isDark(snapshot.appearance)
+            // The system bars' icons must contrast with the chosen colours.
+            LaunchedEffect(dark) {
+                val style = if (dark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            KieselTheme(dark) {
+                HouseholdScreen(snapshot, model::send)
             }
         }
     }

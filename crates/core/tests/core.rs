@@ -5,7 +5,9 @@ mod common;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use app_core::{ConnectionState, DeliveryStatus, Event, Observer, ViewModel};
+use app_core::{
+    Appearance, ConnectionState, DeliveryStatus, Destination, Event, Observer, ViewModel,
+};
 use common::*;
 use platform::memory::MemoryStore;
 use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
@@ -479,6 +481,36 @@ fn dropping_the_app_closes_the_socket() {
 
 /// The JSON that crosses the wasm boundary. `apps/web/src/types.ts` mirrors it.
 #[test]
+fn appearance_is_restored_after_a_restart() {
+    let mut first = Harness::new();
+    first.dispatch(Event::SetAppearance {
+        appearance: Appearance::Dark,
+    });
+    assert_eq!(first.view().appearance, Appearance::Dark);
+
+    let mut second = Harness::with_stores(config(), MemoryStore::default(), first.store.clone());
+    second.dispatch(Event::Init);
+    assert_eq!(second.view().appearance, Appearance::Dark);
+}
+
+#[test]
+fn signing_out_returns_to_today_and_keeps_the_appearance() {
+    let mut h = Harness::new();
+    h.online(0);
+    h.dispatch(Event::SetAppearance {
+        appearance: Appearance::Light,
+    });
+    h.dispatch(Event::Navigate {
+        to: Destination::Money,
+    });
+    assert_eq!(h.view().destination, Destination::Money);
+
+    h.dispatch(Event::Logout);
+    assert_eq!(h.view().destination, Destination::Today);
+    assert_eq!(h.view().appearance, Appearance::Light);
+}
+
+#[test]
 fn json_shape_matches_the_web_types() {
     let mut h = Harness::new();
     let server = h.online(0);
@@ -488,6 +520,8 @@ fn json_shape_matches_the_web_types() {
         vm,
         serde_json::json!({
             "connection": {"kind": "online"},
+            "destination": "today",
+            "appearance": "system",
             "me": {"id": 1, "name": "ada"},
             "last_username": "ada",
             "channels": [

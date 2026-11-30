@@ -16,6 +16,8 @@ COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci
 COPY apps/web ./
 COPY --from=wasm /src/apps/web/src/pkg ./src/pkg
+COPY --from=wasm /src/apps/web/src/generated ./src/generated
+COPY --from=wasm /src/apps/web/public ./public
 RUN npm run build
 
 FROM nginx:1.29-alpine

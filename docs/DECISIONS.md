@@ -117,3 +117,25 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     file. nginx serves the web app and forwards the API, so both share an origin.
     Only a loopback port is published, reached over SSH, until sign-in is real
     (21).
+
+## Design system
+
+39. `design/tokens.json` is the only source of design values. The build-only
+    crate `design-gen` turns it into CSS, Rust, Kotlin and Swift; nothing it
+    writes is committed. The desktop app generates in its build script, the
+    others through `xtask`.
+40. **Licence exception to rule 26:** Newsreader and Figtree use the SIL Open
+    Font License 1.1, approved by the operator on 2026-11-30 because it allows
+    free commercial use. The files are unmodified, shipped with their licence
+    texts. Provenance is in the design system document.
+41. Static font files, not variable ones: every UI toolkit picks them by name or
+    weight in the same way.
+42. The shown screen and the appearance are core state. The appearance is saved
+    on the device; the screen is not, and signing out returns to Today.
+43. A "Design components" screen under Settings shows every component with
+    example data, so that all four shells can be compared. It saves nothing.
+44. The desktop build includes the generated design module with
+    `allow(dead_code)`: it mirrors the whole token file, used or not.
+45. **No app shows the template's chat** (operator, 2026-11-30). The protocol,
+    server and core keep it until the first real synced feature replaces it and
+    takes over its connection, resume and retry handling.

@@ -39,6 +39,7 @@ fn wasm_bindgen_cli() -> Result<PathBuf> {
 }
 
 pub fn wasm(release: bool) -> Result<()> {
+    design_gen::Tokens::load(&root())?.write_web(&root())?;
     let cli = wasm_bindgen_cli()?;
     let mut build = cargo();
     build.args(["build", "-p", "ffi-web", "--target", TARGET]);

@@ -15,12 +15,13 @@ use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, Ser
 use serde::de::DeserializeOwned;
 
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
-use crate::view::{ConnectionState, ViewModel};
+use crate::view::{Appearance, ConnectionState, Destination, ViewModel};
 use crate::{Config, Deps, Event, Observer, backoff};
 
 const TOKEN_KEY: &str = "session_token";
 const USERNAME_KEY: &str = "last_username";
 const CHANNEL_KEY: &str = "selected_channel";
+const APPEARANCE_KEY: &str = "appearance";
 
 /// A failed REST call.
 pub(crate) enum Failure {
@@ -74,6 +75,8 @@ pub(crate) struct Actor {
     last_username: String,
     preferred_channel: Option<ChannelId>,
     draft_revision: u64,
+    destination: Destination,
+    appearance: Appearance,
     loading_channels: bool,
     background: bool,
 
@@ -109,6 +112,8 @@ impl Actor {
             last_username: String::new(),
             preferred_channel: None,
             draft_revision: 0,
+            destination: Destination::default(),
+            appearance: Appearance::default(),
             loading_channels: false,
             background: false,
             session: 0,
@@ -172,6 +177,8 @@ impl Actor {
     fn publish(&mut self) {
         let mut vm = ViewModel {
             connection: self.status.clone(),
+            destination: self.destination,
+            appearance: self.appearance,
             last_username: self.last_username.clone(),
             draft_revision: self.draft_revision,
             error: self.error.clone(),
@@ -236,12 +243,18 @@ impl Actor {
                 }
             }
             Event::DismissError => self.error = None,
+            Event::Navigate { to } => self.destination = to,
+            Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
         }
     }
 
     async fn init(&mut self) {
         if self.token.is_some() || self.status != ConnectionState::LoggedOut {
             return;
+        }
+        if let Ok(Some(saved)) = self.deps.storage.get(APPEARANCE_KEY).await {
+            // An unknown value, perhaps from a newer build, follows the device.
+            self.appearance = Appearance::from_saved(&saved).unwrap_or_default();
         }
         if let Ok(Some(name)) = self.deps.storage.get(USERNAME_KEY).await {
             self.last_username = name;
@@ -253,6 +266,14 @@ impl Actor {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
             Err(e) => self.error = Some(format!("Could not read the saved session: {e}")),
+        }
+    }
+
+    async fn set_appearance(&mut self, appearance: Appearance) {
+        self.appearance = appearance;
+        let saved = appearance.saved();
+        if let Err(e) = self.deps.storage.set(APPEARANCE_KEY, saved).await {
+            tracing::warn!(error = %e, "could not save the appearance");
         }
     }
 
@@ -327,6 +348,7 @@ impl Actor {
         };
         self.loading_channels = false;
         self.draft_revision += 1;
+        self.destination = Destination::default();
         self.status = ConnectionState::LoggedOut;
         self.error = error;
         if let Err(e) = self.deps.keychain.remove(TOKEN_KEY).await {

@@ -1,6 +1,8 @@
 use protocol::{ChannelId, Uuid};
 use serde::{Deserialize, Serialize};
 
+use crate::view::{Appearance, Destination};
+
 /// User input and lifecycle notifications sent by a shell.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -44,4 +46,11 @@ pub enum Event {
     /// The app moved to the background. Closes the socket.
     Background,
     DismissError,
+    /// Show another screen.
+    Navigate {
+        to: Destination,
+    },
+    SetAppearance {
+        appearance: Appearance,
+    },
 }

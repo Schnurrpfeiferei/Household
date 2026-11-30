@@ -5,8 +5,10 @@ home and life. One Rust core holds logic, state and networking, with thin UI
 shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
-**Early days:** no household feature exists yet. The app is still the chat demo
-of its template: sign in, pick a channel, send a message, see it everywhere.
+**Early days:** no household feature exists yet. Every app has the Kiesel design,
+sign-in, the four areas (Today, Kitchen, Money, Home), still empty, and a light
+or dark appearance. The server and core still contain the template's chat, which
+no app shows.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
 deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
@@ -18,21 +20,22 @@ deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
 ## Status
 
 Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
-2026-11-30. **No app was started here.** The template's chat was run by hand on
-Windows desktop, in a browser and on an Android emulator before it was renamed.
+2026-11-30.
+
+The desktop and Android apps were looked at before the chat screens were
+removed from them, and only built and tested since.
 
 | Part | State | What was checked here |
 | --- | --- | --- |
-| Rust workspace, including desktop on Windows | **Built and tested** | `cargo xtask ci`: dependency rules, format, clippy, tests. |
+| Rust workspace, including desktop on Windows | **Built, tested and run** | `cargo xtask ci`: dependency rules, format, clippy, tests. The desktop app was used by mouse and keyboard, at wide and phone widths. |
 | Shared crates for wasm32 | **Built** | Clippy passes. |
-| Web app | **Built** | `cargo xtask web`. |
-| Mobile bindings | **Generated** | `cargo xtask bindings`. |
-| Android app | **Built** | `cargo xtask android` produced a debug APK. |
+| Web app | **Built and run** | Used in a browser at phone, tablet and desktop widths. |
+| Android app | **Built and run** | `cargo xtask android`; used on an emulator at phone width, and the sidebar layout seen. |
 | iOS app | **Never built** | Needs macOS and Xcode. |
 | Desktop on Linux and macOS | **Never built** | |
-| Server, Postgres store | **Compiled only** | Never run against a database. |
+| Screen readers | **Not tried** | Known desktop gaps are in the design system document. |
+| Server, Postgres store | **Compiled only** | Run in memory only, never against a database. |
 | Dockerfiles, `compose.yaml` | **Written** | Compose file validates. No image was built, nothing was deployed. |
-| GitHub Actions workflow | **Never run** | |
 
 ## Layout
 
@@ -42,11 +45,13 @@ crates/platform         Http, Storage, Socket, Clock, Keychain, Spawner traits
 crates/platform-native  their tokio implementations
 crates/core             client state machine (package app-core)
 crates/server-core      server logic and storage, no HTTP types
+crates/design-gen       build tool: design tokens to code for each app
 crates/ffi-mobile       UniFFI wrapper for Swift and Kotlin
 crates/ffi-web          wasm-bindgen wrapper for the browser
 apps/server             axum REST and WebSocket gateway
 apps/desktop            GPUI app (all GPUI code lives here)
 apps/web  apps/ios  apps/android
+design/                 design tokens and fonts, the source of every app's look
 migrations/             Postgres schema
 xtask/                  build orchestration
 ```
@@ -97,7 +102,7 @@ npm --prefix apps/web install
 npm --prefix apps/web run dev
 ```
 
-Open <http://localhost:5173>, sign in under another name and send a message.
+Open <http://localhost:5173> and sign in.
 
 ## Server
 
@@ -177,8 +182,9 @@ cargo run -p desktop -- --server http://127.0.0.1:8080 --user ada
 
 ## Web
 
-`cargo xtask wasm` builds the core for the browser into `apps/web/src/pkg`. Run
-it again after changing Rust code. The first run installs the matching
+`cargo xtask wasm` builds the core for the browser into `apps/web/src/pkg` and
+generates the design files. Run it again after changing Rust code or
+`design/tokens.json`. The first run installs the matching
 `wasm-bindgen` CLI under `target/tools`.
 
 Production bundle, in `apps/web/dist`:
@@ -213,7 +219,7 @@ cargo xtask android
 ```
 
 This builds the `.so` files into `jniLibs`, generates the Kotlin bindings and
-runs Gradle through the wrapper, which downloads Gradle 9.9.3 on first use. To
+design files and runs Gradle through the wrapper, which downloads Gradle 9.9.3 on first use. To
 use Android Studio, run it once first, then open `apps/android`. The emulator
 reaches the server at `http://10.0.2.2:8080`; override with the `householdServer`
 Gradle property. A physical device also needs the server to listen on a
@@ -233,6 +239,16 @@ packages an XCFramework, generates `apps/ios/Household.xcodeproj` and makes an
 unsigned simulator build. Open the project in Xcode to run it. Installing on a
 device needs a signing team (paid Apple Developer Program). The server address
 is `HouseholdServer` in `apps/ios/project.yml`.
+
+## Design
+
+Colours, type, spacing, shapes and icons come from `design/tokens.json`; see the
+[design system](docs/design/DESIGN-SYSTEM.md). The build of each app picks up a
+change. To generate the web, Android and iOS files without building:
+
+```powershell
+cargo xtask design
+```
 
 ## Mobile bindings on any OS
 
@@ -280,5 +296,5 @@ anything.
 - Unsent messages and history are lost when an app restarts.
 - One server instance only.
 - Clients trust only the bundled web root certificates.
-- Message text in the desktop app cannot be selected, and screen reader
-  support there was not assessed.
+- Screen reader support in the desktop app has gaps (see the design system).
+- All text is in English.

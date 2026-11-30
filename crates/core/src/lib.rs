@@ -21,7 +21,10 @@ use platform::{
 
 pub use event::Event;
 pub use protocol::{ChannelId, UserId, Uuid};
-pub use view::{ChannelRow, ConnectionState, DeliveryStatus, MessageRow, UserRow, ViewModel};
+pub use view::{
+    Appearance, ChannelRow, ConnectionState, DeliveryStatus, Destination, MessageRow, UserRow,
+    ViewModel,
+};
 
 use actor::{Actor, Msg};
 

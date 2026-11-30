@@ -1393,12 +1393,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "design-gen"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "app-core",
- "chrono",
+ "design-gen",
  "dirs",
  "futures",
  "gpui",
@@ -7814,6 +7823,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "design-gen",
 ]
 
 [[package]]

@@ -262,11 +262,14 @@ impl Harness {
     }
 
     pub fn with(config: Config, keychain: MemoryStore) -> Self {
+        Self::with_stores(config, keychain, MemoryStore::default())
+    }
+
+    pub fn with_stores(config: Config, keychain: MemoryStore, store: MemoryStore) -> Self {
         let http = Arc::new(FakeHttp::default());
         let socket = Arc::new(FakeSocket::default());
         let clock = Arc::new(FakeClock::default());
         let spawner = Arc::new(FakeSpawner::default());
-        let store = MemoryStore::default();
         let app = App::new(
             Deps {
                 http: http.clone(),

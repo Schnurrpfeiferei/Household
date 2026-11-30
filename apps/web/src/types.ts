@@ -34,8 +34,20 @@ export interface MessageRow {
   seq: number | null;
 }
 
+export type Destination =
+  | "today"
+  | "kitchen"
+  | "money"
+  | "home"
+  | "settings"
+  | "components";
+
+export type Appearance = "system" | "light" | "dark";
+
 export interface ViewModel {
   connection: ConnectionState;
+  destination: Destination;
+  appearance: Appearance;
   me: UserRow | null;
   last_username: string;
   channels: ChannelRow[];
@@ -62,4 +74,6 @@ export type Event =
   | { type: "set_window"; skip_newest: number; limit: number }
   | { type: "foreground" }
   | { type: "background" }
-  | { type: "dismiss_error" };
+  | { type: "dismiss_error" }
+  | { type: "navigate"; to: Destination }
+  | { type: "set_appearance"; appearance: Appearance };
