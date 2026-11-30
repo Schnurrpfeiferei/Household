@@ -50,9 +50,28 @@ pub struct MessageRow {
     pub seq: Option<u64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum Destination {
+    Today,
+    Kitchen,
+    Money,
+    Home,
+    Settings,
+    Components,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct HouseholdSnapshot {
     pub connection: Connection,
+    pub destination: Destination,
+    pub appearance: Appearance,
     pub me: Option<UserRow>,
     pub last_username: String,
     pub channels: Vec<ChannelRow>,
@@ -84,6 +103,8 @@ pub enum HouseholdEvent {
     Foreground,
     Background,
     DismissError,
+    Navigate { to: Destination },
+    SetAppearance { appearance: Appearance },
 }
 
 impl HouseholdEvent {
@@ -113,6 +134,10 @@ impl HouseholdEvent {
             Self::Foreground => Event::Foreground,
             Self::Background => Event::Background,
             Self::DismissError => Event::DismissError,
+            Self::Navigate { to } => Event::Navigate { to: to.into() },
+            Self::SetAppearance { appearance } => Event::SetAppearance {
+                appearance: appearance.into(),
+            },
         })
     }
 }
@@ -143,10 +168,58 @@ impl From<core::DeliveryStatus> for Delivery {
     }
 }
 
+impl From<core::Destination> for Destination {
+    fn from(value: core::Destination) -> Self {
+        match value {
+            core::Destination::Today => Self::Today,
+            core::Destination::Kitchen => Self::Kitchen,
+            core::Destination::Money => Self::Money,
+            core::Destination::Home => Self::Home,
+            core::Destination::Settings => Self::Settings,
+            core::Destination::Components => Self::Components,
+        }
+    }
+}
+
+impl From<Destination> for core::Destination {
+    fn from(value: Destination) -> Self {
+        match value {
+            Destination::Today => Self::Today,
+            Destination::Kitchen => Self::Kitchen,
+            Destination::Money => Self::Money,
+            Destination::Home => Self::Home,
+            Destination::Settings => Self::Settings,
+            Destination::Components => Self::Components,
+        }
+    }
+}
+
+impl From<core::Appearance> for Appearance {
+    fn from(value: core::Appearance) -> Self {
+        match value {
+            core::Appearance::System => Self::System,
+            core::Appearance::Light => Self::Light,
+            core::Appearance::Dark => Self::Dark,
+        }
+    }
+}
+
+impl From<Appearance> for core::Appearance {
+    fn from(value: Appearance) -> Self {
+        match value {
+            Appearance::System => Self::System,
+            Appearance::Light => Self::Light,
+            Appearance::Dark => Self::Dark,
+        }
+    }
+}
+
 impl From<core::ViewModel> for HouseholdSnapshot {
     fn from(vm: core::ViewModel) -> Self {
         let core::ViewModel {
             connection,
+            destination,
+            appearance,
             me,
             last_username,
             channels,
@@ -161,6 +234,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
         } = vm;
         Self {
             connection: connection.into(),
+            destination: destination.into(),
+            appearance: appearance.into(),
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),
             last_username,
             channels: channels

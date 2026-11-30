@@ -13,7 +13,8 @@ use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
 pub use types::{
-    ChannelRow, Connection, Delivery, HouseholdEvent, HouseholdSnapshot, MessageRow, UserRow,
+    Appearance, ChannelRow, Connection, Delivery, Destination, HouseholdEvent, HouseholdSnapshot,
+    MessageRow, UserRow,
 };
 
 uniffi::setup_scaffolding!();

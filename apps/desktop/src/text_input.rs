@@ -5,12 +5,13 @@
 
 use std::ops::Range;
 
+use crate::theme::{Theme, tokens};
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    ShapedLine, SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
-    actions, div, fill, point, prelude::*, px, relative, rgb, rgba, size,
+    Role, ShapedLine, SharedString, Style, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
+    Window, actions, div, fill, point, prelude::*, px, relative, rgb, rgba, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -71,14 +72,14 @@ pub fn key_bindings() -> Vec<KeyBinding> {
 
 #[derive(Debug, Clone)]
 pub enum InputEvent {
-    /// The user edited the text. Not emitted by [`TextInput::set_text`].
-    Changed(String),
     /// The user pressed Enter.
     Submitted,
 }
 
 pub struct TextInput {
     focus_handle: FocusHandle,
+    /// Draws the outline of a field with an error.
+    pub invalid: bool,
     content: String,
     placeholder: SharedString,
     /// Byte range of the selection; empty when it is just the cursor.
@@ -98,6 +99,7 @@ impl TextInput {
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
+            invalid: false,
             content: String::new(),
             placeholder: placeholder.into(),
             selected: 0..0,
@@ -111,10 +113,6 @@ impl TextInput {
 
     pub fn text(&self) -> &str {
         &self.content
-    }
-
-    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
-        self.placeholder = placeholder.into();
     }
 
     /// Replaces the text and puts the cursor at its end.
@@ -334,7 +332,6 @@ impl TextInput {
     fn edited(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.reversed = false;
         window.notify_text_input_changed(&self.focus_handle);
-        cx.emit(InputEvent::Changed(self.content.clone()));
         cx.notify();
     }
 }
@@ -522,10 +519,11 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Prepaint {
+        let palette = cx.global::<Theme>().palette;
         let input = self.input.read(cx);
         let style = window.text_style();
         let (text, color): (SharedString, _) = if input.content.is_empty() {
-            (input.placeholder.clone(), rgb(0x8a8f98).into())
+            (input.placeholder.clone(), rgb(palette.ink_soft).into())
         } else {
             (input.content.clone().into(), style.color)
         };
@@ -572,13 +570,13 @@ impl Element for TextElement {
         let (selection, cursor) = if input.selected.is_empty() {
             let at = point(x(input.cursor()), bounds.top());
             let caret = Bounds::new(at, size(px(1.5), bounds.size.height));
-            (None, Some(fill(caret, rgb(0x6ea8fe))))
+            (None, Some(fill(caret, rgb(palette.ink))))
         } else {
             let area = Bounds::from_corners(
                 point(x(input.selected.start), bounds.top()),
                 point(x(input.selected.end), bounds.bottom()),
             );
-            (Some(fill(area, rgba(0x6ea8fe40))), None)
+            (Some(fill(area, rgba((palette.focus << 8) | 0x40))), None)
         };
         Prepaint {
             line: Some(line),
@@ -628,7 +626,18 @@ impl Element for TextElement {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
+        let palette = cx.global::<Theme>().palette;
+        let (border, width) = match (focused, self.invalid) {
+            (true, _) => (palette.focus, 2.),
+            (false, true) => (palette.danger, 2.),
+            (false, false) => (palette.control, 1.),
+        };
         div()
+            .id(("text-input", cx.entity_id()))
+            .role(Role::TextInput)
+            .aria_label(self.placeholder.clone())
+            .min_h(px(tokens::size::CONTROL))
+            .items_center()
             .flex()
             .w_full()
             .key_context(CONTEXT)
@@ -652,16 +661,11 @@ impl Render for TextInput {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .line_height(px(22.))
-            .px_3()
-            .py_2()
-            .rounded_md()
-            .border_1()
-            .border_color(if focused {
-                rgb(0x6ea8fe)
-            } else {
-                rgb(0x3a3f4b)
-            })
-            .bg(rgb(0x15171c))
+            .px(px(tokens::space::S4))
+            .rounded(px(tokens::radius::SMALL))
+            .border(px(width))
+            .border_color(rgb(border))
+            .bg(rgb(palette.surface))
             .overflow_hidden()
             .child(TextElement { input: cx.entity() })
     }

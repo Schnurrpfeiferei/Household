@@ -5,6 +5,8 @@ node_modules/
 .env
 /apps/web/src/pkg/
 /apps/web/dist/
+/apps/web/src/generated/
+/apps/web/public/licences/
 /apps/ios/Generated/
 /apps/ios/*.xcframework/
 /apps/ios/*.xcodeproj/
@@ -13,6 +15,9 @@ node_modules/
 /apps/android/local.properties
 /apps/android/app/src/main/jniLibs/
 /apps/android/app/src/main/java/uniffi/
+/apps/android/app/src/main/java/design/
+/apps/android/app/src/main/res/font/
+/apps/android/app/src/main/assets/licences/
 .claude/settings.local.json
 graft-out/
 .graft/

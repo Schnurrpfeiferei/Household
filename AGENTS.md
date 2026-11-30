@@ -134,7 +134,8 @@ Household is an open-source, self-hostable household management app (recipes,
 cooking, money, home and life), built from the Schnurrpfeiferei template: one Rust core,
 thin shells for desktop (GPUI), iOS (SwiftUI), Android (Compose) and the web
 (TypeScript over wasm), and an axum server. No household feature exists yet; the
-template's chat is still the stand-in. Nothing is deployed.
+template's chat is still the stand-in in the server and core, though no app shows
+it. Nothing is deployed.
 
 ### Layout
 
@@ -142,7 +143,9 @@ template's chat is still the stand-in. Nothing is deployed.
   `platform-native` (tokio implementations), `core` (package `app-core`) and
   `server-core`, then the wrappers `ffi-mobile` and `ffi-web`.
 - `apps/`: `server`, `desktop`, `web`, `ios`, `android`.
-- `migrations/`: Postgres schema. `xtask/`: build orchestration.
+- `design/`: design tokens and fonts. `crates/design-gen`: build tool that
+  generates each app's design values. `migrations/`: Postgres schema. `xtask/`:
+  build orchestration.
 - Docs: `README.md` (how to run, what is verified),
   `docs/ARCHITECTURE.md` (design), `docs/DECISIONS.md` (choices and deviations).
   Private plans may live in `plan/`.
@@ -164,8 +167,8 @@ template's chat is still the stand-in. Nothing is deployed.
 - Postgres is the only database, self-hosted installs included. Do not add
   SQLite or another database. The in-memory store is for development and tests.
 - No module may use `unsafe`.
-- Generated and not committed: the wasm package, mobile bindings and the Xcode
-  project.
+- Generated and not committed: the wasm package, mobile bindings, design files
+  and the Xcode project.
 - Update `README.md` when run steps or verification status change. Add a
   `docs/DECISIONS.md` entry for a choice someone would otherwise question or undo,
   including any departure from the architecture.

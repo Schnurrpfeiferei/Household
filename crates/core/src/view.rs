@@ -58,10 +58,54 @@ pub struct MessageRow {
     pub seq: Option<u64>,
 }
 
+/// The screen the shell draws once somebody is signed in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Destination {
+    #[default]
+    Today,
+    Kitchen,
+    Money,
+    Home,
+    Settings,
+    /// Examples of the design system's components.
+    Components,
+}
+
+/// Which colour theme to draw. `System` follows the device.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    /// The value kept in device storage.
+    pub(crate) fn saved(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub(crate) fn from_saved(saved: &str) -> Option<Self> {
+        [Self::System, Self::Light, Self::Dark]
+            .into_iter()
+            .find(|appearance| appearance.saved() == saved)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
     pub me: Option<UserRow>,
+    pub destination: Destination,
+    /// Saved on this device.
+    pub appearance: Appearance,
     /// Name used last time, to prefill the login form.
     pub last_username: String,
     pub channels: Vec<ChannelRow>,

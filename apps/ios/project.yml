@@ -12,6 +12,10 @@ targets:
     sources:
       - Household
       - Generated/swift
+      - Generated/Kiesel.xcassets
+      # Fonts and their licence texts, copied into the bundle.
+      - path: Generated/fonts
+        buildPhase: resources
     dependencies:
       - framework: Generated/HouseholdCoreFFI.xcframework
         embed: false
@@ -19,6 +23,14 @@ targets:
       path: Generated/Info.plist
       properties:
         UILaunchScreen: {}
+        UIAppFonts:
+          - Newsreader16pt-Regular.ttf
+          - Newsreader16pt-Medium.ttf
+          - Newsreader16pt-Italic.ttf
+          - Figtree-Regular.ttf
+          - Figtree-Medium.ttf
+          - Figtree-SemiBold.ttf
+          - Figtree-Bold.ttf
         # Needed to reach a development server on the local network.
         NSLocalNetworkUsageDescription: Connects to your household server.
         # The Rust core does its own networking, so App Transport Security

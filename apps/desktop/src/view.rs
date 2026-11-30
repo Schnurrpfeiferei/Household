@@ -1,28 +1,53 @@
-//! The window: a GPUI entity holding the latest view model.
+//! The window: a GPUI entity holding the latest view model, and the shell
+//! around the screens.
 
-use std::ops::Range;
 use std::sync::Arc;
 
-use app_core::{
-    App as Core, ConnectionState, DeliveryStatus, Event, MessageRow, Observer, Uuid, ViewModel,
-};
-use chrono::{Local, TimeZone};
+use app_core::{App as Core, Appearance, ConnectionState, Destination, Event, Observer, ViewModel};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, FollowMode, FontWeight,
-    ListAlignment, ListState, SharedString, Stateful, Subscription, Window, div, list, prelude::*,
-    px, rgb,
+    AnyElement, App, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, Role,
+    ScrollHandle, SharedString, Stateful, Subscription, Toggled, Window, actions, div, point,
+    prelude::*, px, rgb,
 };
 
+use crate::gallery::Gallery;
 use crate::text_input::{InputEvent, TextInput};
+use crate::theme::Theme;
+use crate::theme::tokens::{self, radius, size, space};
+use crate::ui::{self, Kind, text};
 
-const BACKGROUND: u32 = 0x1d2026;
-const SIDEBAR: u32 = 0x16181d;
-const TEXT: u32 = 0xe4e6eb;
-const MUTED: u32 = 0x8a8f98;
-const ACCENT: u32 = 0x2f6fde;
-const DANGER: u32 = 0xe5646b;
+actions!(shell, [FocusNext, FocusPrevious, ScrollUp, ScrollDown]);
+
+/// The shell's keys. Tab moves between controls, Enter and Space press them.
+pub fn key_bindings() -> Vec<gpui::KeyBinding> {
+    vec![
+        gpui::KeyBinding::new("tab", FocusNext, None),
+        gpui::KeyBinding::new("shift-tab", FocusPrevious, None),
+        gpui::KeyBinding::new("pageup", ScrollUp, None),
+        gpui::KeyBinding::new("pagedown", ScrollDown, None),
+    ]
+}
+
+/// The four areas, with their icon and name.
+const AREAS: [(Destination, &str, &str); 4] = [
+    (Destination::Today, "today", "Today"),
+    (Destination::Kitchen, "kitchen", "Kitchen"),
+    (Destination::Money, "money", "Money"),
+    (Destination::Home, "home", "Home"),
+];
+
+fn title(destination: Destination) -> &'static str {
+    match destination {
+        Destination::Today => "Today",
+        Destination::Kitchen => "Kitchen",
+        Destination::Money => "Money",
+        Destination::Home => "Home",
+        Destination::Settings => "Settings",
+        Destination::Components => "Design components",
+    }
+}
 
 /// Hands snapshots from the core's thread to the UI thread.
 struct Bridge(UnboundedSender<ViewModel>);
@@ -35,55 +60,32 @@ impl Observer for Bridge {
 }
 
 pub struct HouseholdView {
-    core: Arc<Core>,
-    vm: ViewModel,
+    pub(crate) core: Arc<Core>,
+    pub(crate) vm: ViewModel,
+    pub(crate) theme: Theme,
     username: Entity<TextInput>,
-    composer: Entity<TextInput>,
-    messages: ListState,
-    /// What the list was last told about, to re-measure only what changed.
-    rows: Arc<Vec<MessageRow>>,
+    pub(crate) gallery: Gallery,
+    show_licences: bool,
+    scroll: ScrollHandle,
     /// Nothing has focus until the first snapshot says which screen shows.
     focused_screen: Option<bool>,
     focus_handle: FocusHandle,
     _subscriptions: [Subscription; 2],
 }
 
-/// The range of `old` that must be replaced, and by how many items, to turn it
-/// into `new`. Items that compare equal keep their measured height.
-fn splice<T: PartialEq>(old: &[T], new: &[T]) -> Option<(Range<usize>, usize)> {
-    let prefix = old.iter().zip(new).take_while(|(a, b)| a == b).count();
-    if prefix == old.len() && prefix == new.len() {
-        return None;
-    }
-    let suffix = old[prefix..]
-        .iter()
-        .rev()
-        .zip(new[prefix..].iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    Some((prefix..old.len() - suffix, new.len() - suffix - prefix))
-}
-
 impl HouseholdView {
     pub fn new(core: Arc<Core>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let theme = Theme::new(Appearance::default(), window.appearance());
+        cx.set_global(theme);
         let username = cx.new(|cx| TextInput::new("User name", cx));
-        let composer = cx.new(|cx| TextInput::new("Message", cx));
         let subscriptions = [
-            cx.subscribe(&username, |this, _, event, cx| {
-                if matches!(event, InputEvent::Submitted) {
-                    this.sign_in(cx);
-                }
+            cx.subscribe(&username, |this, _, event, cx| match event {
+                InputEvent::Submitted => this.sign_in(cx),
             }),
-            cx.subscribe(&composer, |this, _, event, cx| match event {
-                InputEvent::Changed(text) => {
-                    this.core.dispatch(Event::SetDraft { text: text.clone() });
-                }
-                InputEvent::Submitted => this.send(cx),
+            cx.observe_window_appearance(window, |this, window, cx| {
+                this.apply_theme(window, cx);
             }),
         ];
-
-        let messages = ListState::new(0, ListAlignment::Bottom, px(200.));
-        messages.set_follow_mode(FollowMode::Tail);
 
         let (sender, mut snapshots) = unbounded();
         core.subscribe(Arc::new(Bridge(sender)));
@@ -104,10 +106,11 @@ impl HouseholdView {
         Self {
             core,
             vm: ViewModel::default(),
+            theme,
             username,
-            composer,
-            messages,
-            rows: Arc::default(),
+            gallery: Gallery::new(window, cx),
+            show_licences: false,
+            scroll: ScrollHandle::new(),
             focused_screen: None,
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -121,46 +124,48 @@ impl HouseholdView {
         )
     }
 
+    fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.theme = Theme::new(self.vm.appearance, window.appearance());
+        cx.set_global(self.theme);
+        cx.refresh_windows();
+    }
+
     fn apply(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
-        let channel_changed = vm.selected_channel != self.vm.selected_channel;
-        if vm.draft_revision != self.vm.draft_revision {
-            self.composer
-                .update(cx, |input, cx| input.set_text(&vm.draft, window, cx));
-        }
-        if channel_changed {
-            let name = vm
-                .channels
-                .iter()
-                .find(|c| c.selected)
-                .map_or("Message".to_owned(), |c| format!("Message #{}", c.name));
-            self.composer
-                .update(cx, |input, _| input.set_placeholder(name));
-        }
+        let appearance_changed = vm.appearance != self.vm.appearance;
+        let moved = vm.destination != self.vm.destination;
         if self.username.read(cx).text().is_empty() && !vm.last_username.is_empty() {
             let name = vm.last_username.clone();
             self.username
                 .update(cx, |input, cx| input.set_text(&name, window, cx));
         }
 
-        if channel_changed {
-            self.messages.reset(vm.messages.len());
-            self.messages.set_follow_mode(FollowMode::Tail);
-        } else if let Some((old, count)) = splice(&self.rows, &vm.messages) {
-            self.messages.splice(old, count);
-        }
-        self.rows = Arc::new(vm.messages.clone());
         self.vm = vm;
+        if appearance_changed {
+            self.apply_theme(window, cx);
+        }
 
         let signed_in = self.signed_in();
         if self.focused_screen != Some(signed_in) {
             self.focused_screen = Some(signed_in);
-            let input = if signed_in {
-                &self.composer
+            let handle = if signed_in {
+                self.focus_handle.clone()
             } else {
-                &self.username
+                self.username.focus_handle(cx)
             };
-            let handle = input.focus_handle(cx);
             window.focus(&handle, cx);
+        } else if moved && signed_in {
+            self.scroll.set_offset(point(px(0.), px(0.)));
+            self.show_licences = false;
+            // The focused control may belong to the screen just left, which
+            // is known once the new screen has been drawn: two frames on.
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |this, window, cx| {
+                    if !this.focus_handle.contains_focused(window, cx) {
+                        window.focus(&this.focus_handle, cx);
+                    }
+                });
+                cx.notify();
+            });
         }
         cx.notify();
     }
@@ -170,63 +175,51 @@ impl HouseholdView {
         self.core.dispatch(Event::Login { username });
     }
 
-    fn send(&mut self, cx: &mut Context<Self>) {
-        if let Some(channel) = self.vm.selected_channel {
-            let text = self.composer.read(cx).text().to_owned();
-            // The core clears the draft, which clears the composer.
-            self.core.dispatch(Event::SendMessage { channel, text });
-        }
-    }
-
     /// A button that sends one event.
-    fn event_button(
+    pub(crate) fn event_button(
         &self,
-        id: impl Into<gpui::ElementId>,
+        id: impl Into<ElementId>,
         label: impl Into<SharedString>,
+        kind: Kind,
         event: Event,
     ) -> Stateful<gpui::Div> {
         let core = self.core.clone();
-        button(id, label).on_click(move |_, _, _| core.dispatch(event.clone()))
+        ui::button(self.theme.palette, id, label, kind)
+            .on_click(move |_, _, _| core.dispatch(event.clone()))
     }
 
-    fn status(&self) -> (SharedString, u32) {
+    fn status(&self) -> SharedString {
         match self.vm.connection {
-            ConnectionState::LoggedOut => ("Signed out".into(), MUTED),
-            ConnectionState::SigningIn => ("Signing in…".into(), MUTED),
-            ConnectionState::Connecting => ("Connecting…".into(), MUTED),
-            ConnectionState::Online => ("Online".into(), 0x4cc38a),
-            ConnectionState::Reconnecting { attempt } => (
-                format!("Reconnecting (attempt {attempt})…").into(),
-                0xe2a336,
-            ),
-            ConnectionState::Offline => ("Offline".into(), MUTED),
-            ConnectionState::UpdateRequired => ("Update required".into(), DANGER),
+            ConnectionState::LoggedOut => "Signed out".into(),
+            ConnectionState::SigningIn => "Signing in…".into(),
+            ConnectionState::Connecting => "Connecting…".into(),
+            ConnectionState::Online => "Online".into(),
+            ConnectionState::Reconnecting { attempt } => {
+                format!("Reconnecting (attempt {attempt})…").into()
+            }
+            ConnectionState::Offline => "Offline".into(),
+            ConnectionState::UpdateRequired => "Update required".into(),
         }
     }
 
     fn login_screen(&self, cx: &mut Context<Self>) -> AnyElement {
+        let palette = self.theme.palette;
         let busy = self.vm.connection == ConnectionState::SigningIn;
+        let label = if busy { "Signing in…" } else { "Sign in" };
         div()
             .size_full()
             .flex()
             .items_center()
             .justify_center()
+            .p(px(size::GUTTER))
             .child(
-                div()
-                    .w(px(320.))
-                    .flex()
-                    .flex_col()
-                    .gap_3()
+                ui::card(palette)
+                    .w_full()
+                    .max_w(px(352.))
+                    .child(text(tokens::TITLE).child("Household"))
+                    .child(ui::field(palette, "User name", self.username.clone(), None))
                     .child(
-                        div()
-                            .text_xl()
-                            .font_weight(FontWeight::BOLD)
-                            .child("Household"),
-                    )
-                    .child(self.username.clone())
-                    .child(
-                        button("sign-in", if busy { "Signing in…" } else { "Sign in" })
-                            .bg(rgb(ACCENT))
+                        ui::button(palette, "sign-in", label, Kind::Solid)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sign_in(cx))),
                     )
                     .children(self.error_line()),
@@ -234,212 +227,311 @@ impl HouseholdView {
             .into_any_element()
     }
 
-    fn error_line(&self) -> Option<impl IntoElement + use<>> {
+    pub(crate) fn error_line(&self) -> Option<impl IntoElement + use<>> {
+        let palette = self.theme.palette;
         let error = self.vm.error.clone()?;
         Some(
             div()
                 .flex()
+                .flex_none()
                 .items_center()
-                .justify_between()
-                .gap_2()
-                .text_sm()
-                .text_color(rgb(DANGER))
-                .child(div().flex_1().child(error))
-                .child(self.event_button("dismiss", "Dismiss", Event::DismissError)),
+                .gap(px(space::S2))
+                .text_color(rgb(palette.danger))
+                .child(ui::icon("warn", palette.danger))
+                .child(text(tokens::LABEL).flex_1().child(error))
+                .child(self.event_button("dismiss", "Dismiss", Kind::Quiet, Event::DismissError)),
         )
+    }
+
+    /// One entry of the sidebar or the tab bar.
+    fn destination_button(
+        &self,
+        to: Destination,
+        icon: &'static str,
+        name: &'static str,
+        tab: bool,
+    ) -> Stateful<gpui::Div> {
+        let palette = self.theme.palette;
+        let current = self.vm.destination == to;
+        let core = self.core.clone();
+        let entry = ui::pressable(palette, name, name)
+            .role(Role::Tab)
+            .aria_toggled(if current {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
+            .flex()
+            .flex_none()
+            .items_center()
+            .min_h(px(size::CONTROL))
+            .rounded(px(radius::PILL))
+            .text_color(rgb(if current {
+                palette.ink
+            } else {
+                palette.ink_soft
+            }))
+            .on_click(move |_, _, _| core.dispatch(Event::Navigate { to }));
+        if tab {
+            let (back, front) = if current {
+                (Some(palette.inverse), palette.on_inverse)
+            } else {
+                (None, palette.ink_soft)
+            };
+            entry
+                .flex_col()
+                .flex_1()
+                .justify_center()
+                .gap(px(space::S1))
+                .child(
+                    div()
+                        .px(px(space::S4))
+                        .py(px(space::S1))
+                        .rounded(px(radius::PILL))
+                        .when_some(back, |this, back| this.bg(rgb(back)))
+                        .child(ui::icon(icon, front)),
+                )
+                .child(text(tokens::META).child(name))
+        } else {
+            let color = if current {
+                palette.ink
+            } else {
+                palette.ink_soft
+            };
+            entry
+                .gap(px(space::S3))
+                .px(px(space::S3))
+                .when(current, |this| {
+                    this.bg(rgb(palette.surface)).shadow(ui::lifted(palette))
+                })
+                .child(ui::icon(icon, color))
+                .child(text(tokens::LABEL).child(name))
+        }
     }
 
     fn sidebar(&self) -> impl IntoElement + use<> {
+        let palette = self.theme.palette;
         let me = self.vm.me.as_ref().map_or("", |u| u.name.as_str());
-        let (status, color) = self.status();
-        let channels = self.vm.channels.iter().map(|channel| {
-            let id = channel.id;
-            let core = self.core.clone();
-            div()
-                .id(("channel", id.0))
-                .flex()
-                .justify_between()
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .cursor_pointer()
-                .when(channel.selected, |row| row.bg(rgb(0x2a2e37)))
-                .when(channel.unread > 0, |row| row.font_weight(FontWeight::BOLD))
-                .hover(|row| row.bg(rgb(0x24272f)))
-                .child(format!("# {}", channel.name))
-                .when(channel.unread > 0, |row| {
-                    row.child(
-                        div()
-                            .px_2()
-                            .rounded_full()
-                            .bg(rgb(ACCENT))
-                            .text_sm()
-                            .child(channel.unread.to_string()),
-                    )
-                })
-                .on_click(move |_, _, _| core.dispatch(Event::SelectChannel { channel: id }))
-        });
+        let areas = AREAS
+            .into_iter()
+            .map(|(to, icon, name)| self.destination_button(to, icon, name, false));
         div()
-            .w(px(200.))
+            .id("sidebar")
+            .w(px(size::SIDEBAR))
+            .flex_none()
             .h_full()
             .flex()
             .flex_col()
-            .gap_1()
-            .p_3()
-            .bg(rgb(SIDEBAR))
-            .children(channels)
+            .gap(px(space::S1))
+            .px(px(space::S3))
+            .py(px(space::S4))
+            .overflow_y_scroll()
+            .bg(rgb(palette.sunken))
+            .child(
+                text(tokens::ITEM)
+                    .px(px(space::S3))
+                    .pb(px(space::S4))
+                    .child("Household"),
+            )
+            .children(areas)
             .child(div().flex_1())
-            .child(div().font_weight(FontWeight::BOLD).child(me.to_owned()))
-            .child(div().text_sm().text_color(rgb(color)).child(status))
-            .child(self.event_button("sign-out", "Sign out", Event::Logout))
+            .child(self.destination_button(Destination::Settings, "settings", "Settings", false))
+            .child(
+                div()
+                    .px(px(space::S3))
+                    .pt(px(space::S3))
+                    .child(text(tokens::LABEL).child(me.to_owned()))
+                    .child(ui::meta(palette, self.status())),
+            )
     }
 
-    fn timeline(&self) -> impl IntoElement + use<> {
-        let rows = self.rows.clone();
+    fn tab_bar(&self) -> impl IntoElement + use<> {
+        let palette = self.theme.palette;
+        div()
+            .flex()
+            .flex_none()
+            .p(px(space::S2))
+            .border_t_1()
+            .border_color(rgb(palette.line))
+            .bg(rgb(palette.surface))
+            .children(
+                AREAS
+                    .into_iter()
+                    .map(|(to, icon, name)| self.destination_button(to, icon, name, true)),
+            )
+    }
+
+    fn header(&self, phone: bool) -> impl IntoElement + use<> {
+        let palette = self.theme.palette;
+        let destination = self.vm.destination;
         let core = self.core.clone();
-        list(self.messages.clone(), move |index, _, _| {
-            rows.get(index)
-                .map_or_else(|| div().into_any_element(), |row| message(row, &core))
-        })
-        .size_full()
-    }
-
-    fn conversation(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let title = self
-            .vm
-            .channels
-            .iter()
-            .find(|c| c.selected)
-            .map_or_else(String::new, |c| format!("# {}", c.name));
-        let newest = Event::SetWindow {
-            skip_newest: 0,
-            limit: 50,
+        let go = move |to| {
+            let core = core.clone();
+            move |_: &ClickEvent, _: &mut Window, _: &mut App| core.dispatch(Event::Navigate { to })
+        };
+        let back = destination == Destination::Components;
+        let area = AREAS.iter().any(|(to, _, _)| *to == destination);
+        let style = match (area, phone) {
+            (true, false) => tokens::DISPLAY,
+            (true, true) => tokens::DISPLAY_PHONE,
+            (false, _) => tokens::TITLE,
         };
         div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(space::S3))
+            .when(back, |row| {
+                row.child(
+                    ui::icon_button(palette, "back", "back", "Back to settings")
+                        .on_click(go(Destination::Settings)),
+                )
+            })
+            .child(
+                text(style)
+                    .id("heading")
+                    .role(Role::Heading)
+                    .aria_level(1)
+                    .aria_label(title(destination))
+                    .flex_1()
+                    .child(title(destination)),
+            )
+            .when(phone, |row| {
+                row.child(
+                    ui::icon_button(palette, "open-settings", "settings", "Settings")
+                        .on_click(go(Destination::Settings)),
+                )
+            })
+    }
+
+    fn empty(&self, headline: &'static str, detail: &'static str) -> AnyElement {
+        let palette = self.theme.palette;
+        ui::card(palette)
+            .border_1()
+            .border_color(rgb(palette.line))
+            .child(text(tokens::ITEM).child(headline))
+            .child(ui::note(palette, detail))
+            .into_any_element()
+    }
+
+    fn settings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let palette = self.theme.palette;
+        let choices = [
+            (Appearance::System, "System"),
+            (Appearance::Light, "Light"),
+            (Appearance::Dark, "Dark"),
+        ]
+        .into_iter()
+        .map(|(appearance, name)| {
+            let core = self.core.clone();
+            ui::segment(palette, name, name, self.vm.appearance == appearance)
+                .on_click(move |_, _, _| core.dispatch(Event::SetAppearance { appearance }))
+        });
+        let appearance = ui::card(palette)
+            .child(text(tokens::LABEL).child("Appearance"))
+            .child(div().flex().child(ui::track(palette).children(choices)))
+            .child(ui::meta(palette, "Saved on this device."));
+        let go = |id: &'static str, label: &'static str, to| {
+            self.event_button(id, label, Kind::Outline, Event::Navigate { to })
+        };
+        let licences = if self.show_licences {
+            "Hide font licences"
+        } else {
+            "Font licences"
+        };
+        let more = ui::card(palette)
+            .child(text(tokens::LABEL).child("More"))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(space::S3))
+                    .child(go(
+                        "components",
+                        "Design components",
+                        Destination::Components,
+                    ))
+                    .child(
+                        ui::button(palette, "licences", licences, Kind::Outline).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.show_licences = !this.show_licences;
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(self.event_button("sign-out", "Sign out", Kind::Quiet, Event::Logout)),
+            );
+        let mut screen = vec![appearance.into_any_element(), more.into_any_element()];
+        if self.show_licences {
+            screen.extend(
+                tokens::FONT_LICENCES
+                    .iter()
+                    .map(|licence| ui::meta(palette, *licence).flex_none().into_any_element()),
+            );
+        }
+        screen
+    }
+
+    fn screen(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        match self.vm.destination {
+            Destination::Today => vec![self.empty(
+                "Nothing for today yet",
+                "Things that are due will show up here. No feature adds any yet.",
+            )],
+            Destination::Kitchen => vec![self.empty(
+                "The kitchen is empty",
+                "Recipes, meal plans and shopping are not built yet.",
+            )],
+            Destination::Money => vec![self.empty(
+                "No money matters yet",
+                "Expenses, budgets and bills are not built yet.",
+            )],
+            Destination::Home => vec![self.empty(
+                "Nothing at home yet",
+                "Tasks, the calendar and notes are not built yet.",
+            )],
+            Destination::Settings => self.settings(cx),
+            Destination::Components => self.gallery(cx),
+        }
+    }
+
+    /// Moves the screen by most of its height.
+    fn scroll_by(&mut self, pages: f32, cx: &mut Context<Self>) {
+        let height = self.scroll.bounds().size.height;
+        let limit = self.scroll.max_offset().y;
+        let mut offset = self.scroll.offset();
+        offset.y = (offset.y - height * (pages * 0.8)).clamp(-limit, px(0.));
+        self.scroll.set_offset(offset);
+        cx.notify();
+    }
+
+    fn content(&self, phone: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let screen = self.screen(cx);
+        // One readable column, centred in whatever room there is.
+        let column = div()
+            .w_full()
+            .max_w(px(size::COLUMN))
             .flex()
             .flex_col()
-            .gap_2()
-            .p_3()
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .items_center()
-                    .child(div().font_weight(FontWeight::BOLD).child(title))
-                    .when(self.vm.loading, |header| {
-                        header.child(div().text_sm().text_color(rgb(MUTED)).child("Loading…"))
-                    })
-                    .when(self.vm.has_older, |header| {
-                        header.child(self.event_button("older", "Load older", Event::LoadOlder))
-                    }),
-            )
-            .child(div().flex_1().min_h_0().child(self.timeline()))
-            .when(self.vm.has_newer, |column| {
-                column.child(self.event_button("newest", "Jump to newest", newest))
-            })
+            .gap(px(space::S4))
+            .p(px(size::GUTTER))
+            // Keeps its height, so that the content scrolls.
+            .flex_none()
+            .child(self.header(phone))
             .children(self.error_line())
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(div().flex_1().min_w_0().child(self.composer.clone()))
-                    .child(
-                        button("send", "Send")
-                            .bg(rgb(ACCENT))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send(cx))),
-                    ),
-            )
+            .children(screen);
+        div()
+            .id("content")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .child(column)
     }
-}
-
-fn button(id: impl Into<gpui::ElementId>, label: impl Into<SharedString>) -> Stateful<gpui::Div> {
-    div()
-        .id(id.into())
-        .flex()
-        .justify_center()
-        .items_center()
-        .px_3()
-        .py_1()
-        .rounded_md()
-        .bg(rgb(0x2a2e37))
-        .cursor_pointer()
-        .hover(|button| button.opacity(0.85))
-        .child(label.into())
-}
-
-fn clock_time(sent_at_ms: u64) -> String {
-    i64::try_from(sent_at_ms)
-        .ok()
-        .and_then(|ms| Local.timestamp_millis_opt(ms).single())
-        .map_or_else(String::new, |time| time.format("%H:%M").to_string())
-}
-
-fn message(row: &MessageRow, core: &Arc<Core>) -> AnyElement {
-    let note = match row.status {
-        DeliveryStatus::Sent => None,
-        DeliveryStatus::Sending => Some(("Sending…", MUTED)),
-        DeliveryStatus::Failed => Some(("Not sent", DANGER)),
-    };
-    // A failed message always has its nonce as the key.
-    let failed = (row.status == DeliveryStatus::Failed)
-        .then(|| row.key.parse::<Uuid>().ok())
-        .flatten();
-    let action = |label: &'static str, event: Event| {
-        let core = core.clone();
-        button(SharedString::from(format!("{label}-{}", row.key)), label)
-            .text_sm()
-            .on_click(move |_, _, _| core.dispatch(event.clone()))
-    };
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .py_1()
-        .child(
-            div()
-                .flex()
-                .gap_2()
-                .items_baseline()
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .when(row.mine, |name| name.text_color(rgb(0x6ea8fe)))
-                        .child(row.author.clone()),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(MUTED))
-                        .child(clock_time(row.sent_at_ms)),
-                ),
-        )
-        .child(
-            div()
-                .w_full()
-                .when(row.status == DeliveryStatus::Sending, |text| {
-                    text.text_color(rgb(MUTED))
-                })
-                .child(row.text.clone()),
-        )
-        .when_some(note, |column, (note, color)| {
-            column.child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .text_sm()
-                    .text_color(rgb(color))
-                    .child(note)
-                    .when_some(failed, |line, nonce| {
-                        line.child(action("Retry", Event::RetryMessage { nonce }))
-                            .child(action("Discard", Event::DiscardMessage { nonce }))
-                    }),
-            )
-        })
-        .into_any_element()
 }
 
 impl Focusable for HouseholdView {
@@ -449,42 +541,39 @@ impl Focusable for HouseholdView {
 }
 
 impl Render for HouseholdView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let content = if self.signed_in() {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = self.theme.palette;
+        let phone = window.viewport_size().width < px(size::TABLET_FROM);
+        let content = if !self.signed_in() {
+            self.login_screen(cx)
+        } else if phone {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(self.content(true, cx))
+                .child(self.tab_bar())
+                .into_any_element()
+        } else {
             div()
                 .size_full()
                 .flex()
                 .child(self.sidebar())
-                .child(self.conversation(cx))
+                .child(self.content(false, cx))
                 .into_any_element()
-        } else {
-            self.login_screen(cx)
         };
         div()
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|_, _: &FocusNext, window, cx| window.focus_next(cx)))
+            .on_action(cx.listener(|_, _: &FocusPrevious, window, cx| window.focus_prev(cx)))
+            .on_action(cx.listener(|this, _: &ScrollUp, _, cx| this.scroll_by(-1., cx)))
+            .on_action(cx.listener(|this, _: &ScrollDown, _, cx| this.scroll_by(1., cx)))
             .size_full()
-            .bg(rgb(BACKGROUND))
-            .text_color(rgb(TEXT))
+            .font_family(tokens::BODY.family)
+            .text_size(px(tokens::BODY.size))
+            .line_height(px(tokens::BODY.line))
+            .bg(rgb(palette.paper))
+            .text_color(rgb(palette.ink))
             .child(content)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::splice;
-
-    fn check(old: &[u8], new: &[u8], expected: Option<(std::ops::Range<usize>, usize)>) {
-        assert_eq!(splice(old, new), expected, "{old:?} -> {new:?}");
-    }
-
-    #[test]
-    fn replaces_only_what_changed() {
-        check(&[], &[], None);
-        check(&[1, 2], &[1, 2], None);
-        check(&[1, 2], &[1, 2, 3], Some((2..2, 1)));
-        check(&[2, 3], &[1, 2, 3], Some((0..0, 1)));
-        check(&[1, 2, 3], &[1, 9, 3], Some((1..2, 1)));
-        check(&[1, 2, 3], &[], Some((0..3, 0)));
-        check(&[1, 1], &[1, 1, 1], Some((2..2, 1)));
     }
 }

@@ -9,11 +9,15 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod gallery;
 mod keychain;
 mod options;
 mod text_input;
+mod theme;
+mod ui;
 mod view;
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use anyhow::Context as _;
@@ -36,8 +40,14 @@ fn main() -> anyhow::Result<()> {
     let runtime = NativeRuntime::new().context("starting the async runtime")?;
     let core = Arc::new(start_core(&options, &runtime)?);
 
-    gpui_platform::application().run(move |cx: &mut App| {
+    let app = gpui_platform::application().with_assets(theme::Icons);
+    app.run(move |cx: &mut App| {
+        let fonts = theme::tokens::FONTS.iter().map(|&f| Cow::Borrowed(f));
+        if let Err(error) = cx.text_system().add_fonts(fonts.collect()) {
+            tracing::error!(%error, "could not load the fonts; using the system's");
+        }
         cx.bind_keys(text_input::key_bindings());
+        cx.bind_keys(view::key_bindings());
         cx.on_action(|_: &text_input::Quit, cx| cx.quit());
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -49,7 +59,7 @@ fn main() -> anyhow::Result<()> {
         let bounds = Bounds::centered(None, size(px(900.), px(640.)), cx);
         let window = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(520.), px(360.))),
+            window_min_size: Some(size(px(360.), px(480.))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Household".into()),
                 ..Default::default()

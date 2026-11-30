@@ -77,6 +77,7 @@ pub fn android(release: bool) -> Result<()> {
     run(&mut build)?;
 
     generate(&host_library()?, "kotlin", &app.join("app/src/main/java"))?;
+    design_gen::Tokens::load(&root())?.write_android(&root())?;
 
     let wrapper = app.join(if cfg!(windows) {
         "gradlew.bat"
@@ -138,6 +139,8 @@ pub fn ios(release: bool) -> Result<()> {
         fs::rename(swift.join(from), headers.join(to))
             .with_context(|| format!("uniffi-bindgen did not produce {from}"))?;
     }
+
+    design_gen::Tokens::load(&root())?.write_ios(&root())?;
 
     let framework = generated.join("HouseholdCoreFFI.xcframework");
     let mut package = command("xcodebuild");

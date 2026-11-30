@@ -15,6 +15,7 @@ use crate::tools::{cargo, run};
 const HELP: &str = "\
 Usage: cargo xtask <task> [--release]
 
+  design     generate web, Android and iOS code from design/tokens.json
   ci         dependency rules, format check, clippy and tests, as run by CI
   rules      check the dependency rules only
   wasm       build ffi-web and generate its JavaScript bindings
@@ -47,6 +48,7 @@ fn task() -> Result<()> {
     match task.as_str() {
         "ci" => ci(),
         "rules" => rules::check(),
+        "design" => design(),
         "wasm" => web::wasm(release),
         "web" => web::bundle(),
         "bindings" => mobile::bindings(),
@@ -58,6 +60,16 @@ fn task() -> Result<()> {
         }
         other => bail!("unknown task {other}\n{HELP}"),
     }
+}
+
+/// Writes every generated design file. The desktop app generates its own in
+/// its build script.
+fn design() -> Result<()> {
+    let root = tools::root();
+    let tokens = design_gen::Tokens::load(&root)?;
+    tokens.write_web(&root)?;
+    tokens.write_android(&root)?;
+    tokens.write_ios(&root)
 }
 
 fn ci() -> Result<()> {

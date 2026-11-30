@@ -2,47 +2,188 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Household</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body data-layout="phone">
     <main id="login" hidden>
-      <form id="login-form">
-        <h1>Household</h1>
-        <label for="username">User name</label>
-        <input id="username" name="username" autocomplete="username" maxlength="32" required />
-        <button id="login-button" type="submit">Sign in</button>
-        <p id="login-error" class="error" role="alert"></p>
+      <form id="login-form" class="card stack">
+        <h1 class="text-title">Household</h1>
+        <label class="field">
+          <span class="text-label">User name</span>
+          <input id="username" name="username" autocomplete="username" maxlength="32" required />
+        </label>
+        <button id="login-button" class="btn" type="submit">Sign in</button>
+        <p id="login-error" class="field-error text-label" role="alert"></p>
       </form>
     </main>
 
-    <main id="chat" hidden>
-      <nav>
-        <ul id="channels"></ul>
-        <footer>
+    <div id="shell" hidden>
+      <nav id="sidebar" aria-label="Areas">
+        <strong class="text-item">Household</strong>
+        <ul>
+          <li><button type="button" data-to="today"><svg data-icon="today"></svg>Today</button></li>
+          <li><button type="button" data-to="kitchen"><svg data-icon="kitchen"></svg>Kitchen</button></li>
+          <li><button type="button" data-to="money"><svg data-icon="money"></svg>Money</button></li>
+          <li><button type="button" data-to="home"><svg data-icon="home"></svg>Home</button></li>
+        </ul>
+        <ul class="secondary">
+          <li><button type="button" data-to="settings"><svg data-icon="settings"></svg>Settings</button></li>
+        </ul>
+        <footer class="text-meta">
           <strong id="me"></strong>
           <span id="status" role="status"></span>
-          <button id="logout" type="button">Sign out</button>
         </footer>
       </nav>
-      <section>
+
+      <main id="content">
         <header>
-          <h2 id="title"></h2>
-          <span id="loading" hidden>Loading…</span>
-          <button id="older" type="button" hidden>Load older</button>
+          <button id="back" type="button" class="icon-btn" aria-label="Back to settings" data-to="settings" hidden>
+            <svg data-icon="back"></svg>
+          </button>
+          <h1 id="heading" tabindex="-1"></h1>
+          <button id="open-settings" type="button" class="icon-btn" aria-label="Settings" data-to="settings">
+            <svg data-icon="settings"></svg>
+          </button>
         </header>
-        <ol id="messages" aria-live="polite"></ol>
-        <button id="newest" type="button" hidden>Jump to newest</button>
-        <p id="error" class="error" role="alert" hidden>
-          <span></span> <button type="button">Dismiss</button>
+
+        <p id="error" class="field-error text-label" role="alert" hidden>
+          <svg data-icon="warn"></svg><span></span>
+          <button type="button" class="btn quiet small">Dismiss</button>
         </p>
-        <form id="composer">
-          <input id="draft" aria-label="Message" autocomplete="off" />
-          <button type="submit">Send</button>
-        </form>
-      </section>
-    </main>
+
+        <section data-screen="today" hidden>
+          <div class="card flat stack">
+            <p class="text-item">Nothing for today yet</p>
+            <p class="text-note">Things that are due will show up here. No feature adds any yet.</p>
+          </div>
+        </section>
+        <section data-screen="kitchen" hidden>
+          <div class="card flat stack">
+            <p class="text-item">The kitchen is empty</p>
+            <p class="text-note">Recipes, meal plans and shopping are not built yet.</p>
+          </div>
+        </section>
+        <section data-screen="money" hidden>
+          <div class="card flat stack">
+            <p class="text-item">No money matters yet</p>
+            <p class="text-note">Expenses, budgets and bills are not built yet.</p>
+          </div>
+        </section>
+        <section data-screen="home" hidden>
+          <div class="card flat stack">
+            <p class="text-item">Nothing at home yet</p>
+            <p class="text-note">Tasks, the calendar and notes are not built yet.</p>
+          </div>
+        </section>
+
+        <section data-screen="settings" hidden>
+          <div class="card stack">
+            <h2 class="text-label" id="appearance-label">Appearance</h2>
+            <div class="segments" role="group" aria-labelledby="appearance-label">
+              <button type="button" data-appearance="system">System</button>
+              <button type="button" data-appearance="light">Light</button>
+              <button type="button" data-appearance="dark">Dark</button>
+            </div>
+            <p class="text-meta">Saved on this device.</p>
+          </div>
+          <div class="card stack">
+            <h2 class="text-label">More</h2>
+            <div class="wrap">
+              <button type="button" class="btn outline" data-to="components">Design components</button>
+              <button id="logout" type="button" class="btn quiet">Sign out</button>
+            </div>
+            <p class="text-meta">
+              Fonts: <a href="/licences/newsreader-OFL.txt">Newsreader licence</a>,
+              <a href="/licences/figtree-OFL.txt">Figtree licence</a>
+            </p>
+          </div>
+        </section>
+
+        <section data-screen="components" hidden>
+          <p class="text-note">Examples only. Nothing here is saved.</p>
+          <div class="card stack">
+            <h2 class="text-label">Buttons</h2>
+            <div class="wrap">
+              <button type="button" class="btn">Solid</button>
+              <button type="button" class="btn quiet">Quiet</button>
+              <button type="button" class="btn outline">Outline</button>
+              <button type="button" class="btn outline small">Small</button>
+              <button type="button" class="btn" disabled>Disabled: example only</button>
+              <button type="button" class="icon-btn" aria-label="Add"><svg data-icon="plus"></svg></button>
+            </div>
+            <h2 class="text-label" id="range-label">Segmented control</h2>
+            <div class="segments" role="group" aria-labelledby="range-label" data-single>
+              <button type="button" aria-pressed="true">Week</button>
+              <button type="button" aria-pressed="false">Month</button>
+              <button type="button" aria-pressed="false">Year</button>
+            </div>
+            <h2 class="text-label" id="week-label">Week strip</h2>
+            <div class="week" role="group" aria-labelledby="week-label" data-single>
+              <button type="button" aria-pressed="true"><span>Mon</span><b>1</b></button>
+              <button type="button" aria-pressed="false"><span>Tue</span><b>2</b></button>
+              <button type="button" aria-pressed="false"><span>Wed</span><b>3</b></button>
+              <button type="button" aria-pressed="false"><span>Thu</span><b>4</b></button>
+              <button type="button" aria-pressed="false"><span>Fri</span><b>5</b></button>
+              <button type="button" aria-pressed="false"><span>Sat</span><b>6</b></button>
+              <button type="button" aria-pressed="false"><span>Sun</span><b>7</b></button>
+            </div>
+          </div>
+          <div class="card stack">
+            <h2 class="text-label">Area chips</h2>
+            <div class="wrap">
+              <span class="chip recipes"><svg data-icon="recipes"></svg>Recipes</span>
+              <span class="chip cooking"><svg data-icon="kitchen"></svg>Cooking</span>
+              <span class="chip money"><svg data-icon="money"></svg>Money</span>
+              <span class="chip home"><svg data-icon="home"></svg>Home</span>
+            </div>
+            <h2 class="text-label">Checklist</h2>
+            <ul>
+              <li><button type="button" class="check" role="checkbox" aria-checked="true"><span class="box"><svg data-icon="tick"></svg></span><span class="what">Oat milk</span><span class="text-meta">2 l</span></button></li>
+              <li><button type="button" class="check" role="checkbox" aria-checked="false"><span class="box"><svg data-icon="tick"></svg></span><span class="what">Lemons</span><span class="text-meta">4</span></button></li>
+            </ul>
+            <h2 class="text-label" id="meter-label">Meter</h2>
+            <div class="meter money" role="meter" aria-labelledby="meter-label" aria-valuemin="0" aria-valuemax="450" aria-valuenow="286" aria-valuetext="286 of 450"><i style="width: 64%"></i></div>
+            <p class="text-meta">286 of 450</p>
+          </div>
+          <div class="card stack">
+            <label class="field">
+              <span class="text-label">Recipe name</span>
+              <input value="Lemon orzo" />
+            </label>
+            <label class="field bad">
+              <span class="text-label">Amount</span>
+              <input value="12,x" aria-invalid="true" aria-describedby="amount-error" />
+              <span class="field-error text-label" id="amount-error"><svg data-icon="warn"></svg>Enter a number, like 12,50</span>
+            </label>
+          </div>
+          <div class="pebble home">
+            <span class="token">6<small>weeks</small></span>
+            <span class="chip home"><svg data-icon="home"></svg>Home</span>
+            <p class="text-item">Water the plants</p>
+            <p class="text-note">every Friday</p>
+            <button type="button" class="btn quiet small">Done</button>
+          </div>
+          <aside class="hint" id="hint" aria-label="Suggestion">
+            <span class="text-label"><svg data-icon="idea"></svg>Suggestion</span>
+            <p class="text-item">Thursday is free.</p>
+            <div class="wrap">
+              <button type="button" class="btn small">Show me</button>
+              <button type="button" class="btn outline small" id="hint-dismiss">Not now</button>
+            </div>
+          </aside>
+        </section>
+
+      </main>
+
+      <nav id="tabbar" aria-label="Areas">
+        <button type="button" data-to="today"><span><svg data-icon="today"></svg></span>Today</button>
+        <button type="button" data-to="kitchen"><span><svg data-icon="kitchen"></svg></span>Kitchen</button>
+        <button type="button" data-to="money"><span><svg data-icon="money"></svg></span>Money</button>
+        <button type="button" data-to="home"><span><svg data-icon="home"></svg></span>Home</button>
+      </nav>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
