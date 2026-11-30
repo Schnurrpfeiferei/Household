@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiesel design system</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap">
+<style>
+/* ---------- tokens ---------- */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --paper: #f5f2eb;
+  --surface: #fffdf9;
+  --sunken: #ebe6dc;
+  --ink: #1d1b18;
+  --ink-soft: #5c574e;
+  --line: #ddd6c8;
+  --control: #857d6f;
+  --inverse: #1d1b18;
+  --on-inverse: #fbf8f1;
+  --focus: #2457c5;
+  --recipes: #a63a1e;   --recipes-wash: #f9ddd2;
+  --cooking: #7d5200;   --cooking-wash: #fae7b5;
+  --money: #2f6143;     --money-wash: #d8e8d8;
+  --home: #6a3f8f;      --home-wash: #e9dcf3;
+  --danger: #a3202a;
+  --shadow: 0 1px 2px rgb(60 45 20 / .06), 0 10px 28px rgb(60 45 20 / .09);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #151411;
+  --surface: #211f1b;
+  --sunken: #0e0d0b;
+  --ink: #f3efe6;
+  --ink-soft: #b4ad9f;
+  --line: #37342d;
+  --control: #847d70;
+  --inverse: #f3efe6;
+  --on-inverse: #1d1b18;
+  --focus: #8db1ff;
+  --recipes: #ff9d80;   --recipes-wash: #43231a;
+  --cooking: #f2c45c;   --cooking-wash: #3d2f0c;
+  --money: #94cfa5;     --money-wash: #1c3426;
+  --home: #cba6ee;      --home-wash: #332544;
+  --danger: #ff8d93;
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 10px 28px rgb(0 0 0 / .35);
+}
+:root {
+  --font-voice: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-ui: "Figtree", system-ui, sans-serif;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --r-s: 10px; --r-m: 18px; --r-l: 28px; --r-pill: 999px;
+  /* pebble: four different corners (top-left, top-right, bottom-right, bottom-left) */
+  --r-pebble: 52px 40px 56px 36px;
+  --ease: cubic-bezier(.2,.8,.2,1);
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.45 var(--font-ui); }
+h1,h2,h3,h4,p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+ul { list-style: none; margin: 0; padding: 0; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+.display { font: 400 40px/1.08 var(--font-voice); letter-spacing: -.015em; }
+.title   { font: 500 26px/1.15 var(--font-voice); letter-spacing: -.01em; }
+.item    { font: 500 20px/1.25 var(--font-voice); }
+.voice-note { font: italic 400 15px/1.4 var(--font-voice); color: var(--ink-soft); }
+.label   { font: 600 13px/1.3 var(--font-ui); }
+.meta    { font: 500 12.5px/1.35 var(--font-ui); color: var(--ink-soft); }
+em { font-style: italic; }
+
+/* ---------- components ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 20px; border-radius: var(--r-pill); border: 1.5px solid transparent; font-weight: 600; background: var(--inverse); color: var(--on-inverse); transition: transform .12s var(--ease); }
+.btn:active { transform: scale(.97); }
+.btn.quiet { background: var(--sunken); color: var(--ink); }
+.btn.outline { background: transparent; color: var(--ink); border-color: var(--control); }
+.btn.small { min-height: 34px; padding: 0 14px; font-size: 13px; }
+.btn:disabled { background: transparent; color: var(--ink-soft); border: 1.5px dashed var(--control); cursor: not-allowed; }
+.icon-btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 0; background: var(--surface); box-shadow: var(--shadow); color: var(--ink); flex: none; }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: var(--r-pill); font: 600 12.5px/1.4 var(--font-ui); background: var(--sunken); color: var(--ink); white-space: nowrap; }
+.chip svg.i { width: 14px; height: 14px; }
+.recipes { --area: var(--recipes); --wash: var(--recipes-wash); }
+.cooking { --area: var(--cooking); --wash: var(--cooking-wash); }
+.money   { --area: var(--money);   --wash: var(--money-wash); }
+.home    { --area: var(--home);    --wash: var(--home-wash); }
+.chip.area { background: var(--wash); color: var(--area); }
+
+.card { background: var(--surface); border-radius: var(--r-l); padding: var(--s5); box-shadow: var(--shadow); }
+.card.flat { box-shadow: none; border: 1px solid var(--line); }
+.card.wash { background: var(--wash); box-shadow: none; }
+.pebble { position: relative; background: var(--surface); border-radius: var(--r-pebble); box-shadow: var(--shadow); padding: var(--s6) var(--s5) var(--s5); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.pebble > .token { position: absolute; top: -10px; right: -4px; }
+.token { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 52px; min-height: 52px; padding: 4px 8px; border-radius: 22px 18px 24px 16px; background: var(--wash); color: var(--area); font: 700 17px/1 var(--font-ui); box-shadow: var(--shadow); }
+.token small { font: 600 10.5px/1.2 var(--font-ui); margin-top: 2px; }
+
+.check { display: flex; align-items: center; gap: var(--s3); min-height: 48px; width: 100%; padding: 6px 2px; background: none; border: 0; text-align: left; border-bottom: 1px solid var(--line); }
+li:last-child > .check { border-bottom: 0; }
+.check .box { width: 24px; height: 24px; border-radius: 10px 8px 11px 7px; border: 1.5px solid var(--control); display: grid; place-items: center; flex: none; }
+.check .box svg { opacity: 0; width: 16px; height: 16px; }
+.check[aria-pressed="true"] .box { background: var(--inverse); border-color: var(--inverse); color: var(--on-inverse); }
+.check[aria-pressed="true"] .box svg { opacity: 1; }
+.check[aria-pressed="true"] .what { text-decoration: line-through; color: var(--ink-soft); }
+.check .what { flex: 1; }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field input { min-height: 46px; padding: 0 14px; border-radius: var(--r-s); border: 1.5px solid var(--control); background: var(--surface); width: 100%; }
+.field.bad input { border-color: var(--danger); border-width: 2px; }
+.field .err { color: var(--danger); font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+.field .err svg.i { width: 16px; height: 16px; }
+
+.sentence { font: 400 25px/1.75 var(--font-voice); }
+.blank { font: inherit; font-weight: 500; background: var(--wash); color: var(--area); border: 0; border-bottom: 2px solid currentColor; border-radius: 8px 8px 2px 2px; padding: 0 8px; }
+
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--sunken); border-radius: var(--r-pill); }
+.seg button { border: 0; background: none; min-height: 36px; padding: 0 14px; border-radius: var(--r-pill); font-weight: 600; font-size: 13px; color: var(--ink-soft); }
+.seg button[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); }
+
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.day { border: 0; background: none; padding: 6px 0; border-radius: var(--r-pill); display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; }
+.day span { font: 600 11px/1.3 var(--font-ui); color: var(--ink-soft); }
+.day b { font: 500 17px/1.2 var(--font-voice); }
+.day[aria-pressed="true"] { background: var(--inverse); color: var(--on-inverse); }
+.day[aria-pressed="true"] span { color: var(--on-inverse); }
+
+.hint { background: var(--inverse); color: var(--on-inverse); border-radius: var(--r-m); padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); box-shadow: var(--shadow); }
+.hint .kicker { font: 600 12px/1 var(--font-ui); display: flex; align-items: center; gap: 6px; }
+.hint p.item { font-size: 18px; }
+.hint .btn { background: var(--on-inverse); color: var(--inverse); }
+.hint .btn.outline { background: transparent; color: var(--on-inverse); border-color: currentColor; }
+.hint :focus-visible { outline-color: var(--on-inverse); }
+
+.meter { height: 10px; border-radius: var(--r-pill); background: var(--sunken); overflow: hidden; border: 1px solid var(--line); }
+.meter i { display: block; height: 100%; background: var(--area); border-radius: inherit; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.stack { display: flex; flex-direction: column; gap: var(--s3); }
+.wrap { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--home-wash); color: var(--home); display: grid; place-items: center; font: 700 13px var(--font-ui); border: 2px solid var(--surface); flex: none; }
+.avatars { display: flex; } .avatars .avatar + .avatar { margin-left: -8px; }
+.avatar.b { background: var(--money-wash); color: var(--money); }
+.avatar.c { background: var(--cooking-wash); color: var(--cooking); }
+
+.tabbar { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding: 6px 8px 22px; }
+.tab { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 600 11.5px var(--font-ui); color: var(--ink-soft); padding: 4px 0; }
+.tab .ic { padding: 4px 16px; border-radius: var(--r-pill); display: grid; }
+.tab[aria-current="page"] { color: var(--ink); }
+.tab[aria-current="page"] .ic { background: var(--inverse); color: var(--on-inverse); }
+
+/* ---------- page ---------- */
+.page { max-width: 1160px; margin: 0 auto; padding: var(--s6) var(--s4) var(--s8); display: flex; flex-direction: column; gap: var(--s8); }
+.page > section { display: flex; flex-direction: column; gap: var(--s5); }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); flex-wrap: wrap; }
+.grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.swatches { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.swatch { border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--surface); }
+.swatch .c { height: 64px; display: grid; place-items: center; font: 500 22px var(--font-voice); }
+.swatch .t { padding: var(--s2) var(--s3); }
+.shape { height: 92px; background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; }
+
+/* ---------- phone ---------- */
+.phones { display: flex; gap: var(--s6); flex-wrap: wrap; justify-content: center; }
+figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s3); max-width: 100%; }
+.phone { width: 390px; max-width: 100%; height: 800px; background: var(--paper); border: 9px solid #0b0a09; border-radius: 52px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow); }
+.status { display: flex; justify-content: space-between; padding: 14px 28px 6px; font: 700 13px var(--font-ui); }
+.screen { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3) var(--s4) var(--s5); display: flex; flex-direction: column; gap: var(--s4); scrollbar-width: none; }
+.screen > * { flex: none; }
+.sheet { margin-top: auto; background: var(--surface); border-radius: 32px 32px 0 0; padding: var(--s4) var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s4); box-shadow: var(--shadow); }
+.grab { width: 40px; height: 5px; border-radius: 5px; background: var(--line); align-self: center; }
+
+/* ---------- desktop ---------- */
+.desk-fit { width: 100%; overflow: hidden; }
+.desk { width: 1280px; height: 820px; transform-origin: top left; background: var(--paper); border: 1px solid var(--control); border-radius: 16px; overflow: hidden; display: grid; grid-template-rows: 38px 1fr; box-shadow: var(--shadow); }
+.titlebar { display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--sunken); border-bottom: 1px solid var(--line); }
+.titlebar i { width: 11px; height: 11px; border-radius: 50%; background: var(--control); }
+.titlebar span { margin-left: auto; margin-right: auto; }
+.app { display: grid; grid-template-columns: 232px 1fr 340px; min-height: 0; }
+.side { padding: var(--s4) var(--s3); background: var(--sunken); display: flex; flex-direction: column; gap: var(--s5); }
+.nav button { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: none; font-weight: 600; color: var(--ink-soft); }
+.nav button[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.nav .n { margin-left: auto; font-size: 12px; }
+.main, .aside { overflow-y: auto; padding: var(--s5) var(--s6); display: flex; flex-direction: column; gap: var(--s5); }
+.main > *, .aside > * { flex: none; }
+.aside { padding: var(--s5); border-left: 1px solid var(--line); }
+.stones { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s5); padding-top: 10px; }
+.kbd { font: 600 11px var(--font-ui); border: 1px solid var(--control); border-radius: 6px; padding: 1px 6px; color: var(--ink-soft); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- Icons drawn for this file. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="today" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></symbol>
+  <symbol id="recipes" viewBox="0 0 24 24"><path d="M12 6c-2-1.6-5-1.8-8-1v13c3-.8 6-.6 8 1 2-1.6 5-1.8 8-1V5c-3-.8-6-.6-8 1Zm0 0v13"/></symbol>
+  <symbol id="cooking" viewBox="0 0 24 24"><path d="M5 10h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Zm-2 0h18M9 6.5c0-1 1-1 1-2.5M14 6.5c0-1 1-1 1-2.5"/></symbol>
+  <symbol id="money" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3.5 11 8.5-7 8.5 7M6 10v9.5h12V10M10 19.5v-5h4v5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="idea" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.4.3.5.8.5 1.3v.3h6v-.3c0-.5.1-1 .5-1.3A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4ZM12 10v4M12 17.2v.1"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+</svg>
+
+<div class="page">
+
+<header class="top">
+  <div class="stack" style="max-width:640px">
+    <h1 class="display">Kiesel, <em>a design system</em> for a calm household</h1>
+    <p class="meta">Draft 1. Names and numbers in the examples are made up; none of these features exist yet.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Theme">
+    <button data-set-theme="light" aria-pressed="true">Light</button>
+    <button data-set-theme="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+
+<section aria-labelledby="h-principles">
+  <h2 id="h-principles" class="title">Principles</h2>
+  <div class="grid">
+    <div class="card flat stack"><h3 class="item">Paper, not panels</h3><p>Warm background, few borders, lots of room. One thing per surface.</p></div>
+    <div class="card flat stack"><h3 class="item">Two voices</h3><p>The serif says <em>what</em> (a meal, a chore). The sans says <em>how</em> (labels, buttons, numbers).</p></div>
+    <div class="card flat stack"><h3 class="item">Soft, then solid</h3><p>Content sits on soft pebbles. The one main action is solid ink.</p></div>
+    <div class="card flat stack"><h3 class="item">Colour names the area</h3><p>Four hues for four areas, always with an icon or a word.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-colour">
+  <h2 id="h-colour" class="title">Colour</h2>
+  <p class="meta">Contrast ratios are computed from the live tokens of the selected theme.</p>
+  <div class="swatches" id="swatches"></div>
+</section>
+
+<section aria-labelledby="h-type">
+  <h2 id="h-type" class="title">Type</h2>
+  <div class="card stack" style="gap:20px">
+    <div><p class="display">What's for dinner, <em>Sam?</em></p><p class="meta">display · Newsreader 400 · 40/43</p></div>
+    <div><p class="title">This week at home</p><p class="meta">title · Newsreader 500 · 26/30</p></div>
+    <div><p class="item">Water the balcony plants</p><p class="meta">item · Newsreader 500 · 20/25</p></div>
+    <div><p>Soak the beans overnight and drain them before cooking.</p><p class="meta">body · Figtree 400 · 15/22</p></div>
+    <div><p class="label">Add to shopping list</p><p class="meta">label · Figtree 600 · 13/17</p></div>
+    <div><p class="meta">meta · Figtree 500 · 12.5/17 · 35 min · serves 4</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-shape">
+  <h2 id="h-shape" class="title">Shape, space, depth</h2>
+  <div class="grid">
+    <div class="shape" style="border-radius:var(--r-s)"><span class="label">small 10 · inputs</span></div>
+    <div class="shape" style="border-radius:var(--r-m)"><span class="label">medium 18 · hints</span></div>
+    <div class="shape" style="border-radius:var(--r-l)"><span class="label">large 28 · cards</span></div>
+    <div class="shape" style="border-radius:var(--r-pebble)"><span class="label">pebble 52 40 56 36</span></div>
+  </div>
+  <p class="meta">Spacing: 4, 8, 12, 16, 24, 32, 48, 64. Depth: flat (1 px line) or lifted (one soft shadow). Motion: 120 ms for presses, 240 ms for sheets, none when reduced motion is set.</p>
+</section>
+
+<section aria-labelledby="h-comp">
+  <h2 id="h-comp" class="title">Components</h2>
+  <div class="grid">
+    <div class="card stack">
+      <h3 class="label">Buttons</h3>
+      <div class="wrap"><button class="btn">Start cooking</button><button class="btn quiet">Later</button></div>
+      <div class="wrap"><button class="btn outline">Edit</button><button class="btn" disabled>Syncing…</button><button class="icon-btn" aria-label="Add"><svg class="i"><use href="#plus"/></svg></button></div>
+      <h3 class="label">Segmented control</h3>
+      <div><div class="seg" role="group" aria-label="Range"><button aria-pressed="true">Week</button><button aria-pressed="false">Month</button><button aria-pressed="false">Year</button></div></div>
+    </div>
+    <div class="card stack">
+      <h3 class="label">Area chips</h3>
+      <div class="wrap">
+        <span class="chip area recipes"><svg class="i"><use href="#recipes"/></svg>Recipes</span>
+        <span class="chip area cooking"><svg class="i"><use href="#cooking"/></svg>Cooking</span>
+        <span class="chip area money"><svg class="i"><use href="#money"/></svg>Money</span>
+        <span class="chip area home"><svg class="i"><use href="#home"/></svg>Home</span>
+      </div>
+      <h3 class="label">Checklist</h3>
+      <ul>
+        <li><button class="check" aria-pressed="true"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Oat milk</span><span class="meta">2 l</span></button></li>
+        <li><button class="check" aria-pressed="false"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Lemons</span><span class="meta">4</span></button></li>
+      </ul>
+    </div>
+    <div class="card stack">
+      <h3 class="label">Fields</h3>
+      <label class="field"><span class="label">Recipe name</span><input value="Lemon orzo"></label>
+      <label class="field bad"><span class="label">Amount</span><input value="12,x" aria-invalid="true" aria-describedby="amt-err"><span class="err" id="amt-err"><svg class="i"><use href="#warn"/></svg>Enter a number, like 12,50</span></label>
+    </div>
+    <div class="pebble home">
+      <span class="token">6<small>weeks</small></span>
+      <button class="btn quiet small">Done</button>
+      <p class="item">Water the plants</p>
+      <p class="voice-note">every Friday, Sam's turn</p>
+    </div>
+    <div class="hint">
+      <span class="kicker"><svg class="i"><use href="#idea"/></svg>Suggestion</span>
+      <p class="item">The spinach is a week old. Use it tonight?</p>
+      <div class="wrap"><button class="btn small">See recipes</button><button class="btn outline small">Not now</button></div>
+    </div>
+    <div class="card stack money">
+      <div class="row"><h3 class="label">Groceries</h3><span class="chip area money">on track</span></div>
+      <p class="title">€286 <span class="meta">of €450</span></p>
+      <div class="meter" role="meter" aria-label="Groceries budget used" aria-valuemin="0" aria-valuemax="450" aria-valuenow="286"><i style="width:64%"></i></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-mobile">
+  <h2 id="h-mobile" class="title">On mobile</h2>
+  <div class="phones">
+
+    <figure>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>Today</span></div>
+        <div class="screen">
+          <div class="row"><div class="avatars"><span class="avatar">SA</span><span class="avatar b">JO</span><span class="avatar c">MI</span></div><button class="icon-btn" aria-label="Add something"><svg class="i"><use href="#plus"/></svg></button></div>
+          <h3 class="display" style="font-size:33px">Tonight it's <em>lemon orzo.</em></h3>
+          <div class="week" role="group" aria-label="Day">
+            <button class="day" aria-pressed="true"><span>Mon</span><b>30</b></button>
+            <button class="day" aria-pressed="false"><span>Tue</span><b>1</b></button>
+            <button class="day" aria-pressed="false"><span>Wed</span><b>2</b></button>
+            <button class="day" aria-pressed="false"><span>Thu</span><b>3</b></button>
+            <button class="day" aria-pressed="false"><span>Fri</span><b>4</b></button>
+            <button class="day" aria-pressed="false"><span>Sat</span><b>5</b></button>
+            <button class="day" aria-pressed="false"><span>Sun</span><b>6</b></button>
+          </div>
+          <div class="pebble cooking" style="margin-top:8px">
+            <span class="token">35<small>min</small></span>
+            <span class="chip area cooking"><svg class="i"><use href="#cooking"/></svg>Dinner · 19:00</span>
+            <p class="title">Lemon orzo with spinach</p>
+            <p class="voice-note">Jo is cooking for three</p>
+            <button class="btn">Start cooking</button>
+          </div>
+          <div class="pebble home">
+            <span class="token">6<small>weeks</small></span>
+            <span class="chip area home"><svg class="i"><use href="#home"/></svg>Chore</span>
+            <p class="item">Take out the paper bin</p>
+            <p class="voice-note">before 20:00, your turn</p>
+            <button class="btn quiet small">Mark done</button>
+          </div>
+          <div class="card wash money row"><div><p class="item">Internet bill</p><p class="meta">Due Wednesday · €39.90</p></div><button class="btn small">Paid</button></div>
+        </div>
+        <nav class="tabbar" aria-label="Areas, phone example">
+          <button class="tab" aria-current="page"><span class="ic"><svg class="i"><use href="#today"/></svg></span>Today</button>
+          <button class="tab"><span class="ic"><svg class="i"><use href="#recipes"/></svg></span>Kitchen</button>
+          <button class="tab"><span class="ic"><svg class="i"><use href="#money"/></svg></span>Money</button>
+          <button class="tab"><span class="ic"><svg class="i"><use href="#home"/></svg></span>Home</button>
+        </nav>
+      </div>
+      <figcaption class="meta">Today: what matters now, as pebbles</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="status"><span>18:55</span><span>Cooking</span></div>
+        <div class="screen">
+          <div class="row"><button class="icon-btn" aria-label="Back"><svg class="i"><use href="#back"/></svg></button><span class="chip area cooking"><svg class="i"><use href="#clock"/></svg>35 min</span></div>
+          <h3 class="display" style="font-size:33px">Lemon orzo <em>with spinach</em></h3>
+          <div class="meter cooking" role="meter" aria-label="Step 2 of 5" aria-valuemin="0" aria-valuemax="5" aria-valuenow="2"><i style="width:40%"></i></div>
+          <div class="card wash cooking stack">
+            <p class="label">Step 2 of 5</p>
+            <p class="title" style="font-weight:400">Toast the orzo in butter until it smells <em>nutty</em>, about three minutes.</p>
+          </div>
+          <div class="card stack">
+            <h4 class="label">For this step</h4>
+            <ul>
+              <li><button class="check" aria-pressed="true"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Butter</span><span class="meta">30 g</span></button></li>
+              <li><button class="check" aria-pressed="false"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Orzo</span><span class="meta">250 g</span></button></li>
+            </ul>
+          </div>
+          <div class="wrap" style="flex-wrap:nowrap;margin-top:auto"><button class="btn quiet">Previous</button><button class="btn" style="flex:1">Next step</button></div>
+        </div>
+      </div>
+      <figcaption class="meta">Cooking: large type, readable from the counter</figcaption>
+    </figure>
+
+    <figure>
+      <div class="phone">
+        <div class="status"><span>9:42</span><span>New chore</span></div>
+        <div style="flex:1;background:var(--sunken);display:flex;flex-direction:column;padding-top:40px;min-height:0">
+          <div class="sheet home">
+            <span class="grab" aria-hidden="true"></span>
+            <div class="row"><h3 class="label">New chore</h3><button class="btn quiet small">Close</button></div>
+            <p class="sentence">Remind <button class="blank">Sam</button> to <button class="blank">water the plants</button> every <button class="blank">Friday</button>, starting <button class="blank">this week</button>.</p>
+            <p class="voice-note">Tap an underlined part to change it.</p>
+            <div class="hint">
+              <span class="kicker"><svg class="i"><use href="#idea"/></svg>Suggestion</span>
+              <p class="item">Sam already has two chores on Friday.</p>
+              <div class="wrap"><button class="btn small">Move to Saturday</button></div>
+            </div>
+            <button class="btn">Add chore</button>
+          </div>
+        </div>
+      </div>
+      <figcaption class="meta">Adding: a sentence instead of a form</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section aria-labelledby="h-desk">
+  <h2 id="h-desk" class="title">On desktop</h2>
+  <div class="desk-fit" id="fit">
+    <div class="desk" id="desk">
+      <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span class="meta">Household</span></div>
+      <div class="app">
+        <div class="side">
+          <div class="row" style="justify-content:flex-start"><div class="avatars"><span class="avatar">SA</span><span class="avatar b">JO</span><span class="avatar c">MI</span></div><span class="label">Flat 3b</span></div>
+          <button class="btn"><svg class="i"><use href="#plus"/></svg>Add <span class="kbd" style="color:inherit">Ctrl N</span></button>
+          <nav class="nav stack" style="gap:4px" aria-label="Areas, desktop example">
+            <button aria-current="page"><svg class="i"><use href="#today"/></svg>Today<span class="n">3</span></button>
+            <button><svg class="i"><use href="#recipes"/></svg>Recipes</button>
+            <button><svg class="i"><use href="#cooking"/></svg>Meal plan</button>
+            <button><svg class="i"><use href="#money"/></svg>Money<span class="n">1</span></button>
+            <button><svg class="i"><use href="#home"/></svg>Home &amp; life</button>
+          </nav>
+          <p class="meta" style="margin-top:auto">● Synced just now</p>
+        </div>
+        <div class="main">
+          <div class="row"><h3 class="display">Good morning, <em>Sam.</em></h3>
+            <div class="seg" role="group" aria-label="View"><button aria-pressed="true">Day</button><button aria-pressed="false">Week</button></div></div>
+          <div class="week" role="group" aria-label="Day">
+            <button class="day" aria-pressed="true"><span>Mon</span><b>30</b></button>
+            <button class="day" aria-pressed="false"><span>Tue</span><b>1</b></button>
+            <button class="day" aria-pressed="false"><span>Wed</span><b>2</b></button>
+            <button class="day" aria-pressed="false"><span>Thu</span><b>3</b></button>
+            <button class="day" aria-pressed="false"><span>Fri</span><b>4</b></button>
+            <button class="day" aria-pressed="false"><span>Sat</span><b>5</b></button>
+            <button class="day" aria-pressed="false"><span>Sun</span><b>6</b></button>
+          </div>
+          <div class="stones">
+            <div class="pebble cooking"><span class="token">35<small>min</small></span><span class="chip area cooking"><svg class="i"><use href="#cooking"/></svg>Dinner</span><p class="item">Lemon orzo with spinach</p><p class="voice-note">Jo cooks at 19:00</p><button class="btn small">Start cooking</button></div>
+            <div class="pebble home"><span class="token">6<small>weeks</small></span><span class="chip area home"><svg class="i"><use href="#home"/></svg>Chore</span><p class="item">Take out the paper bin</p><p class="voice-note">your turn, by 20:00</p><button class="btn quiet small">Mark done</button></div>
+            <div class="pebble money"><span class="token">2<small>days</small></span><span class="chip area money"><svg class="i"><use href="#money"/></svg>Bill</span><p class="item">Internet, €39.90</p><p class="voice-note">due on Wednesday</p><button class="btn quiet small">Mark paid</button></div>
+          </div>
+          <div class="card stack">
+            <div class="row"><h4 class="title">Meals this week</h4><button class="btn outline small">Plan</button></div>
+            <ul>
+              <li class="row" style="min-height:48px;border-bottom:1px solid var(--line)"><span class="label" style="width:40px">Tue</span><span class="item" style="flex:1">Bean stew</span><span class="meta">Mi · 50 min</span></li>
+              <li class="row" style="min-height:48px;border-bottom:1px solid var(--line)"><span class="label" style="width:40px">Wed</span><span class="item" style="flex:1">Leftovers</span><span class="meta">everyone</span></li>
+              <li class="row" style="min-height:48px"><span class="label" style="width:40px">Thu</span><span class="item" style="flex:1;color:var(--ink-soft)"><em>Nothing planned</em></span><button class="btn quiet small">Choose</button></li>
+            </ul>
+          </div>
+        </div>
+        <div class="aside">
+          <div class="card stack">
+            <div class="row"><h4 class="title">Shopping</h4><span class="meta">4 items</span></div>
+            <ul>
+              <li><button class="check" aria-pressed="false"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Spinach</span><span class="meta">200 g</span></button></li>
+              <li><button class="check" aria-pressed="false"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Lemons</span><span class="meta">4</span></button></li>
+              <li><button class="check" aria-pressed="true"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Oat milk</span><span class="meta">2 l</span></button></li>
+              <li><button class="check" aria-pressed="false"><span class="box"><svg class="i"><use href="#tick"/></svg></span><span class="what">Dish soap</span><span class="meta">1</span></button></li>
+            </ul>
+          </div>
+          <div class="card stack money">
+            <div class="row"><h4 class="title">November</h4><span class="chip area money">on track</span></div>
+            <div class="row"><span class="label">Groceries</span><span class="meta">€286 of €450</span></div>
+            <div class="meter" role="meter" aria-label="Groceries budget used" aria-valuemin="0" aria-valuemax="450" aria-valuenow="286"><i style="width:64%"></i></div>
+            <div class="row"><span class="label">Household</span><span class="meta">€72 of €120</span></div>
+            <div class="meter" role="meter" aria-label="Household budget used" aria-valuemin="0" aria-valuemax="120" aria-valuenow="72"><i style="width:60%"></i></div>
+          </div>
+          <div class="hint">
+            <span class="kicker"><svg class="i"><use href="#idea"/></svg>Suggestion</span>
+            <p class="item">Thursday is free. Cook a recipe you saved?</p>
+            <div class="wrap"><button class="btn small">Show me</button><button class="btn outline small">Not now</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+const SWATCHES = [
+  // [token, use, token it is read against]
+  ["paper", "app background", "ink"],
+  ["surface", "cards, pebbles", "ink"],
+  ["sunken", "sidebar, tracks", "ink"],
+  ["ink", "text, main action", "paper"],
+  ["ink-soft", "secondary text", "sunken"],
+  ["control", "control outlines", "surface"],
+  ["recipes-wash", "recipes", "recipes"],
+  ["cooking-wash", "cooking", "cooking"],
+  ["money-wash", "money", "money"],
+  ["home-wash", "home & life", "home"],
+  ["surface", "error text", "danger"],
+];
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+function drawSwatches() {
+  const style = getComputedStyle(document.documentElement);
+  const value = name => style.getPropertyValue("--" + name).trim();
+  document.getElementById("swatches").innerHTML = SWATCHES.map(([bg, use, fg]) =>
+    `<div class="swatch"><div class="c" style="background:var(--${bg});color:var(--${fg})">Aa</div>
+     <div class="t"><p class="label">${bg}</p><p class="meta">${value(bg)}<br>${use}<br>${fg} on it: ${ratio(value(bg), value(fg)).toFixed(1)}:1</p></div></div>`
+  ).join("");
+}
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll("[data-set-theme]").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.setTheme === theme)));
+  drawSwatches();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.setTheme) return setTheme(b.dataset.setTheme);
+  if (b.classList.contains("check")) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+  const group = b.closest(".seg, .week");
+  if (group) group.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+});
+const fit = document.getElementById("fit"), desk = document.getElementById("desk");
+new ResizeObserver(() => {
+  const s = Math.min(1, fit.clientWidth / 1280);
+  desk.style.transform = `scale(${s})`;
+  fit.style.height = 820 * s + "px";
+}).observe(fit);
+setTheme(location.hash === "#dark" || (!location.hash && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+</script>
+</body>
+</html>
