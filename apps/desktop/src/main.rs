@@ -1,0 +1,102 @@
+//! Desktop shell: forwards input to the core and draws its view model.
+//!
+//! ```text
+//! desktop [--server URL] [--user NAME] [--profile NAME] [--ephemeral]
+//! ```
+//!
+//! `--profile` keeps separate settings and a separate saved session, so that
+//! several users can run side by side. `--ephemeral` saves nothing.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod keychain;
+mod options;
+mod text_input;
+mod view;
+
+use std::sync::Arc;
+
+use anyhow::Context as _;
+use app_core::{App as Core, Config, Deps, Event};
+use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use platform::memory::MemoryStore;
+use platform::{Keychain, Storage};
+use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
+use tracing_subscriber::EnvFilter;
+
+use crate::options::Options;
+
+fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn".into()))
+        .init();
+    let options = Options::from_env()?;
+
+    // Kept alive until the UI exits: the core runs on it.
+    let runtime = NativeRuntime::new().context("starting the async runtime")?;
+    let core = Arc::new(start_core(&options, &runtime)?);
+
+    gpui_platform::application().run(move |cx: &mut App| {
+        cx.bind_keys(text_input::key_bindings());
+        cx.on_action(|_: &text_input::Quit, cx| cx.quit());
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+
+        let bounds = Bounds::centered(None, size(px(900.), px(640.)), cx);
+        let window = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(520.), px(360.))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Household".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let opened = cx.open_window(window, |window, cx| {
+            cx.new(|cx| view::HouseholdView::new(core.clone(), window, cx))
+        });
+        if let Err(error) = opened {
+            tracing::error!(%error, "could not open a window");
+            return cx.quit();
+        }
+        cx.activate(true);
+    });
+    Ok(())
+}
+
+fn start_core(options: &Options, runtime: &NativeRuntime) -> anyhow::Result<Core> {
+    let (storage, keychain): (Arc<dyn Storage>, Arc<dyn Keychain>) = if options.ephemeral {
+        let memory = MemoryStore::default();
+        (Arc::new(memory.clone()), Arc::new(memory))
+    } else {
+        let directory = dirs::config_dir()
+            .context("this system has no configuration directory")?
+            .join("schnurrpfeiferei-household");
+        let file = directory.join(format!("{}.json", options.profile));
+        let keychain = keychain::OsKeychain::new(&options.profile);
+        (Arc::new(FileStore::new(file)), Arc::new(keychain))
+    };
+    let core = Core::new(
+        Deps {
+            http: Arc::new(NativeHttp::new()?),
+            socket: Arc::new(NativeSocket),
+            storage,
+            keychain,
+            clock: Arc::new(NativeClock),
+            spawner: Arc::new(runtime.spawner()),
+        },
+        Config::new(&options.server),
+    );
+    core.dispatch(Event::Init);
+    // Ignored if `Init` restored a session.
+    if let Some(username) = &options.user {
+        core.dispatch(Event::Login {
+            username: username.clone(),
+        });
+    }
+    Ok(core)
+}

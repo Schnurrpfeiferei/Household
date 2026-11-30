@@ -1,0 +1,27 @@
+# Local development only: the password and the user-name-only sign-in are not
+# fit for any shared network, so every port is bound to loopback.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: household
+      POSTGRES_PASSWORD: household
+      POSTGRES_DB: household
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "household"]
+      interval: 2s
+      retries: 30
+
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    environment:
+      DATABASE_URL: postgres://household:household@postgres:5432/household
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy

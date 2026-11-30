@@ -1,0 +1,65 @@
+// The JSON that crosses the wasm boundary. It mirrors `Event` and `ViewModel`
+// in crates/core; the core test `json_shape_matches_the_web_types` pins them.
+
+export type ConnectionState =
+  | { kind: "logged_out" }
+  | { kind: "signing_in" }
+  | { kind: "connecting" }
+  | { kind: "online" }
+  | { kind: "reconnecting"; attempt: number }
+  | { kind: "offline" }
+  | { kind: "update_required" };
+
+export interface UserRow {
+  id: number;
+  name: string;
+}
+
+export interface ChannelRow {
+  id: number;
+  name: string;
+  selected: boolean;
+  unread: number;
+}
+
+export type DeliveryStatus = "sent" | "sending" | "failed";
+
+export interface MessageRow {
+  key: string;
+  author: string;
+  text: string;
+  sent_at_ms: number;
+  mine: boolean;
+  status: DeliveryStatus;
+  seq: number | null;
+}
+
+export interface ViewModel {
+  connection: ConnectionState;
+  me: UserRow | null;
+  last_username: string;
+  channels: ChannelRow[];
+  selected_channel: number | null;
+  messages: MessageRow[];
+  has_older: boolean;
+  has_newer: boolean;
+  loading: boolean;
+  draft: string;
+  draft_revision: number;
+  error: string | null;
+}
+
+export type Event =
+  | { type: "init" }
+  | { type: "login"; username: string }
+  | { type: "logout" }
+  | { type: "select_channel"; channel: number }
+  | { type: "set_draft"; text: string }
+  | { type: "send_message"; channel: number; text: string }
+  | { type: "retry_message"; nonce: string }
+  | { type: "discard_message"; nonce: string }
+  | { type: "load_older" }
+  | { type: "set_window"; skip_newest: number; limit: number }
+  | { type: "foreground" }
+  | { type: "background" }
+  | { type: "dismiss_error" };

@@ -1,0 +1,115 @@
+# Decisions
+
+Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
+2026-11-30. Entries marked **Deviation** differ from the spec.
+
+## The spec's open questions
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| Hand-rolled effects or Crux? | Hand-rolled | One actor task that handles messages in order is under 800 lines, uses no framework concepts, and is fully testable with fakes. Revisit if effects multiply. |
+| Web: TypeScript or GPUI wasm forks? | TypeScript over wasm | The spec's recommendation. Native text input and accessibility come free. |
+| Wire format | JSON | Easy to debug. The types are shared, so changing it stays local. |
+| First mobile platform | Neither was run | Both are written. Android is the better one to bring up first because it builds on any OS. |
+| GPUI source | Upstream Zed, tag `v1.30.2` (`610ea4b`) | A release tag is a better pin than a commit from `main`. |
+
+## Workspace
+
+1. **Deviation:** the core's package is `app-core` (in `crates/core`). A
+   package named `core` collides with Rust's built-in `core` crate.
+2. **Deviation:** a new crate, `crates/platform-native`, holds the tokio,
+   reqwest, tokio-tungstenite and file implementations. The spec puts native
+   implementations in `apps/desktop`, but mobile and the integration tests
+   need the same ones. Only the OS keychain stays per shell.
+3. `ARCHITECTURE.md` moved from the repository root to `docs/`.
+4. `server-core` exists (the spec marks it optional).
+5. Toolchain pinned to Rust 1.100.1. The root `Cargo.toml` repeats two of
+   Zed's `[patch.crates-io]` entries (`async-task`, `calloop`), because GPUI is
+   developed against them.
+6. `cargo xtask rules` checks the dependency rules: no GPUI, UniFFI or runtime
+   crate reachable from `protocol`, `platform` or `app-core`, and `protocol`
+   depends only on `serde` and `uuid`.
+
+## Core
+
+7. **Deviation:** a `Spawner` trait joins `Http`, `Storage`, `Socket`, `Clock`
+   and `Keychain`. "The core owns its async work" and "no runtime types in the
+   core" together require the executor to be injected.
+8. `Send` and `Sync` bounds apply on native targets only (`MaybeSend`,
+   `MaybeSync`), because browser objects cannot cross threads.
+9. `Socket` is a pair of channels, not a trait object with read and write
+   methods. Both implementations become one small pump.
+10. All state belongs to one actor task. Observers are called from it, so
+    calls are serialised and ordered.
+11. Large lists use **windows**, not diffs. The view model carries at most 500
+    messages of the selected channel (50 by default). `LoadOlder` and
+    `SetWindow` move the window.
+12. `draft_revision` tells shells when to overwrite their text field, so the
+    echo of the user's own typing never moves the cursor.
+13. The event and view model sets are larger than the sketch: login and logout,
+    retry and discard, paging, foreground and background.
+14. Message cache and unsent messages live **in memory only**. Restarting an
+    app resyncs, and loses messages that were never confirmed. Offline-first
+    sync is a non-goal.
+15. Reconnect uses exponential backoff with jitter (0.5 s doubling to 30 s).
+    A ping every 20 s, with a 45 s silence limit, detects dead sockets and
+    hung connection attempts.
+
+## Protocol and server
+
+16. One global sequence, starting at 1 with no gaps. Every user sees every
+    channel. There are two seeded channels and no channel management.
+17. `Ready` carries `resumed`. If the client is more than 1000 events behind,
+    or ahead of the server, it is `false` and the client refetches over REST.
+18. Nonces are unique per author. `Ack` carries the sequence number, `Error`
+    may carry the nonce it answers, and `Pong` was added.
+19. Sends are published under one lock, so subscribers see events in order. A
+    commit whose result was lost is broadcast before the next event.
+20. A connection that falls behind the broadcast buffer is closed, so that it
+    resumes instead of silently skipping events.
+21. **Login takes a user name and no password.** It is a stand-in. The server
+    binds to loopback by default and must not be exposed as it is. Tokens are
+    stored hashed and never expire.
+22. Rate limits: 100 REST requests at once, then 20 per second, per client
+    address; 30 messages at once, then 5 per second, per user. A client with
+    more than 30 queued messages sees the excess marked failed, with a retry
+    button. Behind a reverse proxy the address limit would be shared.
+23. Auth and rate limiting are small `axum` middleware functions on the tower
+    stack, not third-party layers.
+24. Without `DATABASE_URL` the server stores everything in memory. After a
+    restart, sessions are gone and clients are asked to sign in again.
+25. **Deviation:** no upload endpoint. The chat stand-in has nothing to upload.
+26. One server instance. Redis or NATS is needed before running more.
+
+## Platforms
+
+27. reqwest 0.12 with `ring` and bundled web PKI roots. Newer defaults pull in
+    a TLS backend that needs more build tools, and a platform certificate
+    verifier that needs JNI setup on Android. The cost: user-installed and
+    corporate root certificates are not trusted.
+28. Desktop keychain: the `keyring` crate. `--ephemeral` and `--profile` flags
+    make it easy to run several users.
+29. The desktop text field is adapted from GPUI's `input.rs` example, because
+    GPUI has no text input widget.
+30. Web: settings in `localStorage`, the session token in `sessionStorage`.
+    Each tab signs in separately, and any script on the page could read the
+    token.
+31. Mobile types are mirrored in `ffi-mobile` with exhaustive conversions, and
+    renamed (`HouseholdSnapshot`, `HouseholdEvent`) to avoid Android and Swift clashes.
+32. **Deviation:** iOS ships an XcodeGen `project.yml` instead of a committed
+    `.xcodeproj`, which cannot be reliably written by hand without Xcode.
+33. The Gradle wrapper pins Gradle 9.9.3 and verifies the distribution's
+    SHA-256. Local builds and CI both use it.
+34. `xtask` installs the matching `wasm-bindgen` CLI under `target/tools`.
+35. Only Android debug builds declare and request `ACCESS_LOCAL_NETWORK`, which
+    Android 17 requires to reach a server on the local network. A release build
+    is expected to use a public server; pointing one at a local address needs
+    the permission too.
+
+## Household
+
+36. **Postgres is the only database**, for self-hosted installs too. One set of
+    migrations and one database to test. The server still falls back to memory
+    without `DATABASE_URL`; that must change before anyone self-hosts it.
+37. Names come from the organization: `com.schnurrpfeiferei.household`. The
+    core's chat types keep their names until the stand-in feature is replaced.

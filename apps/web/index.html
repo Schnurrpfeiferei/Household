@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Household</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="login" hidden>
+      <form id="login-form">
+        <h1>Household</h1>
+        <label for="username">User name</label>
+        <input id="username" name="username" autocomplete="username" maxlength="32" required />
+        <button id="login-button" type="submit">Sign in</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </main>
+
+    <main id="chat" hidden>
+      <nav>
+        <ul id="channels"></ul>
+        <footer>
+          <strong id="me"></strong>
+          <span id="status" role="status"></span>
+          <button id="logout" type="button">Sign out</button>
+        </footer>
+      </nav>
+      <section>
+        <header>
+          <h2 id="title"></h2>
+          <span id="loading" hidden>Loading…</span>
+          <button id="older" type="button" hidden>Load older</button>
+        </header>
+        <ol id="messages" aria-live="polite"></ol>
+        <button id="newest" type="button" hidden>Jump to newest</button>
+        <p id="error" class="error" role="alert" hidden>
+          <span></span> <button type="button">Dismiss</button>
+        </p>
+        <form id="composer">
+          <input id="draft" aria-label="Message" autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

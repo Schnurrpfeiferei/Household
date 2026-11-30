@@ -1,0 +1,61 @@
+//! Realtime messages, encoded as JSON text frames.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{ChannelId, ErrorCode, Message, User};
+
+/// Path of the WebSocket endpoint.
+pub const PATH: &str = "/ws";
+
+/// Messages from client to server.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMsg {
+    /// Must be the first frame on a connection.
+    Hello {
+        token: String,
+        version: u32,
+        /// Highest event sequence number the client has applied. `None` asks
+        /// for a fresh session.
+        resume_from: Option<u64>,
+    },
+    Send {
+        channel: ChannelId,
+        text: String,
+        /// Idempotency key: resending the same nonce never creates a second
+        /// message.
+        nonce: Uuid,
+    },
+    Ping,
+}
+
+/// Messages from server to client.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMsg {
+    /// Reply to a successful `Hello`.
+    Ready {
+        user: User,
+        /// Newest sequence number at the time of the handshake.
+        seq: u64,
+        /// `true`: every event after `resume_from` follows. `false`: the
+        /// client must discard cached history and fetch it again over REST.
+        resumed: bool,
+    },
+    MessageCreated {
+        seq: u64,
+        msg: Message,
+    },
+    /// The server has stored the message with this nonce.
+    Ack {
+        nonce: Uuid,
+        seq: u64,
+    },
+    Error {
+        code: ErrorCode,
+        /// Set when the error answers a specific `Send`.
+        nonce: Option<Uuid>,
+    },
+    Pong,
+}

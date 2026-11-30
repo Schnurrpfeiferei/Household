@@ -1,0 +1,357 @@
+//! Fake platform implementations driven by hand, so core tests are
+//! deterministic: no threads, no network, no real time.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use app_core::{App, Config, Deps, Event, ViewModel};
+use futures::channel::mpsc::TryRecvError;
+use futures::channel::oneshot;
+use futures::executor::LocalPool;
+use futures::task::LocalSpawnExt;
+use platform::memory::MemoryStore;
+use platform::{
+    BoxFuture, Clock, Http, HttpRequest, HttpResponse, PlatformError, Result, Socket,
+    SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
+};
+use protocol::rest::{ChannelsResponse, HistoryResponse, LoginResponse};
+use protocol::{
+    Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
+};
+
+pub const GENERAL: ChannelId = ChannelId(1);
+pub const RANDOM: ChannelId = ChannelId(2);
+
+pub fn me() -> User {
+    User {
+        id: UserId(1),
+        name: "ada".into(),
+    }
+}
+
+pub fn message(seq: u64, channel: ChannelId, author: User, text: &str, nonce: Uuid) -> Message {
+    Message {
+        id: MessageId(seq),
+        channel,
+        author,
+        text: text.into(),
+        sent_at_ms: seq,
+        nonce,
+    }
+}
+
+#[derive(Default)]
+struct FakeSpawner(Mutex<Vec<BoxFuture<'static, ()>>>);
+
+impl Spawner for FakeSpawner {
+    fn spawn(&self, task: BoxFuture<'static, ()>) {
+        self.0.lock().unwrap().push(task);
+    }
+}
+
+/// The current time and the sleepers waiting for later ones.
+type Timers = (u64, Vec<(u64, oneshot::Sender<()>)>);
+
+#[derive(Default)]
+pub struct FakeClock {
+    state: Mutex<Timers>,
+}
+
+impl FakeClock {
+    fn advance(&self, by: Duration) {
+        let mut state = self.state.lock().unwrap();
+        state.0 += by.as_millis() as u64;
+        let now = state.0;
+        let (due, waiting): (Vec<_>, Vec<_>) = state.1.drain(..).partition(|(at, _)| *at <= now);
+        state.1 = waiting;
+        for (_, sender) in due {
+            let _ = sender.send(());
+        }
+    }
+}
+
+impl Clock for FakeClock {
+    fn now_ms(&self) -> u64 {
+        self.state.lock().unwrap().0
+    }
+
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
+        let (sender, receiver) = oneshot::channel();
+        let mut state = self.state.lock().unwrap();
+        let at = state.0 + duration.as_millis() as u64;
+        state.1.push((at, sender));
+        Box::pin(async move {
+            let _ = receiver.await;
+        })
+    }
+}
+
+/// Answers REST calls from a small in-memory model.
+#[derive(Default)]
+pub struct FakeHttp {
+    pub requests: Mutex<Vec<HttpRequest>>,
+    /// Messages served by the history endpoint.
+    pub history: Mutex<Vec<Sequenced>>,
+    /// Replaces every reply while set.
+    pub force_status: Mutex<Option<u16>>,
+}
+
+impl FakeHttp {
+    fn reply(&self, request: &HttpRequest) -> HttpResponse {
+        if let Some(status) = *self.force_status.lock().unwrap() {
+            return HttpResponse {
+                status,
+                body: String::new(),
+            };
+        }
+        let path = request.url.strip_prefix("http://test").unwrap();
+        let body = if path == "/api/login" {
+            serde_json::to_string(&LoginResponse {
+                token: "secret".into(),
+                user: me(),
+            })
+        } else if path == "/api/channels" {
+            serde_json::to_string(&ChannelsResponse {
+                channels: vec![
+                    Channel {
+                        id: GENERAL,
+                        name: "general".into(),
+                    },
+                    Channel {
+                        id: RANDOM,
+                        name: "random".into(),
+                    },
+                ],
+            })
+        } else {
+            serde_json::to_string(&self.page(path))
+        };
+        HttpResponse {
+            status: 200,
+            body: body.unwrap(),
+        }
+    }
+
+    /// Serves `/api/channels/{id}/messages?limit=..&before=..`.
+    fn page(&self, path: &str) -> HistoryResponse {
+        let (route, query) = path.split_once('?').unwrap();
+        let channel: u64 = route.split('/').nth(3).unwrap().parse().unwrap();
+        let param = |name: &str| {
+            query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.parse::<u64>().unwrap())
+        };
+        let limit = param("limit").unwrap() as usize;
+        let before = param("before").unwrap_or(u64::MAX);
+        let mut matching: Vec<Sequenced> = self
+            .history
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.msg.channel.0 == channel && m.seq < before)
+            .cloned()
+            .collect();
+        let has_more = matching.len() > limit;
+        matching.drain(..matching.len().saturating_sub(limit));
+        HistoryResponse {
+            messages: matching,
+            has_more,
+        }
+    }
+}
+
+impl Http for FakeHttp {
+    fn send(&self, request: HttpRequest) -> BoxFuture<'static, Result<HttpResponse>> {
+        let response = self.reply(&request);
+        self.requests.lock().unwrap().push(request);
+        Box::pin(async move { Ok(response) })
+    }
+}
+
+/// The server's end of one fake connection.
+pub struct ServerEnd {
+    pub url: String,
+    from_client: UnboundedReceiver<String>,
+    to_client: UnboundedSender<SocketEvent>,
+}
+
+impl ServerEnd {
+    pub fn send(&self, msg: ServerMsg) {
+        let text = serde_json::to_string(&msg).unwrap();
+        self.to_client
+            .unbounded_send(SocketEvent::Text(text))
+            .unwrap();
+    }
+
+    pub fn close(&self) {
+        let _ = self.to_client.unbounded_send(SocketEvent::Closed(None));
+    }
+
+    /// Every frame received so far, without pings.
+    pub fn received(&mut self) -> Vec<ClientMsg> {
+        let mut frames = Vec::new();
+        while let Ok(text) = self.from_client.try_recv() {
+            let msg = serde_json::from_str(&text).unwrap();
+            if msg != ClientMsg::Ping {
+                frames.push(msg);
+            }
+        }
+        frames
+    }
+
+    /// The client has dropped its end. Discards unread frames.
+    pub fn is_abandoned(&mut self) -> bool {
+        loop {
+            match self.from_client.try_recv() {
+                Ok(_) => {}
+                Err(error) => return matches!(error, TryRecvError::Closed),
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct FakeSocket {
+    pub connections: Mutex<Vec<ServerEnd>>,
+    pub refuse: Mutex<bool>,
+}
+
+impl Socket for FakeSocket {
+    fn connect(&self, url: String) -> BoxFuture<'static, Result<SocketConnection>> {
+        if *self.refuse.lock().unwrap() {
+            return Box::pin(async { Err(PlatformError::Network("refused".into())) });
+        }
+        let (outgoing, from_client) = unbounded();
+        let (to_client, incoming) = unbounded();
+        self.connections.lock().unwrap().push(ServerEnd {
+            url,
+            from_client,
+            to_client,
+        });
+        Box::pin(async move { Ok(SocketConnection { outgoing, incoming }) })
+    }
+}
+
+pub struct Harness {
+    pub app: App,
+    pub http: Arc<FakeHttp>,
+    pub socket: Arc<FakeSocket>,
+    pub clock: Arc<FakeClock>,
+    pub store: MemoryStore,
+    pub keychain: MemoryStore,
+    spawner: Arc<FakeSpawner>,
+    pool: LocalPool,
+}
+
+pub fn config() -> Config {
+    Config {
+        ping_interval: Duration::from_secs(10),
+        idle_timeout: Duration::from_secs(25),
+        backoff_base: Duration::from_secs(1),
+        backoff_max: Duration::from_secs(8),
+        page_size: 3,
+        ..Config::new("http://test/")
+    }
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        Self::with(config(), MemoryStore::default())
+    }
+
+    pub fn with(config: Config, keychain: MemoryStore) -> Self {
+        let http = Arc::new(FakeHttp::default());
+        let socket = Arc::new(FakeSocket::default());
+        let clock = Arc::new(FakeClock::default());
+        let spawner = Arc::new(FakeSpawner::default());
+        let store = MemoryStore::default();
+        let app = App::new(
+            Deps {
+                http: http.clone(),
+                socket: socket.clone(),
+                storage: Arc::new(store.clone()),
+                keychain: Arc::new(keychain.clone()),
+                clock: clock.clone(),
+                spawner: spawner.clone(),
+            },
+            config,
+        );
+        let mut harness = Self {
+            app,
+            http,
+            socket,
+            clock,
+            store,
+            keychain,
+            spawner,
+            pool: LocalPool::new(),
+        };
+        harness.settle();
+        harness
+    }
+
+    /// Runs every task until nothing can make progress.
+    pub fn settle(&mut self) {
+        loop {
+            let tasks: Vec<_> = self.spawner.0.lock().unwrap().drain(..).collect();
+            let idle = tasks.is_empty();
+            for task in tasks {
+                self.pool.spawner().spawn_local(task).unwrap();
+            }
+            self.pool.run_until_stalled();
+            if idle && self.spawner.0.lock().unwrap().is_empty() {
+                break;
+            }
+        }
+    }
+
+    pub fn dispatch(&mut self, event: Event) {
+        self.app.dispatch(event);
+        self.settle();
+    }
+
+    pub fn advance(&mut self, by: Duration) {
+        self.clock.advance(by);
+        self.settle();
+    }
+
+    pub fn view(&self) -> ViewModel {
+        self.app.view()
+    }
+
+    /// Takes the oldest unclaimed connection.
+    pub fn accept(&mut self) -> ServerEnd {
+        let mut connections = self.socket.connections.lock().unwrap();
+        assert!(!connections.is_empty(), "the client has not connected");
+        connections.remove(0)
+    }
+
+    pub fn connection_count(&self) -> usize {
+        self.socket.connections.lock().unwrap().len()
+    }
+
+    pub fn server_send(&mut self, server: &ServerEnd, msg: ServerMsg) {
+        server.send(msg);
+        self.settle();
+    }
+
+    /// Signs in and completes a fresh handshake at sequence number `seq`.
+    pub fn online(&mut self, seq: u64) -> ServerEnd {
+        self.dispatch(Event::Login {
+            username: "ada".into(),
+        });
+        let mut server = self.accept();
+        server.received();
+        self.server_send(
+            &server,
+            ServerMsg::Ready {
+                user: me(),
+                seq,
+                resumed: false,
+            },
+        );
+        server
+    }
+}

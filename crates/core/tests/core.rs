@@ -1,0 +1,524 @@
+//! The core's behaviour against fake platform implementations.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use app_core::{ConnectionState, DeliveryStatus, Event, Observer, ViewModel};
+use common::*;
+use platform::memory::MemoryStore;
+use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
+
+fn bob() -> User {
+    User {
+        id: UserId(2),
+        name: "bob".into(),
+    }
+}
+
+fn texts(vm: &ViewModel) -> Vec<&str> {
+    vm.messages.iter().map(|m| m.text.as_str()).collect()
+}
+
+fn created(seq: u64, text: &str) -> ServerMsg {
+    ServerMsg::MessageCreated {
+        seq,
+        msg: message(seq, GENERAL, bob(), text, Uuid::from_u128(seq.into())),
+    }
+}
+
+fn sent(frames: &[ClientMsg]) -> Vec<(String, Uuid)> {
+    frames
+        .iter()
+        .filter_map(|f| match f {
+            ClientMsg::Send { text, nonce, .. } => Some((text.clone(), *nonce)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn send(h: &mut Harness, text: &str) {
+    h.dispatch(Event::SendMessage {
+        channel: GENERAL,
+        text: text.into(),
+    });
+}
+
+#[test]
+fn login_connects_and_loads_the_first_channel() {
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    assert_eq!(h.view().connection, ConnectionState::LoggedOut);
+
+    h.http.history.lock().unwrap().push(Sequenced {
+        seq: 4,
+        msg: message(4, GENERAL, bob(), "earlier", Uuid::from_u128(4)),
+    });
+    h.dispatch(Event::Login {
+        username: "  ada ".into(),
+    });
+    let mut server = h.accept();
+    assert_eq!(server.url, "ws://test/ws");
+    assert_eq!(
+        server.received(),
+        [ClientMsg::Hello {
+            token: "secret".into(),
+            version: PROTOCOL_VERSION,
+            resume_from: None,
+        }]
+    );
+    assert_eq!(h.view().connection, ConnectionState::Connecting);
+    assert_eq!(h.keychain.peek("session_token").as_deref(), Some("secret"));
+
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 4,
+            resumed: false,
+        },
+    );
+    let vm = h.view();
+    assert_eq!(vm.connection, ConnectionState::Online);
+    assert_eq!(vm.me.as_ref().unwrap().name, "ada");
+    assert_eq!(vm.selected_channel, Some(GENERAL));
+    assert_eq!(vm.channels.len(), 2);
+    assert_eq!(texts(&vm), ["earlier"]);
+    assert!(!vm.loading);
+    let requests = h.http.requests.lock().unwrap();
+    assert_eq!(requests[1].bearer.as_deref(), Some("secret"));
+}
+
+#[test]
+fn init_restores_a_saved_session() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let mut h = Harness::with(config(), keychain);
+    h.dispatch(Event::Init);
+    let mut server = h.accept();
+    assert!(matches!(
+        &server.received()[..],
+        [ClientMsg::Hello { token, .. }] if token == "saved"
+    ));
+}
+
+#[test]
+fn a_send_goes_from_sending_to_sent_to_sequenced() {
+    let mut h = Harness::new();
+    let mut server = h.online(0);
+    h.dispatch(Event::SetDraft { text: "hi".into() });
+    assert_eq!(h.view().draft, "hi");
+    let revision = h.view().draft_revision;
+
+    send(&mut h, "  hi  ");
+    let vm = h.view();
+    assert_eq!(vm.draft, "");
+    assert!(vm.draft_revision > revision);
+    assert_eq!(vm.messages[0].status, DeliveryStatus::Sending);
+    let (text, nonce) = sent(&server.received()).remove(0);
+    assert_eq!(text, "hi");
+
+    h.server_send(&server, ServerMsg::Ack { nonce, seq: 1 });
+    assert_eq!(h.view().messages[0].status, DeliveryStatus::Sent);
+    assert_eq!(h.view().messages[0].seq, None);
+
+    let msg = message(1, GENERAL, me(), "hi", nonce);
+    h.server_send(&server, ServerMsg::MessageCreated { seq: 1, msg });
+    let vm = h.view();
+    assert_eq!(vm.messages.len(), 1);
+    assert_eq!(vm.messages[0].seq, Some(1));
+    assert!(vm.messages[0].mine);
+}
+
+#[test]
+fn reconnect_resumes_and_resends_with_the_same_nonce() {
+    let mut h = Harness::new();
+    let mut server = h.online(0);
+    h.server_send(&server, created(1, "one"));
+    send(&mut h, "unconfirmed");
+    let first = sent(&server.received());
+
+    server.close();
+    h.settle();
+    assert_eq!(
+        h.view().connection,
+        ConnectionState::Reconnecting { attempt: 1 }
+    );
+    assert_eq!(h.connection_count(), 0, "waits before reconnecting");
+
+    h.advance(Duration::from_secs(1));
+    let mut server = h.accept();
+    assert!(matches!(
+        server.received()[..],
+        [ClientMsg::Hello {
+            resume_from: Some(1),
+            ..
+        }]
+    ));
+
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 2,
+            resumed: true,
+        },
+    );
+    assert_eq!(sent(&server.received()), first);
+
+    h.server_send(&server, created(2, "two"));
+    assert_eq!(texts(&h.view()), ["one", "two", "unconfirmed"]);
+}
+
+#[test]
+fn backoff_grows_while_the_server_is_unreachable() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    *h.socket.refuse.lock().unwrap() = true;
+    server.close();
+    h.settle();
+    for attempt in 2..=4 {
+        h.advance(Duration::from_secs(8));
+        assert_eq!(
+            h.view().connection,
+            ConnectionState::Reconnecting { attempt }
+        );
+    }
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(8));
+    assert_eq!(h.connection_count(), 1);
+}
+
+#[test]
+fn a_message_written_offline_is_sent_after_the_handshake() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    server.close();
+    h.settle();
+    send(&mut h, "later");
+    assert_eq!(h.view().messages[0].status, DeliveryStatus::Sending);
+
+    h.advance(Duration::from_secs(1));
+    let mut server = h.accept();
+    assert_eq!(server.received().len(), 1, "nothing before Ready");
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: true,
+        },
+    );
+    assert_eq!(sent(&server.received()).len(), 1);
+}
+
+#[test]
+fn a_rejected_send_can_be_retried_or_discarded() {
+    let mut h = Harness::new();
+    let mut server = h.online(0);
+    send(&mut h, "spam");
+    let (_, nonce) = sent(&server.received()).remove(0);
+    let rejection = ServerMsg::Error {
+        code: ErrorCode::RateLimited,
+        nonce: Some(nonce),
+    };
+    h.server_send(&server, rejection.clone());
+    assert_eq!(h.view().messages[0].status, DeliveryStatus::Failed);
+    assert!(h.view().error.is_some());
+
+    h.dispatch(Event::RetryMessage { nonce });
+    assert_eq!(sent(&server.received()), [("spam".to_owned(), nonce)]);
+
+    h.server_send(&server, rejection);
+    h.dispatch(Event::DiscardMessage { nonce });
+    assert!(h.view().messages.is_empty());
+}
+
+#[test]
+fn a_failed_resume_reloads_history() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    h.server_send(&server, created(1, "stale"));
+    server.close();
+    h.settle();
+
+    h.http.history.lock().unwrap().push(Sequenced {
+        seq: 90,
+        msg: message(90, GENERAL, bob(), "fresh", Uuid::from_u128(90)),
+    });
+    h.advance(Duration::from_secs(1));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 90,
+            resumed: false,
+        },
+    );
+    assert_eq!(texts(&h.view()), ["fresh"]);
+}
+
+#[test]
+fn version_mismatch_stops_reconnecting() {
+    let mut h = Harness::new();
+    h.dispatch(Event::Login {
+        username: "ada".into(),
+    });
+    let mut server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Error {
+            code: ErrorCode::VersionMismatch,
+            nonce: None,
+        },
+    );
+    server.close();
+    h.settle();
+    assert_eq!(h.view().connection, ConnectionState::UpdateRequired);
+    assert!(server.is_abandoned());
+
+    h.advance(Duration::from_secs(120));
+    h.dispatch(Event::Foreground);
+    assert_eq!(h.connection_count(), 0);
+    assert_eq!(h.view().connection, ConnectionState::UpdateRequired);
+}
+
+#[test]
+fn an_expired_session_signs_out() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    h.server_send(
+        &server,
+        ServerMsg::Error {
+            code: ErrorCode::Unauthorized,
+            nonce: None,
+        },
+    );
+    let vm = h.view();
+    assert_eq!(vm.connection, ConnectionState::LoggedOut);
+    assert!(vm.channels.is_empty() && vm.me.is_none() && vm.error.is_some());
+    assert_eq!(vm.last_username, "ada");
+    assert_eq!(h.keychain.peek("session_token"), None);
+}
+
+#[test]
+fn a_rest_401_signs_out() {
+    let mut h = Harness::new();
+    h.dispatch(Event::Login {
+        username: "ada".into(),
+    });
+    let server = h.accept();
+    *h.http.force_status.lock().unwrap() = Some(401);
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+        },
+    );
+    assert_eq!(h.view().connection, ConnectionState::LoggedOut);
+}
+
+#[test]
+fn a_failed_login_reports_an_error() {
+    let mut h = Harness::new();
+    *h.http.force_status.lock().unwrap() = Some(500);
+    h.dispatch(Event::Login {
+        username: "ada".into(),
+    });
+    let vm = h.view();
+    assert_eq!(vm.connection, ConnectionState::LoggedOut);
+    assert!(vm.error.unwrap().contains("500"));
+}
+
+#[test]
+fn background_closes_the_socket_and_foreground_reopens_it() {
+    let mut h = Harness::new();
+    let mut server = h.online(0);
+    h.dispatch(Event::Background);
+    assert_eq!(h.view().connection, ConnectionState::Offline);
+    assert!(server.is_abandoned());
+    h.advance(Duration::from_secs(120));
+    assert_eq!(h.connection_count(), 0);
+
+    h.dispatch(Event::Foreground);
+    let mut server = h.accept();
+    assert!(matches!(
+        server.received()[..],
+        [ClientMsg::Hello {
+            resume_from: Some(0),
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn foreground_replaces_a_socket_that_looks_alive() {
+    let mut h = Harness::new();
+    let mut old = h.online(0);
+    h.dispatch(Event::Foreground);
+    assert!(old.is_abandoned());
+    assert_eq!(h.connection_count(), 1);
+}
+
+#[test]
+fn a_silent_server_is_reconnected() {
+    let mut h = Harness::new();
+    let mut server = h.online(0);
+    // Pings keep flowing while the server answers.
+    for _ in 0..5 {
+        h.advance(Duration::from_secs(10));
+        h.server_send(&server, ServerMsg::Pong);
+    }
+    assert_eq!(h.view().connection, ConnectionState::Online);
+
+    for _ in 0..3 {
+        h.advance(Duration::from_secs(10));
+    }
+    assert_eq!(
+        h.view().connection,
+        ConnectionState::Reconnecting { attempt: 1 }
+    );
+    assert!(server.is_abandoned());
+}
+
+#[test]
+fn older_history_is_fetched_page_by_page() {
+    let mut h = Harness::new();
+    for seq in 1..=8 {
+        h.http.history.lock().unwrap().push(Sequenced {
+            seq,
+            msg: message(
+                seq,
+                GENERAL,
+                bob(),
+                &seq.to_string(),
+                Uuid::from_u128(seq.into()),
+            ),
+        });
+    }
+    let _server = h.online(8);
+    assert_eq!(texts(&h.view()), ["6", "7", "8"]);
+    assert!(h.view().has_older);
+
+    h.dispatch(Event::LoadOlder);
+    assert_eq!(texts(&h.view()), ["3", "4", "5", "6", "7", "8"]);
+    h.dispatch(Event::LoadOlder);
+    assert_eq!(h.view().messages.len(), 8);
+    assert!(!h.view().has_older);
+
+    h.dispatch(Event::SetWindow {
+        skip_newest: 2,
+        limit: 2,
+    });
+    let vm = h.view();
+    assert_eq!(texts(&vm), ["5", "6"]);
+    assert!(vm.has_older && vm.has_newer);
+}
+
+#[test]
+fn unread_counts_and_drafts_are_per_channel() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    h.dispatch(Event::SetDraft {
+        text: "for general".into(),
+    });
+    let msg = message(1, RANDOM, bob(), "psst", Uuid::from_u128(1));
+    h.server_send(&server, ServerMsg::MessageCreated { seq: 1, msg });
+    assert_eq!(h.view().channels[1].unread, 1);
+
+    h.dispatch(Event::SelectChannel { channel: RANDOM });
+    let vm = h.view();
+    assert_eq!(vm.channels[1].unread, 0);
+    assert_eq!(vm.draft, "");
+    assert_eq!(texts(&vm), ["psst"]);
+    assert_eq!(h.store.peek("selected_channel").as_deref(), Some("2"));
+
+    h.dispatch(Event::SelectChannel { channel: GENERAL });
+    assert_eq!(h.view().draft, "for general");
+}
+
+#[derive(Default)]
+struct Recorder(Mutex<Vec<ViewModel>>);
+
+impl Observer for Recorder {
+    fn changed(&self, vm: ViewModel) {
+        self.0.lock().unwrap().push(vm);
+    }
+}
+
+#[test]
+fn observers_get_the_current_view_then_each_change_once() {
+    let mut h = Harness::new();
+    let recorder = Arc::new(Recorder::default());
+    h.app.subscribe(recorder.clone());
+    h.settle();
+    assert_eq!(recorder.0.lock().unwrap().len(), 1);
+
+    // Changes nothing, so observers hear nothing.
+    h.dispatch(Event::DismissError);
+    assert_eq!(recorder.0.lock().unwrap().len(), 1);
+
+    h.online(0);
+    let seen = recorder.0.lock().unwrap();
+    assert!(seen.windows(2).all(|pair| pair[0] != pair[1]));
+    assert_eq!(seen.last(), Some(&h.view()));
+}
+
+#[test]
+fn dropping_the_app_closes_the_socket() {
+    let mut h = Harness::new();
+    let mut server = h.online(0);
+    drop(std::mem::replace(&mut h.app, Harness::new().app));
+    h.settle();
+    assert!(server.is_abandoned());
+}
+
+/// The JSON that crosses the wasm boundary. `apps/web/src/types.ts` mirrors it.
+#[test]
+fn json_shape_matches_the_web_types() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    h.server_send(&server, created(1, "x"));
+    let vm = serde_json::to_value(h.view()).unwrap();
+    assert_eq!(
+        vm,
+        serde_json::json!({
+            "connection": {"kind": "online"},
+            "me": {"id": 1, "name": "ada"},
+            "last_username": "ada",
+            "channels": [
+                {"id": 1, "name": "general", "selected": true, "unread": 0},
+                {"id": 2, "name": "random", "selected": false, "unread": 0},
+            ],
+            "selected_channel": 1,
+            "messages": [{
+                "key": "00000000-0000-0000-0000-000000000001",
+                "author": "bob",
+                "text": "x",
+                "sent_at_ms": 1,
+                "mine": false,
+                "status": "sent",
+                "seq": 1,
+            }],
+            "has_older": false,
+            "has_newer": false,
+            "loading": false,
+            "draft": "",
+            "draft_revision": 1,
+            "error": null,
+        })
+    );
+    let event: Event =
+        serde_json::from_str(r#"{"type":"send_message","channel":1,"text":"y"}"#).unwrap();
+    assert_eq!(
+        event,
+        Event::SendMessage {
+            channel: GENERAL,
+            text: "y".into()
+        }
+    );
+}

@@ -1,0 +1,56 @@
+package com.schnurrpfeiferei.household
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import uniffi.householdcore.HouseholdEvent
+import uniffi.householdcore.HouseholdObserver
+import uniffi.householdcore.HouseholdSnapshot
+import uniffi.householdcore.MobileApp
+
+/**
+ * Owns the Rust core and exposes its snapshots as a [StateFlow]. Survives
+ * configuration changes, so rotating the screen keeps the connection.
+ */
+class HouseholdViewModel(application: Application) : AndroidViewModel(application) {
+    private val core = MobileApp(
+        BuildConfig.HOUSEHOLD_SERVER,
+        application.filesDir.absolutePath,
+        KeystoreSecureStore(application),
+    )
+
+    private val state: MutableStateFlow<HouseholdSnapshot> = MutableStateFlow(core.snapshot())
+
+    /** Collected on the main thread by Compose. */
+    val snapshot: StateFlow<HouseholdSnapshot> = state.asStateFlow()
+
+    // The OS kills sockets of background apps, so reconnect on return.
+    private val lifecycle = object : DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) = send(HouseholdEvent.Foreground)
+
+        override fun onStop(owner: LifecycleOwner) = send(HouseholdEvent.Background)
+    }
+
+    init {
+        core.subscribe(object : HouseholdObserver {
+            // Called on a core thread. StateFlow is safe to set from any.
+            override fun changed(snapshot: HouseholdSnapshot) {
+                state.value = snapshot
+            }
+        })
+        send(HouseholdEvent.Start)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(lifecycle)
+    }
+
+    fun send(event: HouseholdEvent) = core.dispatch(event)
+
+    override fun onCleared() {
+        ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycle)
+        core.close()
+    }
+}

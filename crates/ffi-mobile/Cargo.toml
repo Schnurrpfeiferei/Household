@@ -1,0 +1,33 @@
+[package]
+name = "ffi-mobile"
+description = "UniFFI wrapper around the core for Swift and Kotlin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# `cdylib` for Android, `staticlib` for the iOS XCFramework.
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+app-core.workspace = true
+platform.workspace = true
+platform-native.workspace = true
+
+thiserror.workspace = true
+uniffi = "0.33"
+
+[dev-dependencies]
+futures = { workspace = true, features = ["executor"] }
+
+[lints]
+workspace = true

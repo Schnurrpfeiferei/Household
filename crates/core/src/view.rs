@@ -1,0 +1,81 @@
+//! View models: plain data that crosses FFI and serialises for the web.
+
+use protocol::{ChannelId, UserId};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ConnectionState {
+    #[default]
+    LoggedOut,
+    SigningIn,
+    Connecting,
+    Online,
+    Reconnecting {
+        attempt: u32,
+    },
+    /// Disconnected on purpose while the app is in the background.
+    Offline,
+    /// The server rejected this build's protocol version.
+    UpdateRequired,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserRow {
+    pub id: UserId,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChannelRow {
+    pub id: ChannelId,
+    pub name: String,
+    pub selected: bool,
+    pub unread: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryStatus {
+    /// Stored by the server.
+    Sent,
+    /// Waiting for the server to confirm it.
+    Sending,
+    /// Rejected. The user may retry or discard it.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageRow {
+    /// Stable identity for list diffing: the message nonce.
+    pub key: String,
+    pub author: String,
+    pub text: String,
+    pub sent_at_ms: u64,
+    pub mine: bool,
+    pub status: DeliveryStatus,
+    /// Server sequence number, once the core has received the message back.
+    pub seq: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewModel {
+    pub connection: ConnectionState,
+    pub me: Option<UserRow>,
+    /// Name used last time, to prefill the login form.
+    pub last_username: String,
+    pub channels: Vec<ChannelRow>,
+    pub selected_channel: Option<ChannelId>,
+    /// A window onto the selected channel, oldest first.
+    pub messages: Vec<MessageRow>,
+    pub has_older: bool,
+    pub has_newer: bool,
+    /// History of the selected channel is being fetched.
+    pub loading: bool,
+    pub draft: String,
+    /// Changes whenever the core itself replaces the draft (send, channel
+    /// switch). Shells with native text fields overwrite their text only then,
+    /// so that echoes of their own typing never move the cursor.
+    pub draft_revision: u64,
+    pub error: Option<String>,
+}

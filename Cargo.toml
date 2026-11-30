@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/protocol",
+    "crates/platform",
+    "crates/platform-native",
+    "crates/core",
+    "crates/server-core",
+    "crates/ffi-mobile",
+    "crates/ffi-web",
+    "apps/server",
+    "apps/desktop",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+protocol = { path = "crates/protocol" }
+platform = { path = "crates/platform" }
+platform-native = { path = "crates/platform-native" }
+app-core = { path = "crates/core" }
+server-core = { path = "crates/server-core" }
+
+anyhow = "1"
+async-trait = "0.1"
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", default-features = false }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["serde"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[profile.dev.package]
+# Proc macros used heavily by GPUI; optimising them speeds up builds.
+gpui_macros = { opt-level = 3 }
+proc-macro2 = { opt-level = 3 }
+quote = { opt-level = 3 }
+syn = { opt-level = 3 }
+
+# GPUI needs the same patched crates that the pinned Zed revision builds with.
+[patch.crates-io]
+async-task = { git = "https://github.com/smol-rs/async-task", rev = "41fd3359c75e221bd8b187a8ee361aa309c1714c" }
+calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }

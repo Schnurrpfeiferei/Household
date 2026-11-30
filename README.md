@@ -1,0 +1,258 @@
+# Household
+
+An open-source, self-hostable app to run a household: recipes, cooking, money,
+home and life. One Rust core holds logic, state and networking, with thin UI
+shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
+(TypeScript over wasm), and an axum server sharing the wire types.
+
+**Early days:** no household feature exists yet. The app is still the chat demo
+of its template: sign in, pick a channel, send a message, see it everywhere.
+
+The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
+deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
+[AGENTS.md](AGENTS.md).
+
+> Sign-in takes a user name and **no password**. Do not expose the server to a
+> network you do not trust.
+
+## Status
+
+Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
+2026-11-30. **No app was started here.** The template's chat was run by hand on
+Windows desktop, in a browser and on an Android emulator before it was renamed.
+
+| Part | State | What was checked here |
+| --- | --- | --- |
+| Rust workspace, including desktop on Windows | **Built and tested** | `cargo xtask ci`: dependency rules, format, clippy, tests. |
+| Shared crates for wasm32 | **Built** | Clippy passes. |
+| Web app | **Built** | `cargo xtask web`. |
+| Mobile bindings | **Generated** | `cargo xtask bindings`. |
+| Android app | **Built** | `cargo xtask android` produced a debug APK. |
+| iOS app | **Never built** | Needs macOS and Xcode. |
+| Desktop on Linux and macOS | **Never built** | |
+| Server, Postgres store | **Compiled only** | Never run against a database. |
+| Server `Dockerfile`, `compose.yaml` | **Written** | Compose file validates. The image was never built. |
+| GitHub Actions workflow | **Never run** | |
+
+## Layout
+
+```text
+crates/protocol         wire types shared by server and clients
+crates/platform         Http, Storage, Socket, Clock, Keychain, Spawner traits
+crates/platform-native  their tokio implementations
+crates/core             client state machine (package app-core)
+crates/server-core      server logic and storage, no HTTP types
+crates/ffi-mobile       UniFFI wrapper for Swift and Kotlin
+crates/ffi-web          wasm-bindgen wrapper for the browser
+apps/server             axum REST and WebSocket gateway
+apps/desktop            GPUI app (all GPUI code lives here)
+apps/web  apps/ios  apps/android
+migrations/             Postgres schema
+xtask/                  build orchestration
+```
+
+## Prerequisites
+
+- Rust via [rustup](https://rustup.rs). `rust-toolchain.toml` selects the
+  version; run `rustup toolchain install` once if it is not fetched
+  automatically.
+- Git. The first desktop build clones the Zed repository, which is large.
+- Windows: Visual Studio C++ build tools and a Windows SDK.
+- Linux, for the desktop app (list from the CI workflow, untested):
+
+  ```bash
+  sudo apt-get install build-essential clang cmake libasound2-dev \
+    libfontconfig-dev libglib2.0-dev libssl-dev libva-dev libvulkan1 \
+    libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libzstd-dev
+  ```
+
+- Web: Node.js 24 or newer.
+- macOS desktop and iOS: a Mac with Xcode.
+
+## Quick start
+
+Start the server (data in memory):
+
+```powershell
+cargo run -p server
+```
+
+Start a desktop client in a second terminal:
+
+```powershell
+cargo run -p desktop -- --user ada --profile ada
+```
+
+Start the web app in a third:
+
+```powershell
+cargo xtask wasm
+```
+
+```powershell
+npm --prefix apps/web install
+```
+
+```powershell
+npm --prefix apps/web run dev
+```
+
+Open <http://localhost:5173>, sign in under another name and send a message.
+
+## Server
+
+```powershell
+cargo run -p server
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BIND_ADDR` | `127.0.0.1:8080` | Listen address |
+| `DATABASE_URL` | none (memory) | Postgres connection string; migrations run at start |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma separated browser origins |
+| `RUST_LOG` | `info` | Log filter |
+
+Endpoints: `GET /health`, `POST /api/login`, `GET /api/channels`,
+`GET /api/channels/{id}/messages?before=&limit=`, WebSocket `/ws`. Ctrl-C or
+SIGTERM closes every WebSocket and drains before exit.
+
+With Postgres, through Docker (**untested here**):
+
+```powershell
+docker compose up -d postgres
+```
+
+```powershell
+$env:DATABASE_URL = "postgres://household:household@localhost:5432/household"; cargo run -p server
+```
+
+Container image (**untested here**):
+
+```powershell
+docker build -f apps/server/Dockerfile -t household-server .
+```
+
+## Desktop
+
+```powershell
+cargo build -p desktop
+```
+
+```powershell
+cargo run -p desktop -- --server http://127.0.0.1:8080 --user ada
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--server URL` | Server address (or `HOUSEHOLD_SERVER`) |
+| `--user NAME` | Sign in at start if there is no saved session |
+| `--profile NAME` | Separate settings and saved session, to run several users |
+| `--ephemeral` | Save nothing, and leave the OS keychain alone |
+
+## Web
+
+`cargo xtask wasm` builds the core for the browser into `apps/web/src/pkg`. Run
+it again after changing Rust code. The first run installs the matching
+`wasm-bindgen` CLI under `target/tools`.
+
+Production bundle, in `apps/web/dist`:
+
+```powershell
+cargo xtask web
+```
+
+The development server proxies `/api` and `/ws` to port 8080. A bundle expects
+the API on its own origin; otherwise set `VITE_SERVER_URL` when building and
+`CORS_ORIGINS` on the server.
+
+## Android
+
+On Android 17 and newer, a debug build asks for access to nearby devices at
+start. Allow it, or the app cannot reach the development server.
+
+Needs: Android SDK (platform 37.1) and NDK, JDK 17 or newer, and:
+
+```powershell
+cargo install cargo-ndk
+```
+
+```powershell
+rustup target add aarch64-linux-android x86_64-linux-android
+```
+
+Set `ANDROID_HOME` (and `ANDROID_NDK_HOME` if the NDK is elsewhere), then:
+
+```powershell
+cargo xtask android
+```
+
+This builds the `.so` files into `jniLibs`, generates the Kotlin bindings and
+runs Gradle through the wrapper, which downloads Gradle 9.9.3 on first use. To
+use Android Studio, run it once first, then open `apps/android`. The emulator
+reaches the server at `http://10.0.2.2:8080`; override with the `householdServer`
+Gradle property. A physical device also needs the server to listen on a
+reachable address (see the warning at the top).
+
+## iOS (never built)
+
+On a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`):
+
+```bash
+cargo xtask ios
+```
+
+This builds the device and simulator libraries, generates the Swift bindings,
+packages an XCFramework, generates `apps/ios/Household.xcodeproj` and makes an
+unsigned simulator build. Open the project in Xcode to run it. Installing on a
+device needs a signing team (paid Apple Developer Program). The server address
+is `HouseholdServer` in `apps/ios/project.yml`.
+
+## Mobile bindings on any OS
+
+```powershell
+cargo xtask bindings
+```
+
+Writes Swift and Kotlin sources to `target/bindings`, which is the quickest way
+to see the API the mobile shells use.
+
+## Tests and checks
+
+```powershell
+cargo xtask ci
+```
+
+That is the dependency rules, `cargo fmt --check`,
+`cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo test --workspace`. For wasm:
+
+```powershell
+cargo build -p app-core -p ffi-web --target wasm32-unknown-unknown
+```
+
+- `crates/core/tests`: the core against fake platforms, with a manual clock. No
+  network, threads or UI.
+- `apps/server/tests/e2e.rs`: the real server in-process and real cores over
+  loopback: delivery with sequence numbers, reconnect, resume, resync, lost
+  acknowledgements and duplicate nonces, offline sends, background and
+  foreground, version mismatch, shutdown drain.
+- `crates/server-core/tests`: one behaviour suite for both stores.
+
+To run the store and end-to-end tests against Postgres (**never done here**):
+
+```powershell
+$env:TEST_DATABASE_URL = "postgres://household:household@localhost:5432/household"; cargo test -p server-core -p server
+```
+
+Without that variable the Postgres store test reports success without doing
+anything.
+
+## Known limitations
+
+- No passwords, token expiry, channel management or uploads.
+- Unsent messages and history are lost when an app restarts.
+- One server instance only.
+- Clients trust only the bundled web root certificates.
+- Message text in the desktop app cannot be selected, and screen reader
+  support there was not assessed.
