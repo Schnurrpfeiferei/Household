@@ -31,7 +31,7 @@ Windows desktop, in a browser and on an Android emulator before it was renamed.
 | iOS app | **Never built** | Needs macOS and Xcode. |
 | Desktop on Linux and macOS | **Never built** | |
 | Server, Postgres store | **Compiled only** | Never run against a database. |
-| Server `Dockerfile`, `compose.yaml` | **Written** | Compose file validates. The image was never built. |
+| Dockerfiles, `compose.yaml` | **Written** | Compose file validates. No image was built, nothing was deployed. |
 | GitHub Actions workflow | **Never run** | |
 
 ## Layout
@@ -119,7 +119,7 @@ SIGTERM closes every WebSocket and drains before exit.
 With Postgres, through Docker (**untested here**):
 
 ```powershell
-docker compose up -d postgres
+docker run -d --name household-postgres -p 127.0.0.1:5432:5432 -e POSTGRES_USER=household -e POSTGRES_PASSWORD=household -e POSTGRES_DB=household postgres:17-alpine
 ```
 
 ```powershell
@@ -131,6 +131,32 @@ Container image (**untested here**):
 ```powershell
 docker build -f apps/server/Dockerfile -t household-server .
 ```
+
+## Coolify (never deployed)
+
+`compose.yaml` is the deployment: Postgres, the server, and nginx serving the
+web app and forwarding `/api`, `/health` and `/ws`. Because sign-in has no
+password, it publishes only `127.0.0.1:8765` on the host.
+
+1. Add a resource from the Git repository with the **Docker Compose** build
+   pack, base directory `/` and compose file `/compose.yaml`.
+2. Leave every domain field empty, including generated ones.
+3. Check that `SERVICE_PASSWORD_POSTGRES` is listed under the environment
+   variables, then deploy.
+
+Reach it through an SSH tunnel from your own machine, with your SSH user and
+host:
+
+```powershell
+ssh -N -L 8080:127.0.0.1:8765 user@your-server
+```
+
+Then open <http://localhost:8080>. The desktop app works through the same tunnel
+with `--server http://127.0.0.1:8080`.
+
+Both images compile Rust and fetch the desktop app's large Git dependencies, so
+the build needs ample memory and disk. Data is kept in the `postgres-data`
+volume; backups are not set up. All users share the per-address request limit.
 
 ## Desktop
 
