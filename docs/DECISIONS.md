@@ -113,3 +113,7 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     without `DATABASE_URL`; that must change before anyone self-hosts it.
 37. Names come from the organization: `com.schnurrpfeiferei.household`. The
     core's chat types keep their names until the stand-in feature is replaced.
+38. `compose.yaml` is the Coolify deployment; there is no separate local compose
+    file. nginx serves the web app and forwards the API, so both share an origin.
+    Only a loopback port is published, reached over SSH, until sign-in is real
+    (21).
