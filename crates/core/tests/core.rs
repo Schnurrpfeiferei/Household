@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_core::{
-    Appearance, ConnectionState, DeliveryStatus, Destination, Event, Observer, ViewModel,
+    Appearance, ConnectionState, DeliveryStatus, Destination, Event, Language, Observer, ViewModel,
 };
 use common::*;
 use platform::memory::MemoryStore;
@@ -510,6 +510,74 @@ fn signing_out_returns_to_today_and_keeps_the_appearance() {
     assert_eq!(h.view().appearance, Appearance::Light);
 }
 
+fn device_languages(languages: &[&str]) -> Event {
+    Event::SetDeviceLanguages {
+        languages: languages.iter().map(|tag| (*tag).to_owned()).collect(),
+    }
+}
+
+#[test]
+fn the_device_language_is_used_until_one_is_chosen() {
+    let mut h = Harness::new();
+    assert_eq!(h.view().language, Language::En);
+    h.dispatch(device_languages(&["pt-BR", "it-CH", "de"]));
+    assert_eq!(h.view().language, Language::It);
+    assert_eq!(h.view().chosen_language, None);
+
+    h.dispatch(Event::ChooseLanguage {
+        language: Some(Language::Fr),
+    });
+    h.dispatch(device_languages(&["de"]));
+    assert_eq!(h.view().language, Language::Fr);
+
+    h.dispatch(Event::ChooseLanguage { language: None });
+    assert_eq!(h.view().language, Language::De);
+
+    h.dispatch(device_languages(&["ja"]));
+    assert_eq!(h.view().language, Language::En);
+}
+
+#[test]
+fn a_chosen_language_is_remembered_after_a_restart() {
+    let mut first = Harness::new();
+    first.dispatch(Event::ChooseLanguage {
+        language: Some(Language::Es),
+    });
+
+    let mut second = Harness::with_stores(config(), MemoryStore::default(), first.store.clone());
+    second.dispatch(device_languages(&["de"]));
+    second.dispatch(Event::Init);
+    assert_eq!(second.view().language, Language::Es);
+    assert_eq!(second.view().chosen_language, Some(Language::Es));
+
+    // Following the device again is remembered too.
+    second.dispatch(Event::ChooseLanguage { language: None });
+    let mut third = Harness::with_stores(config(), MemoryStore::default(), second.store.clone());
+    third.dispatch(device_languages(&["de"]));
+    third.dispatch(Event::Init);
+    assert_eq!(third.view().language, Language::De);
+}
+
+#[test]
+fn the_core_s_own_text_follows_a_change_of_language() {
+    let mut h = Harness::new();
+    *h.http.force_status.lock().unwrap() = Some(500);
+    h.dispatch(Event::Login {
+        username: "ada".into(),
+    });
+    let english = h.view();
+    assert!(!english.status.is_empty());
+
+    h.dispatch(Event::ChooseLanguage {
+        language: Some(Language::De),
+    });
+    let german = h.view();
+    assert_ne!(german.status, english.status);
+    assert_ne!(german.error, english.error);
+    // The detail is kept in every language.
+    assert!(german.error.unwrap().contains("500"));
+}
+
 #[test]
 fn json_shape_matches_the_web_types() {
     let mut h = Harness::new();
@@ -522,6 +590,9 @@ fn json_shape_matches_the_web_types() {
             "connection": {"kind": "online"},
             "destination": "today",
             "appearance": "system",
+            "language": "en",
+            "chosen_language": null,
+            "status": "Online",
             "me": {"id": 1, "name": "ada"},
             "last_username": "ada",
             "channels": [
@@ -553,6 +624,14 @@ fn json_shape_matches_the_web_types() {
         Event::SendMessage {
             channel: GENERAL,
             text: "y".into()
+        }
+    );
+    let event: Event =
+        serde_json::from_str(r#"{"type":"choose_language","language":"de"}"#).unwrap();
+    assert_eq!(
+        event,
+        Event::ChooseLanguage {
+            language: Some(Language::De)
         }
     );
 }

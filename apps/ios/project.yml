@@ -3,6 +3,7 @@
 name: Household
 options:
   bundleIdPrefix: com.schnurrpfeiferei
+  developmentLanguage: en
   deploymentTarget:
     iOS: "17.0"
 targets:
@@ -15,6 +16,9 @@ targets:
       - Generated/Kiesel.xcassets
       # Fonts and their licence texts, copied into the bundle.
       - path: Generated/fonts
+        buildPhase: resources
+      # InfoPlist.strings per language, written from crates/i18n/locales.
+      - path: Generated/Localizations
         buildPhase: resources
     dependencies:
       - framework: Generated/HouseholdCoreFFI.xcframework
@@ -31,7 +35,11 @@ targets:
           - Figtree-Medium.ttf
           - Figtree-SemiBold.ttf
           - Figtree-Bold.ttf
-        # Needed to reach a development server on the local network.
+        # The languages of crates/i18n/locales. iOS also offers a per-app
+        # language setting for them, which the app follows.
+        CFBundleLocalizations: [en, de, es, fr, it]
+        # Needed to reach a development server on the local network. The
+        # prompt shows the translation from Generated/Localizations.
         NSLocalNetworkUsageDescription: Connects to your household server.
         # The Rust core does its own networking, so App Transport Security
         # does not apply to it. Use an https server outside development.

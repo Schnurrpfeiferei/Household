@@ -139,9 +139,10 @@ it. Nothing is deployed.
 
 ### Layout
 
-- `crates/`: `protocol` (wire types) and `platform` (I/O traits), then
-  `platform-native` (tokio implementations), `core` (package `app-core`) and
-  `server-core`, then the wrappers `ffi-mobile` and `ffi-web`.
+- `crates/`: `protocol` (wire types), `platform` (I/O traits) and `i18n`
+  (texts in every language, locale formats), then `platform-native` (tokio
+  implementations), `core` (package `app-core`) and `server-core`, then the
+  wrappers `ffi-mobile` and `ffi-web`.
 - `apps/`: `server`, `desktop`, `web`, `ios`, `android`.
 - `design/`: design tokens and fonts. `crates/design-gen`: build tool that
   generates each app's design values. `migrations/`: Postgres schema. `xtask/`:
@@ -159,8 +160,10 @@ it. Nothing is deployed.
 - A feature goes `protocol`, server, core with tests, then shells. It MAY ship on
   some targets first; say which are missing. Shared API changes compile
   everywhere.
-- `cargo xtask rules` enforces rule 10 for `protocol`, `platform` and
+- `cargo xtask rules` enforces rule 10 for `protocol`, `platform`, `i18n` and
   `app-core`; `protocol` depends only on `serde` and `uuid`.
+- Visible text lives only in `crates/i18n/locales/*.ftl`, in all five
+  languages; shells look it up by key. See `docs/TRANSLATIONS.md`.
 - The protocol version is `PROTOCOL_VERSION` in `crates/protocol/src/lib.rs`.
   Raise `MIN_PROTOCOL_VERSION` only to cut old clients off.
 - GPUI code stays in `apps/desktop`.
@@ -185,11 +188,12 @@ Plain Markdown that any agent can read.
 
 ### Checks
 
-For code changes: `cargo xtask ci` (dependency rules, format, clippy, tests).
+For code changes: `cargo xtask ci` (dependency rules, translations, format,
+clippy, tests).
 Documentation-only changes need none. Also, when they apply:
 
-- `protocol`, `platform`, `core`, `ffi-web`:
-  `cargo clippy --locked --target wasm32-unknown-unknown -p protocol -p platform -p app-core -p ffi-web -- -D warnings`
+- `protocol`, `platform`, `i18n`, `core`, `ffi-web`:
+  `cargo clippy --locked --target wasm32-unknown-unknown -p protocol -p platform -p i18n -p app-core -p ffi-web -- -D warnings`
 - `apps/web`, `ffi-web`: `cargo xtask web` (run
   `npm --prefix apps/web install` once)
 - `ffi-mobile`: `cargo xtask bindings`, and update the Swift and Kotlin shells

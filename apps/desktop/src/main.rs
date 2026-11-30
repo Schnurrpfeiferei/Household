@@ -101,6 +101,10 @@ fn start_core(options: &Options, runtime: &NativeRuntime) -> anyhow::Result<Core
         },
         Config::new(&options.server),
     );
+    // Read once: a change of system language shows after a restart.
+    core.dispatch(Event::SetDeviceLanguages {
+        languages: sys_locale::get_locales().collect(),
+    });
     core.dispatch(Event::Init);
     // Ignored if `Init` restored a session.
     if let Some(username) = &options.user {

@@ -44,10 +44,15 @@ export type Destination =
 
 export type Appearance = "system" | "light" | "dark";
 
+export type Language = "en" | "de" | "es" | "fr" | "it";
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
   appearance: Appearance;
+  language: Language;
+  chosen_language: Language | null;
+  status: string;
   me: UserRow | null;
   last_username: string;
   channels: ChannelRow[];
@@ -76,4 +81,6 @@ export type Event =
   | { type: "background" }
   | { type: "dismiss_error" }
   | { type: "navigate"; to: Destination }
-  | { type: "set_appearance"; appearance: Appearance };
+  | { type: "set_appearance"; appearance: Appearance }
+  | { type: "set_device_languages"; languages: string[] }
+  | { type: "choose_language"; language: Language | null };

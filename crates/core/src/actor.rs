@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures::StreamExt;
+use i18n::{Language, Texts};
 use platform::{
     Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
     UnboundedReceiver, UnboundedSender,
@@ -14,6 +15,7 @@ use protocol::rest::{self, ChannelsResponse, HistoryResponse, LoginRequest, Logi
 use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, ServerMsg, Uuid, ws};
 use serde::de::DeserializeOwned;
 
+use crate::notice::{Notice, Reason};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
 use crate::view::{Appearance, ConnectionState, Destination, ViewModel};
 use crate::{Config, Deps, Event, Observer, backoff};
@@ -22,11 +24,14 @@ const TOKEN_KEY: &str = "session_token";
 const USERNAME_KEY: &str = "last_username";
 const CHANNEL_KEY: &str = "selected_channel";
 const APPEARANCE_KEY: &str = "appearance";
+const LANGUAGE_KEY: &str = "language";
+/// The saved value of [`LANGUAGE_KEY`] that follows the device.
+const DEVICE_LANGUAGE: &str = "system";
 
 /// A failed REST call.
 pub(crate) enum Failure {
     Unauthorized,
-    Other(String),
+    Other(Reason),
 }
 
 pub(crate) enum Msg {
@@ -71,12 +76,15 @@ pub(crate) struct Actor {
     chat: Chat,
     token: Option<String>,
     status: ConnectionState,
-    error: Option<String>,
+    error: Option<Notice>,
     last_username: String,
     preferred_channel: Option<ChannelId>,
     draft_revision: u64,
     destination: Destination,
     appearance: Appearance,
+    /// Most preferred first, as the shell reported them.
+    device_languages: Vec<String>,
+    chosen_language: Option<Language>,
     loading_channels: bool,
     background: bool,
 
@@ -98,7 +106,7 @@ impl Actor {
         tx: UnboundedSender<Msg>,
         view_slot: Arc<Mutex<ViewModel>>,
     ) -> Self {
-        Self {
+        let mut actor = Self {
             deps,
             config,
             tx,
@@ -114,6 +122,8 @@ impl Actor {
             draft_revision: 0,
             destination: Destination::default(),
             appearance: Appearance::default(),
+            device_languages: Vec::new(),
+            chosen_language: None,
             loading_channels: false,
             background: false,
             session: 0,
@@ -122,7 +132,10 @@ impl Actor {
             ready: false,
             attempt: 0,
             last_rx_ms: 0,
-        }
+        };
+        // The very first snapshot already has its texts.
+        actor.publish();
+        actor
     }
 
     pub async fn run(mut self, mut rx: UnboundedReceiver<Msg>) {
@@ -174,14 +187,24 @@ impl Actor {
         }
     }
 
+    fn language(&self) -> Language {
+        self.chosen_language
+            .unwrap_or_else(|| Language::negotiate(&self.device_languages))
+    }
+
     fn publish(&mut self) {
+        let language = self.language();
+        let texts = Texts::new(language);
         let mut vm = ViewModel {
             connection: self.status.clone(),
             destination: self.destination,
             appearance: self.appearance,
+            language,
+            chosen_language: self.chosen_language,
+            status: status_text(&self.status, &texts),
             last_username: self.last_username.clone(),
             draft_revision: self.draft_revision,
-            error: self.error.clone(),
+            error: self.error.map(|notice| notice.text(&texts)),
             ..ViewModel::default()
         };
         self.chat.render(self.config.page_size, &mut vm);
@@ -245,6 +268,8 @@ impl Actor {
             Event::DismissError => self.error = None,
             Event::Navigate { to } => self.destination = to,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
+            Event::SetDeviceLanguages { languages } => self.device_languages = languages,
+            Event::ChooseLanguage { language } => self.choose_language(language).await,
         }
     }
 
@@ -256,6 +281,10 @@ impl Actor {
             // An unknown value, perhaps from a newer build, follows the device.
             self.appearance = Appearance::from_saved(&saved).unwrap_or_default();
         }
+        if let Ok(Some(saved)) = self.deps.storage.get(LANGUAGE_KEY).await {
+            // An unknown language, perhaps from a newer build, follows the device.
+            self.chosen_language = Language::from_code(&saved);
+        }
         if let Ok(Some(name)) = self.deps.storage.get(USERNAME_KEY).await {
             self.last_username = name;
         }
@@ -265,7 +294,18 @@ impl Actor {
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
-            Err(e) => self.error = Some(format!("Could not read the saved session: {e}")),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read the saved session");
+                self.error = Some(Notice::SavedSession);
+            }
+        }
+    }
+
+    async fn choose_language(&mut self, language: Option<Language>) {
+        self.chosen_language = language;
+        let saved = language.map_or(DEVICE_LANGUAGE, Language::code);
+        if let Err(e) = self.deps.storage.set(LANGUAGE_KEY, saved).await {
+            tracing::warn!(error = %e, "could not save the language");
         }
     }
 
@@ -296,7 +336,10 @@ impl Actor {
                 bearer: None,
                 json_body: Some(body),
             })
-            .map_err(|e| Failure::Other(e.to_string()));
+            .map_err(|e| {
+                tracing::error!(error = %e, "could not encode the sign-in request");
+                Failure::Other(Reason::Unreadable)
+            });
         self.call(request, move |result| Msg::LoggedIn { session, result });
     }
 
@@ -318,8 +361,8 @@ impl Actor {
             Err(failure) => {
                 self.status = ConnectionState::LoggedOut;
                 self.error = Some(match failure {
-                    Failure::Unauthorized => "Sign-in was refused.".to_owned(),
-                    Failure::Other(reason) => format!("Sign-in failed: {reason}"),
+                    Failure::Unauthorized => Notice::SignInRefused,
+                    Failure::Other(reason) => Notice::SignInFailed(reason),
                 });
             }
         }
@@ -336,7 +379,7 @@ impl Actor {
         }
     }
 
-    async fn sign_out(&mut self, error: Option<String>) {
+    async fn sign_out(&mut self, error: Option<Notice>) {
         self.session += 1;
         self.drop_connection();
         self.token = None;
@@ -379,9 +422,7 @@ impl Actor {
             return;
         }
         if text.chars().count() > MAX_MESSAGE_CHARS {
-            self.error = Some(format!(
-                "Messages are limited to {MAX_MESSAGE_CHARS} characters."
-            ));
+            self.error = Some(Notice::MessageLimit(MAX_MESSAGE_CHARS));
             return;
         }
         let nonce = Uuid::new_v4();
@@ -544,7 +585,7 @@ impl Actor {
                 }
                 self.ensure_data();
             }
-            Err(failure) => self.rest_failed("Could not load channels", failure).await,
+            Err(failure) => self.rest_failed(Notice::LoadChannels, failure).await,
         }
     }
 
@@ -568,21 +609,20 @@ impl Actor {
                 } else {
                     log.history = History::NotLoaded;
                 }
-                self.rest_failed("Could not load messages", failure).await;
+                self.rest_failed(Notice::LoadMessages, failure).await;
             }
         }
     }
 
-    async fn rest_failed(&mut self, context: &str, failure: Failure) {
+    async fn rest_failed(&mut self, notice: fn(Reason) -> Notice, failure: Failure) {
         match failure {
             Failure::Unauthorized => self.session_expired().await,
-            Failure::Other(reason) => self.error = Some(format!("{context}: {reason}")),
+            Failure::Other(reason) => self.error = Some(notice(reason)),
         }
     }
 
     async fn session_expired(&mut self) {
-        let message = "Your session has expired. Sign in again.".to_owned();
-        self.sign_out(Some(message)).await;
+        self.sign_out(Some(Notice::SessionExpired)).await;
     }
 
     // ---- connection -------------------------------------------------------
@@ -757,29 +797,29 @@ impl Actor {
             ErrorCode::VersionMismatch => {
                 self.drop_connection();
                 self.status = ConnectionState::UpdateRequired;
-                self.error = Some(
-                    "This app and the server use different protocol versions. Please update."
-                        .to_owned(),
-                );
+                self.error = Some(Notice::UpdateRequired);
             }
             code => {
                 if let Some(nonce) = nonce {
                     self.chat.reject(nonce, code);
                 }
-                self.error = Some(describe(code).to_owned());
+                self.error = Some(Notice::Server(code));
             }
         }
     }
 }
 
-fn describe(code: ErrorCode) -> &'static str {
-    match code {
-        ErrorCode::UnknownChannel => "That channel does not exist.",
-        ErrorCode::EmptyMessage => "The message is empty.",
-        ErrorCode::MessageTooLong => "The message is too long.",
-        ErrorCode::RateLimited => "You are sending messages too quickly.",
-        ErrorCode::BadRequest => "The server did not understand the request.",
-        _ => "The server reported an error.",
+fn status_text(status: &ConnectionState, texts: &Texts) -> String {
+    match status {
+        ConnectionState::LoggedOut => texts.get("status-signed-out"),
+        ConnectionState::SigningIn => texts.get("status-signing-in"),
+        ConnectionState::Connecting => texts.get("status-connecting"),
+        ConnectionState::Online => texts.get("status-online"),
+        ConnectionState::Reconnecting { attempt } => {
+            texts.format("status-reconnecting", &[("attempt", (*attempt).into())])
+        }
+        ConnectionState::Offline => texts.get("status-offline"),
+        ConnectionState::UpdateRequired => texts.get("status-update-required"),
     }
 }
 
@@ -787,18 +827,19 @@ async fn fetch<T: DeserializeOwned>(
     http: Arc<dyn Http>,
     request: HttpRequest,
 ) -> Result<T, Failure> {
-    let response = http
-        .send(request)
-        .await
-        .map_err(|e| Failure::Other(e.to_string()))?;
+    let response = http.send(request).await.map_err(|e| {
+        tracing::warn!(error = %e, "request failed");
+        Failure::Other(Reason::Unreachable)
+    })?;
     match response.status {
-        200..=299 => {
-            serde_json::from_str(&response.body).map_err(|e| Failure::Other(e.to_string()))
-        }
+        200..=299 => serde_json::from_str(&response.body).map_err(|e| {
+            tracing::warn!(error = %e, "could not decode a reply");
+            Failure::Other(Reason::Unreadable)
+        }),
         401 => Err(Failure::Unauthorized),
         status => Err(Failure::Other(
             serde_json::from_str::<ApiError>(&response.body)
-                .map_or_else(|_| format!("HTTP {status}"), |e| e.message),
+                .map_or(Reason::Status(status), |e| Reason::Code(e.code)),
         )),
     }
 }

@@ -8,6 +8,7 @@
 mod actor;
 mod backoff;
 mod event;
+mod notice;
 mod state;
 mod view;
 
@@ -20,6 +21,7 @@ use platform::{
 };
 
 pub use event::Event;
+pub use i18n::{CalendarDate, DateLength, Language, Texts, Value, WeekDay};
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
     Appearance, ChannelRow, ConnectionState, DeliveryStatus, Destination, MessageRow, UserRow,

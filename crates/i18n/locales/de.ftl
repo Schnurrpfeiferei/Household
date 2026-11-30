@@ -1,0 +1,144 @@
+# German. Same keys and placeholders as en.ftl.
+
+## The language itself, as its speakers write it
+
+language-name = Deutsch
+
+## Formats used by the i18n crate
+
+amount = { $code ->
+    [EUR] { $sign }{ $number }{" "}€
+    [GBP] { $sign }{ $number }{" "}£
+    [USD] { $sign }{ $number }{" "}$
+   *[other] { $sign }{ $number }{" "}{ $code }
+}
+duration = { $hours ->
+    [0] { $minutes } Min.
+   *[other] { $minutes ->
+        [0] { $hours } Std.
+       *[other] { $hours } Std. { $minutes } Min.
+    }
+}
+
+## Shared
+
+app-name = Household
+action-dismiss = Schließen
+action-done = Erledigt
+
+## Connection status
+
+status-signed-out = Abgemeldet
+status-signing-in = Anmeldung läuft…
+status-connecting = Verbindung wird hergestellt…
+status-online = Online
+status-reconnecting = Neuer Verbindungsversuch ({ $attempt })…
+status-offline = Offline
+status-update-required = Update erforderlich
+
+## Errors reported by the core
+
+error-saved-session = Die gespeicherte Sitzung konnte nicht gelesen werden.
+error-sign-in-refused = Die Anmeldung wurde abgelehnt.
+error-sign-in-failed = Anmeldung fehlgeschlagen. { $reason }
+error-load-channels = Kanäle konnten nicht geladen werden. { $reason }
+error-load-messages = Nachrichten konnten nicht geladen werden. { $reason }
+error-session-expired = Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.
+error-message-limit = Nachrichten dürfen höchstens { $max } Zeichen lang sein.
+error-update-required = Diese App und der Server nutzen verschiedene Protokollversionen. Bitte aktualisiere die App.
+error-unknown-channel = Diesen Kanal gibt es nicht.
+error-empty-message = Die Nachricht ist leer.
+error-message-too-long = Die Nachricht ist zu lang.
+error-rate-limited = Du sendest Nachrichten zu schnell.
+error-bad-request = Der Server hat die Anfrage nicht verstanden.
+error-server = Der Server hat einen Fehler gemeldet.
+reason-unreachable = Der Server ist nicht erreichbar.
+reason-status = Der Server hat mit Fehler { $status } geantwortet.
+reason-unreadable = Die Antwort des Servers konnte nicht gelesen werden.
+
+## Sign-in
+
+login-username = Benutzername
+login-sign-in = Anmelden
+login-signing-in = Anmeldung läuft…
+
+## Navigation and screens
+
+nav-areas = Bereiche
+area-today = Heute
+area-kitchen = Küche
+area-money = Geld
+area-home = Zuhause
+screen-settings = Einstellungen
+screen-components = Designkomponenten
+action-back-to-settings = Zurück zu den Einstellungen
+
+today-empty-title = Für heute steht noch nichts an
+today-empty-note = Was fällig ist, erscheint hier. Noch fügt keine Funktion etwas hinzu.
+kitchen-empty-title = Die Küche ist leer
+kitchen-empty-note = Rezepte, Essenspläne und Einkaufen gibt es noch nicht.
+money-empty-title = Noch keine Geldsachen
+money-empty-note = Ausgaben, Budgets und Rechnungen gibt es noch nicht.
+home-empty-title = Zuhause ist noch nichts los
+home-empty-note = Aufgaben, Kalender und Notizen gibt es noch nicht.
+
+## Settings
+
+settings-appearance = Darstellung
+appearance-system = System
+appearance-light = Hell
+appearance-dark = Dunkel
+settings-saved-on-device = Auf diesem Gerät gespeichert.
+settings-language = Sprache
+language-device = Gerätesprache
+settings-more = Mehr
+settings-font-licences = Schriftlizenzen
+settings-hide-font-licences = Schriftlizenzen ausblenden
+settings-sign-out = Abmelden
+settings-fonts = Schriften:
+licence-newsreader = Lizenz von Newsreader
+licence-figtree = Lizenz von Figtree
+licence-missing = Der Lizenztext { $file } fehlt in diesem Build.
+
+## Design components: example data only
+
+gallery-note = Nur Beispiele. Hier wird nichts gespeichert.
+gallery-buttons = Schaltflächen
+button-solid = Gefüllt
+button-quiet = Dezent
+button-outline = Umrandet
+button-small = Klein
+button-disabled = Deaktiviert: nur ein Beispiel
+action-add = Hinzufügen
+gallery-segmented = Segmentauswahl
+range-week = Woche
+range-month = Monat
+range-year = Jahr
+gallery-week-strip = Wochenleiste
+gallery-chips = Bereichs-Chips
+chip-recipes = Rezepte
+chip-cooking = Kochen
+gallery-checklist = Checkliste
+item-oat-milk = Haferdrink
+item-lemons = Zitronen
+quantity-litres = { $amount } l
+gallery-meter = Anzeige
+meter-spent = { $spent } von { $budget }
+field-recipe-name = Name des Rezepts
+example-recipe = Zitronen-Orzo
+field-amount = Betrag
+error-not-a-number = Gib eine Zahl ein, etwa { $example }
+token-weeks = { $count ->
+    [one] Woche
+   *[other] Wochen
+}
+chore-water-plants = Pflanzen gießen
+chore-every-friday = jeden Freitag
+hint-suggestion = Vorschlag
+hint-thursday-free = Donnerstag ist frei.
+hint-show-me = Zeigen
+hint-not-now = Nicht jetzt
+
+## Text the operating system shows
+
+ios-local-network-usage = Verbindet sich mit deinem Haushaltsserver.

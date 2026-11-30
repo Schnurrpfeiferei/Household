@@ -37,6 +37,8 @@ class HouseholdViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     init {
+        // Before the first snapshot, so that it is already in the right language.
+        send(HouseholdEvent.DeviceLanguages(deviceLanguages()))
         core.subscribe(object : HouseholdObserver {
             // Called on a core thread. StateFlow is safe to set from any.
             override fun changed(snapshot: HouseholdSnapshot) {

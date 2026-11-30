@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+i18n.workspace = true
 platform.workspace = true
 protocol.workspace = true
 

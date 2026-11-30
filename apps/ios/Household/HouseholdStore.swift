@@ -7,8 +7,11 @@ import Foundation
 final class HouseholdStore: ObservableObject {
     @Published private(set) var snapshot: HouseholdSnapshot?
     @Published private(set) var startError: String?
+    /// The snapshot's language. Every visible text comes from here.
+    @Published private(set) var texts = Texts(language: .en)
 
     private var core: MobileApp?
+    private var localeObserver: NSObjectProtocol?
 
     init() {
         let server = Bundle.main.object(forInfoDictionaryKey: "HouseholdServer") as? String
@@ -25,7 +28,16 @@ final class HouseholdStore: ObservableObject {
                 secureStore: KeychainStore()
             )
             self.core = core
-            snapshot = core.snapshot()
+            // Before the first snapshot, so that it is already in the right language.
+            core.dispatch(event: .deviceLanguages(languages: Locale.preferredLanguages))
+            localeObserver = NotificationCenter.default.addObserver(
+                forName: NSLocale.currentLocaleDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.send(.deviceLanguages(languages: Locale.preferredLanguages))
+            }
+            apply(core.snapshot())
             core.subscribe(observer: Observer(store: self))
             core.dispatch(event: .start)
         } catch {
@@ -33,8 +45,31 @@ final class HouseholdStore: ObservableObject {
         }
     }
 
+    deinit {
+        if let localeObserver {
+            NotificationCenter.default.removeObserver(localeObserver)
+        }
+    }
+
     func send(_ event: HouseholdEvent) {
         core?.dispatch(event: event)
+    }
+
+    /// The text for a catalog key, in English if the language lacks it.
+    func t(_ key: String) -> String {
+        texts.get(key: key)
+    }
+
+    /// A text with placeholders; numbers are written for the language.
+    func t(_ key: String, _ args: [String: TextValue]) -> String {
+        texts.format(key: key, args: args.map { TextArg(name: $0.key, value: $0.value) })
+    }
+
+    fileprivate func apply(_ snapshot: HouseholdSnapshot) {
+        if snapshot.language != texts.language() {
+            texts = Texts(language: snapshot.language)
+        }
+        self.snapshot = snapshot
     }
 
     private final class Observer: HouseholdObserver, @unchecked Sendable {
@@ -47,7 +82,7 @@ final class HouseholdStore: ObservableObject {
         // Called on a core thread. The main queue preserves the order.
         func changed(snapshot: HouseholdSnapshot) {
             DispatchQueue.main.async { [weak store] in
-                store?.snapshot = snapshot
+                store?.apply(snapshot)
             }
         }
     }

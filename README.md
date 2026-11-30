@@ -6,8 +6,9 @@ shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
 **Early days:** no household feature exists yet. Every app has the Kiesel design,
-sign-in, the four areas (Today, Kitchen, Money, Home), still empty, and a light
-or dark appearance. The server and core still contain the template's chat, which
+sign-in, the four areas (Today, Kitchen, Money, Home), still empty, a light or
+dark appearance, and English, German, Spanish, French and Italian
+([translations](docs/TRANSLATIONS.md)). The server and core still contain the template's chat, which
 no app shows.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
@@ -25,14 +26,20 @@ Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
 The desktop and Android apps were looked at before the chat screens were
 removed from them, and only built and tested since.
 
+Translations (2026-11-30, Linux x86-64 in a container): `cargo xtask ci` passed,
+and the web app (Chromium) and the desktop app (X11 with a software renderer)
+were used in German, Spanish, French and Italian, following the device's
+language and switching in Settings. The Android and iOS shells were changed but
+not built here; CI builds both.
 | Part | State | What was checked here |
 | --- | --- | --- |
-| Rust workspace, including desktop on Windows | **Built, tested and run** | `cargo xtask ci`: dependency rules, format, clippy, tests. The desktop app was used by mouse and keyboard, at wide and phone widths. |
+| Rust workspace, including desktop on Windows | **Built, tested and run** | `cargo xtask ci`: dependency rules, translations, format, clippy, tests. The desktop app was used by mouse and keyboard, at wide and phone widths. |
 | Shared crates for wasm32 | **Built** | Clippy passes. |
 | Web app | **Built and run** | Used in a browser at phone, tablet and desktop widths. |
 | Android app | **Built and run** | `cargo xtask android`; used on an emulator at phone width, and the sidebar layout seen. |
 | iOS app | **Never built** | Needs macOS and Xcode. |
-| Desktop on Linux and macOS | **Never built** | |
+| Desktop on Linux | **Built and run** | In five languages, by mouse; not by keyboard. |
+| Desktop on macOS | **Never built** | |
 | Screen readers | **Not tried** | Known desktop gaps are in the design system document. |
 | Server, Postgres store | **Compiled only** | Run in memory only, never against a database. |
 | Dockerfiles, `compose.yaml` | **Written** | Compose file validates. No image was built, nothing was deployed. |
@@ -43,6 +50,7 @@ removed from them, and only built and tested since.
 crates/protocol         wire types shared by server and clients
 crates/platform         Http, Storage, Socket, Clock, Keychain, Spawner traits
 crates/platform-native  their tokio implementations
+crates/i18n             every visible text in each language, and locale formats
 crates/core             client state machine (package app-core)
 crates/server-core      server logic and storage, no HTTP types
 crates/design-gen       build tool: design tokens to code for each app
@@ -250,6 +258,18 @@ change. To generate the web, Android and iOS files without building:
 cargo xtask design
 ```
 
+## Languages
+
+Every app starts in the device's or browser's language if it is one of English,
+German, Spanish, French and Italian, and in English otherwise. Settings,
+Language chooses another one, saved on the device. The texts are in
+`crates/i18n/locales`; [docs/TRANSLATIONS.md](docs/TRANSLATIONS.md) explains
+how to change them and add a language. Check them with:
+
+```powershell
+cargo xtask i18n
+```
+
 ## Mobile bindings on any OS
 
 ```powershell
@@ -265,7 +285,8 @@ to see the API the mobile shells use.
 cargo xtask ci
 ```
 
-That is the dependency rules, `cargo fmt --check`,
+That is the dependency rules, the translation check (`cargo xtask i18n`),
+`cargo fmt --check`,
 `cargo clippy --workspace --all-targets -- -D warnings` and
 `cargo test --workspace`. For wasm:
 
@@ -280,6 +301,8 @@ cargo build -p app-core -p ffi-web --target wasm32-unknown-unknown
   acknowledgements and duplicate nonces, offline sends, background and
   foreground, version mismatch, shutdown drain.
 - `crates/server-core/tests`: one behaviour suite for both stores.
+- `crates/i18n`: the catalogs agree, English fills in for missing texts, and
+  numbers, amounts, durations, dates and plurals differ per language.
 
 To run the store and end-to-end tests against Postgres (**never done here**):
 
@@ -297,4 +320,6 @@ anything.
 - One server instance only.
 - Clients trust only the bundled web root certificates.
 - Screen reader support in the desktop app has gaps (see the design system).
-- All text is in English.
+- Five languages, none right to left. The desktop app notices a change of the
+  system's language only after a restart.
+- Server messages are not shown; the core describes errors by their code.

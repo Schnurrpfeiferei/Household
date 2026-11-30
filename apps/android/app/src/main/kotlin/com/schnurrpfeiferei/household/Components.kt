@@ -398,6 +398,18 @@ fun KTrack(modifier: Modifier = Modifier, content: @Composable androidx.compose.
     )
 }
 
+/** A track for many choices, one per line. */
+@Composable
+fun KColumnTrack(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .background(Kiesel.palette.sunken, RoundedCornerShape(Radius.large))
+            .padding(Space.s1),
+        verticalArrangement = Arrangement.spacedBy(Space.s1),
+        content = content,
+    )
+}
+
 /** One choice of a track; the selected one is filled. */
 @Composable
 fun KChoice(

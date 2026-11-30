@@ -16,8 +16,9 @@ struct RootView: View {
                 }
                 // `nil` follows the device.
                 .preferredColorScheme(colorScheme(snapshot.appearance))
-            } else {
-                Text(store.startError ?? "Starting…")
+            } else if let error = store.startError {
+                // The core did not start, so this is its technical reason.
+                Text(verbatim: error)
                     .padding()
             }
         }
@@ -44,13 +45,13 @@ private struct LoginView: View {
 
     var body: some View {
         KCard {
-            Text("Household").font(Kiesel.TextStyle.title)
-            KField(label: "User name", text: $username)
+            Text(store.t("app-name")).font(Kiesel.TextStyle.title)
+            KField(label: store.t("login-username"), text: $username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
                 .onSubmit(signIn)
-            Button(snapshot.connection == .signingIn ? "Signing in…" : "Sign in", action: signIn)
+            Button(store.t(snapshot.connection == .signingIn ? "login-signing-in" : "login-sign-in"), action: signIn)
                 .buttonStyle(KButtonStyle(fill: true))
                 .disabled(snapshot.connection == .signingIn)
             ErrorLine(error: snapshot.error)
@@ -65,28 +66,30 @@ private struct LoginView: View {
     }
 }
 
+/// An area with its icon and the catalog key of its name.
 private struct Area: Identifiable {
     let to: Destination
     let icon: String
-    let name: String
-    var id: String { name }
+    let key: String
+    var id: String { key }
 }
 
 private let areas = [
-    Area(to: .today, icon: "today", name: "Today"),
-    Area(to: .kitchen, icon: "kitchen", name: "Kitchen"),
-    Area(to: .money, icon: "money", name: "Money"),
-    Area(to: .home, icon: "home", name: "Home"),
+    Area(to: .today, icon: "today", key: "area-today"),
+    Area(to: .kitchen, icon: "kitchen", key: "area-kitchen"),
+    Area(to: .money, icon: "money", key: "area-money"),
+    Area(to: .home, icon: "home", key: "area-home"),
 ]
 
+/// The catalog key of a screen's title.
 private func title(_ destination: Destination) -> String {
     switch destination {
-    case .today: "Today"
-    case .kitchen: "Kitchen"
-    case .money: "Money"
-    case .home: "Home"
-    case .settings: "Settings"
-    case .components: "Design components"
+    case .today: "area-today"
+    case .kitchen: "area-kitchen"
+    case .money: "area-money"
+    case .home: "area-home"
+    case .settings: "screen-settings"
+    case .components: "screen-components"
     }
 }
 
@@ -124,7 +127,7 @@ private struct ShellView: View {
                             .padding(.horizontal, Kiesel.Space.s4)
                             .padding(.vertical, Kiesel.Space.s1)
                             .background(selected ? Kiesel.inverse : Color.clear, in: Capsule())
-                        Text(area.name)
+                        Text(store.t(area.key))
                             .font(Kiesel.TextStyle.meta)
                             .foregroundStyle(selected ? Kiesel.ink : Kiesel.inkSoft)
                     }
@@ -142,16 +145,16 @@ private struct ShellView: View {
     private var sidebar: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Kiesel.Space.s1) {
-                Text("Household")
+                Text(store.t("app-name"))
                     .font(Kiesel.TextStyle.item)
                     .padding(.horizontal, Kiesel.Space.s3)
                     .padding(.bottom, Kiesel.Space.s4)
                 ForEach(areas) { entry($0) }
                 Spacer().frame(height: Kiesel.Space.s5)
-                entry(Area(to: .settings, icon: "settings", name: "Settings"))
+                entry(Area(to: .settings, icon: "settings", key: "screen-settings"))
                 VStack(alignment: .leading) {
                     Text(snapshot.me?.name ?? "").font(Kiesel.TextStyle.label)
-                    Text(status).metaStyle()
+                    Text(snapshot.status).metaStyle()
                 }
                 .padding(Kiesel.Space.s3)
             }
@@ -169,7 +172,7 @@ private struct ShellView: View {
         } label: {
             HStack(spacing: Kiesel.Space.s3) {
                 KIcon(name: area.icon)
-                Text(area.name).font(Kiesel.TextStyle.label)
+                Text(store.t(area.key)).font(Kiesel.TextStyle.label)
                 Spacer()
             }
             .foregroundStyle(selected ? Kiesel.ink : Kiesel.inkSoft)
@@ -180,18 +183,6 @@ private struct ShellView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private var status: String {
-        switch snapshot.connection {
-        case .loggedOut: "Signed out"
-        case .signingIn: "Signing in…"
-        case .connecting: "Connecting…"
-        case .online: "Online"
-        case .reconnecting(let attempt): "Reconnecting (attempt \(attempt))…"
-        case .offline: "Offline"
-        case .updateRequired: "Update required"
-        }
     }
 }
 
@@ -222,18 +213,18 @@ private struct ScreenView: View {
         let isArea = areas.contains { $0.to == destination }
         return HStack(spacing: Kiesel.Space.s3) {
             if destination == .components {
-                KIconButton(icon: "back", label: "Back to settings") {
+                KIconButton(icon: "back", label: store.t("action-back-to-settings")) {
                     store.send(.navigate(to: .settings))
                 }
             }
-            Text(title(destination))
+            Text(store.t(title(destination)))
                 .font(isArea
                     ? (phone ? Kiesel.TextStyle.displayPhone : Kiesel.TextStyle.display)
                     : Kiesel.TextStyle.title)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
             if phone {
-                KIconButton(icon: "settings", label: "Settings") {
+                KIconButton(icon: "settings", label: store.t("screen-settings")) {
                     store.send(.navigate(to: .settings))
                 }
             }
@@ -244,24 +235,25 @@ private struct ScreenView: View {
     private var screen: some View {
         switch snapshot.destination {
         case .today:
-            empty("Nothing for today yet", "Things that are due will show up here. No feature adds any yet.")
+            empty("today-empty-title", "today-empty-note")
         case .kitchen:
-            empty("The kitchen is empty", "Recipes, meal plans and shopping are not built yet.")
+            empty("kitchen-empty-title", "kitchen-empty-note")
         case .money:
-            empty("No money matters yet", "Expenses, budgets and bills are not built yet.")
+            empty("money-empty-title", "money-empty-note")
         case .home:
-            empty("Nothing at home yet", "Tasks, the calendar and notes are not built yet.")
+            empty("home-empty-title", "home-empty-note")
         case .settings:
-            SettingsView(appearance: snapshot.appearance)
+            SettingsView(appearance: snapshot.appearance, chosenLanguage: snapshot.chosenLanguage)
         case .components:
             GalleryView()
         }
     }
 
+    /// An empty screen, from the catalog keys of its two lines.
     private func empty(_ headline: String, _ detail: String) -> some View {
         KCard(flat: true) {
-            Text(headline).font(Kiesel.TextStyle.item)
-            Text(detail).noteStyle()
+            Text(store.t(headline)).font(Kiesel.TextStyle.item)
+            Text(store.t(detail)).noteStyle()
         }
     }
 }
@@ -269,35 +261,59 @@ private struct ScreenView: View {
 private struct SettingsView: View {
     @EnvironmentObject private var store: HouseholdStore
     let appearance: Appearance
+    let chosenLanguage: Language?
     @State private var showLicences = false
 
-    private let choices: [(Appearance, String)] = [(.system, "System"), (.light, "Light"), (.dark, "Dark")]
+    private let choices: [(Appearance, String)] = [
+        (.system, "appearance-system"), (.light, "appearance-light"), (.dark, "appearance-dark"),
+    ]
+    /// Following the device, then each language.
+    private let languages: [Language?] = [nil] + allLanguages()
 
     var body: some View {
         KCard {
-            Text("Appearance").font(Kiesel.TextStyle.label)
+            Text(store.t("settings-appearance")).font(Kiesel.TextStyle.label)
             KTrack {
                 ForEach(choices, id: \.1) { item in
                     KChoice(
                         selected: appearance == item.0,
                         action: { store.send(.setAppearance(appearance: item.0)) }
                     ) {
-                        Text(item.1)
+                        Text(store.t(item.1))
                             .font(Kiesel.TextStyle.label)
                             .padding(.horizontal, Kiesel.Space.s4)
                     }
                 }
             }
-            Text("Saved on this device.").metaStyle()
+            Text(store.t("settings-saved-on-device")).metaStyle()
         }
         KCard {
-            Text("More").font(Kiesel.TextStyle.label)
+            Text(store.t("settings-language")).font(Kiesel.TextStyle.label)
+            KColumnTrack {
+                ForEach(languages, id: \.self) { language in
+                    KChoice(
+                        selected: chosenLanguage == language,
+                        action: { store.send(.chooseLanguage(language: language)) }
+                    ) {
+                        languageLabel(language)
+                            .font(Kiesel.TextStyle.label)
+                            .padding(.horizontal, Kiesel.Space.s4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            Text(store.t("settings-saved-on-device")).metaStyle()
+        }
+        KCard {
+            Text(store.t("settings-more")).font(Kiesel.TextStyle.label)
             Flow {
-                Button("Design components") { store.send(.navigate(to: .components)) }
+                Button(store.t("screen-components")) { store.send(.navigate(to: .components)) }
                     .buttonStyle(KButtonStyle(kind: .outline))
-                Button(showLicences ? "Hide font licences" : "Font licences") { showLicences.toggle() }
-                    .buttonStyle(KButtonStyle(kind: .outline))
-                Button("Sign out") { store.send(.logout) }
+                Button(store.t(showLicences ? "settings-hide-font-licences" : "settings-font-licences")) {
+                    showLicences.toggle()
+                }
+                .buttonStyle(KButtonStyle(kind: .outline))
+                Button(store.t("settings-sign-out")) { store.send(.logout) }
                     .buttonStyle(KButtonStyle(kind: .quiet))
             }
         }
@@ -308,10 +324,19 @@ private struct SettingsView: View {
         }
     }
 
+    /// A language in its own name, marked as that language, so that
+    /// VoiceOver pronounces it; or following the device.
+    private func languageLabel(_ language: Language?) -> Text {
+        guard let language else { return Text(store.t("language-device")) }
+        var name = AttributedString(languageName(language: language))
+        name.languageIdentifier = "\(language)"
+        return Text(name)
+    }
+
     private func licence(_ file: String) -> String {
         guard let url = Bundle.main.url(forResource: file, withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8)
-        else { return "The licence text \(file) is missing from this build." }
+        else { return store.t("licence-missing", ["file": .text(text: file)]) }
         return text
     }
 }
@@ -326,7 +351,7 @@ struct ErrorLine: View {
                 KIcon(name: "warn").foregroundStyle(Kiesel.danger)
                 Text(error).font(Kiesel.TextStyle.label).foregroundStyle(Kiesel.danger)
                 Spacer()
-                Button("Dismiss") { store.send(.dismissError) }
+                Button(store.t("action-dismiss")) { store.send(.dismissError) }
                     .buttonStyle(KButtonStyle(kind: .quiet, small: true))
             }
         }

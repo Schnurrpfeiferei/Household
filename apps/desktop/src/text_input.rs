@@ -115,6 +115,16 @@ impl TextInput {
         &self.content
     }
 
+    /// Shown while the field is empty, and its accessible name.
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.placeholder = placeholder.into();
+        cx.notify();
+    }
+
     /// Replaces the text and puts the cursor at its end.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.content = text.to_owned();

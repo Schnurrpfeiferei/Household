@@ -67,11 +67,26 @@ pub enum Appearance {
     Dark,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum Language {
+    En,
+    De,
+    Es,
+    Fr,
+    It,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct HouseholdSnapshot {
     pub connection: Connection,
     pub destination: Destination,
     pub appearance: Appearance,
+    /// Every text is in this language.
+    pub language: Language,
+    /// `None` follows the device.
+    pub chosen_language: Option<Language>,
+    /// The connection state in words.
+    pub status: String,
     pub me: Option<UserRow>,
     pub last_username: String,
     pub channels: Vec<ChannelRow>,
@@ -91,20 +106,48 @@ pub struct HouseholdSnapshot {
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum HouseholdEvent {
     Start,
-    Login { username: String },
+    Login {
+        username: String,
+    },
     Logout,
-    SelectChannel { channel: u64 },
-    SetDraft { text: String },
-    SendMessage { channel: u64, text: String },
-    RetryMessage { key: String },
-    DiscardMessage { key: String },
+    SelectChannel {
+        channel: u64,
+    },
+    SetDraft {
+        text: String,
+    },
+    SendMessage {
+        channel: u64,
+        text: String,
+    },
+    RetryMessage {
+        key: String,
+    },
+    DiscardMessage {
+        key: String,
+    },
     LoadOlder,
-    SetWindow { skip_newest: u32, limit: u32 },
+    SetWindow {
+        skip_newest: u32,
+        limit: u32,
+    },
     Foreground,
     Background,
     DismissError,
-    Navigate { to: Destination },
-    SetAppearance { appearance: Appearance },
+    Navigate {
+        to: Destination,
+    },
+    SetAppearance {
+        appearance: Appearance,
+    },
+    /// BCP 47 tags, most preferred first. Send before `Start` and on change.
+    DeviceLanguages {
+        languages: Vec<String>,
+    },
+    /// `None` follows the device.
+    ChooseLanguage {
+        language: Option<Language>,
+    },
 }
 
 impl HouseholdEvent {
@@ -137,6 +180,10 @@ impl HouseholdEvent {
             Self::Navigate { to } => Event::Navigate { to: to.into() },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
+            },
+            Self::DeviceLanguages { languages } => Event::SetDeviceLanguages { languages },
+            Self::ChooseLanguage { language } => Event::ChooseLanguage {
+                language: language.map(Into::into),
             },
         })
     }
@@ -214,12 +261,39 @@ impl From<Appearance> for core::Appearance {
     }
 }
 
+impl From<core::Language> for Language {
+    fn from(value: core::Language) -> Self {
+        match value {
+            core::Language::En => Self::En,
+            core::Language::De => Self::De,
+            core::Language::Es => Self::Es,
+            core::Language::Fr => Self::Fr,
+            core::Language::It => Self::It,
+        }
+    }
+}
+
+impl From<Language> for core::Language {
+    fn from(value: Language) -> Self {
+        match value {
+            Language::En => Self::En,
+            Language::De => Self::De,
+            Language::Es => Self::Es,
+            Language::Fr => Self::Fr,
+            Language::It => Self::It,
+        }
+    }
+}
+
 impl From<core::ViewModel> for HouseholdSnapshot {
     fn from(vm: core::ViewModel) -> Self {
         let core::ViewModel {
             connection,
             destination,
             appearance,
+            language,
+            chosen_language,
+            status,
             me,
             last_username,
             channels,
@@ -236,6 +310,9 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             connection: connection.into(),
             destination: destination.into(),
             appearance: appearance.into(),
+            language: language.into(),
+            chosen_language: chosen_language.map(Into::into),
+            status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),
             last_username,
             channels: channels
