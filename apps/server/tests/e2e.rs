@@ -6,10 +6,10 @@ use app_core::{ConnectionState, DeliveryStatus, Event};
 use futures::{SinkExt, StreamExt};
 use platform::{Http, HttpRequest, Method};
 use platform_native::NativeHttp;
-use protocol::rest::{LoginRequest, LoginResponse};
+use protocol::rest::{LoginRequest, LoginResponse, RegisterRequest};
 use protocol::{ChannelId, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, Uuid};
 use server_core::ServiceConfig;
-use support::{Client, PATIENCE, TestServer, client_config};
+use support::{Client, PASSWORD, PATIENCE, TestServer, client_config};
 use tokio::net::TcpStream;
 use tokio::time::{Duration, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
@@ -248,8 +248,9 @@ async fn an_outdated_core_is_told_to_update() {
     let mut config = client_config(&server);
     config.protocol_version = PROTOCOL_VERSION + 1;
     let mut old = Client::new(config);
-    old.app.dispatch(Event::Login {
-        username: "ada".into(),
+    old.app.dispatch(Event::Register {
+        email: "ada@example.org".into(),
+        password: PASSWORD.into(),
     });
     old.wait("require an update", |vm| {
         vm.connection == ConnectionState::UpdateRequired
@@ -296,22 +297,31 @@ async fn close_code(socket: &mut Raw) -> CloseCode {
     }
 }
 
-async fn login(server: &TestServer, name: &str) -> String {
-    let response = NativeHttp::new()
+async fn post(
+    server: &TestServer,
+    path: &str,
+    bearer: Option<&str>,
+    body: &str,
+) -> platform::HttpResponse {
+    NativeHttp::new()
         .unwrap()
         .send(HttpRequest {
             method: Method::Post,
-            url: format!("{}/api/login", server.url),
-            bearer: None,
-            json_body: Some(
-                serde_json::to_string(&LoginRequest {
-                    username: name.into(),
-                })
-                .unwrap(),
-            ),
+            url: format!("{}{path}", server.url),
+            bearer: bearer.map(str::to_owned),
+            json_body: Some(body.to_owned()),
         })
         .await
-        .unwrap();
+        .unwrap()
+}
+
+async fn login(server: &TestServer, name: &str) -> String {
+    let body = serde_json::to_string(&RegisterRequest {
+        email: format!("{name}@example.org"),
+        password: PASSWORD.into(),
+    })
+    .unwrap();
+    let response = post(server, "/api/register", None, &body).await;
     assert_eq!(response.status, 200);
     serde_json::from_str::<LoginResponse>(&response.body)
         .unwrap()
@@ -443,5 +453,150 @@ async fn rest_requires_a_session_and_reports_health() {
         .unwrap();
     assert_eq!(missing.status, 404);
     assert!(missing.body.contains("unknown_channel"));
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accounts_registration_setting_and_old_clients() {
+    let server = TestServer::fresh().await;
+    let credentials = |email: &str, password: &str| {
+        serde_json::to_string(&LoginRequest {
+            email: email.into(),
+            password: password.into(),
+        })
+        .unwrap()
+    };
+    let get = |path: &'static str, bearer: Option<String>| {
+        let url = format!("{}{path}", server.url);
+        async move {
+            NativeHttp::new()
+                .unwrap()
+                .send(HttpRequest {
+                    method: Method::Get,
+                    url,
+                    bearer,
+                    json_body: None,
+                })
+                .await
+                .unwrap()
+        }
+    };
+
+    // The first registration is the admin, in the default `invite` mode.
+    let first = post(
+        &server,
+        "/api/register",
+        None,
+        &credentials("ada@example.org", PASSWORD),
+    )
+    .await;
+    assert_eq!(first.status, 200);
+    let first: LoginResponse = serde_json::from_str(&first.body).unwrap();
+    assert!(first.is_admin);
+    let denied = post(
+        &server,
+        "/api/register",
+        None,
+        &credentials("bob@example.org", PASSWORD),
+    )
+    .await;
+    assert_eq!(denied.status, 403);
+    assert!(denied.body.contains("registration_closed"));
+
+    // Wrong password and unknown email look the same.
+    let wrong = post(
+        &server,
+        "/api/login",
+        None,
+        &credentials("ada@example.org", "not the one"),
+    )
+    .await;
+    let unknown = post(
+        &server,
+        "/api/login",
+        None,
+        &credentials("who@example.org", PASSWORD),
+    )
+    .await;
+    assert_eq!(wrong.status, 401);
+    assert_eq!((wrong.status, &wrong.body), (unknown.status, &unknown.body));
+
+    // Only the admin sees the setting; others get what a missing path gets.
+    let settings = get("/api/admin/settings", Some(first.token.clone())).await;
+    assert_eq!(settings.status, 200);
+    assert!(settings.body.contains("invite"));
+    let missing = get("/api/admin/nothing", Some(first.token.clone())).await;
+    let anonymous = get("/api/admin/settings", None).await;
+    assert_eq!(
+        (anonymous.status, &anonymous.body),
+        (missing.status, &missing.body)
+    );
+
+    // Opening registration takes effect at once, without a restart.
+    let open = NativeHttp::new()
+        .unwrap()
+        .send(HttpRequest {
+            method: Method::Put,
+            url: format!("{}/api/admin/settings", server.url),
+            bearer: Some(first.token.clone()),
+            json_body: Some(r#"{"registration":"open"}"#.into()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(open.status, 200);
+    let bob = post(
+        &server,
+        "/api/register",
+        None,
+        &credentials("bob@example.org", PASSWORD),
+    )
+    .await;
+    assert_eq!(bob.status, 200);
+    let bob: LoginResponse = serde_json::from_str(&bob.body).unwrap();
+    assert!(!bob.is_admin);
+    let as_bob = get("/api/admin/settings", Some(bob.token.clone())).await;
+    assert_eq!(
+        (as_bob.status, &as_bob.body),
+        (missing.status, &missing.body)
+    );
+
+    // Changing the password: the old one stops working.
+    let change = r#"{"current_password":"correct horse","new_password":"battery staple"}"#;
+    assert_eq!(
+        post(&server, "/api/password", Some(&bob.token), change)
+            .await
+            .status,
+        204
+    );
+    let old = post(
+        &server,
+        "/api/login",
+        None,
+        &credentials("bob@example.org", PASSWORD),
+    )
+    .await;
+    assert_eq!(old.status, 401);
+    let new = post(
+        &server,
+        "/api/login",
+        None,
+        &credentials("bob@example.org", "battery staple"),
+    )
+    .await;
+    assert_eq!(new.status, 200);
+
+    // Signing out ends the session.
+    assert_eq!(
+        post(&server, "/api/logout", Some(&bob.token), "")
+            .await
+            .status,
+        204
+    );
+    assert_eq!(get("/api/channels", Some(bob.token)).await.status, 401);
+
+    // A client from before accounts is told to update.
+    let old_client = post(&server, "/api/login", None, r#"{"username":"ada"}"#).await;
+    assert_eq!(old_client.status, 426);
+    assert!(old_client.body.contains("version_mismatch"));
     server.stop().await;
 }

@@ -12,6 +12,15 @@ pub enum ErrorCode {
     MessageTooLong,
     RateLimited,
     Internal,
+    /// Wrong password or unknown email. The two are never told apart.
+    InvalidCredentials,
+    /// Registration needs an invite.
+    RegistrationClosed,
+    EmailTaken,
+    InvalidEmail,
+    WeakPassword,
+    /// Also the answer for something the caller may not see.
+    NotFound,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

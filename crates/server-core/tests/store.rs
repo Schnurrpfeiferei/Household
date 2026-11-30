@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use protocol::rest::HistoryQuery;
+use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use protocol::{ChannelId, Uuid};
 use server_core::{HouseholdService, MemoryStore, ServiceConfig, ServiceError, Store, StoreError};
 
@@ -11,8 +11,16 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     let chat = HouseholdService::new(store.clone(), config.clone())
         .await
         .unwrap();
-    let ada = chat.login("ada").await.unwrap();
-    let again = chat.login(" ada ").await.unwrap();
+    let ada = chat
+        .register(" Ada@Example.org ", "correct horse")
+        .await
+        .unwrap();
+    assert!(ada.is_admin, "the first account is the admin");
+    assert_eq!(ada.user.name, "ada");
+    let again = chat
+        .login("ada@example.org", "correct horse")
+        .await
+        .unwrap();
     assert_eq!(ada.user, again.user);
     assert_ne!(ada.token, again.token);
     assert_eq!(chat.authenticate(&ada.token).await.unwrap(), ada.user);
@@ -20,10 +28,97 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
         chat.authenticate("nope").await,
         Err(ServiceError::Unauthorized)
     ));
+
+    // Wrong password and unknown email are the same answer.
     assert!(matches!(
-        chat.login("  ").await,
-        Err(ServiceError::BadUsername)
+        chat.login("ada@example.org", "wrong password").await,
+        Err(ServiceError::InvalidCredentials)
     ));
+    assert!(matches!(
+        chat.login("nobody@example.org", "correct horse").await,
+        Err(ServiceError::InvalidCredentials)
+    ));
+    assert!(matches!(
+        chat.register("bad", "correct horse").await,
+        Err(ServiceError::InvalidEmail)
+    ));
+    assert!(matches!(
+        chat.register("b@example.org", "short").await,
+        Err(ServiceError::WeakPassword)
+    ));
+
+    // Registration follows the setting, which only the admin sees and changes.
+    assert!(matches!(
+        chat.register("bob@example.org", "hunter2hunter2").await,
+        Err(ServiceError::Store(StoreError::RegistrationClosed))
+    ));
+    assert_eq!(
+        chat.settings(&ada.token).await.unwrap().registration,
+        RegistrationMode::Invite
+    );
+    let open = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(&ada.token, open).await.unwrap();
+    let bob = chat
+        .register("bob@example.org", "hunter2hunter2")
+        .await
+        .unwrap();
+    assert!(!bob.is_admin);
+    assert!(matches!(
+        chat.register("BOB@example.org", "hunter2hunter2").await,
+        Err(ServiceError::Store(StoreError::EmailTaken))
+    ));
+    for token in [bob.token.as_str(), "nope"] {
+        assert!(matches!(
+            chat.settings(token).await,
+            Err(ServiceError::NotFound)
+        ));
+        assert!(matches!(
+            chat.update_settings(
+                token,
+                ServerSettings {
+                    registration: RegistrationMode::Invite
+                }
+            )
+            .await,
+            Err(ServiceError::NotFound)
+        ));
+    }
+    assert_eq!(
+        chat.settings(&ada.token).await.unwrap().registration,
+        RegistrationMode::Open
+    );
+
+    // Signing out ends the session. Changing the password ends the others.
+    chat.logout(&bob.token).await.unwrap();
+    assert!(chat.authenticate(&bob.token).await.is_err());
+    let first = chat
+        .login("bob@example.org", "hunter2hunter2")
+        .await
+        .unwrap();
+    let second = chat
+        .login("bob@example.org", "hunter2hunter2")
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.change_password(&first.token, "wrong password", "another password")
+            .await,
+        Err(ServiceError::InvalidCredentials)
+    ));
+    chat.change_password(&first.token, "hunter2hunter2", "another password")
+        .await
+        .unwrap();
+    assert!(chat.authenticate(&first.token).await.is_ok());
+    assert!(chat.authenticate(&second.token).await.is_err());
+    assert!(
+        chat.login("bob@example.org", "hunter2hunter2")
+            .await
+            .is_err()
+    );
+    chat.login("bob@example.org", "another password")
+        .await
+        .unwrap();
 
     let channels = chat.channels().await.unwrap();
     let names: Vec<_> = channels.iter().map(|c| c.name.as_str()).collect();
@@ -119,4 +214,55 @@ async fn postgres_store() {
         .await
         .unwrap();
     suite(Arc::new(store), ServiceConfig::default()).await;
+}
+
+#[tokio::test]
+async fn sessions_expire() {
+    let config = ServiceConfig {
+        session_ttl: std::time::Duration::from_millis(50),
+        ..ServiceConfig::default()
+    };
+    let chat = HouseholdService::new(Arc::new(MemoryStore::default()), config)
+        .await
+        .unwrap();
+    let ada = chat
+        .register("ada@example.org", "correct horse")
+        .await
+        .unwrap();
+    assert!(chat.authenticate(&ada.token).await.is_ok());
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(matches!(
+        chat.authenticate(&ada.token).await,
+        Err(ServiceError::Unauthorized)
+    ));
+}
+
+#[tokio::test]
+async fn simultaneous_first_registrations_make_one_admin() {
+    let chat = HouseholdService::new(Arc::new(MemoryStore::default()), ServiceConfig::default())
+        .await
+        .unwrap();
+    let tries = (0..8).map(|i| {
+        let chat = chat.clone();
+        tokio::spawn(async move {
+            chat.register(&format!("u{i}@example.org"), "correct horse")
+                .await
+        })
+    });
+    let results = futures_collect(tries).await;
+    assert_eq!(
+        results
+            .iter()
+            .filter(|r| r.as_ref().is_ok_and(|a| a.is_admin))
+            .count(),
+        1
+    );
+}
+
+async fn futures_collect<T>(handles: impl Iterator<Item = tokio::task::JoinHandle<T>>) -> Vec<T> {
+    let mut out = Vec::new();
+    for handle in handles {
+        out.push(handle.await.unwrap());
+    }
+    out
 }

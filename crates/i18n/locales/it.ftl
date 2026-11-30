@@ -39,11 +39,17 @@ status-update-required = Aggiornamento necessario
 ## Errors reported by the core
 
 error-saved-session = Impossibile leggere la sessione salvata.
-error-sign-in-refused = L’accesso è stato rifiutato.
+error-sign-in-refused = E-mail o password errata.
 error-sign-in-failed = Accesso non riuscito. { $reason }
 error-load-channels = Impossibile caricare i canali. { $reason }
 error-load-messages = Impossibile caricare i messaggi. { $reason }
 error-session-expired = La sessione è scaduta. Accedi di nuovo.
+error-registration-closed = Questo server accetta nuovi account solo su invito.
+error-email-taken = Questa e-mail è già registrata.
+error-invalid-email = Questo non è un indirizzo e-mail.
+error-weak-password = La password deve avere da 8 a 256 caratteri.
+error-password-refused = La password attuale è errata.
+info-password-changed = La password è stata cambiata. Gli altri dispositivi sono stati disconnessi.
 error-message-limit = I messaggi possono avere al massimo { $max } caratteri.
 error-update-required = Questa app e il server usano versioni del protocollo diverse. Aggiorna l’app.
 error-unknown-channel = Questo canale non esiste.
@@ -58,7 +64,14 @@ reason-unreadable = Impossibile leggere la risposta del server.
 
 ## Sign-in
 
-login-username = Nome utente
+login-email = E-mail
+login-password = Password
+login-password-hint = Almeno 8 caratteri.
+login-register = Crea account
+login-creating = Creazione dell’account…
+login-to-register = Sei nuovo? Crea un account
+login-to-sign-in = Hai già un account? Accedi
+login-first-account = Il primo account di un server ne diventa l’amministratore.
 login-sign-in = Accedi
 login-signing-in = Accesso in corso…
 
@@ -95,6 +108,11 @@ settings-more = Altro
 settings-font-licences = Licenze dei caratteri
 settings-hide-font-licences = Nascondi licenze dei caratteri
 settings-sign-out = Esci
+settings-password = Password
+settings-current-password = Password attuale
+settings-new-password = Nuova password
+settings-change-password = Cambia password
+settings-changing-password = Cambio della password…
 settings-fonts = Caratteri:
 licence-newsreader = Licenza di Newsreader
 licence-figtree = Licenza di Figtree

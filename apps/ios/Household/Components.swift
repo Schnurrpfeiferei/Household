@@ -246,12 +246,20 @@ struct KField: View {
     let label: String
     @Binding var text: String
     var error: String?
+    /// Hides what is typed. For passwords.
+    var secret = false
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Kiesel.Space.s2) {
             Text(label).font(Kiesel.TextStyle.label)
-            TextField("", text: $text)
+            Group {
+                if secret {
+                    SecureField("", text: $text)
+                } else {
+                    TextField("", text: $text)
+                }
+            }
                 .font(Kiesel.TextStyle.body)
                 .focused($focused)
                 .padding(.horizontal, Kiesel.Space.s4)

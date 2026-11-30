@@ -11,10 +11,23 @@ use crate::view::{Appearance, Destination};
 pub enum Event {
     /// Restore the previous session, if any. Send once at startup.
     Init,
+    /// Sign in with an existing account.
     Login {
-        username: String,
+        email: String,
+        password: String,
     },
+    /// Create an account and sign in. The first account on a server is its
+    /// admin.
+    Register {
+        email: String,
+        password: String,
+    },
+    /// Signing out also ends the session on the server.
     Logout,
+    ChangePassword {
+        current_password: String,
+        new_password: String,
+    },
     SelectChannel {
         channel: ChannelId,
     },

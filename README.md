@@ -15,8 +15,9 @@ The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
 deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
 [AGENTS.md](AGENTS.md).
 
-> Sign-in takes a user name and **no password**. Do not expose the server to a
-> network you do not trust.
+> Accounts have an email and a password. The first account to register is the
+> admin and decides whether others may join (open or by invitation). The server
+> speaks plain HTTP: put HTTPS in front of it before exposing it.
 
 ## Status
 
@@ -41,7 +42,7 @@ not built here; CI builds both.
 | Desktop on Linux | **Built and run** | In five languages, by mouse; not by keyboard. |
 | Desktop on macOS | **Never built** | |
 | Screen readers | **Not tried** | Known desktop gaps are in the design system document. |
-| Server, Postgres store | **Compiled only** | Run in memory only, never against a database. |
+| Server, Postgres store | **Tested** | Accounts and the store suite ran against Postgres 16 on Linux. No deployment. |
 | Dockerfiles, `compose.yaml` | **Written** | Compose file validates. No image was built, nothing was deployed. |
 
 ## Layout
@@ -84,16 +85,17 @@ xtask/                  build orchestration
 
 ## Quick start
 
-Start the server (data in memory):
+Start the server with throwaway data kept in memory (a real install needs
+`DATABASE_URL`):
 
 ```powershell
-cargo run -p server
+$env:ALLOW_MEMORY_STORE = "1"; cargo run -p server
 ```
 
 Start a desktop client in a second terminal:
 
 ```powershell
-cargo run -p desktop -- --user ada --profile ada
+cargo run -p desktop -- --profile ada
 ```
 
 Start the web app in a third:
@@ -110,7 +112,7 @@ npm --prefix apps/web install
 npm --prefix apps/web run dev
 ```
 
-Open <http://localhost:5173> and sign in.
+Open <http://localhost:5173> and create an account. The first one is the admin.
 
 ## Server
 
@@ -121,11 +123,15 @@ cargo run -p server
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `BIND_ADDR` | `127.0.0.1:8080` | Listen address |
-| `DATABASE_URL` | none (memory) | Postgres connection string; migrations run at start |
+| `DATABASE_URL` | required | Postgres connection string; migrations run at start. The server refuses to start without it |
+| `ALLOW_MEMORY_STORE` | unset | `1` keeps data in memory, lost on exit. For trying it out only |
+| `PROXY_HOPS` | `0` | Reverse proxies in front of the server that append to `X-Forwarded-For`, so rate limits see client addresses |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma separated browser origins |
 | `RUST_LOG` | `info` | Log filter |
 
-Endpoints: `GET /health`, `POST /api/login`, `GET /api/channels`,
+Endpoints: `GET /health`, `POST /api/register`, `POST /api/login`,
+`POST /api/logout`, `POST /api/password`, `GET`/`PUT /api/admin/settings` (admin
+only, registration `open` or `invite`; anyone else gets 404), `GET /api/channels`,
 `GET /api/channels/{id}/messages?before=&limit=`, WebSocket `/ws`. Ctrl-C or
 SIGTERM closes every WebSocket and drains before exit.
 
@@ -148,8 +154,9 @@ docker build -f apps/server/Dockerfile -t household-server .
 ## Coolify (never deployed)
 
 `compose.yaml` is the deployment: Postgres, the server, and nginx serving the
-web app and forwarding `/api`, `/health` and `/ws`. Because sign-in has no
-password, it publishes only `127.0.0.1:8765` on the host.
+web app and forwarding `/api`, `/health` and `/ws`. It speaks plain HTTP, so it
+publishes only `127.0.0.1:8765` on the host; add HTTPS before giving it a domain
+and raise `PROXY_HOPS` for each proxy added.
 
 1. Add a resource from the Git repository with the **Docker Compose** build
    pack, base directory `/` and compose file `/compose.yaml`.
@@ -178,13 +185,12 @@ cargo build -p desktop
 ```
 
 ```powershell
-cargo run -p desktop -- --server http://127.0.0.1:8080 --user ada
+cargo run -p desktop -- --server http://127.0.0.1:8080
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--server URL` | Server address (or `HOUSEHOLD_SERVER`) |
-| `--user NAME` | Sign in at start if there is no saved session |
 | `--profile NAME` | Separate settings and saved session, to run several users |
 | `--ephemeral` | Save nothing, and leave the OS keychain alone |
 
@@ -315,7 +321,11 @@ anything.
 
 ## Known limitations
 
-- No passwords, token expiry, channel management or uploads.
+- No password reset by email, account deletion, invites (#43), admin page (#42)
+  or channel management or uploads. Sessions last 30 days.
+- Sign-in, registration and password change were exercised through the core and
+  the server tests, and the desktop app type-checks; none of the four apps was run
+  against an account here, and the Android and iOS shells were not built.
 - Unsent messages and history are lost when an app restarts.
 - One server instance only.
 - Clients trust only the bundled web root certificates.

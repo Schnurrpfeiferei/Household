@@ -39,6 +39,7 @@ pub trait Clock: MaybeSend + MaybeSync {
 pub enum Method {
     Get,
     Post,
+    Put,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

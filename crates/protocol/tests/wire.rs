@@ -40,3 +40,23 @@ fn unknown_error_code_still_decodes() {
         }
     );
 }
+
+#[test]
+fn sign_in_shapes() {
+    use protocol::rest::{LoginRequest, RegistrationMode, ServerSettings};
+    let request = LoginRequest {
+        email: "a@b.c".into(),
+        password: "pw".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&request).unwrap(),
+        json!({"email": "a@b.c", "password": "pw"})
+    );
+    assert_eq!(
+        serde_json::to_value(ServerSettings {
+            registration: RegistrationMode::Invite
+        })
+        .unwrap(),
+        json!({"registration": "invite"})
+    );
+}

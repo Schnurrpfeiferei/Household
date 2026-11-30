@@ -25,6 +25,11 @@ pub struct HttpConfig {
     pub cors_origins: Vec<String>,
     /// Per client address limit on REST requests.
     pub request_limit: RateLimit,
+    /// Per client address limit on sign-in and registration attempts.
+    pub sign_in_limit: RateLimit,
+    /// How many reverse proxies sit in front of the server and append to
+    /// `X-Forwarded-For`. Zero ignores the header, since a client could forge it.
+    pub proxy_hops: usize,
     /// A connection must send `Hello` within this long.
     pub hello_timeout: Duration,
     /// A connection that sends nothing for this long is closed.
@@ -40,6 +45,11 @@ impl Default for HttpConfig {
                 burst: 100,
                 per_second: 20.0,
             },
+            sign_in_limit: RateLimit {
+                burst: 20,
+                per_second: 0.5,
+            },
+            proxy_hops: 0,
             hello_timeout: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(90),
         }
@@ -51,6 +61,7 @@ struct AppState {
     chat: HouseholdService,
     config: Arc<HttpConfig>,
     requests: Arc<RateLimiter<std::net::IpAddr>>,
+    sign_ins: Arc<RateLimiter<std::net::IpAddr>>,
     shutdown: CancellationToken,
     connections: TaskTracker,
 }
@@ -66,6 +77,7 @@ pub async fn serve(
     let state = AppState {
         chat,
         requests: Arc::new(RateLimiter::new(config.request_limit)),
+        sign_ins: Arc::new(RateLimiter::new(config.sign_in_limit)),
         config: Arc::new(config),
         shutdown: CancellationToken::new(),
         connections: TaskTracker::new(),

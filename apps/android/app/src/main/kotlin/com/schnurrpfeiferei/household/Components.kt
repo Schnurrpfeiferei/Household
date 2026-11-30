@@ -349,6 +349,7 @@ fun KField(
     errorIcon: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    secret: Boolean = false,
 ) {
     val palette = Kiesel.palette
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.s2)) {
@@ -365,6 +366,11 @@ fun KField(
             shape = RoundedCornerShape(Radius.small),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
+            visualTransformation = if (secret) {
+                androidx.compose.ui.text.input.PasswordVisualTransformation()
+            } else {
+                androidx.compose.ui.text.input.VisualTransformation.None
+            },
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = palette.surface,
                 unfocusedContainerColor = palette.surface,

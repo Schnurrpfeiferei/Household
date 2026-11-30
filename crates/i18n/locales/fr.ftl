@@ -39,11 +39,17 @@ status-update-required = Mise à jour nécessaire
 ## Errors reported by the core
 
 error-saved-session = Impossible de lire la session enregistrée.
-error-sign-in-refused = La connexion a été refusée.
+error-sign-in-refused = E-mail ou mot de passe incorrect.
 error-sign-in-failed = Échec de la connexion. { $reason }
 error-load-channels = Impossible de charger les canaux. { $reason }
 error-load-messages = Impossible de charger les messages. { $reason }
 error-session-expired = Ta session a expiré. Reconnecte-toi.
+error-registration-closed = Ce serveur n’accepte de nouveaux comptes que sur invitation.
+error-email-taken = Cet e-mail est déjà enregistré.
+error-invalid-email = Ce n’est pas une adresse e-mail.
+error-weak-password = Le mot de passe doit comporter de 8 à 256 caractères.
+error-password-refused = Le mot de passe actuel est incorrect.
+info-password-changed = Votre mot de passe a été changé. Les autres appareils sont déconnectés.
 error-message-limit = Les messages sont limités à { $max } caractères.
 error-update-required = Cette app et le serveur utilisent des versions de protocole différentes. Mets l’app à jour.
 error-unknown-channel = Ce canal n’existe pas.
@@ -58,7 +64,14 @@ reason-unreadable = La réponse du serveur est illisible.
 
 ## Sign-in
 
-login-username = Nom d’utilisateur
+login-email = E-mail
+login-password = Mot de passe
+login-password-hint = Au moins 8 caractères.
+login-register = Créer un compte
+login-creating = Création du compte…
+login-to-register = Nouveau ? Créez un compte
+login-to-sign-in = Déjà un compte ? Connectez-vous
+login-first-account = Le premier compte d’un serveur en devient l’administrateur.
 login-sign-in = Se connecter
 login-signing-in = Connexion en cours…
 
@@ -95,6 +108,11 @@ settings-more = Plus
 settings-font-licences = Licences des polices
 settings-hide-font-licences = Masquer les licences des polices
 settings-sign-out = Se déconnecter
+settings-password = Mot de passe
+settings-current-password = Mot de passe actuel
+settings-new-password = Nouveau mot de passe
+settings-change-password = Changer le mot de passe
+settings-changing-password = Changement du mot de passe…
 settings-fonts = Polices :
 licence-newsreader = Licence de Newsreader
 licence-figtree = Licence de Figtree

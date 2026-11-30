@@ -1,7 +1,7 @@
 //! Desktop shell: forwards input to the core and draws its view model.
 //!
 //! ```text
-//! desktop [--server URL] [--user NAME] [--profile NAME] [--ephemeral]
+//! desktop [--server URL] [--profile NAME] [--ephemeral]
 //! ```
 //!
 //! `--profile` keeps separate settings and a separate saved session, so that
@@ -106,11 +106,5 @@ fn start_core(options: &Options, runtime: &NativeRuntime) -> anyhow::Result<Core
         languages: sys_locale::get_locales().collect(),
     });
     core.dispatch(Event::Init);
-    // Ignored if `Init` restored a session.
-    if let Some(username) = &options.user {
-        core.dispatch(Event::Login {
-            username: username.clone(),
-        });
-    }
     Ok(core)
 }

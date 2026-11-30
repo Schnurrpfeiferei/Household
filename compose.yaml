@@ -1,6 +1,7 @@
 # Deployment through Coolify's Docker Compose build pack. See "Coolify" in
-# README.md. Sign-in takes a user name and no password: the only published port
-# is bound to loopback. Do not give any service a domain.
+# README.md. Accounts have passwords, but the web service speaks plain HTTP: it is
+# published on loopback only. Put HTTPS in front of it before giving it a domain,
+# and raise PROXY_HOPS by one for each proxy added.
 services:
   postgres:
     image: postgres:17-alpine
@@ -23,6 +24,8 @@ services:
       dockerfile: apps/server/Dockerfile
     environment:
       DATABASE_URL: postgres://household:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/household
+      # nginx in the web service is the one proxy in front of the server.
+      PROXY_HOPS: "1"
     depends_on:
       postgres:
         condition: service_healthy

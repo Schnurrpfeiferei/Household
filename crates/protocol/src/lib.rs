@@ -17,16 +17,22 @@ pub use ws::{ClientMsg, ServerMsg};
 /// Version of the wire protocol, sent in the WebSocket handshake.
 ///
 /// Bump it on any change an older peer cannot understand.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Oldest client version the server still accepts.
-pub const MIN_PROTOCOL_VERSION: u32 = 1;
+pub const MIN_PROTOCOL_VERSION: u32 = 2;
 
 /// Longest message body, in Unicode scalar values.
 pub const MAX_MESSAGE_CHARS: usize = 4000;
 
-/// Longest user name, in Unicode scalar values.
-pub const MAX_USERNAME_CHARS: usize = 32;
+/// Longest email address, in Unicode scalar values.
+pub const MAX_EMAIL_CHARS: usize = 254;
+
+/// Fewest characters in a password.
+pub const MIN_PASSWORD_CHARS: usize = 8;
+
+/// Most characters in a password, so hashing cannot be used to burn CPU.
+pub const MAX_PASSWORD_CHARS: usize = 256;
 
 /// Default size of a history page.
 pub const DEFAULT_PAGE_SIZE: u32 = 50;

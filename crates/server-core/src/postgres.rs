@@ -1,11 +1,12 @@
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use protocol::rest::RegistrationMode;
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, Row};
 
-use crate::store::{Inserted, NewMessage, Result, Store, StoreError};
+use crate::store::{Account, Inserted, NewMessage, Result, Store, StoreError};
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
 pub struct PostgresStore {
@@ -42,6 +43,16 @@ fn sequenced(row: &PgRow) -> std::result::Result<Sequenced, sqlx::Error> {
             sent_at_ms: from_db(row.try_get("sent_at_ms")?),
             nonce: row.try_get("nonce")?,
         },
+    })
+}
+
+fn account(row: &PgRow) -> std::result::Result<Account, sqlx::Error> {
+    Ok(Account {
+        user: User {
+            id: UserId(from_db(row.try_get("id")?)),
+            name: row.try_get("name")?,
+        },
+        is_admin: row.try_get("is_admin")?,
     })
 }
 
@@ -103,45 +114,168 @@ impl PostgresStore {
 
 #[async_trait]
 impl Store for PostgresStore {
-    async fn create_session(&self, username: &str, token_hash: &str) -> Result<User> {
+    async fn register(&self, email: &str, name: &str, password_hash: &str) -> Result<Account> {
         let mut tx = self.pool.begin().await?;
-        // The no-op update makes RETURNING yield the existing row too.
-        let row = sqlx::query(
-            "INSERT INTO users (name) VALUES ($1)
-             ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-             RETURNING id, name",
-        )
-        .bind(username)
-        .fetch_one(&mut *tx)
-        .await?;
-        let id: i64 = row.try_get("id")?;
-        sqlx::query("INSERT INTO sessions (token_hash, user_id) VALUES ($1, $2)")
-            .bind(token_hash)
-            .bind(id)
+        // Serialises registrations, so the count below cannot go stale and two
+        // first registrations cannot both become admin.
+        sqlx::query("SELECT pg_advisory_xact_lock(7001)")
             .execute(&mut *tx)
             .await?;
+        let first =
+            sqlx::query("SELECT NOT EXISTS (SELECT 1 FROM users WHERE email IS NOT NULL) AS first")
+                .fetch_one(&mut *tx)
+                .await?
+                .try_get::<bool, _>("first")?;
+        if !first {
+            let mode = sqlx::query("SELECT value FROM server_settings WHERE key = 'registration'")
+                .fetch_optional(&mut *tx)
+                .await?;
+            let open = match mode {
+                Some(row) => row.try_get::<String, _>("value")? == "open",
+                None => false,
+            };
+            if !open {
+                return Err(StoreError::RegistrationClosed);
+            }
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO users (name, email, password_hash, is_admin)
+             VALUES ($1, $2, $3, $4) RETURNING id",
+        )
+        .bind(name)
+        .bind(email)
+        .bind(password_hash)
+        .bind(first)
+        .fetch_one(&mut *tx)
+        .await;
+        let row = match inserted {
+            Ok(row) => row,
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+                return Err(StoreError::EmailTaken);
+            }
+            Err(e) => return Err(e.into()),
+        };
         tx.commit().await?;
-        Ok(User {
-            id: UserId(from_db(id)),
-            name: row.try_get("name")?,
+        Ok(Account {
+            user: User {
+                id: UserId(from_db(row.try_get("id")?)),
+                name: name.to_owned(),
+            },
+            is_admin: first,
         })
     }
 
-    async fn user_for_token(&self, token_hash: &str) -> Result<Option<User>> {
+    async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>> {
         let row = sqlx::query(
-            "SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = $1",
+            "SELECT id, name, is_admin, password_hash FROM users
+             WHERE email = $1 AND password_hash IS NOT NULL",
         )
-        .bind(token_hash)
+        .bind(email)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|row| {
-            Ok(User {
-                id: UserId(from_db(row.try_get("id")?)),
-                name: row.try_get("name")?,
-            })
+        row.map(|row| Ok((account(&row)?, row.try_get("password_hash")?)))
+            .transpose()
+    }
+
+    async fn password_hash(&self, user: UserId) -> Result<Option<String>> {
+        let row = sqlx::query("SELECT password_hash FROM users WHERE id = $1")
+            .bind(to_db(user.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.and_then(|row| row.try_get("password_hash").ok()))
+    }
+
+    async fn change_password(
+        &self,
+        user: UserId,
+        password_hash: &str,
+        keep_token_hash: &str,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+            .bind(to_db(user.0))
+            .bind(password_hash)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
+            .bind(to_db(user.0))
+            .bind(keep_token_hash)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn create_session(
+        &self,
+        user: UserId,
+        token_hash: &str,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query(
+            "DELETE FROM sessions WHERE expires_at <= to_timestamp($1::double precision / 1000)",
+        )
+        .bind(now_ms as f64)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO sessions (token_hash, user_id, expires_at)
+             VALUES ($1, $2, to_timestamp($3::double precision / 1000))",
+        )
+        .bind(token_hash)
+        .bind(to_db(user.0))
+        .bind(expires_at_ms as f64)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn account_for_token(&self, token_hash: &str, now_ms: u64) -> Result<Option<Account>> {
+        let row = sqlx::query(
+            "SELECT u.id, u.name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = $1 AND s.expires_at > to_timestamp($2::double precision / 1000)",
+        )
+        .bind(token_hash)
+        .bind(now_ms as f64)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| account(&row)).transpose().map_err(Into::into)
+    }
+
+    async fn end_session(&self, token_hash: &str) -> Result<()> {
+        sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
+            .bind(token_hash)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn registration_mode(&self) -> Result<RegistrationMode> {
+        let row = sqlx::query("SELECT value FROM server_settings WHERE key = 'registration'")
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(match row {
+            Some(row) if row.try_get::<String, _>("value")? == "open" => RegistrationMode::Open,
+            _ => RegistrationMode::Invite,
         })
-        .transpose()
+    }
+
+    async fn set_registration_mode(&self, mode: RegistrationMode) -> Result<()> {
+        let value = match mode {
+            RegistrationMode::Open => "open",
+            RegistrationMode::Invite => "invite",
+        };
+        sqlx::query(
+            "INSERT INTO server_settings (key, value) VALUES ('registration', $1)
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+        )
+        .bind(value)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     async fn channels(&self) -> Result<Vec<Channel>> {

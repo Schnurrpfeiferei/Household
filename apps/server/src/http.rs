@@ -1,15 +1,17 @@
 //! REST routes and their middleware.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, Path, Query, Request, State};
-use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use protocol::rest::{
-    self, ChannelsResponse, HistoryQuery, HistoryResponse, LoginRequest, LoginResponse,
+    self, ChangePasswordRequest, ChannelsResponse, HistoryQuery, HistoryResponse, LoginRequest,
+    LoginResponse, RegisterRequest, ServerSettings,
 };
 use protocol::{ApiError, ChannelId, ErrorCode};
 use server_core::{ServiceError, StoreError};
@@ -21,11 +23,25 @@ use crate::{AppState, ws};
 pub(crate) fn router(state: AppState) -> Router {
     let authenticated = Router::new()
         .route(rest::CHANNELS_PATH, get(channels))
+        .route(rest::LOGOUT_PATH, post(logout))
+        .route(rest::PASSWORD_PATH, post(change_password))
         .route("/api/channels/{channel}/messages", get(history))
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
-    let api = Router::new()
+    // Guessing passwords and creating accounts get a tighter limit.
+    let sign_in = Router::new()
         .route(rest::LOGIN_PATH, post(login))
+        .route(rest::REGISTER_PATH, post(register))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_rate_limit,
+        ));
+
+    let api = Router::new()
+        .merge(sign_in)
+        // Not behind `authenticate`: a caller who is not the admin must get
+        // the answer for a path that does not exist, signed in or not.
+        .route(rest::SETTINGS_PATH, get(settings).put(update_settings))
         .merge(authenticated)
         .layer(middleware::from_fn_with_state(state.clone(), rate_limit));
 
@@ -37,13 +53,14 @@ pub(crate) fn router(state: AppState) -> Router {
         .collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([Method::GET, Method::POST, Method::PUT])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
 
     Router::new()
         .route(rest::HEALTH_PATH, get(health))
         .route(protocol::ws::PATH, get(ws::upgrade))
         .merge(api)
+        .fallback(not_found)
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
@@ -65,10 +82,19 @@ fn error_response(status: StatusCode, code: ErrorCode, message: String) -> Respo
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let status = match &self.0 {
-            ServiceError::Unauthorized => StatusCode::UNAUTHORIZED,
-            ServiceError::BadUsername
+            ServiceError::Unauthorized | ServiceError::InvalidCredentials => {
+                StatusCode::UNAUTHORIZED
+            }
+            ServiceError::InvalidEmail
+            | ServiceError::WeakPassword
             | ServiceError::EmptyMessage
             | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
+            ServiceError::RegistrationClosed
+            | ServiceError::Store(StoreError::RegistrationClosed) => StatusCode::FORBIDDEN,
+            ServiceError::EmailTaken | ServiceError::Store(StoreError::EmailTaken) => {
+                StatusCode::CONFLICT
+            }
+            ServiceError::NotFound => StatusCode::NOT_FOUND,
             ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::Backend(_)) | ServiceError::Internal => {
@@ -86,17 +112,67 @@ impl IntoResponse for Failure {
     }
 }
 
+/// The address a request came from. Behind reverse proxies every connection
+/// comes from the nearest one, so with `proxy_hops` set to the number of
+/// proxies in front of the server, the address that many entries from the
+/// right of `X-Forwarded-For` is used: each proxy appends the address it saw,
+/// and anything further left could be forged by the client.
+fn client_ip(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
+    let hops = state.config.proxy_hops;
+    if hops == 0 {
+        return peer.ip();
+    }
+    headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .rev()
+        .nth(hops - 1)
+        .and_then(|ip| ip.trim().parse().ok())
+        .unwrap_or_else(|| peer.ip())
+}
+
 async fn rate_limit(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
-    if !state.requests.allow(peer.ip()) {
+    if !state
+        .requests
+        .allow(client_ip(&state, request.headers(), peer))
+    {
         return Failure(ServiceError::RateLimited).into_response();
     }
     next.run(request).await
 }
+
+async fn auth_rate_limit(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if !state
+        .sign_ins
+        .allow(client_ip(&state, request.headers(), peer))
+    {
+        return Failure(ServiceError::RateLimited).into_response();
+    }
+    next.run(request).await
+}
+
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+}
+
+/// The session token of an authenticated request.
+#[derive(Clone)]
+struct Token(String);
 
 /// Requires a valid bearer token and attaches the user to the request.
 async fn authenticate(
@@ -104,14 +180,12 @@ async fn authenticate(
     mut request: Request,
     next: Next,
 ) -> Result<Response, Failure> {
-    let token = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .ok_or(ServiceError::Unauthorized)?;
-    let user = state.chat.authenticate(token).await?;
+    let token = bearer(request.headers())
+        .ok_or(ServiceError::Unauthorized)?
+        .to_owned();
+    let user = state.chat.authenticate(&token).await?;
     request.extensions_mut().insert(user);
+    request.extensions_mut().insert(Token(token));
     Ok(next.run(request).await)
 }
 
@@ -123,11 +197,103 @@ async fn health(State(state): State<AppState>) -> StatusCode {
     }
 }
 
+/// Why a sign-in or registration failed.
+enum SignInFailure {
+    /// Clients before protocol version 2 sign in with a user name only. Their
+    /// request does not parse; tell them to update instead of failing silently.
+    Outdated,
+    Service(ServiceError),
+}
+
+impl From<ServiceError> for SignInFailure {
+    fn from(error: ServiceError) -> Self {
+        Self::Service(error)
+    }
+}
+
+impl From<JsonRejection> for SignInFailure {
+    fn from(rejection: JsonRejection) -> Self {
+        tracing::debug!(%rejection, "unreadable sign-in request");
+        Self::Outdated
+    }
+}
+
+impl IntoResponse for SignInFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Outdated => error_response(
+                StatusCode::UPGRADE_REQUIRED,
+                ErrorCode::VersionMismatch,
+                "this app is too old for this server, please update it".to_owned(),
+            ),
+            Self::Service(error) => Failure(error).into_response(),
+        }
+    }
+}
+
 async fn login(
     State(state): State<AppState>,
-    Json(request): Json<LoginRequest>,
-) -> Result<Json<LoginResponse>, Failure> {
-    Ok(Json(state.chat.login(&request.username).await?))
+    request: Result<Json<LoginRequest>, JsonRejection>,
+) -> Result<Json<LoginResponse>, SignInFailure> {
+    let Json(request) = request?;
+    Ok(Json(
+        state.chat.login(&request.email, &request.password).await?,
+    ))
+}
+
+async fn register(
+    State(state): State<AppState>,
+    request: Result<Json<RegisterRequest>, JsonRejection>,
+) -> Result<Json<LoginResponse>, SignInFailure> {
+    let Json(request) = request?;
+    Ok(Json(
+        state
+            .chat
+            .register(&request.email, &request.password)
+            .await?,
+    ))
+}
+
+async fn logout(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+) -> Result<StatusCode, Failure> {
+    state.chat.logout(&token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn change_password(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    Json(request): Json<ChangePasswordRequest>,
+) -> Result<StatusCode, Failure> {
+    state
+        .chat
+        .change_password(&token, &request.current_password, &request.new_password)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ServerSettings>, Failure> {
+    Ok(Json(
+        state.chat.settings(bearer(&headers).unwrap_or("")).await?,
+    ))
+}
+
+async fn update_settings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(settings): Json<ServerSettings>,
+) -> Result<Json<ServerSettings>, Failure> {
+    let token = bearer(&headers).unwrap_or("");
+    Ok(Json(state.chat.update_settings(token, settings).await?))
+}
+
+async fn not_found() -> Failure {
+    Failure(ServiceError::NotFound)
 }
 
 async fn channels(State(state): State<AppState>) -> Result<Json<ChannelsResponse>, Failure> {

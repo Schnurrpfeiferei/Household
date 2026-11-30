@@ -25,6 +25,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -94,26 +97,48 @@ fun HouseholdScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit)
 
 @Composable
 private fun LoginScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit, modifier: Modifier) {
-    var username by rememberSaveable(snapshot.lastUsername) {
-        mutableStateOf(snapshot.lastUsername)
+    var email by rememberSaveable(snapshot.lastEmail) { mutableStateOf(snapshot.lastEmail) }
+    // The password is kept only while the form is on screen, never saved.
+    var password by remember { mutableStateOf("") }
+    var registering by rememberSaveable { mutableStateOf(false) }
+    val signIn = {
+        send(
+            if (registering) HouseholdEvent.Register(email, password) else HouseholdEvent.Login(email, password),
+        )
     }
-    val signIn = { send(HouseholdEvent.Login(username)) }
     Box(modifier.padding(Size.gutter), contentAlignment = Alignment.Center) {
         KCard(Modifier.widthIn(max = 352.dp)) {
             KText(t("app-name"), Type.title)
             KField(
-                t("login-username"),
-                username,
-                { username = it },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { signIn() }),
+                t("login-email"),
+                email,
+                { email = it },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             )
+            KField(
+                t("login-password"),
+                password,
+                { password = it },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { signIn() }),
+                secret = true,
+            )
+            if (registering) {
+                MetaText(t("login-password-hint") + " " + t("login-first-account"))
+            }
             val busy = snapshot.connection is Connection.SigningIn
+            val label = when {
+                busy && registering -> "login-creating"
+                busy -> "login-signing-in"
+                registering -> "login-register"
+                else -> "login-sign-in"
+            }
+            KButton(t(label), signIn, Modifier.fillMaxWidth(), enabled = !busy)
             KButton(
-                t(if (busy) "login-signing-in" else "login-sign-in"),
-                signIn,
+                t(if (registering) "login-to-sign-in" else "login-to-register"),
+                { registering = !registering },
                 Modifier.fillMaxWidth(),
-                enabled = !busy,
+                kind = ButtonKind.QUIET,
             )
             ErrorLine(snapshot.error, send)
         }
@@ -254,7 +279,7 @@ private fun Screen(
                 Destination.KITCHEN -> Empty(t("kitchen-empty-title"), t("kitchen-empty-note"))
                 Destination.MONEY -> Empty(t("money-empty-title"), t("money-empty-note"))
                 Destination.HOME -> Empty(t("home-empty-title"), t("home-empty-note"))
-                Destination.SETTINGS -> Settings(snapshot.appearance, snapshot.chosenLanguage, send)
+                Destination.SETTINGS -> Settings(snapshot, send)
                 Destination.COMPONENTS -> Gallery()
             }
         }
@@ -297,7 +322,9 @@ private fun Empty(headline: String, detail: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Settings(appearance: Appearance, chosenLanguage: Language?, send: (HouseholdEvent) -> Unit) {
+private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
+    val appearance = snapshot.appearance
+    val chosenLanguage = snapshot.chosenLanguage
     KCard {
         KText(t("settings-appearance"), Type.label)
         KTrack(Modifier.selectableGroup()) {
@@ -338,6 +365,28 @@ private fun ColumnScope.Settings(appearance: Appearance, chosenLanguage: Languag
             }
         }
         MetaText(t("settings-saved-on-device"))
+    }
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    // Clear the fields once the server accepted the new password.
+    LaunchedEffect(snapshot.info) {
+        if (snapshot.info != null) {
+            current = ""
+            next = ""
+        }
+    }
+    KCard {
+        KText(t("settings-password"), Type.label)
+        KField(t("settings-current-password"), current, { current = it }, secret = true)
+        KField(t("settings-new-password"), next, { next = it }, secret = true)
+        MetaText(t("login-password-hint"))
+        KButton(
+            t(if (snapshot.changingPassword) "settings-changing-password" else "settings-change-password"),
+            { send(HouseholdEvent.ChangePassword(current, next)) },
+            Modifier.fillMaxWidth(),
+            enabled = !snapshot.changingPassword,
+        )
+        snapshot.info?.let { MetaText(it) }
     }
     var showLicences by rememberSaveable { mutableStateOf(false) }
     KCard {

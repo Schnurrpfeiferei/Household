@@ -39,11 +39,17 @@ status-update-required = Update erforderlich
 ## Errors reported by the core
 
 error-saved-session = Die gespeicherte Sitzung konnte nicht gelesen werden.
-error-sign-in-refused = Die Anmeldung wurde abgelehnt.
+error-sign-in-refused = E-Mail oder Passwort falsch.
 error-sign-in-failed = Anmeldung fehlgeschlagen. { $reason }
 error-load-channels = Kanäle konnten nicht geladen werden. { $reason }
 error-load-messages = Nachrichten konnten nicht geladen werden. { $reason }
 error-session-expired = Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.
+error-registration-closed = Dieser Server nimmt neue Konten nur mit einer Einladung an.
+error-email-taken = Diese E-Mail-Adresse ist bereits registriert.
+error-invalid-email = Das ist keine E-Mail-Adresse.
+error-weak-password = Das Passwort braucht 8 bis 256 Zeichen.
+error-password-refused = Das aktuelle Passwort ist falsch.
+info-password-changed = Dein Passwort wurde geändert. Andere Geräte wurden abgemeldet.
 error-message-limit = Nachrichten dürfen höchstens { $max } Zeichen lang sein.
 error-update-required = Diese App und der Server nutzen verschiedene Protokollversionen. Bitte aktualisiere die App.
 error-unknown-channel = Diesen Kanal gibt es nicht.
@@ -58,7 +64,14 @@ reason-unreadable = Die Antwort des Servers konnte nicht gelesen werden.
 
 ## Sign-in
 
-login-username = Benutzername
+login-email = E-Mail
+login-password = Passwort
+login-password-hint = Mindestens 8 Zeichen.
+login-register = Konto erstellen
+login-creating = Konto wird erstellt …
+login-to-register = Neu hier? Konto erstellen
+login-to-sign-in = Schon ein Konto? Anmelden
+login-first-account = Das erste Konto auf einem Server wird dessen Admin.
 login-sign-in = Anmelden
 login-signing-in = Anmeldung läuft…
 
@@ -95,6 +108,11 @@ settings-more = Mehr
 settings-font-licences = Schriftlizenzen
 settings-hide-font-licences = Schriftlizenzen ausblenden
 settings-sign-out = Abmelden
+settings-password = Passwort
+settings-current-password = Aktuelles Passwort
+settings-new-password = Neues Passwort
+settings-change-password = Passwort ändern
+settings-changing-password = Passwort wird geändert …
 settings-fonts = Schriften:
 licence-newsreader = Lizenz von Newsreader
 licence-figtree = Lizenz von Figtree

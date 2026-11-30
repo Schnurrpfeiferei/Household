@@ -70,14 +70,20 @@ pub struct HouseholdView {
     pub(crate) theme: Theme,
     /// In the view model's language.
     pub(crate) texts: Texts,
-    username: Entity<TextInput>,
+    email: Entity<TextInput>,
+    password: Entity<TextInput>,
+    /// The sign-in form creates an account instead.
+    registering: bool,
+    current_password: Entity<TextInput>,
+    new_password: Entity<TextInput>,
+    was_changing_password: bool,
     pub(crate) gallery: Gallery,
     show_licences: bool,
     scroll: ScrollHandle,
     /// Nothing has focus until the first snapshot says which screen shows.
     focused_screen: Option<bool>,
     focus_handle: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl HouseholdView {
@@ -85,9 +91,17 @@ impl HouseholdView {
         let theme = Theme::new(Appearance::default(), window.appearance());
         cx.set_global(theme);
         let texts = Texts::new(Language::default());
-        let username = cx.new(|cx| TextInput::new(texts.get("login-username"), cx));
+        let email = cx.new(|cx| TextInput::new(texts.get("login-email"), cx));
+        let password = cx.new(|cx| TextInput::new(texts.get("login-password"), cx).secret());
+        let current_password =
+            cx.new(|cx| TextInput::new(texts.get("settings-current-password"), cx).secret());
+        let new_password =
+            cx.new(|cx| TextInput::new(texts.get("settings-new-password"), cx).secret());
         let subscriptions = [
-            cx.subscribe(&username, |this, _, event, cx| match event {
+            cx.subscribe(&email, |this, _, event, cx| match event {
+                InputEvent::Submitted => this.sign_in(cx),
+            }),
+            cx.subscribe(&password, |this, _, event, cx| match event {
                 InputEvent::Submitted => this.sign_in(cx),
             }),
             cx.observe_window_appearance(window, |this, window, cx| {
@@ -116,7 +130,12 @@ impl HouseholdView {
             vm: ViewModel::default(),
             theme,
             texts,
-            username,
+            email,
+            password,
+            registering: false,
+            current_password,
+            new_password,
+            was_changing_password: false,
             gallery: Gallery::new(&texts, window, cx),
             show_licences: false,
             scroll: ScrollHandle::new(),
@@ -147,8 +166,17 @@ impl HouseholdView {
     fn apply_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
         self.texts = Texts::new(language);
         let texts = self.texts;
-        self.username.update(cx, |input, cx| {
-            input.set_placeholder(texts.get("login-username"), cx);
+        self.email.update(cx, |input, cx| {
+            input.set_placeholder(texts.get("login-email"), cx);
+        });
+        self.password.update(cx, |input, cx| {
+            input.set_placeholder(texts.get("login-password"), cx);
+        });
+        self.current_password.update(cx, |input, cx| {
+            input.set_placeholder(texts.get("settings-current-password"), cx);
+        });
+        self.new_password.update(cx, |input, cx| {
+            input.set_placeholder(texts.get("settings-new-password"), cx);
         });
         self.gallery.translate(&texts, window, cx);
     }
@@ -159,11 +187,26 @@ impl HouseholdView {
         }
         let appearance_changed = vm.appearance != self.vm.appearance;
         let moved = vm.destination != self.vm.destination;
-        if self.username.read(cx).text().is_empty() && !vm.last_username.is_empty() {
-            let name = vm.last_username.clone();
-            self.username
-                .update(cx, |input, cx| input.set_text(&name, window, cx));
+        if self.email.read(cx).text().is_empty() && !vm.last_email.is_empty() {
+            let email = vm.last_email.clone();
+            self.email
+                .update(cx, |input, cx| input.set_text(&email, window, cx));
         }
+        // Passwords are not kept in the fields once they were sent.
+        let signed_in_now = !matches!(
+            vm.connection,
+            ConnectionState::LoggedOut | ConnectionState::SigningIn
+        );
+        if signed_in_now {
+            self.password
+                .update(cx, |input, cx| input.set_text("", window, cx));
+        }
+        if self.was_changing_password && !vm.changing_password && vm.info.is_some() {
+            for field in [&self.current_password, &self.new_password] {
+                field.update(cx, |input, cx| input.set_text("", window, cx));
+            }
+        }
+        self.was_changing_password = vm.changing_password;
 
         self.vm = vm;
         if appearance_changed {
@@ -176,7 +219,7 @@ impl HouseholdView {
             let handle = if signed_in {
                 self.focus_handle.clone()
             } else {
-                self.username.focus_handle(cx)
+                self.email.focus_handle(cx)
             };
             window.focus(&handle, cx);
         } else if moved && signed_in {
@@ -197,8 +240,20 @@ impl HouseholdView {
     }
 
     fn sign_in(&mut self, cx: &mut Context<Self>) {
-        let username = self.username.read(cx).text().to_owned();
-        self.core.dispatch(Event::Login { username });
+        let email = self.email.read(cx).text().to_owned();
+        let password = self.password.read(cx).text().to_owned();
+        self.core.dispatch(if self.registering {
+            Event::Register { email, password }
+        } else {
+            Event::Login { email, password }
+        });
+    }
+
+    fn change_password(&mut self, cx: &mut Context<Self>) {
+        self.core.dispatch(Event::ChangePassword {
+            current_password: self.current_password.read(cx).text().to_owned(),
+            new_password: self.new_password.read(cx).text().to_owned(),
+        });
     }
 
     /// A button that sends one event.
@@ -217,10 +272,16 @@ impl HouseholdView {
     fn login_screen(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
         let busy = self.vm.connection == ConnectionState::SigningIn;
-        let label = self.t(if busy {
-            "login-signing-in"
+        let label = self.t(match (busy, self.registering) {
+            (true, true) => "login-creating",
+            (true, false) => "login-signing-in",
+            (false, true) => "login-register",
+            (false, false) => "login-sign-in",
+        });
+        let switch = self.t(if self.registering {
+            "login-to-sign-in"
         } else {
-            "login-sign-in"
+            "login-to-register"
         });
         div()
             .size_full()
@@ -235,13 +296,37 @@ impl HouseholdView {
                     .child(text(tokens::TITLE).child(self.t("app-name")))
                     .child(ui::field(
                         palette,
-                        self.t("login-username"),
-                        self.username.clone(),
+                        self.t("login-email"),
+                        self.email.clone(),
                         None,
                     ))
+                    .child(ui::field(
+                        palette,
+                        self.t("login-password"),
+                        self.password.clone(),
+                        None,
+                    ))
+                    .when(self.registering, |card| {
+                        card.child(ui::meta(
+                            palette,
+                            format!(
+                                "{} {}",
+                                self.texts.get("login-password-hint"),
+                                self.texts.get("login-first-account")
+                            ),
+                        ))
+                    })
                     .child(
                         ui::button(palette, "sign-in", label, Kind::Solid)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sign_in(cx))),
+                    )
+                    .child(
+                        ui::button(palette, "switch-mode", switch, Kind::Quiet).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.registering = !this.registering;
+                                cx.notify();
+                            }),
+                        ),
                     )
                     .children(self.error_line()),
             )
@@ -503,6 +588,41 @@ impl HouseholdView {
         } else {
             "settings-font-licences"
         });
+        let changing = self.vm.changing_password;
+        let password = ui::card(palette)
+            .child(text(tokens::LABEL).child(self.t("settings-password")))
+            .child(ui::field(
+                palette,
+                self.t("settings-current-password"),
+                self.current_password.clone(),
+                None,
+            ))
+            .child(ui::field(
+                palette,
+                self.t("settings-new-password"),
+                self.new_password.clone(),
+                None,
+            ))
+            .child(ui::meta(palette, self.t("login-password-hint")))
+            .child(
+                ui::button(
+                    palette,
+                    "change-password",
+                    self.t(if changing {
+                        "settings-changing-password"
+                    } else {
+                        "settings-change-password"
+                    }),
+                    Kind::Solid,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.change_password(cx))),
+            )
+            .children(
+                self.vm
+                    .info
+                    .clone()
+                    .map(|info| ui::meta(palette, info).into_any_element()),
+            );
         let more = ui::card(palette)
             .child(text(tokens::LABEL).child(self.t("settings-more")))
             .child(
@@ -533,6 +653,7 @@ impl HouseholdView {
         let mut screen = vec![
             appearance.into_any_element(),
             language.into_any_element(),
+            password.into_any_element(),
             more.into_any_element(),
         ];
         if self.show_licences {

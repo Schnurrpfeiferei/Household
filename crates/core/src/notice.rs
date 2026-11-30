@@ -23,6 +23,9 @@ pub(crate) enum Notice {
     LoadChannels(Reason),
     LoadMessages(Reason),
     SessionExpired,
+    PasswordChanged,
+    /// A change of password that was refused.
+    PasswordRefused,
     /// A message longer than the limit, which is given.
     MessageLimit(usize),
     UpdateRequired,
@@ -41,6 +44,8 @@ impl Notice {
             Self::LoadChannels(reason) => with_reason("error-load-channels", reason),
             Self::LoadMessages(reason) => with_reason("error-load-messages", reason),
             Self::SessionExpired => texts.get("error-session-expired"),
+            Self::PasswordChanged => texts.get("info-password-changed"),
+            Self::PasswordRefused => texts.get("error-password-refused"),
             Self::MessageLimit(max) => texts.format("error-message-limit", &[("max", max.into())]),
             Self::UpdateRequired => texts.get("error-update-required"),
             Self::Server(code) => describe(code, texts),
@@ -72,6 +77,11 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::BadRequest => "error-bad-request",
         ErrorCode::Unauthorized => "error-session-expired",
         ErrorCode::VersionMismatch => "error-update-required",
-        ErrorCode::Internal | ErrorCode::Unknown => "error-server",
+        ErrorCode::InvalidCredentials => "error-sign-in-refused",
+        ErrorCode::RegistrationClosed => "error-registration-closed",
+        ErrorCode::EmailTaken => "error-email-taken",
+        ErrorCode::InvalidEmail => "error-invalid-email",
+        ErrorCode::WeakPassword => "error-weak-password",
+        ErrorCode::NotFound | ErrorCode::Internal | ErrorCode::Unknown => "error-server",
     })
 }

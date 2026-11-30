@@ -1,15 +1,18 @@
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use protocol::rest::{HistoryQuery, HistoryResponse, LoginResponse};
+use argon2::Argon2;
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use protocol::rest::{HistoryQuery, HistoryResponse, LoginResponse, ServerSettings};
 use protocol::{
-    Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_MESSAGE_CHARS, MAX_PAGE_SIZE,
-    MAX_USERNAME_CHARS, Sequenced, User, UserId, Uuid,
+    Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS,
+    MAX_PAGE_SIZE, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, Sequenced, User, UserId, Uuid,
 };
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, broadcast};
 
-use crate::{Inserted, NewMessage, RateLimit, RateLimiter, Store, StoreError};
+use crate::{Account, Inserted, NewMessage, RateLimit, RateLimiter, Store, StoreError};
 
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
@@ -19,6 +22,10 @@ pub struct ServiceConfig {
     pub fanout_capacity: usize,
     /// Per-user limit on sends.
     pub send_limit: RateLimit,
+    /// Per-email limit on sign-in attempts, whatever address they come from.
+    pub login_limit: RateLimit,
+    /// How long a session lasts.
+    pub session_ttl: Duration,
 }
 
 impl Default for ServiceConfig {
@@ -30,6 +37,11 @@ impl Default for ServiceConfig {
                 burst: 30,
                 per_second: 5.0,
             },
+            login_limit: RateLimit {
+                burst: 10,
+                per_second: 0.1,
+            },
+            session_ttl: Duration::from_secs(30 * 24 * 3600),
         }
     }
 }
@@ -38,8 +50,18 @@ impl Default for ServiceConfig {
 pub enum ServiceError {
     #[error("unknown or expired session")]
     Unauthorized,
-    #[error("user names need 1 to {MAX_USERNAME_CHARS} printable characters")]
-    BadUsername,
+    #[error("wrong email or password")]
+    InvalidCredentials,
+    #[error("registration needs an invite")]
+    RegistrationClosed,
+    #[error("that email is already registered")]
+    EmailTaken,
+    #[error("that is not an email address")]
+    InvalidEmail,
+    #[error("passwords need {MIN_PASSWORD_CHARS} to {MAX_PASSWORD_CHARS} characters")]
+    WeakPassword,
+    #[error("not found")]
+    NotFound,
     #[error("the message is empty")]
     EmptyMessage,
     #[error("the message is longer than {MAX_MESSAGE_CHARS} characters")]
@@ -56,7 +78,14 @@ impl ServiceError {
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::Unauthorized => ErrorCode::Unauthorized,
-            Self::BadUsername => ErrorCode::BadRequest,
+            Self::InvalidCredentials => ErrorCode::InvalidCredentials,
+            Self::RegistrationClosed | Self::Store(StoreError::RegistrationClosed) => {
+                ErrorCode::RegistrationClosed
+            }
+            Self::EmailTaken | Self::Store(StoreError::EmailTaken) => ErrorCode::EmailTaken,
+            Self::InvalidEmail => ErrorCode::InvalidEmail,
+            Self::WeakPassword => ErrorCode::WeakPassword,
+            Self::NotFound => ErrorCode::NotFound,
             Self::EmptyMessage => ErrorCode::EmptyMessage,
             Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
@@ -87,6 +116,10 @@ struct Inner {
     /// publishing, so subscribers see events in order.
     published: Mutex<u64>,
     sends: RateLimiter<UserId>,
+    logins: RateLimiter<String>,
+    /// Checked when the email is unknown, so that the answer takes as long as
+    /// for a wrong password.
+    decoy_hash: String,
 }
 
 #[derive(Clone)]
@@ -108,6 +141,60 @@ fn now_ms() -> u64 {
         .unwrap_or_default()
 }
 
+/// Lower-cases an email and checks its shape. Real checking is the mail
+/// server's job; this only rejects what cannot be an address.
+fn normalize_email(email: &str) -> Result<String> {
+    let email = email.trim().to_lowercase();
+    let valid = email.chars().count() <= MAX_EMAIL_CHARS
+        && !email.chars().any(|c| c.is_whitespace() || c.is_control())
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && !domain.contains('@')
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+        });
+    if valid {
+        Ok(email)
+    } else {
+        Err(ServiceError::InvalidEmail)
+    }
+}
+
+fn check_password(password: &str) -> Result<()> {
+    let length = password.chars().count();
+    if (MIN_PASSWORD_CHARS..=MAX_PASSWORD_CHARS).contains(&length) {
+        Ok(())
+    } else {
+        Err(ServiceError::WeakPassword)
+    }
+}
+
+/// Hashing is slow on purpose, so it runs off the async threads.
+async fn hash_password(password: String) -> Option<String> {
+    tokio::task::spawn_blocking(move || {
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .ok()
+            .map(|hash| hash.to_string())
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn verify_password(password: String, stored: String) -> bool {
+    tokio::task::spawn_blocking(move || {
+        PasswordHash::new(&stored).is_ok_and(|parsed| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &parsed)
+                .is_ok()
+        })
+    })
+    .await
+    .unwrap_or(false)
+}
+
 impl HouseholdService {
     pub async fn new(store: Arc<dyn Store>, config: ServiceConfig) -> Result<Self> {
         let head = store.head().await?;
@@ -115,6 +202,10 @@ impl HouseholdService {
         Ok(Self {
             inner: Arc::new(Inner {
                 sends: RateLimiter::new(config.send_limit),
+                logins: RateLimiter::new(config.login_limit),
+                decoy_hash: hash_password(Uuid::new_v4().to_string())
+                    .await
+                    .ok_or(ServiceError::Internal)?,
                 store,
                 config,
                 events,
@@ -123,27 +214,131 @@ impl HouseholdService {
         })
     }
 
-    /// Development sign-in: any valid user name gets a new session.
-    pub async fn login(&self, username: &str) -> Result<LoginResponse> {
-        let username = username.trim();
-        let length = username.chars().count();
-        if length == 0 || length > MAX_USERNAME_CHARS || username.chars().any(char::is_control) {
-            return Err(ServiceError::BadUsername);
+    /// Creates an account and signs it in. The first account becomes the
+    /// admin; later ones need the registration setting to be `open`.
+    pub async fn register(&self, email: &str, password: &str) -> Result<LoginResponse> {
+        let email = normalize_email(email)?;
+        check_password(password)?;
+        if !self.inner.logins.allow(email.clone()) {
+            return Err(ServiceError::RateLimited);
         }
-        // Two v4 UUIDs carry 244 random bits.
-        let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-        let user = self
+        let password_hash = hash_password(password.to_owned())
+            .await
+            .ok_or(ServiceError::Internal)?;
+        let name = email.split('@').next().unwrap_or_default();
+        let account = self
             .inner
             .store
-            .create_session(username, &hash(&token))
+            .register(&email, name, &password_hash)
             .await?;
-        Ok(LoginResponse { token, user })
+        self.start_session(account).await
+    }
+
+    /// Signs in. A wrong password and an unknown email give the same error.
+    pub async fn login(&self, email: &str, password: &str) -> Result<LoginResponse> {
+        let email = normalize_email(email).map_err(|_| ServiceError::InvalidCredentials)?;
+        if !self.inner.logins.allow(email.clone()) {
+            return Err(ServiceError::RateLimited);
+        }
+        let found = self.inner.store.credentials(&email).await?;
+        let stored = found
+            .as_ref()
+            .map_or(self.inner.decoy_hash.clone(), |(_, hash)| hash.clone());
+        let matches = verify_password(password.to_owned(), stored).await;
+        match found {
+            Some((account, _)) if matches => self.start_session(account).await,
+            _ => Err(ServiceError::InvalidCredentials),
+        }
+    }
+
+    async fn start_session(&self, account: Account) -> Result<LoginResponse> {
+        // Two v4 UUIDs carry 244 random bits.
+        let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+        let now = now_ms();
+        let ttl = u64::try_from(self.inner.config.session_ttl.as_millis()).unwrap_or(u64::MAX);
+        self.inner
+            .store
+            .create_session(account.user.id, &hash(&token), now.saturating_add(ttl), now)
+            .await?;
+        Ok(LoginResponse {
+            token,
+            user: account.user,
+            is_admin: account.is_admin,
+        })
+    }
+
+    /// Ends one session. Ending an unknown one is not an error.
+    pub async fn logout(&self, token: &str) -> Result<()> {
+        Ok(self.inner.store.end_session(&hash(token)).await?)
+    }
+
+    /// Changes the password after checking the current one, and ends every
+    /// other session of the account.
+    pub async fn change_password(&self, token: &str, current: &str, new: &str) -> Result<()> {
+        let account = self.authenticate_account(token).await?;
+        check_password(new)?;
+        if !self.inner.logins.allow(format!("user:{}", account.user.id)) {
+            return Err(ServiceError::RateLimited);
+        }
+        let stored = self
+            .inner
+            .store
+            .password_hash(account.user.id)
+            .await?
+            .ok_or(ServiceError::Unauthorized)?;
+        if !verify_password(current.to_owned(), stored).await {
+            return Err(ServiceError::InvalidCredentials);
+        }
+        let new_hash = hash_password(new.to_owned())
+            .await
+            .ok_or(ServiceError::Internal)?;
+        self.inner
+            .store
+            .change_password(account.user.id, &new_hash, &hash(token))
+            .await?;
+        Ok(())
+    }
+
+    /// The server settings. Only the admin may read them; anyone else gets
+    /// [`ServiceError::NotFound`], as for a setting that does not exist.
+    pub async fn settings(&self, token: &str) -> Result<ServerSettings> {
+        self.require_admin(token).await?;
+        Ok(ServerSettings {
+            registration: self.inner.store.registration_mode().await?,
+        })
+    }
+
+    /// Changes the server settings. Admin only, like [`settings`](Self::settings).
+    pub async fn update_settings(
+        &self,
+        token: &str,
+        settings: ServerSettings,
+    ) -> Result<ServerSettings> {
+        self.require_admin(token).await?;
+        self.inner
+            .store
+            .set_registration_mode(settings.registration)
+            .await?;
+        Ok(settings)
+    }
+
+    async fn require_admin(&self, token: &str) -> Result<()> {
+        match self.authenticate_account(token).await {
+            Ok(account) if account.is_admin => Ok(()),
+            Ok(_) | Err(ServiceError::Unauthorized) => Err(ServiceError::NotFound),
+            Err(e) => Err(e),
+        }
     }
 
     pub async fn authenticate(&self, token: &str) -> Result<User> {
+        Ok(self.authenticate_account(token).await?.user)
+    }
+
+    /// The account behind a session token that exists and has not expired.
+    pub async fn authenticate_account(&self, token: &str) -> Result<Account> {
         self.inner
             .store
-            .user_for_token(&hash(token))
+            .account_for_token(&hash(token), now_ms())
             .await?
             .ok_or(ServiceError::Unauthorized)
     }

@@ -41,28 +41,42 @@ struct RootView: View {
 private struct LoginView: View {
     @EnvironmentObject private var store: HouseholdStore
     let snapshot: HouseholdSnapshot
-    @State private var username = ""
+    @State private var email = ""
+    // Kept only while the form is on screen, never saved.
+    @State private var password = ""
+    @State private var registering = false
 
     var body: some View {
+        let busy = snapshot.connection == .signingIn
         KCard {
             Text(store.t("app-name")).font(Kiesel.TextStyle.title)
-            KField(label: store.t("login-username"), text: $username)
+            KField(label: store.t("login-email"), text: $email)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .keyboardType(.emailAddress)
+                .textContentType(.username)
+                .submitLabel(.next)
+            KField(label: store.t("login-password"), text: $password, secret: true)
+                .textContentType(registering ? .newPassword : .password)
                 .submitLabel(.go)
                 .onSubmit(signIn)
-            Button(store.t(snapshot.connection == .signingIn ? "login-signing-in" : "login-sign-in"), action: signIn)
+            if registering {
+                Text(store.t("login-password-hint") + " " + store.t("login-first-account")).metaStyle()
+            }
+            Button(store.t(busy ? (registering ? "login-creating" : "login-signing-in") : (registering ? "login-register" : "login-sign-in")), action: signIn)
                 .buttonStyle(KButtonStyle(fill: true))
-                .disabled(snapshot.connection == .signingIn)
+                .disabled(busy)
+            Button(store.t(registering ? "login-to-sign-in" : "login-to-register")) { registering.toggle() }
+                .buttonStyle(KButtonStyle(kind: .quiet, fill: true))
             ErrorLine(error: snapshot.error)
         }
         .frame(maxWidth: 352)
         .padding(Kiesel.Size.gutter)
-        .onAppear { username = snapshot.lastUsername }
+        .onAppear { email = snapshot.lastEmail }
     }
 
     private func signIn() {
-        store.send(.login(username: username))
+        store.send(registering ? .register(email: email, password: password) : .login(email: email, password: password))
     }
 }
 
@@ -243,7 +257,12 @@ private struct ScreenView: View {
         case .home:
             empty("home-empty-title", "home-empty-note")
         case .settings:
-            SettingsView(appearance: snapshot.appearance, chosenLanguage: snapshot.chosenLanguage)
+            SettingsView(
+                appearance: snapshot.appearance,
+                chosenLanguage: snapshot.chosenLanguage,
+                info: snapshot.info,
+                changingPassword: snapshot.changingPassword
+            )
         case .components:
             GalleryView()
         }
@@ -262,7 +281,11 @@ private struct SettingsView: View {
     @EnvironmentObject private var store: HouseholdStore
     let appearance: Appearance
     let chosenLanguage: Language?
+    let info: String?
+    let changingPassword: Bool
     @State private var showLicences = false
+    @State private var currentPassword = ""
+    @State private var newPassword = ""
 
     private let choices: [(Appearance, String)] = [
         (.system, "appearance-system"), (.light, "appearance-light"), (.dark, "appearance-dark"),
@@ -304,6 +327,21 @@ private struct SettingsView: View {
             }
             Text(store.t("settings-saved-on-device")).metaStyle()
         }
+        KCard {
+            Text(store.t("settings-password")).font(Kiesel.TextStyle.label)
+            KField(label: store.t("settings-current-password"), text: $currentPassword, secret: true)
+                .textContentType(.password)
+            KField(label: store.t("settings-new-password"), text: $newPassword, secret: true)
+                .textContentType(.newPassword)
+            Text(store.t("login-password-hint")).metaStyle()
+            Button(store.t(changingPassword ? "settings-changing-password" : "settings-change-password")) {
+                store.send(.changePassword(currentPassword: currentPassword, newPassword: newPassword))
+            }
+            .buttonStyle(KButtonStyle(fill: true))
+            .disabled(changingPassword)
+            if let info { Text(info).metaStyle() }
+        }
+        .onChange(of: info) { _, new in if new != nil { currentPassword = ""; newPassword = "" } }
         KCard {
             Text(store.t("settings-more")).font(Kiesel.TextStyle.label)
             Flow {

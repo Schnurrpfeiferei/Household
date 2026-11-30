@@ -54,7 +54,7 @@ export interface ViewModel {
   chosen_language: Language | null;
   status: string;
   me: UserRow | null;
-  last_username: string;
+  last_email: string;
   channels: ChannelRow[];
   selected_channel: number | null;
   messages: MessageRow[];
@@ -64,12 +64,16 @@ export interface ViewModel {
   draft: string;
   draft_revision: number;
   error: string | null;
+  info: string | null;
+  changing_password: boolean;
 }
 
 export type Event =
   | { type: "init" }
-  | { type: "login"; username: string }
+  | { type: "login"; email: string; password: string }
+  | { type: "register"; email: string; password: string }
   | { type: "logout" }
+  | { type: "change_password"; current_password: string; new_password: string }
   | { type: "select_channel"; channel: number }
   | { type: "set_draft"; text: string }
   | { type: "send_message"; channel: number; text: string }
