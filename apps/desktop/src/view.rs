@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use app_core::{App as Core, Appearance, ConnectionState, Destination, Event, Observer, ViewModel};
+use app_core::{
+    App as Core, Appearance, ConnectionState, Destination, Event, Language, Observer, Texts,
+    ViewModel,
+};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
@@ -30,22 +33,24 @@ pub fn key_bindings() -> Vec<gpui::KeyBinding> {
     ]
 }
 
-/// The four areas, with their icon and name.
+/// The four areas, with their icon and the catalog key of their name. The
+/// key also identifies their controls, whatever the language.
 const AREAS: [(Destination, &str, &str); 4] = [
-    (Destination::Today, "today", "Today"),
-    (Destination::Kitchen, "kitchen", "Kitchen"),
-    (Destination::Money, "money", "Money"),
-    (Destination::Home, "home", "Home"),
+    (Destination::Today, "today", "area-today"),
+    (Destination::Kitchen, "kitchen", "area-kitchen"),
+    (Destination::Money, "money", "area-money"),
+    (Destination::Home, "home", "area-home"),
 ];
 
+/// The catalog key of a screen's title.
 fn title(destination: Destination) -> &'static str {
     match destination {
-        Destination::Today => "Today",
-        Destination::Kitchen => "Kitchen",
-        Destination::Money => "Money",
-        Destination::Home => "Home",
-        Destination::Settings => "Settings",
-        Destination::Components => "Design components",
+        Destination::Today => "area-today",
+        Destination::Kitchen => "area-kitchen",
+        Destination::Money => "area-money",
+        Destination::Home => "area-home",
+        Destination::Settings => "screen-settings",
+        Destination::Components => "screen-components",
     }
 }
 
@@ -63,6 +68,8 @@ pub struct HouseholdView {
     pub(crate) core: Arc<Core>,
     pub(crate) vm: ViewModel,
     pub(crate) theme: Theme,
+    /// In the view model's language.
+    pub(crate) texts: Texts,
     username: Entity<TextInput>,
     pub(crate) gallery: Gallery,
     show_licences: bool,
@@ -77,7 +84,8 @@ impl HouseholdView {
     pub fn new(core: Arc<Core>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let theme = Theme::new(Appearance::default(), window.appearance());
         cx.set_global(theme);
-        let username = cx.new(|cx| TextInput::new("User name", cx));
+        let texts = Texts::new(Language::default());
+        let username = cx.new(|cx| TextInput::new(texts.get("login-username"), cx));
         let subscriptions = [
             cx.subscribe(&username, |this, _, event, cx| match event {
                 InputEvent::Submitted => this.sign_in(cx),
@@ -107,8 +115,9 @@ impl HouseholdView {
             core,
             vm: ViewModel::default(),
             theme,
+            texts,
             username,
-            gallery: Gallery::new(window, cx),
+            gallery: Gallery::new(&texts, window, cx),
             show_licences: false,
             scroll: ScrollHandle::new(),
             focused_screen: None,
@@ -130,7 +139,24 @@ impl HouseholdView {
         cx.refresh_windows();
     }
 
+    /// A text in the current language.
+    pub(crate) fn t(&self, key: &str) -> SharedString {
+        self.texts.get(key).into()
+    }
+
+    fn apply_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
+        self.texts = Texts::new(language);
+        let texts = self.texts;
+        self.username.update(cx, |input, cx| {
+            input.set_placeholder(texts.get("login-username"), cx);
+        });
+        self.gallery.translate(&texts, window, cx);
+    }
+
     fn apply(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
+        if vm.language != self.texts.language() {
+            self.apply_language(vm.language, window, cx);
+        }
         let appearance_changed = vm.appearance != self.vm.appearance;
         let moved = vm.destination != self.vm.destination;
         if self.username.read(cx).text().is_empty() && !vm.last_username.is_empty() {
@@ -188,24 +214,14 @@ impl HouseholdView {
             .on_click(move |_, _, _| core.dispatch(event.clone()))
     }
 
-    fn status(&self) -> SharedString {
-        match self.vm.connection {
-            ConnectionState::LoggedOut => "Signed out".into(),
-            ConnectionState::SigningIn => "Signing in…".into(),
-            ConnectionState::Connecting => "Connecting…".into(),
-            ConnectionState::Online => "Online".into(),
-            ConnectionState::Reconnecting { attempt } => {
-                format!("Reconnecting (attempt {attempt})…").into()
-            }
-            ConnectionState::Offline => "Offline".into(),
-            ConnectionState::UpdateRequired => "Update required".into(),
-        }
-    }
-
     fn login_screen(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
         let busy = self.vm.connection == ConnectionState::SigningIn;
-        let label = if busy { "Signing in…" } else { "Sign in" };
+        let label = self.t(if busy {
+            "login-signing-in"
+        } else {
+            "login-sign-in"
+        });
         div()
             .size_full()
             .flex()
@@ -216,8 +232,13 @@ impl HouseholdView {
                 ui::card(palette)
                     .w_full()
                     .max_w(px(352.))
-                    .child(text(tokens::TITLE).child("Household"))
-                    .child(ui::field(palette, "User name", self.username.clone(), None))
+                    .child(text(tokens::TITLE).child(self.t("app-name")))
+                    .child(ui::field(
+                        palette,
+                        self.t("login-username"),
+                        self.username.clone(),
+                        None,
+                    ))
                     .child(
                         ui::button(palette, "sign-in", label, Kind::Solid)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.sign_in(cx))),
@@ -239,7 +260,12 @@ impl HouseholdView {
                 .text_color(rgb(palette.danger))
                 .child(ui::icon("warn", palette.danger))
                 .child(text(tokens::LABEL).flex_1().child(error))
-                .child(self.event_button("dismiss", "Dismiss", Kind::Quiet, Event::DismissError)),
+                .child(self.event_button(
+                    "dismiss",
+                    self.t("action-dismiss"),
+                    Kind::Quiet,
+                    Event::DismissError,
+                )),
         )
     }
 
@@ -248,13 +274,14 @@ impl HouseholdView {
         &self,
         to: Destination,
         icon: &'static str,
-        name: &'static str,
+        key: &'static str,
         tab: bool,
     ) -> Stateful<gpui::Div> {
         let palette = self.theme.palette;
         let current = self.vm.destination == to;
         let core = self.core.clone();
-        let entry = ui::pressable(palette, name, name)
+        let name = self.t(key);
+        let entry = ui::pressable(palette, key, name.clone())
             .role(Role::Tab)
             .aria_toggled(if current {
                 Toggled::True
@@ -331,17 +358,22 @@ impl HouseholdView {
                 text(tokens::ITEM)
                     .px(px(space::S3))
                     .pb(px(space::S4))
-                    .child("Household"),
+                    .child(self.t("app-name")),
             )
             .children(areas)
             .child(div().flex_1())
-            .child(self.destination_button(Destination::Settings, "settings", "Settings", false))
+            .child(self.destination_button(
+                Destination::Settings,
+                "settings",
+                "screen-settings",
+                false,
+            ))
             .child(
                 div()
                     .px(px(space::S3))
                     .pt(px(space::S3))
                     .child(text(tokens::LABEL).child(me.to_owned()))
-                    .child(ui::meta(palette, self.status())),
+                    .child(ui::meta(palette, self.vm.status.clone())),
             )
     }
 
@@ -383,7 +415,7 @@ impl HouseholdView {
             .gap(px(space::S3))
             .when(back, |row| {
                 row.child(
-                    ui::icon_button(palette, "back", "back", "Back to settings")
+                    ui::icon_button(palette, "back", "back", self.t("action-back-to-settings"))
                         .on_click(go(Destination::Settings)),
                 )
             })
@@ -392,55 +424,87 @@ impl HouseholdView {
                     .id("heading")
                     .role(Role::Heading)
                     .aria_level(1)
-                    .aria_label(title(destination))
+                    .aria_label(self.t(title(destination)))
                     .flex_1()
-                    .child(title(destination)),
+                    .child(self.t(title(destination))),
             )
             .when(phone, |row| {
                 row.child(
-                    ui::icon_button(palette, "open-settings", "settings", "Settings")
-                        .on_click(go(Destination::Settings)),
+                    ui::icon_button(
+                        palette,
+                        "open-settings",
+                        "settings",
+                        self.t("screen-settings"),
+                    )
+                    .on_click(go(Destination::Settings)),
                 )
             })
     }
 
-    fn empty(&self, headline: &'static str, detail: &'static str) -> AnyElement {
+    /// An empty screen, from the catalog keys of its two lines.
+    fn empty(&self, headline: &str, detail: &str) -> AnyElement {
         let palette = self.theme.palette;
         ui::card(palette)
             .border_1()
             .border_color(rgb(palette.line))
-            .child(text(tokens::ITEM).child(headline))
-            .child(ui::note(palette, detail))
+            .child(text(tokens::ITEM).child(self.t(headline)))
+            .child(ui::note(palette, self.t(detail)))
             .into_any_element()
     }
 
     fn settings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let palette = self.theme.palette;
         let choices = [
-            (Appearance::System, "System"),
-            (Appearance::Light, "Light"),
-            (Appearance::Dark, "Dark"),
+            (Appearance::System, "appearance-system"),
+            (Appearance::Light, "appearance-light"),
+            (Appearance::Dark, "appearance-dark"),
         ]
         .into_iter()
-        .map(|(appearance, name)| {
+        .map(|(appearance, key)| {
             let core = self.core.clone();
-            ui::segment(palette, name, name, self.vm.appearance == appearance)
+            ui::segment(palette, key, self.t(key), self.vm.appearance == appearance)
                 .on_click(move |_, _, _| core.dispatch(Event::SetAppearance { appearance }))
         });
         let appearance = ui::card(palette)
-            .child(text(tokens::LABEL).child("Appearance"))
+            .child(text(tokens::LABEL).child(self.t("settings-appearance")))
             .child(div().flex().child(ui::track(palette).children(choices)))
-            .child(ui::meta(palette, "Saved on this device."));
-        let go = |id: &'static str, label: &'static str, to| {
+            .child(ui::meta(palette, self.t("settings-saved-on-device")));
+
+        // Following the device, then each language in its own name.
+        let languages = std::iter::once((None, self.t("language-device")))
+            .chain(
+                Language::ALL
+                    .into_iter()
+                    .map(|language| (Some(language), language.name().into())),
+            )
+            .map(|(language, name)| {
+                let core = self.core.clone();
+                let id = format!("language-{}", language.map_or("system", Language::code));
+                let chosen = self.vm.chosen_language == language;
+                ui::segment(palette, SharedString::from(id), name, chosen)
+                    .justify_start()
+                    .on_click(move |_, _, _| core.dispatch(Event::ChooseLanguage { language }))
+            });
+        let language = ui::card(palette)
+            .child(text(tokens::LABEL).child(self.t("settings-language")))
+            .child(
+                ui::track(palette)
+                    .flex_col()
+                    .rounded(px(radius::LARGE))
+                    .children(languages),
+            )
+            .child(ui::meta(palette, self.t("settings-saved-on-device")));
+
+        let go = |id: &'static str, label: SharedString, to| {
             self.event_button(id, label, Kind::Outline, Event::Navigate { to })
         };
-        let licences = if self.show_licences {
-            "Hide font licences"
+        let licences = self.t(if self.show_licences {
+            "settings-hide-font-licences"
         } else {
-            "Font licences"
-        };
+            "settings-font-licences"
+        });
         let more = ui::card(palette)
-            .child(text(tokens::LABEL).child("More"))
+            .child(text(tokens::LABEL).child(self.t("settings-more")))
             .child(
                 div()
                     .flex()
@@ -448,7 +512,7 @@ impl HouseholdView {
                     .gap(px(space::S3))
                     .child(go(
                         "components",
-                        "Design components",
+                        self.t("screen-components"),
                         Destination::Components,
                     ))
                     .child(
@@ -459,9 +523,18 @@ impl HouseholdView {
                             }),
                         ),
                     )
-                    .child(self.event_button("sign-out", "Sign out", Kind::Quiet, Event::Logout)),
+                    .child(self.event_button(
+                        "sign-out",
+                        self.t("settings-sign-out"),
+                        Kind::Quiet,
+                        Event::Logout,
+                    )),
             );
-        let mut screen = vec![appearance.into_any_element(), more.into_any_element()];
+        let mut screen = vec![
+            appearance.into_any_element(),
+            language.into_any_element(),
+            more.into_any_element(),
+        ];
         if self.show_licences {
             screen.extend(
                 tokens::FONT_LICENCES
@@ -474,22 +547,10 @@ impl HouseholdView {
 
     fn screen(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         match self.vm.destination {
-            Destination::Today => vec![self.empty(
-                "Nothing for today yet",
-                "Things that are due will show up here. No feature adds any yet.",
-            )],
-            Destination::Kitchen => vec![self.empty(
-                "The kitchen is empty",
-                "Recipes, meal plans and shopping are not built yet.",
-            )],
-            Destination::Money => vec![self.empty(
-                "No money matters yet",
-                "Expenses, budgets and bills are not built yet.",
-            )],
-            Destination::Home => vec![self.empty(
-                "Nothing at home yet",
-                "Tasks, the calendar and notes are not built yet.",
-            )],
+            Destination::Today => vec![self.empty("today-empty-title", "today-empty-note")],
+            Destination::Kitchen => vec![self.empty("kitchen-empty-title", "kitchen-empty-note")],
+            Destination::Money => vec![self.empty("money-empty-title", "money-empty-note")],
+            Destination::Home => vec![self.empty("home-empty-title", "home-empty-note")],
             Destination::Settings => self.settings(cx),
             Destination::Components => self.gallery(cx),
         }

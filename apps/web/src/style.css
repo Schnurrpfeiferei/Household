@@ -301,6 +301,15 @@ li:last-child > .check {
   font-size: 0.8125rem;
   font-weight: 600;
 }
+/* A long list of choices, one per line. */
+.segments.column {
+  flex-direction: column;
+  align-self: stretch;
+  border-radius: var(--radius-large);
+}
+.segments.column button {
+  text-align: start;
+}
 
 .week {
   display: grid;
@@ -491,7 +500,7 @@ section > * {
   font-size: 0.72rem;
   font-weight: 600;
 }
-#tabbar span {
+#tabbar button > span:first-child {
   display: grid;
   padding: var(--s1) var(--s4);
   border-radius: var(--radius-pill);
@@ -499,7 +508,7 @@ section > * {
 #tabbar button[aria-current="page"] {
   color: var(--ink);
 }
-#tabbar button[aria-current="page"] span {
+#tabbar button[aria-current="page"] > span:first-child {
   background: var(--inverse);
   color: var(--on-inverse);
 }

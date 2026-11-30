@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.LocaleList as TextLocales
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,23 +55,28 @@ import uniffi.householdcore.Connection
 import uniffi.householdcore.Destination
 import uniffi.householdcore.HouseholdEvent
 import uniffi.householdcore.HouseholdSnapshot
+import uniffi.householdcore.Language
+import uniffi.householdcore.allLanguages
+import uniffi.householdcore.languageName
 
-private data class Area(val to: Destination, val icon: String, val name: String)
+/** An area with its icon and the catalog key of its name. */
+private data class Area(val to: Destination, val icon: String, val key: String)
 
 private val areas = listOf(
-    Area(Destination.TODAY, IconPath.today, "Today"),
-    Area(Destination.KITCHEN, IconPath.kitchen, "Kitchen"),
-    Area(Destination.MONEY, IconPath.money, "Money"),
-    Area(Destination.HOME, IconPath.home, "Home"),
+    Area(Destination.TODAY, IconPath.today, "area-today"),
+    Area(Destination.KITCHEN, IconPath.kitchen, "area-kitchen"),
+    Area(Destination.MONEY, IconPath.money, "area-money"),
+    Area(Destination.HOME, IconPath.home, "area-home"),
 )
 
+/** The catalog key of a screen's title. */
 private fun title(destination: Destination) = when (destination) {
-    Destination.TODAY -> "Today"
-    Destination.KITCHEN -> "Kitchen"
-    Destination.MONEY -> "Money"
-    Destination.HOME -> "Home"
-    Destination.SETTINGS -> "Settings"
-    Destination.COMPONENTS -> "Design components"
+    Destination.TODAY -> "area-today"
+    Destination.KITCHEN -> "area-kitchen"
+    Destination.MONEY -> "area-money"
+    Destination.HOME -> "area-home"
+    Destination.SETTINGS -> "screen-settings"
+    Destination.COMPONENTS -> "screen-components"
 }
 
 @Composable
@@ -93,9 +100,9 @@ private fun LoginScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> U
     val signIn = { send(HouseholdEvent.Login(username)) }
     Box(modifier.padding(Size.gutter), contentAlignment = Alignment.Center) {
         KCard(Modifier.widthIn(max = 352.dp)) {
-            KText("Household", Type.title)
+            KText(t("app-name"), Type.title)
             KField(
-                "User name",
+                t("login-username"),
                 username,
                 { username = it },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -103,7 +110,7 @@ private fun LoginScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> U
             )
             val busy = snapshot.connection is Connection.SigningIn
             KButton(
-                if (busy) "Signing in…" else "Sign in",
+                t(if (busy) "login-signing-in" else "login-sign-in"),
                 signIn,
                 Modifier.fillMaxWidth(),
                 enabled = !busy,
@@ -170,7 +177,7 @@ private fun TabBar(current: Destination, go: (Destination) -> Unit) {
                 ) {
                     KIcon(area.icon, if (selected) palette.onInverse else palette.inkSoft)
                 }
-                KText(area.name, Type.meta, color = if (selected) palette.ink else palette.inkSoft)
+                KText(t(area.key), Type.meta, color = if (selected) palette.ink else palette.inkSoft)
             }
         }
     }
@@ -189,13 +196,13 @@ private fun Sidebar(snapshot: HouseholdSnapshot, go: (Destination) -> Unit) {
             .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(Space.s1),
     ) {
-        KText("Household", Type.item, Modifier.padding(start = Space.s3, bottom = Space.s4))
+        KText(t("app-name"), Type.item, Modifier.padding(start = Space.s3, bottom = Space.s4))
         for (area in areas) SidebarEntry(area, snapshot.destination, go)
         Spacer(Modifier.heightIn(min = Space.s5))
-        SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "Settings"), snapshot.destination, go)
+        SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "screen-settings"), snapshot.destination, go)
         Column(Modifier.padding(start = Space.s3, top = Space.s3)) {
             KText(snapshot.me?.name.orEmpty(), Type.label)
-            MetaText(status(snapshot.connection))
+            MetaText(snapshot.status)
         }
     }
 }
@@ -217,7 +224,7 @@ private fun SidebarEntry(area: Area, current: Destination, go: (Destination) -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KIcon(area.icon, color)
-        KText(area.name, Type.label, color = color)
+        KText(t(area.key), Type.label, color = color)
     }
 }
 
@@ -243,17 +250,11 @@ private fun Screen(
             Header(destination, phone) { send(HouseholdEvent.Navigate(it)) }
             ErrorLine(snapshot.error, send)
             when (destination) {
-                Destination.TODAY -> Empty(
-                    "Nothing for today yet",
-                    "Things that are due will show up here. No feature adds any yet.",
-                )
-                Destination.KITCHEN -> Empty(
-                    "The kitchen is empty",
-                    "Recipes, meal plans and shopping are not built yet.",
-                )
-                Destination.MONEY -> Empty("No money matters yet", "Expenses, budgets and bills are not built yet.")
-                Destination.HOME -> Empty("Nothing at home yet", "Tasks, the calendar and notes are not built yet.")
-                Destination.SETTINGS -> Settings(snapshot.appearance, send)
+                Destination.TODAY -> Empty(t("today-empty-title"), t("today-empty-note"))
+                Destination.KITCHEN -> Empty(t("kitchen-empty-title"), t("kitchen-empty-note"))
+                Destination.MONEY -> Empty(t("money-empty-title"), t("money-empty-note"))
+                Destination.HOME -> Empty(t("home-empty-title"), t("home-empty-note"))
+                Destination.SETTINGS -> Settings(snapshot.appearance, snapshot.chosenLanguage, send)
                 Destination.COMPONENTS -> Gallery()
             }
         }
@@ -273,16 +274,16 @@ private fun Header(destination: Destination, phone: Boolean, go: (Destination) -
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (destination == Destination.COMPONENTS) {
-            KIconButton(IconPath.back, "Back to settings") { go(Destination.SETTINGS) }
+            KIconButton(IconPath.back, t("action-back-to-settings")) { go(Destination.SETTINGS) }
         }
         KText(
-            title(destination),
+            t(title(destination)),
             style,
             Modifier
                 .weight(1f)
                 .semantics { heading() },
         )
-        if (phone) KIconButton(IconPath.settings, "Settings") { go(Destination.SETTINGS) }
+        if (phone) KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
     }
 }
 
@@ -296,38 +297,63 @@ private fun Empty(headline: String, detail: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.Settings(appearance: Appearance, send: (HouseholdEvent) -> Unit) {
+private fun ColumnScope.Settings(appearance: Appearance, chosenLanguage: Language?, send: (HouseholdEvent) -> Unit) {
     KCard {
-        KText("Appearance", Type.label)
+        KText(t("settings-appearance"), Type.label)
         KTrack(Modifier.selectableGroup()) {
-            for ((choice, name) in listOf(
-                Appearance.SYSTEM to "System",
-                Appearance.LIGHT to "Light",
-                Appearance.DARK to "Dark",
+            for ((choice, key) in listOf(
+                Appearance.SYSTEM to "appearance-system",
+                Appearance.LIGHT to "appearance-light",
+                Appearance.DARK to "appearance-dark",
             )) {
                 KChoice(
                     selected = appearance == choice,
                     onClick = { send(HouseholdEvent.SetAppearance(choice)) },
-                ) { color -> KText(name, Type.label, Modifier.padding(horizontal = Space.s4), color) }
+                ) { color -> KText(t(key), Type.label, Modifier.padding(horizontal = Space.s4), color) }
             }
         }
-        MetaText("Saved on this device.")
+        MetaText(t("settings-saved-on-device"))
+    }
+    KCard {
+        KText(t("settings-language"), Type.label)
+        // Following the device, then each language in its own name and
+        // marked as that language, so that screen readers pronounce it.
+        val choices = listOf<Language?>(null) + allLanguages()
+        KColumnTrack(Modifier.fillMaxWidth().selectableGroup()) {
+            for (language in choices) {
+                KChoice(
+                    selected = chosenLanguage == language,
+                    onClick = { send(HouseholdEvent.ChooseLanguage(language)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { color ->
+                    val (name, style) = if (language == null) {
+                        t("language-device") to Type.label
+                    } else {
+                        languageName(language) to Type.label.merge(
+                            TextStyle(localeList = TextLocales(language.name.lowercase())),
+                        )
+                    }
+                    KText(name, style, Modifier.fillMaxWidth().padding(horizontal = Space.s4), color)
+                }
+            }
+        }
+        MetaText(t("settings-saved-on-device"))
     }
     var showLicences by rememberSaveable { mutableStateOf(false) }
     KCard {
-        KText("More", Type.label)
+        KText(t("settings-more"), Type.label)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Space.s3),
             verticalArrangement = Arrangement.spacedBy(Space.s3),
         ) {
             val go: (Destination) -> Unit = { send(HouseholdEvent.Navigate(it)) }
-            KButton("Design components", { go(Destination.COMPONENTS) }, kind = ButtonKind.OUTLINE)
+            KButton(t("screen-components"), { go(Destination.COMPONENTS) }, kind = ButtonKind.OUTLINE)
             KButton(
-                if (showLicences) "Hide font licences" else "Font licences",
+                t(if (showLicences) "settings-hide-font-licences" else "settings-font-licences"),
                 { showLicences = !showLicences },
                 kind = ButtonKind.OUTLINE,
             )
-            KButton("Sign out", { send(HouseholdEvent.Logout) }, kind = ButtonKind.QUIET)
+            KButton(t("settings-sign-out"), { send(HouseholdEvent.Logout) }, kind = ButtonKind.QUIET)
         }
     }
     if (showLicences) {
@@ -347,16 +373,6 @@ fun ErrorLine(error: String?, send: (HouseholdEvent) -> Unit) {
     ) {
         KIcon(IconPath.warn, Kiesel.palette.danger)
         KText(error, Type.label, Modifier.weight(1f), Kiesel.palette.danger)
-        KButton("Dismiss", { send(HouseholdEvent.DismissError) }, kind = ButtonKind.QUIET, small = true)
+        KButton(t("action-dismiss"), { send(HouseholdEvent.DismissError) }, kind = ButtonKind.QUIET, small = true)
     }
-}
-
-fun status(connection: Connection): String = when (connection) {
-    is Connection.LoggedOut -> "Signed out"
-    is Connection.SigningIn -> "Signing in…"
-    is Connection.Connecting -> "Connecting…"
-    is Connection.Online -> "Online"
-    is Connection.Reconnecting -> "Reconnecting (attempt ${connection.attempt})…"
-    is Connection.Offline -> "Offline"
-    is Connection.UpdateRequired -> "Update required"
 }

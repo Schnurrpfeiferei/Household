@@ -3,6 +3,7 @@
 //! Observer callbacks arrive on a core thread. Shells must hop to their UI
 //! thread before touching UI state.
 
+mod texts;
 mod types;
 
 use std::path::PathBuf;
@@ -12,9 +13,12 @@ use app_core::{App, Config, Deps, Observer, ViewModel};
 use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
+pub use texts::{
+    CalendarDate, DateLength, TextArg, TextValue, Texts, WeekDay, all_languages, language_name,
+};
 pub use types::{
     Appearance, ChannelRow, Connection, Delivery, Destination, HouseholdEvent, HouseholdSnapshot,
-    MessageRow, UserRow,
+    Language, MessageRow, UserRow,
 };
 
 uniffi::setup_scaffolding!();

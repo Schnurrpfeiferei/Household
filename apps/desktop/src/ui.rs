@@ -149,7 +149,7 @@ pub fn icon_button(
     palette: &'static Palette,
     id: impl Into<ElementId>,
     name: &str,
-    label: &'static str,
+    label: impl Into<SharedString>,
 ) -> Stateful<Div> {
     pressable(palette, id, label)
         .flex()
@@ -199,8 +199,8 @@ pub fn pebble(palette: &Palette) -> Div {
 /// A count with its unit written out, placed on a pebble's corner.
 pub fn token(
     palette: &Palette,
-    count: &'static str,
-    unit: &'static str,
+    count: impl Into<SharedString>,
+    unit: impl Into<SharedString>,
     area: u32,
     wash: u32,
 ) -> Div {
@@ -222,13 +222,13 @@ pub fn token(
         .child(
             text(tokens::BODY)
                 .font_weight(FontWeight::BOLD)
-                .child(count),
+                .child(count.into()),
         )
-        .child(text(tokens::META).child(unit))
+        .child(text(tokens::META).child(unit.into()))
 }
 
 /// Names an area with an icon and a word. Not a button.
-pub fn chip(icon_name: &str, label: &'static str, area: u32, wash: u32) -> Div {
+pub fn chip(icon_name: &str, label: impl Into<SharedString>, area: u32, wash: u32) -> Div {
     div()
         .flex()
         .flex_none()
@@ -240,16 +240,17 @@ pub fn chip(icon_name: &str, label: &'static str, area: u32, wash: u32) -> Div {
         .bg(rgb(wash))
         .text_color(rgb(area))
         .child(icon(icon_name, area).size(px(14.)))
-        .child(text(tokens::LABEL).child(label))
+        .child(text(tokens::LABEL).child(label.into()))
 }
 
 pub fn check_row(
     palette: &'static Palette,
     id: impl Into<ElementId>,
-    label: &'static str,
-    amount: &'static str,
+    label: impl Into<SharedString>,
+    amount: impl Into<SharedString>,
     done: bool,
 ) -> Stateful<Div> {
+    let (label, amount) = (label.into(), amount.into());
     pressable(palette, id, format!("{label}, {amount}"))
         .role(Role::CheckBox)
         .aria_toggled(if done { Toggled::True } else { Toggled::False })
@@ -300,24 +301,27 @@ pub fn track(palette: &Palette) -> Div {
 pub fn segment(
     palette: &'static Palette,
     id: impl Into<ElementId>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     selected: bool,
 ) -> Stateful<Div> {
-    choice(palette, id, label, selected)
+    let label = label.into();
+    choice(palette, id, label.clone(), selected)
         .min_h(px(size::SEGMENT))
         .px(px(space::S4))
         .child(text(tokens::LABEL).child(label))
 }
 
-/// One day of a week strip.
+/// One day of a week strip. `name` is the full date, for screen readers.
 pub fn day(
     palette: &'static Palette,
     id: impl Into<ElementId>,
-    weekday: &'static str,
-    number: &'static str,
+    weekday: impl Into<SharedString>,
+    number: impl Into<SharedString>,
+    name: impl Into<SharedString>,
     selected: bool,
 ) -> Stateful<Div> {
-    choice(palette, id, format!("{weekday} {number}"), selected)
+    let (weekday, number) = (weekday.into(), number.into());
+    choice(palette, id, name, selected)
         .flex_col()
         .flex_1()
         .min_h(px(size::ROW))
@@ -375,15 +379,15 @@ pub fn meter(palette: &Palette, name: SharedString, fraction: f32, area: u32) ->
 /// A visible label above its input, and the error below it.
 pub fn field(
     palette: &Palette,
-    label: &'static str,
+    label: impl Into<SharedString>,
     input: impl IntoElement,
-    error: Option<&'static str>,
+    error: Option<SharedString>,
 ) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(px(space::S2))
-        .child(text(tokens::LABEL).child(label))
+        .child(text(tokens::LABEL).child(label.into()))
         .child(input)
         .when_some(error, |this, error| {
             this.child(

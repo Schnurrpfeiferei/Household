@@ -1,0 +1,29 @@
+[package]
+name = "i18n"
+description = "Every text the apps show, in each language, and locale formats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+tracing.workspace = true
+
+# Messages, plurals and the catalog check.
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+intl-memoizer = "0.5"
+unic-langid = "0.9"
+
+# Numbers and dates, with Unicode's locale data compiled in.
+fixed_decimal = { version = "0.7", features = ["ryu"] }
+icu_calendar = "2.4"
+icu_datetime = "2.4"
+icu_decimal = "2.4"
+icu_locale_core = "2.4"
+# Thread-safe locale data, so that formatters can be shared.
+icu_provider = { version = "2.4", features = ["sync"] }
+
+[lints]
+workspace = true

@@ -141,6 +141,7 @@ pub fn ios(release: bool) -> Result<()> {
     }
 
     design_gen::Tokens::load(&root())?.write_ios(&root())?;
+    crate::i18n::write_ios_strings(&root())?;
 
     let framework = generated.join("HouseholdCoreFFI.xcframework");
     let mut package = command("xcodebuild");

@@ -1,0 +1,151 @@
+# English. The reference catalog: every other language has exactly its keys
+# and placeholders. See docs/TRANSLATIONS.md.
+
+## The language itself, as its speakers write it
+
+language-name = English
+
+## Formats used by the i18n crate
+
+# $sign is empty or a minus sign, $number the amount without a sign, $code
+# the ISO 4217 currency code.
+amount = { $code ->
+    [EUR] { $sign }€{ $number }
+    [GBP] { $sign }£{ $number }
+    [USD] { $sign }${ $number }
+   *[other] { $sign }{ $code }{" "}{ $number }
+}
+# $hours and $minutes are whole numbers; one of them may be 0.
+duration = { $hours ->
+    [0] { $minutes } min
+   *[other] { $minutes ->
+        [0] { $hours } h
+       *[other] { $hours } h { $minutes } min
+    }
+}
+
+## Shared
+
+app-name = Household
+action-dismiss = Dismiss
+action-done = Done
+
+## Connection status
+
+status-signed-out = Signed out
+status-signing-in = Signing in…
+status-connecting = Connecting…
+status-online = Online
+status-reconnecting = Reconnecting (attempt { $attempt })…
+status-offline = Offline
+status-update-required = Update required
+
+## Errors reported by the core
+
+error-saved-session = Could not read the saved session.
+error-sign-in-refused = Sign-in was refused.
+error-sign-in-failed = Sign-in failed. { $reason }
+error-load-channels = Could not load channels. { $reason }
+error-load-messages = Could not load messages. { $reason }
+error-session-expired = Your session has expired. Sign in again.
+error-message-limit = Messages are limited to { $max } characters.
+error-update-required = This app and the server use different protocol versions. Please update.
+error-unknown-channel = That channel does not exist.
+error-empty-message = The message is empty.
+error-message-too-long = The message is too long.
+error-rate-limited = You are sending messages too quickly.
+error-bad-request = The server did not understand the request.
+error-server = The server reported an error.
+reason-unreachable = The server could not be reached.
+reason-status = The server answered with error { $status }.
+reason-unreadable = The server's answer could not be read.
+
+## Sign-in
+
+login-username = User name
+login-sign-in = Sign in
+login-signing-in = Signing in…
+
+## Navigation and screens
+
+nav-areas = Areas
+area-today = Today
+area-kitchen = Kitchen
+area-money = Money
+area-home = Home
+screen-settings = Settings
+screen-components = Design components
+action-back-to-settings = Back to settings
+
+today-empty-title = Nothing for today yet
+today-empty-note = Things that are due will show up here. No feature adds any yet.
+kitchen-empty-title = The kitchen is empty
+kitchen-empty-note = Recipes, meal plans and shopping are not built yet.
+money-empty-title = No money matters yet
+money-empty-note = Expenses, budgets and bills are not built yet.
+home-empty-title = Nothing at home yet
+home-empty-note = Tasks, the calendar and notes are not built yet.
+
+## Settings
+
+settings-appearance = Appearance
+appearance-system = System
+appearance-light = Light
+appearance-dark = Dark
+settings-saved-on-device = Saved on this device.
+settings-language = Language
+language-device = Device language
+settings-more = More
+settings-font-licences = Font licences
+settings-hide-font-licences = Hide font licences
+settings-sign-out = Sign out
+settings-fonts = Fonts:
+licence-newsreader = Newsreader licence
+licence-figtree = Figtree licence
+licence-missing = The licence text { $file } is missing from this build.
+
+## Design components: example data only
+
+gallery-note = Examples only. Nothing here is saved.
+gallery-buttons = Buttons
+button-solid = Solid
+button-quiet = Quiet
+button-outline = Outline
+button-small = Small
+button-disabled = Disabled: example only
+action-add = Add
+gallery-segmented = Segmented control
+range-week = Week
+range-month = Month
+range-year = Year
+gallery-week-strip = Week strip
+gallery-chips = Area chips
+chip-recipes = Recipes
+chip-cooking = Cooking
+gallery-checklist = Checklist
+item-oat-milk = Oat milk
+item-lemons = Lemons
+# $amount is a formatted number.
+quantity-litres = { $amount } l
+gallery-meter = Meter
+# $spent and $budget are formatted amounts.
+meter-spent = { $spent } of { $budget }
+field-recipe-name = Recipe name
+example-recipe = Lemon orzo
+field-amount = Amount
+# $example is a formatted number.
+error-not-a-number = Enter a number, like { $example }
+token-weeks = { $count ->
+    [one] week
+   *[other] weeks
+}
+chore-water-plants = Water the plants
+chore-every-friday = every Friday
+hint-suggestion = Suggestion
+hint-thursday-free = Thursday is free.
+hint-show-me = Show me
+hint-not-now = Not now
+
+## Text the operating system shows
+
+ios-local-network-usage = Connects to your household server.

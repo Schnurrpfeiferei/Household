@@ -1,6 +1,8 @@
 use protocol::{ChannelId, Uuid};
 use serde::{Deserialize, Serialize};
 
+use i18n::Language;
+
 use crate::view::{Appearance, Destination};
 
 /// User input and lifecycle notifications sent by a shell.
@@ -52,5 +54,15 @@ pub enum Event {
     },
     SetAppearance {
         appearance: Appearance,
+    },
+    /// The device's preferred languages as BCP 47 tags, most preferred first.
+    /// Send at startup, before `Init`, and whenever they change.
+    SetDeviceLanguages {
+        languages: Vec<String>,
+    },
+    /// Show the apps in this language, or follow the device with `None`.
+    /// Saved on this device.
+    ChooseLanguage {
+        language: Option<Language>,
     },
 }

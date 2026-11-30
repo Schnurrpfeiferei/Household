@@ -289,6 +289,17 @@ struct KTrack<Content: View>: View {
     }
 }
 
+/// A track for many choices, one per line.
+struct KColumnTrack<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: Kiesel.Space.s1) { content }
+            .padding(Kiesel.Space.s1)
+            .background(Kiesel.sunken, in: RoundedRectangle(cornerRadius: Kiesel.Radius.large))
+    }
+}
+
 /// One choice of a track; the selected one is filled.
 struct KChoice<Content: View>: View {
     let selected: Bool

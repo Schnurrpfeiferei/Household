@@ -1,0 +1,144 @@
+# French. Same keys and placeholders as en.ftl.
+
+## The language itself, as its speakers write it
+
+language-name = Français
+
+## Formats used by the i18n crate
+
+amount = { $code ->
+    [EUR] { $sign }{ $number }{" "}€
+    [GBP] { $sign }{ $number }{" "}£GB
+    [USD] { $sign }{ $number }{" "}$US
+   *[other] { $sign }{ $number }{" "}{ $code }
+}
+duration = { $hours ->
+    [0] { $minutes } min
+   *[other] { $minutes ->
+        [0] { $hours } h
+       *[other] { $hours } h { $minutes } min
+    }
+}
+
+## Shared
+
+app-name = Household
+action-dismiss = Fermer
+action-done = Fait
+
+## Connection status
+
+status-signed-out = Déconnecté
+status-signing-in = Connexion en cours…
+status-connecting = Connexion au serveur…
+status-online = En ligne
+status-reconnecting = Reconnexion (tentative { $attempt })…
+status-offline = Hors ligne
+status-update-required = Mise à jour nécessaire
+
+## Errors reported by the core
+
+error-saved-session = Impossible de lire la session enregistrée.
+error-sign-in-refused = La connexion a été refusée.
+error-sign-in-failed = Échec de la connexion. { $reason }
+error-load-channels = Impossible de charger les canaux. { $reason }
+error-load-messages = Impossible de charger les messages. { $reason }
+error-session-expired = Ta session a expiré. Reconnecte-toi.
+error-message-limit = Les messages sont limités à { $max } caractères.
+error-update-required = Cette app et le serveur utilisent des versions de protocole différentes. Mets l’app à jour.
+error-unknown-channel = Ce canal n’existe pas.
+error-empty-message = Le message est vide.
+error-message-too-long = Le message est trop long.
+error-rate-limited = Tu envoies des messages trop vite.
+error-bad-request = Le serveur n’a pas compris la demande.
+error-server = Le serveur a signalé une erreur.
+reason-unreachable = Le serveur est injoignable.
+reason-status = Le serveur a répondu avec l’erreur { $status }.
+reason-unreadable = La réponse du serveur est illisible.
+
+## Sign-in
+
+login-username = Nom d’utilisateur
+login-sign-in = Se connecter
+login-signing-in = Connexion en cours…
+
+## Navigation and screens
+
+nav-areas = Espaces
+area-today = Aujourd’hui
+area-kitchen = Cuisine
+area-money = Argent
+area-home = Maison
+screen-settings = Réglages
+screen-components = Composants de design
+action-back-to-settings = Retour aux réglages
+
+today-empty-title = Rien pour aujourd’hui
+today-empty-note = Ce qui est à faire apparaîtra ici. Aucune fonction n’ajoute encore rien.
+kitchen-empty-title = La cuisine est vide
+kitchen-empty-note = Les recettes, les menus et les courses ne sont pas encore là.
+money-empty-title = Pas encore de questions d’argent
+money-empty-note = Les dépenses, les budgets et les factures ne sont pas encore là.
+home-empty-title = Rien à la maison pour l’instant
+home-empty-note = Les tâches, le calendrier et les notes ne sont pas encore là.
+
+## Settings
+
+settings-appearance = Apparence
+appearance-system = Système
+appearance-light = Clair
+appearance-dark = Sombre
+settings-saved-on-device = Enregistré sur cet appareil.
+settings-language = Langue
+language-device = Langue de l’appareil
+settings-more = Plus
+settings-font-licences = Licences des polices
+settings-hide-font-licences = Masquer les licences des polices
+settings-sign-out = Se déconnecter
+settings-fonts = Polices :
+licence-newsreader = Licence de Newsreader
+licence-figtree = Licence de Figtree
+licence-missing = Le texte de licence { $file } manque dans cette version.
+
+## Design components: example data only
+
+gallery-note = Exemples uniquement. Rien n’est enregistré ici.
+gallery-buttons = Boutons
+button-solid = Plein
+button-quiet = Discret
+button-outline = Contour
+button-small = Petit
+button-disabled = Désactivé : simple exemple
+action-add = Ajouter
+gallery-segmented = Contrôle segmenté
+range-week = Semaine
+range-month = Mois
+range-year = Année
+gallery-week-strip = Bande de la semaine
+gallery-chips = Pastilles d’espace
+chip-recipes = Recettes
+chip-cooking = Cuisiner
+gallery-checklist = Liste à cocher
+item-oat-milk = Boisson à l’avoine
+item-lemons = Citrons
+quantity-litres = { $amount } l
+gallery-meter = Jauge
+meter-spent = { $spent } sur { $budget }
+field-recipe-name = Nom de la recette
+example-recipe = Orzo au citron
+field-amount = Montant
+error-not-a-number = Saisis un nombre, par exemple { $example }
+token-weeks = { $count ->
+    [one] semaine
+   *[other] semaines
+}
+chore-water-plants = Arroser les plantes
+chore-every-friday = chaque vendredi
+hint-suggestion = Suggestion
+hint-thursday-free = Jeudi est libre.
+hint-show-me = Voir
+hint-not-now = Pas maintenant
+
+## Text the operating system shows
+
+ios-local-network-usage = Se connecte à ton serveur Household.

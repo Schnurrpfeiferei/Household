@@ -2,7 +2,7 @@
 // logic lives in the core, compiled to wasm.
 
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
-import { drawShell, setUpShell } from "./shell";
+import { drawShell, setUpShell, text } from "./shell";
 import type { Event, ViewModel } from "./types";
 
 function element<T extends HTMLElement>(selector: string): T {
@@ -25,25 +25,6 @@ const ui = {
   error: element("#error"),
 };
 
-function statusText({ connection }: ViewModel): string {
-  switch (connection.kind) {
-    case "logged_out":
-      return "Signed out";
-    case "signing_in":
-      return "Signing in…";
-    case "connecting":
-      return "Connecting…";
-    case "online":
-      return "Online";
-    case "reconnecting":
-      return `Reconnecting (attempt ${connection.attempt})…`;
-    case "offline":
-      return "Offline";
-    case "update_required":
-      return "Update required: reload the page";
-  }
-}
-
 async function main() {
   await init();
   const app = new HouseholdApp(import.meta.env.VITE_SERVER_URL ?? window.location.origin);
@@ -64,18 +45,24 @@ async function main() {
     ui.loginError.textContent = signedIn ? "" : (vm.error ?? "");
 
     ui.me.textContent = vm.me?.name ?? "";
-    ui.status.textContent = statusText(vm);
+    ui.status.textContent = vm.status;
     ui.status.className = kind;
 
     ui.error.hidden = !vm.error;
     ui.error.querySelector("span")!.textContent = vm.error ?? "";
 
+    // Draws the page's texts first if the language changed.
     drawShell(vm, previous);
+    ui.loginButton.textContent = text(kind === "signing_in" ? "login-signing-in" : "login-sign-in");
 
     if (screenChanged) (signedIn ? ui.heading : ui.username).focus();
   }
 
   setUpShell(send);
+  // Before the first snapshot, so that it is already in the right language.
+  const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
+  deviceLanguages();
+  window.addEventListener("languagechange", deviceLanguages);
   // The heading size depends on the width.
   new MutationObserver(() => {
     if (current) drawShell(current, current);
@@ -104,5 +91,6 @@ async function main() {
 
 main().catch((error: unknown) => {
   console.error(error);
+  // i18n-exempt: the texts are in the wasm module, which may be what failed.
   document.body.textContent = `The app could not start: ${String(error)}`;
 });

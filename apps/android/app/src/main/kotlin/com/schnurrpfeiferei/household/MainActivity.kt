@@ -11,8 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import uniffi.householdcore.HouseholdEvent
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,6 +29,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val model: HouseholdViewModel = viewModel()
             val snapshot by model.snapshot.collectAsStateWithLifecycle()
+            // A change of the device's languages recreates the activity.
+            val locales = LocalConfiguration.current.locales
+            LaunchedEffect(locales) { model.send(HouseholdEvent.DeviceLanguages(deviceLanguages(locales))) }
             val dark = isDark(snapshot.appearance)
             // The system bars' icons must contrast with the chosen colours.
             LaunchedEffect(dark) {
@@ -38,7 +43,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             KieselTheme(dark) {
-                HouseholdScreen(snapshot, model::send)
+                ProvideTexts(snapshot.language) {
+                    HouseholdScreen(snapshot, model::send)
+                }
             }
         }
     }

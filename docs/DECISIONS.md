@@ -139,3 +139,37 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 45. **No app shows the template's chat** (operator, 2026-11-30). The protocol,
     server and core keep it until the first real synced feature replaces it and
     takes over its connection, resume and retry handling.
+
+## Languages
+
+46. **One catalog per language in Fluent syntax**, compiled into the new
+    portable crate `i18n`, which the core re-exports. Shells look their labels
+    up through it (`Texts`, also exported to Swift, Kotlin and the browser), so
+    no shell keeps texts of its own and no platform string format (Android
+    resources, Apple string catalogs) is used, except the generated
+    `InfoPlist.strings` for the iOS permission prompt. Fluent handles plurals
+    and word order; its crates are MIT or Apache-2.0.
+47. **ICU4X** (Unicode-3.0 licence, allowed) writes numbers, amounts and dates
+    with CLDR data. With Fluent, it grows the web app's wasm module from 0.55
+    to 1.36 MB (156 to 410 kB compressed), mostly locale data for every
+    language ICU knows; generating data for our five only would shrink it.
+    Durations and the place of the currency symbol are catalog texts, so that
+    translators control them. ISO 4217 fraction digits are a short table in
+    `i18n`.
+48. **The language is core state.** Shells report the device's preferred
+    languages; the first supported one wins by primary subtag, else English. A
+    choice in Settings overrides it and is saved on the device, like the
+    appearance (42), not with the account.
+49. **The core keeps errors as values** and words them when it builds the view
+    model, so they change with the language. It no longer shows the server's
+    English `ApiError.message` or the platform's error text: it describes the
+    error code, or says the server was unreachable or answered with a status,
+    and logs the detail.
+50. The view model carries the connection status in words (`status`), so the
+    four shells no longer each map the state to text.
+51. Language pickers name each language in its own language, marked with that
+    language for screen readers, so that people find theirs in any language.
+52. `cargo xtask i18n` (in `cargo xtask ci`) finds missing keys, lost
+    placeholders, unknown and unused keys, and prose in the shells' UI files.
+    The last is a heuristic over source text; a line may opt out with an
+    `i18n-exempt` comment that gives the reason.

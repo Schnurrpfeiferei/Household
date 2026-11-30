@@ -1,0 +1,77 @@
+//! Errors the core reports, kept as values and put into words only when the
+//! view model is built, so that they follow a change of language.
+
+use i18n::{Texts, Value};
+use protocol::ErrorCode;
+
+/// Why a request to the server failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reason {
+    Unreachable,
+    /// An error status without a body the core understood.
+    Status(u16),
+    /// A reply that could not be decoded.
+    Unreadable,
+    Code(ErrorCode),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Notice {
+    SavedSession,
+    SignInRefused,
+    SignInFailed(Reason),
+    LoadChannels(Reason),
+    LoadMessages(Reason),
+    SessionExpired,
+    /// A message longer than the limit, which is given.
+    MessageLimit(usize),
+    UpdateRequired,
+    Server(ErrorCode),
+}
+
+impl Notice {
+    pub fn text(self, texts: &Texts) -> String {
+        let with_reason = |key: &str, reason: Reason| {
+            texts.format(key, &[("reason", Value::Text(reason.text(texts)))])
+        };
+        match self {
+            Self::SavedSession => texts.get("error-saved-session"),
+            Self::SignInRefused => texts.get("error-sign-in-refused"),
+            Self::SignInFailed(reason) => with_reason("error-sign-in-failed", reason),
+            Self::LoadChannels(reason) => with_reason("error-load-channels", reason),
+            Self::LoadMessages(reason) => with_reason("error-load-messages", reason),
+            Self::SessionExpired => texts.get("error-session-expired"),
+            Self::MessageLimit(max) => texts.format("error-message-limit", &[("max", max.into())]),
+            Self::UpdateRequired => texts.get("error-update-required"),
+            Self::Server(code) => describe(code, texts),
+        }
+    }
+}
+
+impl Reason {
+    fn text(self, texts: &Texts) -> String {
+        match self {
+            Self::Unreachable => texts.get("reason-unreachable"),
+            Self::Status(status) => texts.format(
+                "reason-status",
+                // A status code, not a quantity: no digit grouping.
+                &[("status", Value::Text(status.to_string()))],
+            ),
+            Self::Unreadable => texts.get("reason-unreadable"),
+            Self::Code(code) => describe(code, texts),
+        }
+    }
+}
+
+fn describe(code: ErrorCode, texts: &Texts) -> String {
+    texts.get(match code {
+        ErrorCode::UnknownChannel => "error-unknown-channel",
+        ErrorCode::EmptyMessage => "error-empty-message",
+        ErrorCode::MessageTooLong => "error-message-too-long",
+        ErrorCode::RateLimited => "error-rate-limited",
+        ErrorCode::BadRequest => "error-bad-request",
+        ErrorCode::Unauthorized => "error-session-expired",
+        ErrorCode::VersionMismatch => "error-update-required",
+        ErrorCode::Internal | ErrorCode::Unknown => "error-server",
+    })
+}

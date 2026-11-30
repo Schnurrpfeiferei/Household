@@ -1,5 +1,6 @@
 //! View models: plain data that crosses FFI and serialises for the web.
 
+use i18n::Language;
 use protocol::{ChannelId, UserId};
 use serde::{Deserialize, Serialize};
 
@@ -106,6 +107,12 @@ pub struct ViewModel {
     pub destination: Destination,
     /// Saved on this device.
     pub appearance: Appearance,
+    /// The language every text is in: the chosen one, or else the device's.
+    pub language: Language,
+    /// Chosen in settings and saved on this device; `None` follows the device.
+    pub chosen_language: Option<Language>,
+    /// The connection state in words.
+    pub status: String,
     /// Name used last time, to prefill the login form.
     pub last_username: String,
     pub channels: Vec<ChannelRow>,
@@ -121,5 +128,6 @@ pub struct ViewModel {
     /// switch). Shells with native text fields overwrite their text only then,
     /// so that echoes of their own typing never move the cursor.
     pub draft_revision: u64,
+    /// In [`language`](Self::language).
     pub error: Option<String>,
 }

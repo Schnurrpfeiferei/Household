@@ -5,6 +5,7 @@ members = [
     "crates/protocol",
     "crates/platform",
     "crates/platform-native",
+    "crates/i18n",
     "crates/core",
     "crates/server-core",
     "crates/ffi-mobile",
@@ -25,6 +26,7 @@ protocol = { path = "crates/protocol" }
 platform = { path = "crates/platform" }
 platform-native = { path = "crates/platform-native" }
 app-core = { path = "crates/core" }
+i18n = { path = "crates/i18n" }
 server-core = { path = "crates/server-core" }
 design-gen = { path = "crates/design-gen" }
 

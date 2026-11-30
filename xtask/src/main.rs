@@ -1,5 +1,6 @@
 //! Wraps every multi-step build. Run `cargo xtask` for the list of tasks.
 
+mod i18n;
 mod mobile;
 mod rules;
 mod tools;
@@ -16,8 +17,9 @@ const HELP: &str = "\
 Usage: cargo xtask <task> [--release]
 
   design     generate web, Android and iOS code from design/tokens.json
-  ci         dependency rules, format check, clippy and tests, as run by CI
+  ci         dependency rules, translations, format check, clippy and tests
   rules      check the dependency rules only
+  i18n       check the translations and look for hard-coded text
   wasm       build ffi-web and generate its JavaScript bindings
   web        wasm in release mode, then type-check and bundle the web app
   bindings   generate Swift and Kotlin bindings from a host build (any OS)
@@ -48,6 +50,7 @@ fn task() -> Result<()> {
     match task.as_str() {
         "ci" => ci(),
         "rules" => rules::check(),
+        "i18n" => i18n::check(),
         "design" => design(),
         "wasm" => web::wasm(release),
         "web" => web::bundle(),
@@ -74,6 +77,7 @@ fn design() -> Result<()> {
 
 fn ci() -> Result<()> {
     rules::check()?;
+    i18n::check()?;
     run(cargo().args(["fmt", "--all", "--check"]))?;
     run(cargo().args([
         "clippy",
