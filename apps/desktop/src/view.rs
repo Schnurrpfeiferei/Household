@@ -178,21 +178,6 @@ impl HouseholdView {
             ],
             field("contacts-search"),
         );
-        let household_name = field("household-name");
-        let pasted_link = field("household-link-label");
-        let mut contact_subscriptions: Vec<Subscription> = contact_forms
-            .fields()
-            .into_iter()
-            .map(|input| {
-                cx.subscribe(input, |this: &mut Self, _, event, cx| match event {
-                    InputEvent::Submitted => this.save_contact(cx),
-                })
-            })
-            .collect();
-        // Every edit of the search text notifies its observers.
-        contact_subscriptions.push(cx.observe(&contact_forms.search, |this: &mut Self, _, cx| {
-            this.search_changed(cx);
-        }));
         let note_forms = NoteForms::new([
             field("notes-field-title"),
             field("notes-field-text"),
@@ -202,6 +187,20 @@ impl HouseholdView {
         ]);
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
+        let mut contact_subscriptions: Vec<Subscription> = contact_forms
+            .fields()
+            .into_iter()
+            .map(|input| {
+                cx.subscribe(input, |this: &mut Self, _, event, cx| match event {
+                    InputEvent::Submitted => this.save_contact(cx),
+                    InputEvent::Changed => {}
+                })
+            })
+            .collect();
+        // Every edit of the search text notifies its observers.
+        contact_subscriptions.push(cx.observe(&contact_forms.search, |this: &mut Self, _, cx| {
+            this.search_changed(cx);
+        }));
         let note_subscriptions = note_forms
             .fields()
             .map(|input| {

@@ -39,13 +39,9 @@ pub use view::{
     AdminView, Appearance, AssigneeChoice, AvatarView, ChannelRow, ChoiceRow, ConfirmView,
     ConnectionState, ContactRow, ContactsView, DeliveryStatus, Destination, HouseholdView,
     InviteRow, InviteStep, InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow,
-    OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView,
-    SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow, ValidityChoice,
-    ViewModel,
-    ConnectionState, DeliveryStatus, Destination, HouseholdView, InviteRow, InviteStep, InviteView,
-    InvitesView, JoinStep, JoinView, MemberRow, MessageRow, NoteRow, NotesView, OnboardingStep,
-    OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView, SettingView,
-    SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow, ValidityChoice, ViewModel,
+    NoteRow, NotesView, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
+    RegionView, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow,
+    ValidityChoice, ViewModel,
 };
 
 use actor::{Actor, Msg};

@@ -113,6 +113,7 @@ impl Notice {
                 ErrorCode::InvalidContactPhone => "error-contact-phone",
                 ErrorCode::ContactFieldTooLong => "error-contact-long",
                 _ => "error-contact-name",
+            }),
             Self::NoteRefused(reason) => with_reason("error-note-refused", reason),
             Self::NoteNotSaved(code) => texts.get(match code {
                 ErrorCode::NoteEmpty => "error-note-empty",

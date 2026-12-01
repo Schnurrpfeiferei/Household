@@ -11,9 +11,8 @@ use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
-    Account, ContactChange, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result,
-    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, NoteChange, Offer, Result,
-    Store, StoreError, TaskChange,
+    Account, ContactChange, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, NoteChange,
+    Offer, Result, Store, StoreError, TaskChange,
 };
 
 /// Keeps everything in memory: for development and tests. Data is lost when
@@ -49,16 +48,16 @@ struct State {
     contacts: Vec<StoredContact>,
     contact_keys: HashMap<(UserId, Uuid), usize>,
     contact_head: u64,
-}
-
-struct StoredContact {
-    owner: UserId,
-    contact: Contact,
     /// Every note, in the order they were created; the id is the index plus 1.
     notes: Vec<StoredNote>,
     note_keys: HashMap<(UserId, Uuid), usize>,
     /// Highest note version assigned.
     note_head: u64,
+}
+
+struct StoredContact {
+    owner: UserId,
+    contact: Contact,
 }
 
 struct StoredNote {
@@ -168,9 +167,6 @@ impl State {
     fn can_see_contact(&self, user: UserId, index: usize) -> bool {
         let stored = &self.contacts[index];
         match stored.contact.space {
-    fn can_see_note(&self, user: UserId, index: usize) -> bool {
-        let stored = &self.notes[index];
-        match stored.note.space {
             TaskSpace::Personal => stored.owner == user,
             TaskSpace::Household(id) => self.membership(user, id).is_ok(),
         }
@@ -179,9 +175,6 @@ impl State {
     fn contact_audience(&self, index: usize) -> Vec<UserId> {
         let stored = &self.contacts[index];
         match stored.contact.space {
-    fn note_audience(&self, index: usize) -> Vec<UserId> {
-        let stored = &self.notes[index];
-        match stored.note.space {
             TaskSpace::Personal => vec![stored.owner],
             TaskSpace::Household(id) => self
                 .households
@@ -204,6 +197,30 @@ impl State {
         ContactChange {
             contact: self.contacts[index].contact.clone(),
             audience: self.contact_audience(index),
+            changed,
+        }
+    }
+
+    fn can_see_note(&self, user: UserId, index: usize) -> bool {
+        let stored = &self.notes[index];
+        match stored.note.space {
+            TaskSpace::Personal => stored.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    fn note_audience(&self, index: usize) -> Vec<UserId> {
+        let stored = &self.notes[index];
+        match stored.note.space {
+            TaskSpace::Personal => vec![stored.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
+        }
+    }
+
     /// The index of a note `user` can see.
     fn visible_note(&self, user: UserId, id: u64) -> Result<usize> {
         usize::try_from(id)
@@ -813,10 +830,6 @@ impl Store for MemoryStore {
         let mut state = self.lock();
         if let Some(&index) = state.contact_keys.get(&(user, new.key)) {
             return Ok(state.contact_change(index, false));
-    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange> {
-        let mut state = self.lock();
-        if let Some(&index) = state.note_keys.get(&(user, new.key)) {
-            return Ok(state.note_change(index, false));
         }
         if let TaskSpace::Household(id) = new.space {
             state.membership(user, id)?;
@@ -886,6 +899,17 @@ impl Store for MemoryStore {
         Ok(ContactsResponse {
             contacts,
             head: state.contact_head,
+        })
+    }
+
+    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.note_keys.get(&(user, new.key)) {
+            return Ok(state.note_change(index, false));
+        }
+        if let TaskSpace::Household(id) = new.space {
+            state.membership(user, id)?;
+        }
         state.note_head += 1;
         let index = state.notes.len();
         let note = Note {

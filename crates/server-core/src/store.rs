@@ -130,6 +130,9 @@ pub struct ContactChange {
     /// Everyone who can see the contact now.
     pub audience: Vec<UserId>,
     /// `false` when the request changed nothing. Nothing is announced then.
+    pub changed: bool,
+}
+
 /// A note as it is after a change, with who has to hear of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteChange {
@@ -331,6 +334,7 @@ pub trait Store: Send + Sync + 'static {
     /// The contacts `user` can see, deleted ones too, with a version above
     /// `since`, lowest version first, and the highest version assigned.
     async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse>;
+
     /// Creates the note, with the next version, for `user`. The same `key`
     /// from the same user again changes nothing and returns the note it made
     /// first, as it is now. A household note needs `user` to be a member

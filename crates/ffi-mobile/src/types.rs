@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::{
-    ContactsView, JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView,
-    JoinView, NotesView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView,
+    ContactsView, JoinView, NotesView, OnboardingView, ProfileView, RegionSetting, SpacesView,
+    TasksView,
 };
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -107,6 +107,7 @@ pub struct HouseholdSnapshot {
     pub contacts: Option<ContactsView>,
     /// The search the contact list is filtered by.
     pub contact_query: String,
+    /// Present while somebody is signed in, with or without a connection.
     pub notes: Option<NotesView>,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
@@ -208,6 +209,8 @@ pub enum HouseholdEvent {
         id: String,
     },
     SetContactSearch {
+        query: String,
+    },
     /// Adds a note to the current space. Works without a connection.
     AddNote {
         title: Option<String>,

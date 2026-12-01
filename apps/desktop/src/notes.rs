@@ -90,7 +90,7 @@ impl HouseholdView {
         self.core.dispatch(Event::SetNoteSearch { query });
     }
 
-    fn start_editing(&mut self, row: &NoteRow, window: &mut Window, cx: &mut Context<Self>) {
+    fn start_editing_note(&mut self, row: &NoteRow, window: &mut Window, cx: &mut Context<Self>) {
         self.note_forms.editing = Some(row.id.clone());
         let (title, body) = (row.title.clone(), row.text.clone());
         self.note_forms.edit_title.update(cx, |input, cx| {
@@ -182,7 +182,7 @@ impl HouseholdView {
                         )
                         .on_click(cx.listener(
                             move |this, _: &ClickEvent, window, cx| {
-                                this.start_editing(&edit, window, cx);
+                                this.start_editing_note(&edit, window, cx);
                             },
                         )),
                     )

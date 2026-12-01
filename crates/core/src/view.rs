@@ -399,6 +399,8 @@ pub struct ContactsView {
     /// that what was typed was saved and can be emptied, and not refused.
     pub saved: u32,
     pub sync: SyncView,
+}
+
 /// One note, for a list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoteRow {
@@ -455,6 +457,7 @@ pub struct ViewModel {
     pub contacts: Option<ContactsView>,
     /// The search the contact list is filtered by.
     pub contact_query: String,
+    /// Present while somebody is signed in.
     pub notes: Option<NotesView>,
     /// A household invite waiting for an answer. While present it is shown
     /// instead of the app, with the sign-in form when nobody is signed in.

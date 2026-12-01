@@ -72,6 +72,7 @@ pub enum ServerMsg {
     /// A contact changed, or was deleted. Sent like [`ServerMsg::TaskChanged`].
     ContactChanged {
         contact: Contact,
+    },
     /// A note changed, or was deleted. Sent like [`ServerMsg::TaskChanged`].
     NoteChanged {
         note: Note,

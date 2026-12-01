@@ -131,8 +131,6 @@ pub struct FakeHttp {
 #[derive(Default)]
 pub struct FakeContacts {
     pub list: Vec<Contact>,
-pub struct FakeNotes {
-    pub list: Vec<Note>,
     keys: Vec<(Uuid, u64)>,
     pub head: u64,
 }
@@ -153,6 +151,16 @@ impl FakeContacts {
         };
         self.list.push(contact.clone());
         contact
+    }
+}
+
+#[derive(Default)]
+pub struct FakeNotes {
+    pub list: Vec<Note>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
 impl FakeNotes {
     /// A change made by someone else.
     pub fn put(&mut self, title: Option<&str>, text: Option<&str>, created: u64) -> Note {
@@ -413,14 +421,6 @@ impl FakeHttp {
             status: 200,
             body: serde_json::to_string(contact).unwrap(),
         };
-    /// The note endpoints, as the server answers them.
-    fn notes_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
-        let mut notes = self.notes.lock().unwrap();
-        let ok = |note: &Note| HttpResponse {
-            status: 200,
-            body: serde_json::to_string(note).unwrap(),
-        };
-        let body = request.json_body.as_deref().unwrap_or_default();
         let missing = || HttpResponse {
             status: 404,
             body: r#"{"code":"not_found","message":""}"#.into(),
@@ -493,6 +493,25 @@ impl FakeHttp {
                     body: serde_json::to_string(&ContactsResponse {
                         contacts: list,
                         head: contacts.head,
+                    })
+                    .unwrap(),
+                }
+            }
+        }
+    }
+
+    /// The note endpoints, as the server answers them.
+    fn notes_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut notes = self.notes.lock().unwrap();
+        let ok = |note: &Note| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(note).unwrap(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
         match request.method {
             Method::Post => {
                 let new: CreateNote = serde_json::from_str(body).unwrap();

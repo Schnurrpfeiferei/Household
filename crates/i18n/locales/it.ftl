@@ -439,6 +439,7 @@ error-contact-name = Un contatto ha bisogno di un nome da 1 a 200 caratteri.
 error-contact-email = Non è un indirizzo e-mail. Scrivilo così: nome@example.org.
 error-contact-phone = Non è un numero di telefono. Usa le cifre, con un + all’inizio se vuoi.
 error-contact-long = Ruolo e telefono possono avere fino a 200 caratteri, la nota fino a 2000.
+
 ## Note
 error-note-refused = Il server non ha accettato una modifica a una nota, quindi è stata scartata. { $reason }
 error-note-empty = Una nota ha bisogno di un titolo o di un po’ di testo.

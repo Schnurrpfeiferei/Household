@@ -220,6 +220,8 @@ export interface ContactsView {
   total: number;
   saved: number;
   sync: SyncView;
+}
+
 export interface NoteRow {
   id: string;
   title: string | null;

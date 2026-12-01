@@ -12,9 +12,8 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use crate::store::{
-    Account, ContactChange, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError,
-    Account, Inserted, InviteProblem, NewMessage, NoteChange, Offer, Result, Store, StoreError,
-    TaskChange,
+    Account, ContactChange, Inserted, InviteProblem, NewMessage, NoteChange, Offer, Result, Store,
+    StoreError, TaskChange,
 };
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
@@ -222,21 +221,6 @@ fn contact(row: &PgRow) -> std::result::Result<Contact, sqlx::Error> {
             email: row.try_get("email")?,
             note: row.try_get("note")?,
         },
-/// The columns of a note, as `notes t` provides them.
-const NOTE_COLUMNS: &str = "t.id, t.household_id, t.title, t.body, t.created, t.deleted, t.version";
-
-/// Notes that `$1` can see: their personal ones and those of their households.
-const NOTE_VISIBLE_TO: &str = "(t.household_id IS NULL AND t.owner_id = $1
-     OR t.household_id IN (SELECT household_id FROM household_members WHERE user_id = $1))";
-
-fn note(row: &PgRow) -> std::result::Result<Note, sqlx::Error> {
-    let household: Option<i64> = row.try_get("household_id")?;
-    Ok(Note {
-        id: from_db(row.try_get("id")?),
-        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
-        title: row.try_get("title")?,
-        text: row.try_get("body")?,
-        created: from_db(row.try_get("created")?),
         deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
     })
@@ -289,6 +273,26 @@ async fn visible_contact(
     .await?
     .ok_or(StoreError::NoSuchContact)?;
     Ok((contact(&row)?, row.try_get("owner_id")?))
+}
+
+/// The columns of a note, as `notes t` provides them.
+const NOTE_COLUMNS: &str = "t.id, t.household_id, t.title, t.body, t.created, t.deleted, t.version";
+
+/// Notes that `$1` can see: their personal ones and those of their households.
+const NOTE_VISIBLE_TO: &str = "(t.household_id IS NULL AND t.owner_id = $1
+     OR t.household_id IN (SELECT household_id FROM household_members WHERE user_id = $1))";
+
+fn note(row: &PgRow) -> std::result::Result<Note, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(Note {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        title: row.try_get("title")?,
+        text: row.try_get("body")?,
+        created: from_db(row.try_get("created")?),
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
 }
 
 /// Takes the next note version. Holds the head row until the transaction
@@ -1233,15 +1237,6 @@ impl Store for PostgresStore {
         let existing = sqlx::query(AssertSqlSafe(format!(
             "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contact_keys k
              JOIN contacts t ON t.id = k.contact_id WHERE k.user_id = $1 AND k.key = $2"
-    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange> {
-        let mut tx = self.pool.begin().await?;
-        let me = to_db(user.0);
-        // Locks the head first, so that creates with one key run one at a time
-        // and versions follow commit order.
-        let version = next_note_version(&mut tx).await?;
-        let existing = sqlx::query(AssertSqlSafe(format!(
-            "SELECT {NOTE_COLUMNS}, t.owner_id FROM note_keys k
-             JOIN notes t ON t.id = k.note_id WHERE k.user_id = $1 AND k.key = $2"
         )))
         .bind(me)
         .bind(new.key)
@@ -1253,11 +1248,6 @@ impl Store for PostgresStore {
             let audience = contact_audience(&mut tx, &found, owner).await?;
             return Ok(ContactChange {
                 contact: found,
-            let found = note(&row)?;
-            let owner: i64 = row.try_get("owner_id")?;
-            let audience = audience(&mut tx, found.space, owner).await?;
-            return Ok(NoteChange {
-                note: found,
                 audience,
                 changed: false,
             });
@@ -1286,20 +1276,6 @@ impl Store for PostgresStore {
         .await?;
         let created = contact(&row)?;
         sqlx::query("INSERT INTO contact_keys (user_id, key, contact_id) VALUES ($1, $2, $3)")
-        let row = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO notes AS t (owner_id, household_id, title, body, created, version)
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {NOTE_COLUMNS}"
-        )))
-        .bind(me)
-        .bind(household)
-        .bind(&new.title)
-        .bind(&new.text)
-        .bind(to_db(new.created))
-        .bind(version)
-        .fetch_one(&mut *tx)
-        .await?;
-        let created = note(&row)?;
-        sqlx::query("INSERT INTO note_keys (user_id, key, note_id) VALUES ($1, $2, $3)")
             .bind(me)
             .bind(new.key)
             .bind(to_db(created.id))
@@ -1309,10 +1285,6 @@ impl Store for PostgresStore {
         tx.commit().await?;
         Ok(ContactChange {
             contact: created,
-        let audience = audience(&mut tx, created.space, me).await?;
-        tx.commit().await?;
-        Ok(NoteChange {
-            note: created,
             audience,
             changed: true,
         })
@@ -1355,6 +1327,124 @@ impl Store for PostgresStore {
         }
         Ok(ContactChange {
             contact: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn delete_contact(&self, user: UserId, id: u64) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_contact_version(&mut tx).await?;
+        let (mut found, owner) = visible_contact(&mut tx, user, id).await?;
+        let changed = !found.deleted;
+        if changed {
+            sqlx::query(
+                "UPDATE contacts SET name = '', role = NULL, phone = NULL, email = NULL,
+                 note = NULL, deleted = true, version = $2 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.fields = ContactFields::default();
+            found.deleted = true;
+            found.version = from_db(version);
+        }
+        let audience = contact_audience(&mut tx, &found, owner).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ContactChange {
+            contact: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
+        let mut tx = self.pool.begin().await?;
+        let head: i64 = sqlx::query("SELECT head FROM contact_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {CONTACT_COLUMNS} FROM contacts t
+             WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
+        let contacts = rows
+            .iter()
+            .map(contact)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(ContactsResponse {
+            contacts,
+            head: from_db(head),
+        })
+    }
+
+    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        // Locks the head first, so that creates with one key run one at a time
+        // and versions follow commit order.
+        let version = next_note_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {NOTE_COLUMNS}, t.owner_id FROM note_keys k
+             JOIN notes t ON t.id = k.note_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = note(&row)?;
+            let owner: i64 = row.try_get("owner_id")?;
+            let audience = audience(&mut tx, found.space, owner).await?;
+            return Ok(NoteChange {
+                note: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO notes AS t (owner_id, household_id, title, body, created, version)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {NOTE_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&new.title)
+        .bind(&new.text)
+        .bind(to_db(new.created))
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = note(&row)?;
+        sqlx::query("INSERT INTO note_keys (user_id, key, note_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = audience(&mut tx, created.space, me).await?;
+        tx.commit().await?;
+        Ok(NoteChange {
+            note: created,
+            audience,
+            changed: true,
+        })
+    }
+
     async fn update_note(&self, user: UserId, id: u64, to: &UpdateNote) -> Result<NoteChange> {
         let mut tx = self.pool.begin().await?;
         let version = next_note_version(&mut tx).await?;
@@ -1397,15 +1487,6 @@ impl Store for PostgresStore {
         })
     }
 
-    async fn delete_contact(&self, user: UserId, id: u64) -> Result<ContactChange> {
-        let mut tx = self.pool.begin().await?;
-        let version = next_contact_version(&mut tx).await?;
-        let (mut found, owner) = visible_contact(&mut tx, user, id).await?;
-        let changed = !found.deleted;
-        if changed {
-            sqlx::query(
-                "UPDATE contacts SET name = '', role = NULL, phone = NULL, email = NULL,
-                 note = NULL, deleted = true, version = $2 WHERE id = $1",
     async fn delete_note(&self, user: UserId, id: u64) -> Result<NoteChange> {
         let mut tx = self.pool.begin().await?;
         let version = next_note_version(&mut tx).await?;
@@ -1429,16 +1510,6 @@ impl Store for PostgresStore {
             .bind(version)
             .execute(&mut *tx)
             .await?;
-            found.fields = ContactFields::default();
-            found.deleted = true;
-            found.version = from_db(version);
-        }
-        let audience = contact_audience(&mut tx, &found, owner).await?;
-        if changed {
-            tx.commit().await?;
-        }
-        Ok(ContactChange {
-            contact: found,
             found.title = None;
             found.text = None;
             found.deleted = true;
@@ -1455,9 +1526,6 @@ impl Store for PostgresStore {
         })
     }
 
-    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
-        let mut tx = self.pool.begin().await?;
-        let head: i64 = sqlx::query("SELECT head FROM contact_head WHERE id = 1")
     async fn notes_since(&self, user: UserId, since: u64) -> Result<NotesResponse> {
         let mut tx = self.pool.begin().await?;
         // The head first, and only versions up to it, as for tasks.
@@ -1466,8 +1534,6 @@ impl Store for PostgresStore {
             .await?
             .try_get("head")?;
         let rows = sqlx::query(AssertSqlSafe(format!(
-            "SELECT {CONTACT_COLUMNS} FROM contacts t
-             WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
             "SELECT {NOTE_COLUMNS} FROM notes t
              WHERE t.version > $2 AND t.version <= $3 AND {NOTE_VISIBLE_TO} ORDER BY t.version"
         )))
@@ -1476,12 +1542,6 @@ impl Store for PostgresStore {
         .bind(head)
         .fetch_all(&mut *tx)
         .await?;
-        let contacts = rows
-            .iter()
-            .map(contact)
-            .collect::<std::result::Result<_, _>>()?;
-        Ok(ContactsResponse {
-            contacts,
         let notes = rows
             .iter()
             .map(note)

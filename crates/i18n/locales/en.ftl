@@ -453,6 +453,7 @@ error-contact-name = A contact needs a name of 1 to 200 characters.
 error-contact-email = That is not an email address. Write it like name@example.org.
 error-contact-phone = That is not a phone number. Use digits, with a leading + if you like.
 error-contact-long = A role or phone number can have up to 200 characters and a note up to 2000.
+
 ## Notes
 error-note-refused = The server did not accept a change to a note, so it was dropped. { $reason }
 error-note-empty = A note needs a title or some text.

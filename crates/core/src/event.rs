@@ -176,6 +176,8 @@ pub enum Event {
     },
     /// Filter the contact list; empty shows every contact.
     SetContactSearch {
+        query: String,
+    },
     /// Add a note to the current space. Works without a connection. A note
     /// with neither title nor text is not saved and is reported in
     /// [`ViewModel::error`](crate::ViewModel).

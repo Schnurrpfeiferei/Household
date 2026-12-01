@@ -234,6 +234,9 @@ fn contact_shapes() {
         serde_json::to_value(ErrorCode::InvalidContactEmail).unwrap(),
         json!("invalid_contact_email")
     );
+}
+
+#[test]
 fn note_shapes() {
     use protocol::note::{CreateNote, Note};
     use protocol::task::TaskSpace;

@@ -673,6 +673,8 @@ async fn delete_contact(
 ) -> Result<Json<Contact>, Failure> {
     let id = ids(path)?;
     Ok(Json(state.chat.delete_contact(&token, id).await?))
+}
+
 async fn notes(
     State(state): State<AppState>,
     axum::Extension(Token(token)): axum::Extension<Token>,

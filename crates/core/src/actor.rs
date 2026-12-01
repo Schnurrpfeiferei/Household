@@ -1895,12 +1895,10 @@ impl Actor {
                 self.ensure_data();
                 self.sync_tasks();
                 self.sync_contacts();
-            }
-            ServerMsg::TaskChanged { task } => self.task_changed(task).await,
-            ServerMsg::ContactChanged { contact } => self.contact_changed(contact).await,
                 self.sync_notes();
             }
             ServerMsg::TaskChanged { task } => self.task_changed(task).await,
+            ServerMsg::ContactChanged { contact } => self.contact_changed(contact).await,
             ServerMsg::NoteChanged { note } => self.note_changed(note).await,
             ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
             ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
