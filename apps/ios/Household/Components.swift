@@ -43,7 +43,7 @@ extension View {
         font(Kiesel.TextStyle.meta).foregroundStyle(Kiesel.inkSoft)
     }
 
-    fileprivate func lifted() -> some View {
+    func lifted() -> some View {
         shadow(color: Kiesel.shadow.opacity(0.12), radius: 14, y: 8)
     }
 }

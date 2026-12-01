@@ -77,8 +77,18 @@ mod tests {
     #[test]
     fn every_icon_the_shell_names_exists() {
         for name in [
-            "today", "kitchen", "money", "home", "recipes", "settings", "plus", "tick", "idea",
-            "warn", "back",
+            "today",
+            "kitchen",
+            "money",
+            "home",
+            "recipes",
+            "settings",
+            "plus",
+            "tick",
+            "idea",
+            "warn",
+            "back",
+            "household",
         ] {
             assert!(
                 matches!(Icons.load(&icon_path(name)), Ok(Some(_))),

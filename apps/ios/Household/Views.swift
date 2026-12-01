@@ -7,16 +7,22 @@ struct RootView: View {
         Group {
             if let snapshot = store.snapshot {
                 Group {
-                    switch snapshot.connection {
-                    case .loggedOut, .signingIn:
-                        LoginView(snapshot: snapshot)
-                    default:
-                        if snapshot.awaitingProfile {
-                            AwaitingScreen(error: snapshot.error)
-                        } else if let onboarding = snapshot.onboarding, let profile = snapshot.profile {
-                            WizardScreen(onboarding: onboarding, profile: profile, error: snapshot.error)
-                        } else {
-                            ShellView(snapshot: snapshot)
+                    // An invite shows instead of the app, along with the
+                    // sign-in form while nobody is signed in.
+                    if let join = snapshot.join, join.step != .signIn {
+                        JoinScreen(join: join, error: snapshot.error)
+                    } else {
+                        switch snapshot.connection {
+                        case .loggedOut, .signingIn:
+                            LoginView(snapshot: snapshot)
+                        default:
+                            if snapshot.awaitingProfile {
+                                AwaitingScreen(error: snapshot.error)
+                            } else if let onboarding = snapshot.onboarding, let profile = snapshot.profile {
+                                WizardScreen(onboarding: onboarding, profile: profile, error: snapshot.error)
+                            } else {
+                                ShellView(snapshot: snapshot)
+                            }
                         }
                     }
                 }
@@ -53,9 +59,23 @@ private struct LoginView: View {
     @State private var registering = false
 
     var body: some View {
+        // Scrolls, because an invite above the form may not fit.
+        GeometryReader { space in
+            ScrollView {
+                form.frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+        }
+    }
+
+    private var form: some View {
         let busy = snapshot.connection == .signingIn
-        KCard {
+        return KCard {
             Text(store.t("app-name")).font(Kiesel.TextStyle.title)
+            if let join = snapshot.join {
+                Invitation(join: join)
+                Button(join.dismissLabel) { store.send(.dismissInvite) }
+                    .buttonStyle(KButtonStyle(kind: .quiet, small: true))
+            }
             KField(label: store.t("login-email"), text: $email)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -111,6 +131,7 @@ private func title(_ destination: Destination) -> String {
     case .settings: "screen-settings"
     case .profile: "screen-profile"
     case .components: "screen-components"
+    case .household: "screen-household"
     }
 }
 
@@ -172,6 +193,7 @@ private struct ShellView: View {
                     .padding(.bottom, Kiesel.Space.s4)
                 ForEach(areas) { entry($0) }
                 Spacer().frame(height: Kiesel.Space.s5)
+
                 entry(Area(to: .profile, icon: "profile", key: "screen-profile"))
                 entry(Area(to: .settings, icon: "settings", key: "screen-settings"))
             }
@@ -219,11 +241,15 @@ private struct ScreenView: View {
         VStack(alignment: .leading, spacing: Kiesel.Space.s4) {
             header
             ErrorLine(error: snapshot.error)
+            if let spaces = snapshot.spaces {
+                SpaceNotice(spaces: spaces)
+            }
             screen
         }
         .padding(Kiesel.Size.gutter)
         .frame(maxWidth: Kiesel.Size.column)
     }
+
 
     private var header: some View {
         let destination = snapshot.destination
@@ -240,6 +266,9 @@ private struct ScreenView: View {
                     : Kiesel.TextStyle.title)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
+            if let spaces = snapshot.spaces {
+                SpaceSwitcher(spaces: spaces)
+            }
             if phone {
                 KIconButton(icon: "profile", label: store.t("screen-profile")) {
                     store.send(.navigate(to: .profile))
@@ -276,6 +305,10 @@ private struct ScreenView: View {
             }
         case .components:
             GalleryView()
+        case .household:
+            if let spaces = snapshot.spaces {
+                HouseholdPage(spaces: spaces)
+            }
         }
     }
 
@@ -302,6 +335,12 @@ private struct SettingsView: View {
     ]
 
     var body: some View {
+        KCard {
+            Text(store.t("screen-household")).font(Kiesel.TextStyle.label)
+            Text(store.t("settings-households-note")).metaStyle()
+            Button(store.t("settings-households-open")) { store.send(.navigate(to: .household)) }
+                .buttonStyle(KButtonStyle(kind: .outline))
+        }
         KCard {
             Text(store.t("settings-appearance")).font(Kiesel.TextStyle.label)
             KTrack {

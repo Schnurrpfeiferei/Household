@@ -287,3 +287,47 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 77. **Invites last whole days**: 1, 7 or 30 in the web app, 1 to 365 on the
     server, 7 if unsaid. The admin's list shows the time too, which tells apart
     invites made on one day.
+
+## Households
+
+78. **Household invites are their own links, paths and table**, apart from the
+    server's: one admits an existing account to one household, the other creates
+    an account. Neither token works as the other. The routes and error codes
+    are additive, so the protocol version stays 2.
+79. **The server decides every permission in the transaction that makes the
+    change**, with the household's row locked. A household that a person is not a
+    member of answers like one that does not exist (404). A member asking for
+    something only an owner may do gets 403, as they know the household exists.
+80. **The only owner cannot leave while others are members**, as nothing makes a
+    second owner yet. Handing it on silently would give rights nobody asked
+    for; this can be relaxed without changing data. The last member to leave
+    deletes the household and its invites, after a warning.
+81. **A link is used up only by joining.** A member who opens one keeps their
+    membership and leaves it open; accepting again succeeds for whoever it
+    admitted, so a lost reply can be retried. Declining only forgets the link on
+    that device.
+82. **The opened invite is kept in the keychain** until it is answered, so that
+    it survives registering, the wizard and a restart. Signing out on purpose
+    forgets it. The web app's keychain lasts as long as the tab.
+83. **Clients poll** the household list with the connection's 20 second ping
+    instead of getting a message about changes. Access ends on the server at
+    once either way.
+84. **Apps open `household://join#token`.** Universal and app links need a
+    domain that is known when the app is built, which a self-hosted server does
+    not have. Another app could claim the scheme, so pasting stays possible and
+    opening a link never joins by itself. The desktop app has no installer to
+    register a scheme.
+85. **The space is a setting of the device**, not the account, and falls back to
+    the personal space when its household is gone from the list. No data differs
+    by space yet.
+86. **The mascot greets on the household invite screen**, playing "hello" once
+    in every state of that screen. The server invite's registration screen has
+    none.
+87. **The space switcher is the member avatars of the current space**, at the
+    right of the header beside the profile and settings buttons; it opens a
+    menu, and the name of the space is only for assistive technology and a
+    hover. Every screen keeps its visible title. Avatars
+    are initials, as pictures are served to their owner only (70), so
+    `Household` carries its members on the list too, additive like the rest.
+88. **Managing households lives in Settings**, with a link from the menu, rather
+    than as a page of its own in the sidebar.

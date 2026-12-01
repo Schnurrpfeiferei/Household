@@ -5,12 +5,12 @@ home and life. One Rust core holds logic, state and networking, with thin UI
 shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
-**Early days:** no household feature exists yet. Every app has the Kiesel design,
-sign-in, the four areas (Today, Kitchen, Money, Home), still empty, a light or
-dark appearance, and English, German, Spanish, French and Italian
-([translations](docs/TRANSLATIONS.md)). The web app also has an
-[admin page](#admin-page). The server and core still contain the template's
-chat, which no app shows.
+**Early days:** people can form [households](#households), but nothing is kept in
+one yet. Every app has the Kiesel design, sign-in, the four areas (Today,
+Kitchen, Money, Home), still empty, a light or dark appearance, and English,
+German, Spanish, French and Italian ([translations](docs/TRANSLATIONS.md)). The
+web app also has an [admin page](#admin-page). The server and core still contain
+the template's chat, which no app shows.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
 deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
@@ -24,6 +24,19 @@ deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
 
 Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
 2026-11-30.
+
+Households (2026-12-01, Windows; the switcher was reworked afterwards as the
+avatar menu, on web with a look in the browser, and ported to desktop and
+Android, which were built only, and to iOS, which was not built): `cargo xtask ci`, the wasm clippy check,
+`cargo xtask web`, `cargo xtask bindings` and `cargo xtask android` passed, and
+the store and end-to-end tests also ran against Postgres 16. The web app was
+used in German against the in-memory server, at desktop and phone widths, light
+and dark: opening a link, signing in, accepting, creating a link and leaving.
+Declining, removing a member, pasting a link and keyboard-only use were not
+tried by hand. The desktop app started but its household screens were not
+looked at, the Android app was built but not run, and the iOS app was changed
+but not built here; CI builds it. No `household://` link was opened on a
+device.
 
 The desktop and Android apps were looked at before the chat screens were
 removed from them, and only built and tested since.
@@ -156,6 +169,38 @@ read the rest. Language, date and number format, currency and first day of the
 week follow each device until chosen, and a choice applies on all of the
 person's devices.
 
+## Households
+
+Anyone with an account can create a household and belong to several. The
+**space switcher**, the avatars of the current space's members at the top right of
+every screen, opens a list of the personal space and the households, each with
+its members' avatars, and remembers the choice on the device. Its last entry
+leads to the household screen, as does **Households** in Settings: members,
+invites, leaving, and creating or joining another household. All of it needs a
+connection to the server. Avatars are initials on a colour: a person's picture
+is shown only to them.
+
+Whoever creates a household is its **owner**. The owner invites and removes
+members; members see each other's handles and can leave. A removed member loses
+access at once; their app notices within 20 seconds or at the next visit to the
+screen. The owner can leave once the others are removed, and a household is
+deleted when its last member leaves.
+
+A household invite link looks like `https://household.example/join#<token>`. It
+lets one existing account join, expires after 1, 7 (the default) or 30 days, is
+shown once, and can be cancelled while open. It never creates an account: a
+person without one registers if registration is open, or else asks the admin
+for a server invite, and then comes back to the link. Opening it shows who
+invites them to what, with accept and decline, and survives signing in and an
+app restart. Declining leaves the link as it was.
+
+The web app opens such links. The Android and iOS apps open the form
+`household://join#<token>`, which the web page offers on phones; a server's own
+web address cannot be claimed by an app built without knowing it. Every app also
+takes a pasted link on the Household screen; the desktop app has only that.
+A link made in a native app starts with that app's server address, which opens a
+page only where the web app is served there, as with `compose.yaml`.
+
 ## Admin page
 
 The admin of a server, and nobody else, sees **Admin** above **Profile** in the
@@ -202,7 +247,13 @@ Endpoints: `GET /health`, `POST /api/register`, `POST /api/login`,
 works), `GET`/`PUT /api/admin/settings` (registration `open` or `invite`),
 `GET`/`POST /api/admin/invites`, `DELETE /api/admin/invites/{id}` (the
 `/api/admin` routes are admin only; anyone else gets 404), `GET /api/channels`,
-`GET /api/channels/{id}/messages?before=&limit=`, WebSocket `/ws`. Ctrl-C or
+`GET /api/channels/{id}/messages?before=&limit=`, WebSocket `/ws`. For
+households: `GET`/`POST /api/households`, `GET /api/households/{id}`,
+`DELETE /api/households/{id}/members/{user}`,
+`POST /api/households/{id}/invites`,
+`DELETE /api/households/{id}/invites/{invite}`, `POST /api/household-invite`
+(what a link offers, open to anyone who has it) and
+`POST /api/household-invite/accept`. Ctrl-C or
 SIGTERM closes every WebSocket and drains before exit.
 
 With Postgres, through Docker (**untested here**):
@@ -396,8 +447,10 @@ anything.
 - Sign-in, registration and password change were exercised through the core and
   the server tests. Of the four apps, only the web app was run against an account
   here (registration, sign-in and sign-out); the iOS shell was never built.
-- Only the web app has addresses, and only `/`, `/admin` and `/invite` name a
-  page. The other apps cannot open an invite link.
+- Only the web app has addresses, and only `/`, `/admin`, `/invite` and `/join`
+  name a page. The other apps cannot open a server invite link.
+- A household has one owner, who cannot hand it on, and cannot be renamed.
+- Another app on a phone could also claim `household://` links.
 - No app shows the connection status any more; errors are still reported.
 - Profile pictures are stored as uploaded, metadata included, and cut to a
   circle from their middle. The desktop app may show a photo unrotated.

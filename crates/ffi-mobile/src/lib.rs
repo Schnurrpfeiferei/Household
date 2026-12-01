@@ -3,6 +3,7 @@
 //! Observer callbacks arrive on a core thread. Shells must hop to their UI
 //! thread before touching UI state.
 
+mod households;
 mod mascot;
 mod profile;
 mod texts;
@@ -15,6 +16,10 @@ use app_core::{App, Config, Deps, Observer, ViewModel};
 use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
+pub use households::{
+    AvatarView, ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow,
+    SpaceChoice, SpacesView, ValidityChoice,
+};
 pub use mascot::{
     MascotMove, MascotPaint, MascotSegment, MascotShape, mascot_duration_ms, mascot_frame,
     mascot_view_box,

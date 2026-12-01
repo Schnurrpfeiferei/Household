@@ -56,6 +56,8 @@ import uniffi.householdcore.Connection
 import uniffi.householdcore.Destination
 import uniffi.householdcore.HouseholdEvent
 import uniffi.householdcore.HouseholdSnapshot
+import uniffi.householdcore.JoinStep
+import uniffi.householdcore.SpacesView
 
 /** An area with its icon and the catalog key of its name. */
 private data class Area(val to: Destination, val icon: String, val key: String)
@@ -76,6 +78,7 @@ private fun title(destination: Destination) = when (destination) {
     Destination.SETTINGS -> "screen-settings"
     Destination.PROFILE -> "screen-profile"
     Destination.COMPONENTS -> "screen-components"
+    Destination.HOUSEHOLD -> "screen-household"
 }
 
 @Composable
@@ -89,6 +92,13 @@ fun HouseholdScreen(
         .background(Kiesel.palette.paper)
         .safeDrawingPadding()
         .imePadding()
+    val join = snapshot.join
+    // An invite shows instead of the app, along with the sign-in form while
+    // nobody is signed in.
+    if (join != null && join.step != JoinStep.SIGN_IN) {
+        JoinScreen(join, snapshot.error, send, root)
+        return
+    }
     when (snapshot.connection) {
         is Connection.LoggedOut, is Connection.SigningIn -> LoginScreen(snapshot, send, root)
         else -> when {
@@ -110,9 +120,21 @@ private fun LoginScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> U
             if (registering) HouseholdEvent.Register(email, password) else HouseholdEvent.Login(email, password),
         )
     }
-    Box(modifier.padding(Size.gutter), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.verticalScroll(rememberScrollState()).padding(Size.gutter),
+        contentAlignment = Alignment.Center,
+    ) {
         KCard(Modifier.widthIn(max = 352.dp)) {
             KText(t("app-name"), Type.title)
+            snapshot.join?.let { join ->
+                Invitation(join)
+                KButton(
+                    join.dismissLabel,
+                    { send(HouseholdEvent.DismissInvite) },
+                    kind = ButtonKind.QUIET,
+                    small = true,
+                )
+            }
             KField(
                 t("login-email"),
                 email,
@@ -233,6 +255,7 @@ private fun Sidebar(current: Destination, go: (Destination) -> Unit) {
         KText(t("app-name"), Type.item, Modifier.padding(start = Space.s3, bottom = Space.s4))
         for (area in areas) SidebarEntry(area, current, go)
         Spacer(Modifier.heightIn(min = Space.s5))
+
         SidebarEntry(Area(Destination.PROFILE, IconPath.profile, "screen-profile"), current, go)
         SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "screen-settings"), current, go)
     }
@@ -279,8 +302,10 @@ private fun Screen(
                 .padding(Size.gutter),
             verticalArrangement = Arrangement.spacedBy(Space.s4),
         ) {
-            Header(destination, phone) { send(HouseholdEvent.Navigate(it)) }
+            val spaces = snapshot.spaces
+            Header(destination, phone, spaces, send) { send(HouseholdEvent.Navigate(it)) }
             ErrorLine(snapshot.error, send)
+            spaces?.let { SpaceNotice(it, send) }
             when (destination) {
                 Destination.TODAY -> Empty(t("today-empty-title"), t("today-empty-note"))
                 Destination.KITCHEN -> Empty(t("kitchen-empty-title"), t("kitchen-empty-note"))
@@ -289,13 +314,20 @@ private fun Screen(
                 Destination.SETTINGS -> Settings(snapshot, send)
                 Destination.PROFILE -> ProfilePage(snapshot, picture, send)
                 Destination.COMPONENTS -> Gallery()
+                Destination.HOUSEHOLD -> spaces?.let { HouseholdPage(it, send) }
             }
         }
     }
 }
 
 @Composable
-private fun Header(destination: Destination, phone: Boolean, go: (Destination) -> Unit) {
+private fun Header(
+    destination: Destination,
+    phone: Boolean,
+    spaces: SpacesView?,
+    send: (HouseholdEvent) -> Unit,
+    go: (Destination) -> Unit,
+) {
     val area = areas.any { it.to == destination }
     val style = when {
         !area -> Type.title
@@ -316,6 +348,7 @@ private fun Header(destination: Destination, phone: Boolean, go: (Destination) -
                 .weight(1f)
                 .semantics { heading() },
         )
+        spaces?.let { SpaceSwitcher(it, send) }
         if (phone) {
             KIconButton(IconPath.profile, t("screen-profile")) { go(Destination.PROFILE) }
             KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
@@ -335,6 +368,15 @@ private fun Empty(headline: String, detail: String) {
 @Composable
 private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
     val appearance = snapshot.appearance
+    KCard {
+        KText(t("screen-household"), Type.label)
+        MetaText(t("settings-households-note"))
+        KButton(
+            t("settings-households-open"),
+            { send(HouseholdEvent.Navigate(Destination.HOUSEHOLD)) },
+            kind = ButtonKind.OUTLINE,
+        )
+    }
     KCard {
         KText(t("settings-appearance"), Type.label)
         KTrack(Modifier.selectableGroup()) {

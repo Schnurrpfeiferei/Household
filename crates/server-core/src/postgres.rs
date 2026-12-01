@@ -1,13 +1,16 @@
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
-use sqlx::{AssertSqlSafe, Row};
+use sqlx::{AssertSqlSafe, PgConnection, Row};
 
-use crate::store::{Account, Inserted, InviteProblem, NewMessage, Result, Store, StoreError};
+use crate::store::{
+    Account, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError,
+};
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
 pub struct PostgresStore {
@@ -88,6 +91,107 @@ fn working_invite(row: Option<PgRow>) -> Result<i64> {
         Some(problem) => Err(problem.into()),
         None => Ok(row.try_get("id")?),
     }
+}
+
+fn role(is_owner: bool) -> Role {
+    if is_owner { Role::Owner } else { Role::Member }
+}
+
+/// The households of the user `$1`, each as they see it.
+const MEMBERSHIPS: &str = "SELECT h.id, h.name, m.is_owner
+ FROM household_members m JOIN households h ON h.id = m.household_id
+ WHERE m.user_id = $1";
+
+fn household(row: &PgRow) -> std::result::Result<Household, sqlx::Error> {
+    Ok(Household {
+        id: from_db(row.try_get("id")?),
+        name: row.try_get("name")?,
+        role: role(row.try_get("is_owner")?),
+        members: Vec::new(),
+    })
+}
+
+/// Fills in the members of households read without them.
+async fn load_members(connection: &mut PgConnection, households: &mut [Household]) -> Result<()> {
+    let ids: Vec<i64> = households.iter().map(|h| to_db(h.id)).collect();
+    let rows = sqlx::query(
+        "SELECT m.household_id, u.id, u.public_name AS name, m.is_owner
+         FROM household_members m JOIN users u ON u.id = m.user_id
+         WHERE m.household_id = ANY($1) ORDER BY m.joined",
+    )
+    .bind(ids)
+    .fetch_all(connection)
+    .await?;
+    for row in &rows {
+        let id = from_db(row.try_get("household_id")?);
+        if let Some(found) = households.iter_mut().find(|h| h.id == id) {
+            found.members.push(Member {
+                id: UserId(from_db(row.try_get("id")?)),
+                name: row.try_get("name")?,
+                role: role(row.try_get("is_owner")?),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A household as `user` sees it, if they are a member of it.
+async fn membership(connection: &mut PgConnection, user: UserId, id: i64) -> Result<Household> {
+    let query = format!("{MEMBERSHIPS} AND h.id = $2");
+    let row = sqlx::query(AssertSqlSafe(query))
+        .bind(to_db(user.0))
+        .bind(id)
+        .fetch_optional(connection)
+        .await?
+        .ok_or(StoreError::NoSuchHousehold)?;
+    Ok(household(&row)?)
+}
+
+/// A household with its members.
+async fn complete(connection: &mut PgConnection, household: Household) -> Result<Household> {
+    let mut one = [household];
+    load_members(connection, &mut one).await?;
+    let [household] = one;
+    Ok(household)
+}
+
+/// Holds a household's row until the transaction ends. Every change to its
+/// members or invites starts with this, so that they happen one at a time.
+async fn lock_household(connection: &mut PgConnection, id: i64) -> Result<()> {
+    sqlx::query("SELECT id FROM households WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(connection)
+        .await?
+        .ok_or(StoreError::NoSuchHousehold)?;
+    Ok(())
+}
+
+/// Locks the household and requires `user` to be one of its owners.
+async fn require_owner(connection: &mut PgConnection, user: UserId, id: i64) -> Result<()> {
+    lock_household(connection, id).await?;
+    match membership(connection, user, id).await?.role {
+        Role::Owner => Ok(()),
+        Role::Member => Err(StoreError::NotOwner),
+    }
+}
+
+/// The state of the household invite with token hash `$1` at `$2`
+/// milliseconds.
+const HOUSEHOLD_INVITE_STATE: &str = "SELECT i.id, i.used_by,
+        i.used_at IS NOT NULL AS used, i.cancelled_at IS NOT NULL AS cancelled,
+        i.expires_at <= to_timestamp($2::double precision / 1000) AS expired,
+        h.name AS household, u.public_name AS invited_by
+ FROM household_invites i
+ JOIN households h ON h.id = i.household_id
+ JOIN users u ON u.id = i.created_by
+ WHERE i.token_hash = $1";
+
+fn invite_problem(row: &PgRow) -> std::result::Result<Option<InviteProblem>, sqlx::Error> {
+    Ok(InviteProblem::of(
+        row.try_get("used")?,
+        row.try_get("cancelled")?,
+        row.try_get("expired")?,
+    ))
 }
 
 const PROFILE: &str = "SELECT u.handle, u.first_name, u.middle_name, u.surname,
@@ -513,6 +617,302 @@ impl Store for PostgresStore {
             }
         }
         self.profile(user).await
+    }
+
+    async fn create_household(
+        &self,
+        owner: UserId,
+        name: &str,
+        created_at_ms: u64,
+    ) -> Result<Household> {
+        let mut tx = self.pool.begin().await?;
+        let id: i64 = sqlx::query(
+            "INSERT INTO households (name, created_at)
+             VALUES ($1, to_timestamp($2::double precision / 1000)) RETURNING id",
+        )
+        .bind(name)
+        .bind(to_db(created_at_ms))
+        .fetch_one(&mut *tx)
+        .await?
+        .try_get("id")?;
+        sqlx::query(
+            "INSERT INTO household_members (household_id, user_id, is_owner)
+             VALUES ($1, $2, true)",
+        )
+        .bind(id)
+        .bind(to_db(owner.0))
+        .execute(&mut *tx)
+        .await?;
+        let created = Household {
+            id: from_db(id),
+            name: name.to_owned(),
+            role: Role::Owner,
+            members: Vec::new(),
+        };
+        let created = complete(&mut tx, created).await?;
+        tx.commit().await?;
+        Ok(created)
+    }
+
+    async fn households(&self, user: UserId) -> Result<Vec<Household>> {
+        let query = format!("{MEMBERSHIPS} ORDER BY m.joined");
+        let mut connection = self.pool.acquire().await?;
+        let rows = sqlx::query(AssertSqlSafe(query))
+            .bind(to_db(user.0))
+            .fetch_all(&mut *connection)
+            .await?;
+        let mut households = rows
+            .iter()
+            .map(household)
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        load_members(&mut connection, &mut households).await?;
+        Ok(households)
+    }
+
+    async fn household(
+        &self,
+        user: UserId,
+        household: u64,
+        now_ms: u64,
+    ) -> Result<HouseholdDetails> {
+        let mut tx = self.pool.begin().await?;
+        // One snapshot, so that members and invites fit the caller's role.
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(&mut *tx)
+            .await?;
+        let id = to_db(household);
+        let mut seen = membership(&mut tx, user, id).await?;
+        let rows = sqlx::query(
+            "SELECT u.id, u.public_name AS name, m.is_owner
+             FROM household_members m JOIN users u ON u.id = m.user_id
+             WHERE m.household_id = $1 ORDER BY m.joined",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        let members = rows
+            .iter()
+            .map(|row| {
+                Ok(Member {
+                    id: UserId(from_db(row.try_get("id")?)),
+                    name: row.try_get("name")?,
+                    role: role(row.try_get("is_owner")?),
+                })
+            })
+            .collect::<std::result::Result<_, sqlx::Error>>()?;
+        let mut invites = Vec::new();
+        if seen.role == Role::Owner {
+            let query = format!(
+                "SELECT {INVITE} FROM household_invites
+                 WHERE household_id = $1 AND used_at IS NULL AND cancelled_at IS NULL
+                   AND expires_at > to_timestamp($2::double precision / 1000)
+                 ORDER BY id DESC"
+            );
+            let rows = sqlx::query(AssertSqlSafe(query))
+                .bind(id)
+                .bind(to_db(now_ms))
+                .fetch_all(&mut *tx)
+                .await?;
+            invites = rows
+                .iter()
+                .map(invite)
+                .collect::<std::result::Result<_, _>>()?;
+        }
+        seen.members.clone_from(&members);
+        tx.commit().await?;
+        Ok(HouseholdDetails {
+            household: seen,
+            members,
+            invites,
+        })
+    }
+
+    async fn remove_member(&self, actor: UserId, household: u64, member: UserId) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let id = to_db(household);
+        lock_household(&mut tx, id).await?;
+        let acting = membership(&mut tx, actor, id).await?;
+        if member != actor && acting.role != Role::Owner {
+            return Err(StoreError::NotOwner);
+        }
+        let removed =
+            sqlx::query("DELETE FROM household_members WHERE household_id = $1 AND user_id = $2")
+                .bind(id)
+                .bind(to_db(member.0))
+                .execute(&mut *tx)
+                .await?;
+        if removed.rows_affected() == 0 {
+            return Err(StoreError::NoSuchMember);
+        }
+        let row = sqlx::query(
+            "SELECT count(*) AS members, count(*) FILTER (WHERE is_owner) AS owners
+             FROM household_members WHERE household_id = $1",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if row.try_get::<i64, _>("members")? == 0 {
+            sqlx::query("DELETE FROM households WHERE id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        } else if row.try_get::<i64, _>("owners")? == 0 {
+            // Dropping the transaction takes the removal back.
+            return Err(StoreError::OwnerMustStay);
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn create_household_invite(
+        &self,
+        actor: UserId,
+        household: u64,
+        token_hash: &str,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Invite> {
+        let mut tx = self.pool.begin().await?;
+        let id = to_db(household);
+        require_owner(&mut tx, actor, id).await?;
+        let query = format!(
+            "INSERT INTO household_invites
+                 (household_id, token_hash, created_by, created_at, expires_at)
+             VALUES ($1, $2, $3, to_timestamp($4::double precision / 1000),
+                     to_timestamp($5::double precision / 1000))
+             RETURNING {INVITE}"
+        );
+        let row = sqlx::query(AssertSqlSafe(query))
+            .bind(id)
+            .bind(token_hash)
+            .bind(to_db(actor.0))
+            .bind(to_db(created_at_ms))
+            .bind(to_db(expires_at_ms))
+            .fetch_one(&mut *tx)
+            .await?;
+        let created = invite(&row)?;
+        tx.commit().await?;
+        Ok(created)
+    }
+
+    async fn cancel_household_invite(
+        &self,
+        actor: UserId,
+        household: u64,
+        invite: u64,
+        now_ms: u64,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let id = to_db(household);
+        require_owner(&mut tx, actor, id).await?;
+        let row = sqlx::query(
+            "SELECT used_at IS NOT NULL AS used FROM household_invites
+             WHERE id = $1 AND household_id = $2",
+        )
+        .bind(to_db(invite))
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchInvite)?;
+        if row.try_get("used")? {
+            return Err(InviteProblem::Used.into());
+        }
+        sqlx::query(
+            "UPDATE household_invites
+             SET cancelled_at = COALESCE(cancelled_at,
+                                         to_timestamp($2::double precision / 1000))
+             WHERE id = $1",
+        )
+        .bind(to_db(invite))
+        .bind(to_db(now_ms))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn household_offer(&self, token_hash: &str, now_ms: u64) -> Result<Offer> {
+        let row = sqlx::query(HOUSEHOLD_INVITE_STATE)
+            .bind(token_hash)
+            .bind(to_db(now_ms))
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(InviteProblem::Unknown)?;
+        if let Some(problem) = invite_problem(&row)? {
+            return Err(problem.into());
+        }
+        Ok(Offer {
+            household: row.try_get("household")?,
+            invited_by: row.try_get("invited_by")?,
+        })
+    }
+
+    async fn accept_household_invite(
+        &self,
+        user: UserId,
+        token_hash: &str,
+        now_ms: u64,
+    ) -> Result<Household> {
+        let mut tx = self.pool.begin().await?;
+        // The household first, as everywhere, so that nothing can deadlock.
+        let household: i64 =
+            sqlx::query("SELECT household_id FROM household_invites WHERE token_hash = $1")
+                .bind(token_hash)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(InviteProblem::Unknown)?
+                .try_get("household_id")?;
+        match lock_household(&mut tx, household).await {
+            // Deleted just now, and the invite with it.
+            Err(StoreError::NoSuchHousehold) => return Err(InviteProblem::Unknown.into()),
+            other => other?,
+        }
+        // Read after the lock, so that it shows what others have just done.
+        let row = sqlx::query(HOUSEHOLD_INVITE_STATE)
+            .bind(token_hash)
+            .bind(to_db(now_ms))
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(InviteProblem::Unknown)?;
+        let member = match membership(&mut tx, user, household).await {
+            Ok(seen) => Some(seen),
+            Err(StoreError::NoSuchHousehold) => None,
+            Err(e) => return Err(e),
+        };
+        let used_by: Option<i64> = row.try_get("used_by")?;
+        if let Some(seen) = &member
+            && used_by == Some(to_db(user.0))
+        {
+            return complete(&mut tx, seen.clone()).await;
+        }
+        if let Some(problem) = invite_problem(&row)? {
+            return Err(problem.into());
+        }
+        if let Some(seen) = member {
+            return complete(&mut tx, seen).await;
+        }
+        sqlx::query(
+            "INSERT INTO household_members (household_id, user_id, is_owner)
+             VALUES ($1, $2, false)",
+        )
+        .bind(household)
+        .bind(to_db(user.0))
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE household_invites
+             SET used_by = $2, used_at = to_timestamp($3::double precision / 1000)
+             WHERE id = $1",
+        )
+        .bind(row.try_get::<i64, _>("id")?)
+        .bind(to_db(user.0))
+        .bind(to_db(now_ms))
+        .execute(&mut *tx)
+        .await?;
+        let seen = membership(&mut tx, user, household).await?;
+        let seen = complete(&mut tx, seen).await?;
+        tx.commit().await?;
+        Ok(seen)
     }
 
     async fn channels(&self) -> Result<Vec<Channel>> {

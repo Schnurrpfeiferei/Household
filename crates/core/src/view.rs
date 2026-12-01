@@ -81,6 +81,8 @@ pub enum Destination {
     Profile,
     /// Examples of the design system's components.
     Components,
+    /// The spaces, and the current household's members and invites.
+    Household,
     /// Server-wide settings. Only the web app draws it, and the view model
     /// names it only for the admin.
     Admin,
@@ -182,6 +184,125 @@ pub struct InviteView {
     pub note: String,
 }
 
+/// A person as a coloured circle with their initials. Nobody's picture is
+/// shared with others, so this is all there is to show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvatarView {
+    pub initials: String,
+    /// Which of the four area colours, from 0 to 3. A person keeps theirs.
+    pub tone: u8,
+}
+
+/// A space to switch to: the personal one, or a household.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpaceChoice {
+    /// `None` is the personal space.
+    pub id: Option<u64>,
+    pub name: String,
+    pub selected: bool,
+    /// The first people in it. The personal space has only oneself.
+    pub avatars: Vec<AvatarView>,
+    /// How many more people there are than `avatars` shows.
+    pub more: u32,
+}
+
+/// What the space switcher and the household screen show.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpacesView {
+    /// The personal space first, then the households.
+    pub spaces: Vec<SpaceChoice>,
+    /// The name of the current space.
+    pub current: String,
+    /// The server has not listed the households yet.
+    pub loading: bool,
+    /// A new household is being created.
+    pub creating: bool,
+    /// What is wrong with the name entered for a new household.
+    pub name_error: Option<String>,
+    /// Changes when the shell should empty its fields for a name and a link.
+    pub form_revision: u64,
+    /// News about a membership, such as having joined or been removed. Put
+    /// away with [`DismissError`](crate::Event::DismissError).
+    pub notice: Option<String>,
+    /// The current space's household; `None` in the personal space.
+    pub household: Option<HouseholdView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HouseholdView {
+    pub id: u64,
+    pub name: String,
+    /// One's own role, in words.
+    pub role: String,
+    /// `None` while the server has not said.
+    pub members: Option<Vec<MemberRow>>,
+    pub loading: bool,
+    /// Present for owners.
+    pub invites: Option<InvitesView>,
+    /// The whole address of the link just created, for shells without an
+    /// origin of their own.
+    pub share_link: Option<String>,
+    pub can_leave: bool,
+    /// Why leaving is not possible.
+    pub leave_note: Option<String>,
+    /// The member being removed, oneself when leaving.
+    pub removing: Option<UserId>,
+    /// A question to answer before something that cannot be taken back.
+    pub confirm: Option<ConfirmView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemberRow {
+    pub id: UserId,
+    /// The handle with its `@`, or words for someone without one.
+    pub name: String,
+    pub role: String,
+    pub you: bool,
+    pub can_remove: bool,
+    /// The name of the remove button.
+    pub remove_label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConfirmView {
+    pub title: String,
+    pub note: String,
+    /// The label of the button that goes ahead.
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JoinStep {
+    /// The server has not said yet whether the link works.
+    Checking,
+    /// Accept or decline.
+    Offer,
+    /// Show the sign-in form along with the invite.
+    SignIn,
+    /// Accepted, and waiting for the server.
+    Joining,
+    /// The server could not be asked. Opening the link again retries.
+    Unchecked,
+    /// The link does not work.
+    Refused,
+}
+
+/// A household invite that was opened, shown instead of the app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinView {
+    pub step: JoinStep,
+    /// Who invites to what, once known.
+    pub title: String,
+    pub note: String,
+    /// The label of the button that sends
+    /// [`DismissInvite`](crate::Event::DismissInvite).
+    pub dismiss_label: String,
+    /// The same invite as a link that opens a mobile app, for a web shell on a
+    /// phone to offer while the link may still be good.
+    pub app_link: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
@@ -197,6 +318,11 @@ pub struct ViewModel {
     /// Present while an invite link is open. Only shells with addresses open
     /// one.
     pub invite: Option<InviteView>,
+    /// Present while somebody is signed in.
+    pub spaces: Option<SpacesView>,
+    /// A household invite waiting for an answer. While present it is shown
+    /// instead of the app, with the sign-in form when nobody is signed in.
+    pub join: Option<JoinView>,
     /// Saved on this device.
     pub appearance: Appearance,
     /// The language every text is in: the chosen one, or else the device's.

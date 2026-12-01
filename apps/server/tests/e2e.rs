@@ -3,12 +3,13 @@
 mod support;
 
 use app_core::{
-    ConnectionState, DeliveryStatus, Destination, Event, InviteStep, OnboardingStep, RegionSetting,
-    RegistrationMode,
+    ConnectionState, DeliveryStatus, Destination, Event, InviteStep, JoinStep, OnboardingStep,
+    RegionSetting, RegistrationMode,
 };
 use futures::{SinkExt, StreamExt};
 use platform::{Http, HttpRequest, Method};
 use platform_native::NativeHttp;
+use protocol::household::{self, Household, HouseholdInviteRequest};
 use protocol::rest::{
     CheckInviteRequest, CreatedInvite, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest,
@@ -803,6 +804,243 @@ async fn a_profile_is_for_its_owner_alone() {
         assert!(large.body.contains("picture_too_large"));
     }
     server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_household_is_shared_by_link_and_closed_to_the_removed() {
+    let server = TestServer::start().await;
+    let mut ada = Client::sign_in(&server, "ada").await;
+    let mut bob = Client::sign_in(&server, "bob").await;
+    ada.app.dispatch(Event::CreateHousehold {
+        name: "Maple Street".into(),
+    });
+    ada.wait("enter the household", |vm| {
+        vm.spaces.as_ref().is_some_and(|s| s.household.is_some())
+    })
+    .await;
+    ada.app.dispatch(Event::Navigate {
+        to: Destination::Household,
+    });
+    ada.wait("list the members", |vm| {
+        vm.spaces
+            .as_ref()
+            .and_then(|s| s.household.as_ref())
+            .is_some_and(|h| h.members.is_some())
+    })
+    .await;
+    ada.app
+        .dispatch(Event::CreateHouseholdInvite { valid_days: 7 });
+    let vm = ada
+        .wait("show the link", |vm| {
+            vm.spaces
+                .as_ref()
+                .and_then(|s| s.household.as_ref())
+                .is_some_and(|h| h.share_link.is_some())
+        })
+        .await;
+    let link = vm.spaces.unwrap().household.unwrap().share_link.unwrap();
+
+    bob.app.dispatch(Event::OpenInviteLink { link });
+    bob.wait("show the offer", |vm| {
+        vm.join.as_ref().is_some_and(|j| j.step == JoinStep::Offer)
+    })
+    .await;
+    bob.app.dispatch(Event::AcceptInvite);
+    let vm = bob
+        .wait("join and see the members", |vm| {
+            vm.spaces
+                .as_ref()
+                .and_then(|s| s.household.as_ref())
+                .is_some_and(|h| h.members.as_ref().is_some_and(|m| m.len() == 2))
+        })
+        .await;
+    let household = vm.spaces.unwrap().household.unwrap();
+    let me = vm.me.unwrap().id;
+
+    // Ada removes Bob: the server refuses him from then on.
+    ada.app.dispatch(Event::Navigate {
+        to: Destination::Today,
+    });
+    ada.app.dispatch(Event::Navigate {
+        to: Destination::Household,
+    });
+    ada.wait("see the new member", |vm| {
+        vm.spaces
+            .as_ref()
+            .and_then(|s| s.household.as_ref())
+            .and_then(|h| h.members.as_ref())
+            .is_some_and(|m| m.len() == 2)
+    })
+    .await;
+    ada.app.dispatch(Event::RemoveMember { user: me });
+    ada.app.dispatch(Event::ConfirmHousehold);
+    ada.wait("remove him", |vm| {
+        vm.spaces
+            .as_ref()
+            .and_then(|s| s.household.as_ref())
+            .and_then(|h| h.members.as_ref())
+            .is_some_and(|m| m.len() == 1)
+    })
+    .await;
+
+    // Looking again, Bob's app learns that he is out.
+    bob.app.dispatch(Event::Navigate {
+        to: Destination::Today,
+    });
+    bob.app.dispatch(Event::Navigate {
+        to: Destination::Household,
+    });
+    bob.wait("fall back to the personal space", |vm| {
+        vm.spaces
+            .as_ref()
+            .is_some_and(|s| s.household.is_none() && s.spaces.len() == 1)
+    })
+    .await;
+    assert!(household.invites.is_none(), "a member gets no invites");
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn household_endpoints_answer_only_whom_they_should() {
+    let server = TestServer::fresh().await;
+    let owner = login(&server, "ada").await;
+    let call = |method, path: String, token: Option<&str>, body: &str| {
+        let request = HttpRequest {
+            method,
+            url: format!("{}{path}", server.url),
+            bearer: token.map(str::to_owned),
+            json_body: Some(body.to_owned()),
+        };
+        async { NativeHttp::new().unwrap().send(request).await.unwrap() }
+    };
+    let made = call(
+        Method::Post,
+        household::HOUSEHOLDS_PATH.into(),
+        Some(&owner),
+        r#"{"name":"Maple Street"}"#,
+    )
+    .await;
+    assert_eq!(made.status, 200);
+    let home: Household = serde_json::from_str(&made.body).unwrap();
+    let invite = call(
+        Method::Post,
+        household::invites_path(home.id),
+        Some(&owner),
+        "{}",
+    )
+    .await;
+    assert_eq!(invite.status, 200);
+    let invite: CreatedInvite = serde_json::from_str(&invite.body).unwrap();
+    let body = serde_json::to_string(&HouseholdInviteRequest {
+        token: invite.token.clone(),
+    })
+    .unwrap();
+
+    // Anyone with the link sees what it offers; joining needs an account, and
+    // the link creates none, even with registration closed or open.
+    let preview = call(
+        Method::Post,
+        household::INVITE_CHECK_PATH.into(),
+        None,
+        &body,
+    )
+    .await;
+    assert_eq!(preview.status, 200);
+    assert!(preview.body.contains("Maple Street"));
+    let accept = household::INVITE_ACCEPT_PATH;
+    let anonymous = call(Method::Post, accept.into(), None, &body).await;
+    assert_eq!(anonymous.status, 401);
+    let registered = post(
+        &server,
+        "/api/register",
+        None,
+        &format!(
+            r#"{{"email":"eve@example.org","password":"{PASSWORD}","invite":"{}"}}"#,
+            invite.token
+        ),
+    )
+    .await;
+    assert_eq!(registered.status, 404, "not a server invite");
+
+    // A stranger gets for a real household what they get for a missing one.
+    let open = server_invite(&server, &owner).await;
+    let stranger = post(
+        &server,
+        "/api/register",
+        None,
+        &serde_json::to_string(&RegisterRequest {
+            email: "bob@example.org".into(),
+            password: PASSWORD.into(),
+            invite: Some(open),
+        })
+        .unwrap(),
+    )
+    .await;
+    let stranger: LoginResponse = serde_json::from_str(&stranger.body).unwrap();
+    for id in [home.id, 9999] {
+        for (method, path, body) in [
+            (Method::Get, household::household_path(id), ""),
+            (Method::Post, household::invites_path(id), "{}"),
+            (Method::Delete, household::invite_path(id, 1), ""),
+            (
+                Method::Delete,
+                household::member_path(id, stranger.user.id),
+                "",
+            ),
+        ] {
+            let refused = call(method, path.clone(), Some(&stranger.token), body).await;
+            assert_eq!(refused.status, 404, "{path}");
+            assert!(refused.body.contains("not_found"), "{path}");
+        }
+    }
+    let odd = call(
+        Method::Get,
+        "/api/households/not-a-number".into(),
+        Some(&stranger.token),
+        "",
+    )
+    .await;
+    assert_eq!(odd.status, 404);
+
+    let joined = call(Method::Post, accept.into(), Some(&stranger.token), &body).await;
+    assert_eq!(joined.status, 200);
+    let forbidden = call(
+        Method::Post,
+        household::invites_path(home.id),
+        Some(&stranger.token),
+        "{}",
+    )
+    .await;
+    assert_eq!(forbidden.status, 403);
+    let other = login_with(&server, &owner, "carol").await;
+    let used = call(Method::Post, accept.into(), Some(&other), &body).await;
+    assert_eq!(used.status, 410);
+    assert!(used.body.contains("invite_used"));
+    server.stop().await;
+}
+
+/// A new server invite, as the admin makes it.
+async fn server_invite(server: &TestServer, admin: &str) -> String {
+    let made = post(server, "/api/admin/invites", Some(admin), "{}").await;
+    assert_eq!(made.status, 200);
+    serde_json::from_str::<CreatedInvite>(&made.body)
+        .unwrap()
+        .token
+}
+
+/// Registers through a server invite and returns the session.
+async fn login_with(server: &TestServer, admin: &str, name: &str) -> String {
+    let body = serde_json::to_string(&RegisterRequest {
+        email: format!("{name}@example.org"),
+        password: PASSWORD.into(),
+        invite: Some(server_invite(server, admin).await),
+    })
+    .unwrap();
+    let response = post(server, "/api/register", None, &body).await;
+    assert_eq!(response.status, 200);
+    serde_json::from_str::<LoginResponse>(&response.body)
+        .unwrap()
+        .token
 }
 
 #[tokio::test(flavor = "multi_thread")]

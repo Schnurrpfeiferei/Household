@@ -1,5 +1,5 @@
 use protocol::rest::RegistrationMode;
-use protocol::{ChannelId, Uuid};
+use protocol::{ChannelId, UserId, Uuid};
 use serde::{Deserialize, Serialize};
 
 use crate::view::{Appearance, Destination, RegionSetting};
@@ -86,6 +86,43 @@ pub enum Event {
     },
     /// Put away the link just created.
     DismissInviteLink,
+    /// Open a household invite link that was pasted or handed to the app.
+    /// Anything else is reported in [`ViewModel::error`](crate::ViewModel).
+    OpenInviteLink {
+        link: String,
+    },
+    /// Join the household of the opened invite.
+    AcceptInvite,
+    /// Decline the opened invite, or put away one that does not work.
+    DismissInvite,
+    /// Switch to a household, or to the personal space with `None`. Saved on
+    /// this device.
+    SelectSpace {
+        household: Option<u64>,
+    },
+    /// Create a household and switch to it.
+    CreateHousehold {
+        name: String,
+    },
+    /// Ask to leave the current household. [`ConfirmHousehold`](Self::ConfirmHousehold)
+    /// does it.
+    LeaveHousehold,
+    /// Ask to remove a member from the current household; owners only.
+    RemoveMember {
+        user: UserId,
+    },
+    /// Go ahead with what is being asked.
+    ConfirmHousehold,
+    DismissConfirm,
+    /// Create an invite link into the current household; owners only.
+    CreateHouseholdInvite {
+        valid_days: u32,
+    },
+    CancelHouseholdInvite {
+        id: u64,
+    },
+    /// Put away the household link just created.
+    DismissHouseholdInviteLink,
     SetAppearance {
         appearance: Appearance,
     },

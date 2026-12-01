@@ -404,11 +404,17 @@ li:last-child > .check {
 
 /* An empty status line stays announced but takes no room. */
 #invites-state:empty,
-#copy-state:empty {
+#copy-state:empty,
+#household-invites-state:empty,
+#household-copy-state:empty,
+#members-state:empty,
+#leave-note:empty,
+#join-error:empty {
   position: absolute;
 }
-/* Open invites, one per row. */
-.invites li {
+/* Open invites and members, one per row. */
+.invites li,
+.rows li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -417,19 +423,22 @@ li:last-child > .check {
   padding: var(--s3) 0;
   border-top: 1px solid var(--line);
 }
-.invites div {
+.invites div,
+.rows div {
   display: flex;
   flex-direction: column;
   font-size: 0.8125rem;
 }
-.invites div span + span {
+.invites div span + span,
+.rows div span {
   color: var(--ink-soft);
 }
 
 /* ---------- sign in, invite and not found ---------- */
 #login,
 #not-found,
-#invite {
+#invite,
+#join {
   display: grid;
   place-items: center;
   height: 100%;
@@ -437,9 +446,145 @@ li:last-child > .check {
 }
 #login-form,
 #not-found > .card,
-#invite > .card {
+#invite > .card,
+#join > .card {
   width: 100%;
   max-width: 22rem;
+}
+/* The invite can be taller than a small screen, so centring must not cut it
+   off. */
+#login,
+#join {
+  overflow-y: auto;
+}
+#login-form,
+#join > .card {
+  margin: auto;
+}
+#join .mascot,
+#join-banner .mascot {
+  max-width: 11rem;
+}
+#join-banner {
+  gap: var(--s2);
+}
+a.btn {
+  text-decoration: none;
+}
+
+/* ---------- spaces ---------- */
+#content > header {
+  position: relative;
+}
+#space-menu {
+  /* The menu is placed against the header, so that it stays on screen. */
+  flex: none;
+}
+#space-trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+#space-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--s2));
+  right: 0;
+  min-width: 16rem;
+  max-width: calc(100vw - 2 * var(--size-gutter));
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+#space-list li {
+  list-style: none;
+}
+#space-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--size-control);
+  padding: var(--s1) var(--s3);
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: none;
+  text-align: start;
+}
+#space-list button:hover,
+#space-list button[aria-checked="true"] {
+  background: var(--sunken);
+}
+#space-list .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#space-list li.divider {
+  height: 1px;
+  margin: var(--s2) 0;
+  background: var(--line);
+}
+#space-list li.new button {
+  color: var(--ink-soft);
+}
+#space-list svg {
+  width: 1rem;
+  height: 1rem;
+}
+.avatars {
+  display: inline-flex;
+  align-items: center;
+}
+.avatar-chip {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--wash);
+  color: var(--area);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.avatar-chip + .avatar-chip {
+  margin-inline-start: -0.5rem;
+}
+.avatar-chip.more {
+  --wash: var(--sunken);
+  --area: var(--ink-soft);
+}
+.avatar-chip.tone-0 {
+  --area: var(--recipes);
+  --wash: var(--recipes-wash);
+}
+.avatar-chip.tone-1 {
+  --area: var(--cooking);
+  --wash: var(--cooking-wash);
+}
+.avatar-chip.tone-2 {
+  --area: var(--money);
+  --wash: var(--money-wash);
+}
+.avatar-chip.tone-3 {
+  --area: var(--home);
+  --wash: var(--home-wash);
+}
+#space-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
 }
 
 /* ---------- shell ---------- */
@@ -471,11 +616,14 @@ body:not([data-layout="phone"]) #shell {
 }
 #content > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
 }
 #heading {
   flex: 1;
+  /* A word stays whole; the buttons wrap below it on a very narrow screen. */
+  min-width: min-content;
 }
 /* Focused only so that the keyboard continues from here; it is not a control. */
 #heading:focus-visible {
@@ -720,7 +868,9 @@ body:not([data-layout="phone"]) .actions .back {
 }
 .wizard h1:focus-visible,
 #awaiting h1:focus-visible,
-#invite h1:focus-visible {
+#invite h1:focus-visible,
+#join h1:focus-visible,
+#join-banner h2:focus-visible {
   outline: none;
 }
 .mascot-stage {

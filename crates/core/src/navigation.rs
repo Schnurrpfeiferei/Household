@@ -1,6 +1,7 @@
 //! Which screen is shown, and the rules for addresses that open one. No I/O
 //! happens here.
 
+use crate::households::JOIN_ADDRESS;
 use crate::invite::{INVITE_ADDRESS, Joining};
 use crate::view::{Destination, ViewModel};
 
@@ -42,6 +43,14 @@ impl Navigation {
                 self.unknown_address = false;
             }
             ADMIN_ADDRESS => self.go(Destination::Admin),
+            // The invite itself is not a screen of this kind: the actor keeps
+            // it until it is answered.
+            JOIN_ADDRESS => {
+                if self.wants_admin() {
+                    self.destination = self.before_admin;
+                }
+                self.unknown_address = false;
+            }
             INVITE_ADDRESS => {
                 if self.wants_admin() {
                     self.destination = self.before_admin;

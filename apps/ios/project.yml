@@ -27,6 +27,11 @@ targets:
       path: Generated/Info.plist
       properties:
         UILaunchScreen: {}
+        # Household invite links, household://join#token. A server's own web
+        # address cannot be claimed, as it is not known when the app is built.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.schnurrpfeiferei.household.invite
+            CFBundleURLSchemes: [household]
         UIAppFonts:
           - Newsreader16pt-Regular.ttf
           - Newsreader16pt-Medium.ttf

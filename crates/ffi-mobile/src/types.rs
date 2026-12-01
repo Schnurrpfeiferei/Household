@@ -8,7 +8,7 @@ use app_core as core;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::{OnboardingView, ProfileView, RegionSetting};
+use crate::{JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Connection {
@@ -63,6 +63,7 @@ pub enum Destination {
     Settings,
     Profile,
     Components,
+    Household,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
@@ -95,6 +96,10 @@ pub struct HouseholdSnapshot {
     /// The wizard, shown instead of the app while present.
     pub onboarding: Option<OnboardingView>,
     pub profile: Option<ProfileView>,
+    /// Present while somebody is signed in.
+    pub spaces: Option<SpacesView>,
+    /// A household invite, shown instead of the app while present.
+    pub join: Option<JoinView>,
     /// The connection state in words.
     pub status: String,
     pub me: Option<UserRow>,
@@ -192,6 +197,33 @@ pub enum HouseholdEvent {
         file: Vec<u8>,
     },
     RemovePicture,
+    /// A household invite link that was pasted or opened the app.
+    OpenInviteLink {
+        link: String,
+    },
+    AcceptInvite,
+    DismissInvite,
+    /// `None` is the personal space.
+    SelectSpace {
+        household: Option<u64>,
+    },
+    CreateHousehold {
+        name: String,
+    },
+    /// Asks first; `ConfirmHousehold` goes ahead.
+    LeaveHousehold,
+    RemoveMember {
+        user: u64,
+    },
+    ConfirmHousehold,
+    DismissConfirm,
+    CreateHouseholdInvite {
+        valid_days: u32,
+    },
+    CancelHouseholdInvite {
+        id: u64,
+    },
+    DismissHouseholdInviteLink,
 }
 
 impl HouseholdEvent {
@@ -265,6 +297,22 @@ impl HouseholdEvent {
                 data: BASE64.encode(file),
             },
             Self::RemovePicture => Event::RemovePicture,
+            Self::OpenInviteLink { link } => Event::OpenInviteLink { link },
+            Self::AcceptInvite => Event::AcceptInvite,
+            Self::DismissInvite => Event::DismissInvite,
+            Self::SelectSpace { household } => Event::SelectSpace { household },
+            Self::CreateHousehold { name } => Event::CreateHousehold { name },
+            Self::LeaveHousehold => Event::LeaveHousehold,
+            Self::RemoveMember { user } => Event::RemoveMember {
+                user: core::UserId(user),
+            },
+            Self::ConfirmHousehold => Event::ConfirmHousehold,
+            Self::DismissConfirm => Event::DismissConfirm,
+            Self::CreateHouseholdInvite { valid_days } => {
+                Event::CreateHouseholdInvite { valid_days }
+            }
+            Self::CancelHouseholdInvite { id } => Event::CancelHouseholdInvite { id },
+            Self::DismissHouseholdInviteLink => Event::DismissHouseholdInviteLink,
         })
     }
 }
@@ -305,6 +353,7 @@ impl From<core::Destination> for Destination {
             core::Destination::Settings => Self::Settings,
             core::Destination::Profile => Self::Profile,
             core::Destination::Components => Self::Components,
+            core::Destination::Household => Self::Household,
             // The admin page exists only on the web. The mobile apps never
             // navigate to it, so they have no name for it.
             core::Destination::Admin => Self::Settings,
@@ -322,6 +371,7 @@ impl From<Destination> for core::Destination {
             Destination::Settings => Self::Settings,
             Destination::Profile => Self::Profile,
             Destination::Components => Self::Components,
+            Destination::Household => Self::Household,
         }
     }
 }
@@ -386,6 +436,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             awaiting_profile,
             onboarding,
             profile,
+            spaces,
+            join,
             status,
             me,
             last_email,
@@ -410,6 +462,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             awaiting_profile,
             onboarding: onboarding.map(Into::into),
             profile: profile.map(Into::into),
+            spaces: spaces.map(Into::into),
+            join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),
             last_email,
