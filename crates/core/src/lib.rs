@@ -13,6 +13,7 @@ mod households;
 mod invite;
 mod mascot;
 mod navigation;
+mod notes;
 mod notice;
 mod profile;
 mod state;
@@ -36,9 +37,9 @@ pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
     AdminView, Appearance, AssigneeChoice, AvatarView, ChannelRow, ChoiceRow, ConfirmView,
     ConnectionState, DeliveryStatus, Destination, HouseholdView, InviteRow, InviteStep, InviteView,
-    InvitesView, JoinStep, JoinView, MemberRow, MessageRow, OnboardingStep, OnboardingView,
-    ProfileErrors, ProfileView, RegionSetting, RegionView, SettingView, SpaceChoice, SpacesView,
-    SyncView, TaskRow, TasksView, UserRow, ValidityChoice, ViewModel,
+    InvitesView, JoinStep, JoinView, MemberRow, MessageRow, NoteRow, NotesView, OnboardingStep,
+    OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView, SettingView,
+    SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow, ValidityChoice, ViewModel,
 };
 
 use actor::{Actor, Msg};

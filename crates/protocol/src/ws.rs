@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::note::Note;
 use crate::task::Task;
 use crate::{ChannelId, ErrorCode, Message, User};
 
@@ -66,6 +67,10 @@ pub enum ServerMsg {
     /// whose change it was.
     TaskChanged {
         task: Task,
+    },
+    /// A note changed, or was deleted. Sent like [`ServerMsg::TaskChanged`].
+    NoteChanged {
+        note: Note,
     },
     Pong,
 }

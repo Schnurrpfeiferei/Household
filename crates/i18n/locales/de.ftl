@@ -407,3 +407,28 @@ tasks-empty-home-title = Hier gibt es noch keine Aufgaben
 tasks-empty-home-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
 tasks-empty-today-title = Heute ist nichts fällig
 tasks-empty-today-note = Offene Aufgaben, die heute oder früher fällig sind, erscheinen hier aus allen deinen Bereichen.
+
+## Notizen
+error-note-refused = Der Server hat eine Änderung an einer Notiz nicht angenommen, sie wurde verworfen. { $reason }
+error-note-empty = Eine Notiz braucht einen Titel oder etwas Text.
+error-note-title = Der Titel einer Notiz darf bis zu 200 Zeichen haben.
+error-note-text = Eine Notiz darf bis zu 20000 Zeichen haben.
+notes-add-heading = Neue Notiz
+notes-field-title = Titel
+notes-field-text = Text
+notes-add = Notiz hinzufügen
+notes-save = Speichern
+notes-cancel = Abbrechen
+notes-edit = Bearbeiten
+notes-delete = Löschen
+# $heading is the note's title or first line.
+notes-edit-label = Notiz „{ $heading }“ bearbeiten
+# $heading is the note's title or first line.
+notes-delete-label = Notiz „{ $heading }“ löschen
+notes-search = Notizen durchsuchen
+notes-waiting = Noch nicht gesendet
+notes-empty-title = Hier gibt es noch keine Notizen
+notes-empty-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
+notes-no-match-title = Keine Notiz passt
+notes-no-match-note = Versuche ein anderes Wort.
+notes-heading = Notizen

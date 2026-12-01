@@ -32,7 +32,8 @@ ol {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -273,13 +274,38 @@ li:last-child > .check {
   flex-direction: column;
   gap: var(--s2);
 }
-.field input {
+.field input,
+.field textarea {
   width: 100%;
   min-height: var(--size-control);
   padding: 0 var(--s4);
   border: 1.5px solid var(--control);
   border-radius: var(--radius-small);
   background: var(--surface);
+}
+.field textarea {
+  min-height: calc(var(--size-control) * 2);
+  padding: var(--s3) var(--s4);
+  resize: vertical;
+}
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.note:last-child {
+  border-bottom: 0;
+}
+.note .snippet {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note .actions,
+#note-form .actions {
+  display: flex;
+  gap: var(--s2);
 }
 .field.bad input {
   border: 2px solid var(--danger);

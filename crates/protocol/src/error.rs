@@ -49,6 +49,10 @@ pub enum ErrorCode {
     InvalidDueDay,
     /// A task note that is too long.
     NoteTooLong,
+    /// A note with neither a title nor text.
+    NoteEmpty,
+    /// A note text that is too long.
+    NoteTextTooLong,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

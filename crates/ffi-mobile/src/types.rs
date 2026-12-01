@@ -8,7 +8,9 @@ use app_core as core;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::{JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView};
+use crate::{
+    JoinView, NotesView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView,
+};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Connection {
@@ -100,6 +102,8 @@ pub struct HouseholdSnapshot {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in, with or without a connection.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in, with or without a connection.
+    pub notes: Option<NotesView>,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
     /// The connection state in words.
@@ -178,6 +182,23 @@ pub enum HouseholdEvent {
     SetTaskDone {
         id: String,
         done: bool,
+    },
+    /// Adds a note to the current space. Works without a connection.
+    AddNote {
+        title: Option<String>,
+        text: Option<String>,
+    },
+    /// `id` is a note row's id.
+    EditNote {
+        id: String,
+        title: Option<String>,
+        text: Option<String>,
+    },
+    DeleteNote {
+        id: String,
+    },
+    SetNoteSearch {
+        query: String,
     },
     SetAppearance {
         appearance: Appearance,
@@ -290,6 +311,10 @@ impl HouseholdEvent {
                 assignee: assignee.map(app_core::UserId),
             },
             Self::SetTaskDone { id, done } => Event::SetTaskDone { id, done },
+            Self::AddNote { title, text } => Event::AddNote { title, text },
+            Self::EditNote { id, title, text } => Event::EditNote { id, title, text },
+            Self::DeleteNote { id } => Event::DeleteNote { id },
+            Self::SetNoteSearch { query } => Event::SetNoteSearch { query },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
@@ -466,6 +491,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             profile,
             spaces,
             tasks,
+            notes,
             join,
             status,
             me,
@@ -493,6 +519,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             profile: profile.map(Into::into),
             spaces: spaces.map(Into::into),
             tasks: tasks.map(Into::into),
+            notes: notes.map(Into::into),
             join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),

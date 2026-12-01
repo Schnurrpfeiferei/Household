@@ -104,6 +104,7 @@ impl Actor {
             .unwrap_or_default();
         // Without the socket, or with a request that did not get through.
         let offline = self.tasks.unreachable
+            || self.notes.unreachable
             || matches!(
                 self.status,
                 ConnectionState::Reconnecting { .. }
@@ -116,7 +117,7 @@ impl Actor {
             today,
             texts,
             &names,
-            sync_view(offline, self.tasks.waiting(), texts),
+            sync_view(offline, self.tasks.waiting() + self.notes.waiting(), texts),
             assignees,
         )
     }

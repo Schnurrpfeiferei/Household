@@ -1341,3 +1341,64 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
     );
     server.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notes_arrive_live_and_deleting_tells_other_devices() {
+    use protocol::note::{self, CreateNote, Note, NotesResponse, UpdateNote};
+    use protocol::task::TaskSpace;
+    let server = TestServer::start().await;
+    let ada = login(&server, "ada").await;
+    let mut socket = open(&server).await;
+    write(&mut socket, hello(&ada, PROTOCOL_VERSION)).await;
+    assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
+
+    let new = CreateNote {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Personal,
+        created: 5,
+        title: None,
+        text: Some("Wi-Fi: kiesel".into()),
+    };
+    let body = serde_json::to_string(&new).unwrap();
+    let made = post(&server, note::NOTES_PATH, Some(&ada), &body).await;
+    assert_eq!(made.status, 200);
+    let made: Note = serde_json::from_str(&made.body).unwrap();
+    let ServerMsg::NoteChanged { note } = read(&mut socket).await else {
+        panic!("expected the note");
+    };
+    assert_eq!(note, made);
+
+    // Nothing to save is refused with its own code.
+    let empty = serde_json::to_string(&UpdateNote {
+        title: Some(" ".into()),
+        text: None,
+    })
+    .unwrap();
+    let path = note::note_path(made.id);
+    let refused = call(&server, Method::Put, &path, &ada, Some(empty)).await;
+    assert_eq!(refused.status, 400);
+    assert_eq!(
+        serde_json::from_str::<protocol::ApiError>(&refused.body)
+            .unwrap()
+            .code,
+        ErrorCode::NoteEmpty
+    );
+
+    let deleted = call(&server, Method::Delete, &path, &ada, None).await;
+    assert_eq!(deleted.status, 200);
+    let ServerMsg::NoteChanged { note } = read(&mut socket).await else {
+        panic!("expected the deletion");
+    };
+    assert!(note.deleted && note.text.is_none());
+    let list = call(
+        &server,
+        Method::Get,
+        &note::notes_since_path(made.version),
+        &ada,
+        None,
+    )
+    .await;
+    let list: NotesResponse = serde_json::from_str(&list.body).unwrap();
+    assert_eq!(list.notes, [note]);
+    server.stop().await;
+}

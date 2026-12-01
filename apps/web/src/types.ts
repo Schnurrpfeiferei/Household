@@ -199,6 +199,22 @@ export interface TasksView {
   sync: SyncView;
 }
 
+export interface NoteRow {
+  id: string;
+  title: string | null;
+  text: string | null;
+  heading: string;
+  snippet: string | null;
+  created_text: string;
+  waiting: boolean;
+}
+
+export interface NotesView {
+  rows: NoteRow[];
+  search: string;
+  searching: boolean;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
@@ -208,6 +224,7 @@ export interface ViewModel {
   invite: InviteView | null;
   spaces: SpacesView | null;
   tasks: TasksView | null;
+  notes: NotesView | null;
   join: JoinView | null;
   appearance: Appearance;
   language: Language;
@@ -250,6 +267,10 @@ export type Event =
   | { type: "navigate"; to: Destination }
   | { type: "add_task"; title: string; note: string | null; due: string | null; assignee: number | null }
   | { type: "set_task_done"; id: string; done: boolean }
+  | { type: "add_note"; title: string | null; text: string | null }
+  | { type: "edit_note"; id: string; title: string | null; text: string | null }
+  | { type: "delete_note"; id: string }
+  | { type: "set_note_search"; query: string }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

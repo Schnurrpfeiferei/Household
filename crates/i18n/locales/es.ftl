@@ -407,3 +407,28 @@ tasks-empty-home-title = Aún no hay tareas aquí
 tasks-empty-home-note = Añade la primera arriba. Funciona sin conexión.
 tasks-empty-today-title = Nada vence hoy
 tasks-empty-today-note = Aquí aparecen las tareas abiertas que vencen hoy o antes, de todos tus espacios.
+
+## Notas
+error-note-refused = El servidor no aceptó un cambio en una nota, así que se descartó. { $reason }
+error-note-empty = Una nota necesita un título o algo de texto.
+error-note-title = El título de una nota puede tener hasta 200 caracteres.
+error-note-text = Una nota puede tener hasta 20000 caracteres.
+notes-add-heading = Nota nueva
+notes-field-title = Título
+notes-field-text = Texto
+notes-add = Añadir nota
+notes-save = Guardar
+notes-cancel = Cancelar
+notes-edit = Editar
+notes-delete = Eliminar
+# $heading is the note's title or first line.
+notes-edit-label = Editar la nota «{ $heading }»
+# $heading is the note's title or first line.
+notes-delete-label = Eliminar la nota «{ $heading }»
+notes-search = Buscar notas
+notes-waiting = Aún sin enviar
+notes-empty-title = Aún no hay notas aquí
+notes-empty-note = Añade la primera arriba. Funciona sin conexión.
+notes-no-match-title = Ninguna nota coincide
+notes-no-match-note = Prueba con otra palabra.
+notes-heading = Notas

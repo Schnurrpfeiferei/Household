@@ -143,6 +143,31 @@ pub enum Event {
         id: String,
         done: bool,
     },
+    /// Add a note to the current space. Works without a connection. A note
+    /// with neither title nor text is not saved and is reported in
+    /// [`ViewModel::error`](crate::ViewModel).
+    AddNote {
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    /// Replace the title and text of a note. `id` is a
+    /// [`NoteRow::id`](crate::NoteRow).
+    EditNote {
+        id: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    DeleteNote {
+        id: String,
+    },
+    /// Show only notes with this word in the title or text; empty shows all.
+    SetNoteSearch {
+        query: String,
+    },
     SetAppearance {
         appearance: Appearance,
     },

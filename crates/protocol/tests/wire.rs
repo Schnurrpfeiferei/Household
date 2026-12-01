@@ -197,3 +197,32 @@ fn task_shapes() {
         json!("invalid_assignee")
     );
 }
+
+#[test]
+fn note_shapes() {
+    use protocol::note::{CreateNote, Note};
+    use protocol::task::TaskSpace;
+    // Empty fields and a false `deleted` are left out.
+    let note = Note {
+        id: 2,
+        space: TaskSpace::Personal,
+        title: None,
+        text: Some("Wi-Fi: kiesel".into()),
+        created: 1_700_000_000_000,
+        deleted: false,
+        version: 4,
+    };
+    let wire = serde_json::to_value(&note).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 2, "space": {"kind": "personal"}, "text": "Wi-Fi: kiesel",
+               "created": 1_700_000_000_000u64, "version": 4})
+    );
+    assert_eq!(serde_json::from_value::<Note>(wire).unwrap(), note);
+    let key = "8d0c8f0e-6a58-4f4c-a0a6-0a1b2c3d4e5f";
+    let create: CreateNote = serde_json::from_value(
+        json!({"key": key, "space": {"kind": "personal"}, "created": 5, "title": "x"}),
+    )
+    .unwrap();
+    assert_eq!(create.text, None);
+}

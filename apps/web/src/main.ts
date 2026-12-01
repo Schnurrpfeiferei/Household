@@ -4,6 +4,7 @@
 import { drawAdmin, setUpAdmin } from "./admin";
 import { drawJoin, drawSpaces, setUpHouseholds } from "./households";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
+import { drawNotes, rememberForNotes, setUpNotes } from "./notes";
 import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
 import { drawTasks, setUpTasks } from "./tasks";
@@ -113,6 +114,8 @@ async function main() {
     drawWizard(vm);
     drawSpaces(vm);
     drawTasks(vm);
+    rememberForNotes(vm);
+    drawNotes(vm);
     drawJoin(vm.join);
     for (const line of [ui.awaitingError, ui.wizardError, ui.joinError]) {
       if (line.textContent !== (vm.error ?? "")) line.textContent = vm.error ?? "";
@@ -154,6 +157,7 @@ async function main() {
   setUpWizard(send);
   setUpHouseholds(send);
   setUpTasks(send);
+  setUpNotes(send);
   // Before the first snapshot, so that it is already in the right language.
   const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
   const deviceRegion = () =>

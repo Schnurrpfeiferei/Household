@@ -207,6 +207,7 @@ impl HouseholdView {
             ("tasks-empty-home-title", "tasks-empty-home-note"),
             cx,
         ));
+        screen.extend(self.notes_section(cx));
         screen
     }
 

@@ -361,6 +361,39 @@ pub struct TasksView {
     pub sync: SyncView,
 }
 
+/// One note, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteRow {
+    /// What to send in the note events. Opaque, and stable while the row
+    /// exists: a note made offline keeps working after the server has given it
+    /// its own id.
+    pub id: String,
+    /// What the person wrote as a title, to fill an edit form.
+    pub title: Option<String>,
+    /// The whole text, to fill an edit form.
+    pub text: Option<String>,
+    /// The title, or the first line of the text when there is no title.
+    pub heading: String,
+    /// The start of the text after the heading; `None` when nothing follows.
+    pub snippet: Option<String>,
+    /// When it was made, in words, in the language and locale in use.
+    pub created_text: String,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+}
+
+/// What the note screens show. Present while somebody is signed in, and also
+/// without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotesView {
+    /// The notes of the current space that match the search, newest first.
+    pub rows: Vec<NoteRow>,
+    /// What is being searched for.
+    pub search: String,
+    /// A search is active, so an empty list means "no match".
+    pub searching: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
@@ -380,6 +413,8 @@ pub struct ViewModel {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in.
+    pub notes: Option<NotesView>,
     /// A household invite waiting for an answer. While present it is shown
     /// instead of the app, with the sign-in form when nobody is signed in.
     pub join: Option<JoinView>,

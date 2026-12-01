@@ -48,6 +48,10 @@ pub(crate) enum Notice {
     TaskRefused(Reason),
     /// A task that was not made, and why.
     TaskNotMade(ErrorCode),
+    /// A change to a note that the server refused, so that it was dropped.
+    NoteRefused(Reason),
+    /// A note that was not saved, and why.
+    NoteNotSaved(ErrorCode),
     PasswordChanged,
     /// A change of password that was refused.
     PasswordRefused,
@@ -90,9 +94,17 @@ impl Notice {
             Self::TaskRefused(reason) => with_reason("error-task-refused", reason),
             Self::TaskNotMade(code) => texts.get(match code {
                 ErrorCode::NoteTooLong => "error-task-note",
+                ErrorCode::NoteEmpty => "error-note-empty",
+                ErrorCode::NoteTextTooLong => "error-note-text",
                 ErrorCode::InvalidDueDay => "error-task-due",
                 ErrorCode::InvalidAssignee => "error-task-assignee",
                 _ => "error-task-title",
+            }),
+            Self::NoteRefused(reason) => with_reason("error-note-refused", reason),
+            Self::NoteNotSaved(code) => texts.get(match code {
+                ErrorCode::NoteEmpty => "error-note-empty",
+                ErrorCode::NoteTextTooLong => "error-note-text",
+                _ => "error-note-title",
             }),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),
@@ -145,6 +157,8 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InvalidAssignee => "error-task-assignee",
         ErrorCode::InvalidDueDay => "error-task-due",
         ErrorCode::NoteTooLong => "error-task-note",
+        ErrorCode::NoteEmpty => "error-note-empty",
+        ErrorCode::NoteTextTooLong => "error-note-text",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

@@ -6,6 +6,7 @@
 
 pub mod error;
 pub mod household;
+pub mod note;
 pub mod profile;
 pub mod rest;
 pub mod task;

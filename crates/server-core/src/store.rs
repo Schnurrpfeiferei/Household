@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use protocol::household::{Household, HouseholdDetails};
+use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
 use protocol::task::{CreateTask, Task, TasksResponse};
@@ -34,6 +35,10 @@ pub enum StoreError {
     /// Also for a task the caller may not see.
     #[error("not found")]
     NoSuchTask,
+    /// Also for a note the caller may not see, and for one already deleted
+    /// when it is to be changed.
+    #[error("not found")]
+    NoSuchNote,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -111,6 +116,17 @@ pub struct TaskChange {
     pub audience: Vec<UserId>,
     /// `false` when the request changed nothing: a create key used again, or
     /// a task already in the state asked for. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// A note as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteChange {
+    pub note: Note,
+    /// Everyone who can see the note now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing: a create key used again, the
+    /// same text again, or a note already deleted. Nothing is announced then.
     pub changed: bool,
 }
 
@@ -278,6 +294,25 @@ pub trait Store: Send + Sync + 'static {
     /// The tasks `user` can see with a version above `since`, lowest version
     /// first, and the highest version assigned.
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse>;
+
+    /// Creates the note, with the next version, for `user`. The same `key`
+    /// from the same user again changes nothing and returns the note it made
+    /// first, as it is now. A household note needs `user` to be a member
+    /// ([`StoreError::NoSuchHousehold`]).
+    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange>;
+
+    /// Replaces title and text of a note `user` can see. The last change to
+    /// arrive wins. Setting what is already there changes nothing.
+    /// [`StoreError::NoSuchNote`] for a note `user` cannot see or that is
+    /// deleted.
+    async fn update_note(&self, user: UserId, note: u64, to: &UpdateNote) -> Result<NoteChange>;
+
+    /// Deletes a note `user` can see. Deleting a deleted note changes nothing.
+    async fn delete_note(&self, user: UserId, note: u64) -> Result<NoteChange>;
+
+    /// The notes `user` can see with a version above `since`, deleted ones
+    /// included, lowest version first, and the highest version assigned.
+    async fn notes_since(&self, user: UserId, since: u64) -> Result<NotesResponse>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

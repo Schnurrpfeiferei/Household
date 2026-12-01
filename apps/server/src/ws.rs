@@ -139,6 +139,7 @@ impl Connection {
             replay,
             mut live,
             tasks: mut task_events,
+            notes: mut note_events,
         } = subscription;
 
         self.send(&ServerMsg::Ready {
@@ -181,6 +182,19 @@ impl Connection {
                 event = task_events.recv() => match event {
                     Ok(event) if event.audience.contains(&user.id) => {
                         self.send(&ServerMsg::TaskChanged { task: event.task.clone() }).await?;
+                    }
+                    Ok(_) => {}
+                    // The client asks for what it missed after it reconnects.
+                    Err(RecvError::Lagged(_)) => {
+                        return Err(Close(close_code::AGAIN, "too slow, reconnect"));
+                    }
+                    Err(RecvError::Closed) => {
+                        return Err(Close(close_code::AWAY, "server shutting down"));
+                    }
+                },
+                event = note_events.recv() => match event {
+                    Ok(event) if event.audience.contains(&user.id) => {
+                        self.send(&ServerMsg::NoteChanged { note: event.note.clone() }).await?;
                     }
                     Ok(_) => {}
                     // The client asks for what it missed after it reconnects.

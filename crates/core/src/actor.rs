@@ -14,6 +14,7 @@ use platform::{
     UnboundedReceiver, UnboundedSender,
 };
 use protocol::household::InvitePreview;
+use protocol::note::{Note, NotesResponse};
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
@@ -28,6 +29,7 @@ use crate::admin::Admin;
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
+use crate::notes::Notes;
 use crate::notice::{Notice, Reason};
 use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
@@ -38,6 +40,7 @@ use crate::view::{
 use crate::{Config, Deps, Event, Observer, backoff};
 
 mod households;
+mod notes;
 mod tasks;
 
 const TOKEN_KEY: &str = "session_token";
@@ -152,6 +155,14 @@ pub(crate) enum Msg {
         session: u64,
         result: Result<TasksResponse, Failure>,
     },
+    NoteSent {
+        session: u64,
+        result: Result<Note, Failure>,
+    },
+    NotesFetched {
+        session: u64,
+        result: Result<NotesResponse, Failure>,
+    },
     Channels {
         session: u64,
         result: Result<ChannelsResponse, Failure>,
@@ -176,6 +187,7 @@ pub(crate) struct Actor {
 
     chat: Chat,
     tasks: Tasks,
+    notes: Notes,
     token: Option<String>,
     status: ConnectionState,
     error: Option<Notice>,
@@ -228,6 +240,7 @@ impl Actor {
             observers: Vec::new(),
             chat: Chat::default(),
             tasks: Tasks::default(),
+            notes: Notes::default(),
             token: None,
             status: ConnectionState::LoggedOut,
             error: None,
@@ -349,6 +362,12 @@ impl Actor {
             Msg::TasksFetched { session, result } if session == self.session => {
                 self.tasks_fetched(result).await;
             }
+            Msg::NoteSent { session, result } if session == self.session => {
+                self.note_sent(result).await;
+            }
+            Msg::NotesFetched { session, result } if session == self.session => {
+                self.notes_fetched(result).await;
+            }
             Msg::Channels { session, result } if session == self.session => {
                 self.channels_loaded(result).await;
             }
@@ -408,6 +427,7 @@ impl Actor {
             ..ViewModel::default()
         };
         vm.tasks = self.token.is_some().then(|| self.tasks_view(&texts));
+        vm.notes = self.token.is_some().then(|| self.notes_view(&texts));
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
@@ -480,6 +500,7 @@ impl Actor {
                     self.connect(Duration::ZERO);
                 }
                 self.sync_tasks();
+                self.sync_notes();
             }
             Event::Background => {
                 self.background = true;
@@ -536,6 +557,10 @@ impl Actor {
                 self.add_task(entered).await;
             }
             Event::SetTaskDone { id, done } => self.set_task_done(&id, done).await,
+            Event::AddNote { title, text } => self.add_note(title, text).await,
+            Event::EditNote { id, title, text } => self.edit_note(&id, title, text).await,
+            Event::DeleteNote { id } => self.delete_note(&id).await,
+            Event::SetNoteSearch { query } => self.notes.search = query,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,
             Event::SetDeviceRegion {
@@ -796,6 +821,7 @@ impl Actor {
         }
         self.restore_households().await;
         self.load_tasks().await;
+        self.load_notes().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
@@ -1187,6 +1213,7 @@ impl Actor {
         }
         self.forget_households().await;
         self.forget_tasks().await;
+        self.forget_notes().await;
         self.sign_out(None).await;
     }
 
@@ -1234,6 +1261,7 @@ impl Actor {
                 // Whatever link was open has done its part.
                 self.navigation.joining = None;
                 self.tasks_for(response.user.id);
+                self.notes_for(response.user.id);
                 self.chat.me = Some(response.user);
                 self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
@@ -1306,6 +1334,9 @@ impl Actor {
         self.tasks.sending = false;
         self.tasks.fetching = false;
         self.tasks.unreachable = false;
+        self.notes.sending = false;
+        self.notes.fetching = false;
+        self.notes.unreachable = false;
         // Keep counting epochs so no old history reply can ever match.
         let epoch = self.chat.epoch + 1;
         self.chat = Chat {
@@ -1732,6 +1763,7 @@ impl Actor {
 
     fn tick(&mut self) {
         self.sync_tasks();
+        self.sync_notes();
         if !self.may_connect() || self.background {
             return;
         }
@@ -1776,6 +1808,8 @@ impl Actor {
                 self.error = None;
                 self.tasks_for(user.id);
                 self.tasks.fetch_due = true;
+                self.notes_for(user.id);
+                self.notes.fetch_due = true;
                 self.chat.ready(user, seq, resumed);
                 // It may have changed on another device.
                 self.profile.stale = true;
@@ -1792,8 +1826,10 @@ impl Actor {
                 }
                 self.ensure_data();
                 self.sync_tasks();
+                self.sync_notes();
             }
             ServerMsg::TaskChanged { task } => self.task_changed(task).await,
+            ServerMsg::NoteChanged { note } => self.note_changed(note).await,
             ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
             ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
             ServerMsg::Error { code, nonce } => self.server_error(code, nonce).await,

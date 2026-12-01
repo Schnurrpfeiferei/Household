@@ -852,6 +852,11 @@ fn json_shape_matches_the_web_types() {
             "onboarding": null,
             "profile": profile,
             "status": "Online",
+            "notes": {
+                "rows": [],
+                "search": "",
+                "searching": false,
+            },
             "tasks": {
                 "home": [],
                 "today": [],
@@ -1754,4 +1759,203 @@ fn bad_input_makes_no_task() {
         assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
         h.dispatch(Event::DismissError);
     }
+}
+
+// ---- notes ------------------------------------------------------------------
+
+use protocol::note::Note;
+
+fn add_note(h: &mut Harness, title: Option<&str>, text: Option<&str>) {
+    h.dispatch(Event::AddNote {
+        title: title.map(Into::into),
+        text: text.map(Into::into),
+    });
+}
+
+fn headings(h: &Harness) -> Vec<String> {
+    h.view()
+        .notes
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|r| r.heading)
+        .collect()
+}
+
+#[test]
+fn a_note_needs_a_title_or_text_and_is_listed_newest_first_with_a_stand_in_title() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_note(&mut h, Some("  "), None);
+    assert!(h.view().error.is_some(), "nothing to save is reported");
+    assert!(headings(&h).is_empty());
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+
+    add_note(
+        &mut h,
+        None,
+        Some("Wi-Fi hint\nthe password is on the fridge"),
+    );
+    h.advance(Duration::from_secs(60));
+    add_note(&mut h, Some("Packing"), Some("towel"));
+    let rows = h.view().notes.unwrap().rows;
+    // Newest first; the first line stands in for a missing title and is not
+    // repeated below it.
+    assert_eq!(rows[0].heading, "Packing");
+    assert_eq!(rows[0].snippet.as_deref(), Some("towel"));
+    assert_eq!(rows[1].heading, "Wi-Fi hint");
+    assert_eq!(
+        rows[1].snippet.as_deref(),
+        Some("the password is on the fridge")
+    );
+    assert!(rows[1].title.is_none());
+}
+
+#[test]
+fn searching_finds_a_word_from_the_body_or_title() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_note(&mut h, Some("Trip"), Some("pack the Sunscreen"));
+    add_note(&mut h, Some("Wi-Fi"), Some("kiesel"));
+    h.dispatch(Event::SetNoteSearch {
+        query: "sunscreen".into(),
+    });
+    assert_eq!(headings(&h), ["Trip"]);
+    h.dispatch(Event::SetNoteSearch {
+        query: "wi-fi".into(),
+    });
+    assert_eq!(headings(&h), ["Wi-Fi"]);
+    h.dispatch(Event::SetNoteSearch {
+        query: "nothing like it".into(),
+    });
+    let view = h.view().notes.unwrap();
+    assert!(view.rows.is_empty() && view.searching);
+    h.dispatch(Event::SetNoteSearch { query: "".into() });
+    assert_eq!(headings(&h).len(), 2);
+}
+
+#[test]
+fn notes_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add_note(&mut h, Some("Keep"), Some("first"));
+    add_note(&mut h, Some("Drop"), None);
+    let rows = h.view().notes.unwrap().rows;
+    h.dispatch(Event::EditNote {
+        id: rows[1].id.clone(),
+        title: Some("Keep".into()),
+        text: Some("second".into()),
+    });
+    h.dispatch(Event::DeleteNote {
+        id: rows[0].id.clone(),
+    });
+    let view = h.view();
+    let (notes, sync) = (view.notes.unwrap(), view.tasks.unwrap().sync);
+    assert_eq!(notes.rows.len(), 1);
+    assert_eq!(notes.rows[0].text.as_deref(), Some("second"));
+    assert!(sync.offline && sync.waiting == 4 && notes.rows[0].waiting);
+    drop(h);
+
+    // The app starts again, still without a network: the note is there.
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    assert_eq!(h.view().notes.unwrap().rows.len(), 1);
+
+    // Back online: the changes go to the server in order.
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.notes.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 2);
+    assert!(!stored[0].deleted && stored[0].text.as_deref() == Some("second"));
+    assert!(stored[1].deleted && stored[1].text.is_none());
+    let view = h.view();
+    let notes = view.notes.unwrap();
+    assert_eq!(view.tasks.unwrap().sync.waiting, 0);
+    assert_eq!(notes.rows.len(), 1, "one row, not a local and a server one");
+    assert!(!notes.rows[0].waiting);
+}
+
+#[test]
+fn a_lost_reply_followed_by_a_retry_leaves_one_note() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    *h.http.lose_replies.lock().unwrap() = true;
+    add_note(&mut h, Some("Once"), None);
+    assert_eq!(h.http.notes.lock().unwrap().list.len(), 1, "it arrived");
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(h.http.notes.lock().unwrap().list.len(), 1);
+    let view = h.view();
+    assert_eq!(
+        (
+            view.tasks.unwrap().sync.waiting,
+            view.notes.unwrap().rows.len()
+        ),
+        (0, 1)
+    );
+}
+
+#[test]
+fn a_note_changed_or_deleted_elsewhere_arrives_live_and_when_fetched() {
+    let mut h = Harness::new();
+    let note = h.http.notes.lock().unwrap().put(Some("Old"), None, 10);
+    let server = h.online(0);
+    h.settle();
+    assert_eq!(headings(&h), ["Old"]);
+    let live = Note {
+        id: 7,
+        title: Some("Live".into()),
+        created: 20,
+        version: 50,
+        ..note.clone()
+    };
+    h.server_send(&server, ServerMsg::NoteChanged { note: live });
+    assert_eq!(headings(&h), ["Live", "Old"]);
+    // A deletion elsewhere removes it; an older copy does not bring it back.
+    let gone = Note {
+        title: None,
+        deleted: true,
+        version: 60,
+        ..note.clone()
+    };
+    h.server_send(&server, ServerMsg::NoteChanged { note: gone });
+    h.server_send(&server, ServerMsg::NoteChanged { note });
+    assert_eq!(headings(&h), ["Live"]);
+}
+
+#[test]
+fn a_note_change_the_server_refuses_for_good_is_dropped_and_reported() {
+    let mut h = Harness::new();
+    h.http.notes.lock().unwrap().put(Some("Old"), None, 1);
+    let _server = h.online(0);
+    h.settle();
+    let row = h.view().notes.unwrap().rows[0].clone();
+    // Someone else deleted it on the server's side.
+    h.http.notes.lock().unwrap().list.clear();
+    h.dispatch(Event::EditNote {
+        id: row.id,
+        title: Some("New".into()),
+        text: None,
+    });
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+    assert!(h.view().error.is_some());
 }
