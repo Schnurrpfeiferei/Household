@@ -324,7 +324,6 @@ screen-household = Nucleo familiare
 space-switch = Spazio
 space-personal = Personale
 space-loading = Caricamento…
-space-manage = Gestisci i nuclei
 space-new = Nuovo nucleo o entra con un link
 space-current = Spazio: { $name }
 household-create-title = Nuovo nucleo

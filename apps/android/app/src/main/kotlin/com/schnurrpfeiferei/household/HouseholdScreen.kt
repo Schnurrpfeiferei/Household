@@ -57,6 +57,7 @@ import uniffi.householdcore.Destination
 import uniffi.householdcore.HouseholdEvent
 import uniffi.householdcore.HouseholdSnapshot
 import uniffi.householdcore.JoinStep
+import uniffi.householdcore.SpacesView
 
 /** An area with its icon and the catalog key of its name. */
 private data class Area(val to: Destination, val icon: String, val key: String)
@@ -254,7 +255,7 @@ private fun Sidebar(current: Destination, go: (Destination) -> Unit) {
         KText(t("app-name"), Type.item, Modifier.padding(start = Space.s3, bottom = Space.s4))
         for (area in areas) SidebarEntry(area, current, go)
         Spacer(Modifier.heightIn(min = Space.s5))
-        SidebarEntry(Area(Destination.HOUSEHOLD, IconPath.household, "screen-household"), current, go)
+
         SidebarEntry(Area(Destination.PROFILE, IconPath.profile, "screen-profile"), current, go)
         SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "screen-settings"), current, go)
     }
@@ -301,13 +302,10 @@ private fun Screen(
                 .padding(Size.gutter),
             verticalArrangement = Arrangement.spacedBy(Space.s4),
         ) {
-            Header(destination, phone) { send(HouseholdEvent.Navigate(it)) }
-            ErrorLine(snapshot.error, send)
-            val elsewhere = listOf(Destination.SETTINGS, Destination.PROFILE, Destination.COMPONENTS)
             val spaces = snapshot.spaces
-            if (spaces != null && destination !in elsewhere) {
-                SpaceBar(spaces, manage = destination != Destination.HOUSEHOLD, send)
-            }
+            Header(destination, phone, spaces, send) { send(HouseholdEvent.Navigate(it)) }
+            ErrorLine(snapshot.error, send)
+            spaces?.let { SpaceNotice(it, send) }
             when (destination) {
                 Destination.TODAY -> Empty(t("today-empty-title"), t("today-empty-note"))
                 Destination.KITCHEN -> Empty(t("kitchen-empty-title"), t("kitchen-empty-note"))
@@ -323,7 +321,13 @@ private fun Screen(
 }
 
 @Composable
-private fun Header(destination: Destination, phone: Boolean, go: (Destination) -> Unit) {
+private fun Header(
+    destination: Destination,
+    phone: Boolean,
+    spaces: SpacesView?,
+    send: (HouseholdEvent) -> Unit,
+    go: (Destination) -> Unit,
+) {
     val area = areas.any { it.to == destination }
     val style = when {
         !area -> Type.title
@@ -344,8 +348,8 @@ private fun Header(destination: Destination, phone: Boolean, go: (Destination) -
                 .weight(1f)
                 .semantics { heading() },
         )
+        spaces?.let { SpaceSwitcher(it, send) }
         if (phone) {
-            KIconButton(IconPath.household, t("screen-household")) { go(Destination.HOUSEHOLD) }
             KIconButton(IconPath.profile, t("screen-profile")) { go(Destination.PROFILE) }
             KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
         }
@@ -364,6 +368,15 @@ private fun Empty(headline: String, detail: String) {
 @Composable
 private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
     val appearance = snapshot.appearance
+    KCard {
+        KText(t("screen-household"), Type.label)
+        MetaText(t("settings-households-note"))
+        KButton(
+            t("settings-households-open"),
+            { send(HouseholdEvent.Navigate(Destination.HOUSEHOLD)) },
+            kind = ButtonKind.OUTLINE,
+        )
+    }
     KCard {
         KText(t("settings-appearance"), Type.label)
         KTrack(Modifier.selectableGroup()) {

@@ -588,12 +588,6 @@ impl HouseholdView {
             .children(areas)
             .child(div().flex_1())
             .child(self.destination_button(
-                Destination::Household,
-                "household",
-                "screen-household",
-                false,
-            ))
-            .child(self.destination_button(
                 Destination::Profile,
                 "profile",
                 "screen-profile",
@@ -623,7 +617,7 @@ impl HouseholdView {
             )
     }
 
-    fn header(&self, phone: bool) -> impl IntoElement + use<> {
+    fn header(&self, phone: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let palette = self.theme.palette;
         let destination = self.vm.destination;
         let core = self.core.clone();
@@ -639,6 +633,7 @@ impl HouseholdView {
             (false, _) => tokens::TITLE,
         };
         div()
+            .relative()
             .flex()
             .flex_none()
             .items_center()
@@ -658,17 +653,9 @@ impl HouseholdView {
                     .flex_1()
                     .child(self.t(title(destination))),
             )
+            .children(self.space_switcher(cx))
             .when(phone, |row| {
                 row.child(
-                    ui::icon_button(
-                        palette,
-                        "open-household",
-                        "household",
-                        self.t("screen-household"),
-                    )
-                    .on_click(go(Destination::Household)),
-                )
-                .child(
                     ui::icon_button(palette, "open-profile", "profile", self.t("screen-profile"))
                         .on_click(go(Destination::Profile)),
                 )
@@ -682,6 +669,7 @@ impl HouseholdView {
                     .on_click(go(Destination::Settings)),
                 )
             })
+            .children(self.space_menu(cx))
     }
 
     /// An empty screen, from the catalog keys of its two lines.
@@ -708,6 +696,17 @@ impl HouseholdView {
             ui::segment(palette, key, self.t(key), self.vm.appearance == appearance)
                 .on_click(move |_, _, _| core.dispatch(Event::SetAppearance { appearance }))
         });
+        let households = ui::card(palette)
+            .child(text(tokens::LABEL).child(self.t("screen-household")))
+            .child(ui::meta(palette, self.t("settings-households-note")))
+            .child(div().flex().child(self.event_button(
+                "manage-households",
+                self.t("settings-households-open"),
+                Kind::Outline,
+                Event::Navigate {
+                    to: Destination::Household,
+                },
+            )));
         let appearance = ui::card(palette)
             .child(text(tokens::LABEL).child(self.t("settings-appearance")))
             .child(div().flex().child(ui::track(palette).children(choices)))
@@ -784,6 +783,7 @@ impl HouseholdView {
                     )),
             );
         let mut screen = vec![
+            households.into_any_element(),
             appearance.into_any_element(),
             password.into_any_element(),
             more.into_any_element(),
@@ -823,10 +823,7 @@ impl HouseholdView {
 
     fn content(&self, phone: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let screen = self.screen(cx);
-        let spaces = !matches!(
-            self.vm.destination,
-            Destination::Settings | Destination::Profile | Destination::Components
-        );
+
         // One readable column, centred in whatever room there is.
         let column = div()
             .w_full()
@@ -837,9 +834,9 @@ impl HouseholdView {
             .p(px(size::GUTTER))
             // Keeps its height, so that the content scrolls.
             .flex_none()
-            .child(self.header(phone))
+            .child(self.header(phone, cx))
             .children(self.error_line())
-            .children(self.space_bar().filter(|_| spaces))
+            .children(self.space_notice())
             .children(screen);
         div()
             .id("content")

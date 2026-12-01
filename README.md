@@ -25,8 +25,9 @@ deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
 Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
 2026-11-30.
 
-Households (2026-12-01, Windows; the web switcher was reworked afterwards as
-the avatar menu): `cargo xtask ci`, the wasm clippy check,
+Households (2026-12-01, Windows; the switcher was reworked afterwards as the
+avatar menu, on web with a look in the browser, and ported to desktop and
+Android, which were built only, and to iOS, which was not built): `cargo xtask ci`, the wasm clippy check,
 `cargo xtask web`, `cargo xtask bindings` and `cargo xtask android` passed, and
 the store and end-to-end tests also ran against Postgres 16. The web app was
 used in German against the in-memory server, at desktop and phone widths, light

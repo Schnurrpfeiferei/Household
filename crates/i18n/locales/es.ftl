@@ -324,7 +324,6 @@ screen-household = Hogar
 space-switch = Espacio
 space-personal = Personal
 space-loading = Cargando…
-space-manage = Gestionar hogares
 space-new = Nuevo hogar o unirse con un enlace
 space-current = Espacio: { $name }
 household-create-title = Nuevo hogar

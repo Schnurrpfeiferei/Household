@@ -1,10 +1,12 @@
 //! The space switcher, the household screen and an opened household invite.
 //! The core decides what each shows.
 
-use app_core::{Destination, Event, HouseholdView as Household, JoinStep, SpacesView};
+use app_core::{
+    Destination, Event, HouseholdView as Household, JoinStep, SpaceChoice, SpacesView, Value,
+};
 use gpui::{
-    AnyElement, ClickEvent, ClipboardItem, Context, Entity, Role, SharedString, Window, div,
-    prelude::*, px, rgb,
+    AnyElement, ClickEvent, ClipboardItem, Context, Div, Entity, FontWeight, KeyDownEvent, Role,
+    SharedString, Toggled, Window, deferred, div, prelude::*, px, rgb,
 };
 
 use crate::text_input::TextInput;
@@ -18,6 +20,8 @@ pub(crate) struct Forms {
     pub link: Entity<TextInput>,
     /// The chosen lifetime of the next link, in days.
     days: Option<u32>,
+    /// The menu of spaces is open.
+    pub menu_open: bool,
     /// The link on show was copied.
     copied: bool,
     /// The core's count of when to empty the fields.
@@ -30,6 +34,7 @@ impl Forms {
             name,
             link,
             days: None,
+            menu_open: false,
             copied: false,
             revision: 0,
         }
@@ -71,29 +76,10 @@ impl HouseholdView {
         self.core.dispatch(Event::OpenInviteLink { link });
     }
 
-    /// The switcher and the latest news about a membership.
-    pub(crate) fn space_bar(&self) -> Option<AnyElement> {
-        let palette = self.theme.palette;
-        let spaces = self.vm.spaces.as_ref()?;
-        let choices = spaces.spaces.iter().map(|choice| {
-            let core = self.core.clone();
-            let household = choice.id;
-            // Zero is no household's id, so it can stand for the personal one.
-            let id = ("space", household.unwrap_or(0));
-            ui::segment(palette, id, choice.name.clone(), choice.selected)
-                .on_click(move |_, _, _| core.dispatch(Event::SelectSpace { household }))
-        });
-        let manage = (self.vm.destination != Destination::Household).then(|| {
-            self.event_button(
-                "manage-spaces",
-                self.t("space-manage"),
-                Kind::Outline,
-                Event::Navigate {
-                    to: Destination::Household,
-                },
-            )
-        });
-        let notice = spaces.notice.clone().map(|notice| {
+    /// The latest news about a membership.
+    pub(crate) fn space_notice(&self) -> Option<AnyElement> {
+        let notice = self.vm.spaces.as_ref()?.notice.clone()?;
+        Some(
             div()
                 .flex()
                 .flex_none()
@@ -106,26 +92,166 @@ impl HouseholdView {
                     Kind::Quiet,
                     Event::DismissError,
                 ))
-        });
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .gap(px(space::S2))
-                .child(text(tokens::LABEL).child(self.t("space-switch")))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(space::S2))
-                        .child(ui::track(palette).flex_wrap().children(choices))
-                        .children(manage),
-                )
-                .children(notice)
                 .into_any_element(),
         )
+    }
+
+    /// The people of a space as overlapping circles with their initials. It is
+    /// decoration: whatever holds it is named after the space.
+    fn avatars(&self, space: &SpaceChoice) -> Div {
+        let palette = self.theme.palette;
+        let tones = [
+            (palette.recipes, palette.recipes_wash),
+            (palette.cooking, palette.cooking_wash),
+            (palette.money, palette.money_wash),
+            (palette.home, palette.home_wash),
+        ];
+        let circle = |label: String, ink: u32, wash: u32, first: bool| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(32.))
+                .when(!first, |this| this.ml(px(-8.)))
+                .rounded(px(radius::PILL))
+                .border_2()
+                .border_color(rgb(palette.surface))
+                .bg(rgb(wash))
+                .text_color(rgb(ink))
+                .child(
+                    text(tokens::META)
+                        .font_weight(FontWeight::BOLD)
+                        .child(label),
+                )
+        };
+        let people = space.avatars.iter().enumerate().map(|(index, avatar)| {
+            let (ink, wash) = tones[usize::from(avatar.tone) % tones.len()];
+            circle(avatar.initials.clone(), ink, wash, index == 0)
+        });
+        let more = (space.more > 0).then(|| {
+            let first = space.avatars.is_empty();
+            circle(
+                format!("+{}", space.more),
+                palette.ink_soft,
+                palette.sunken,
+                first,
+            )
+        });
+        div().flex().items_center().children(people).children(more)
+    }
+
+    /// The current space as avatars, and the menu of every space.
+    pub(crate) fn space_switcher(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let palette = self.theme.palette;
+        let spaces = self.vm.spaces.as_ref()?;
+        let current = spaces.spaces.iter().find(|space| space.selected);
+        let name: SharedString = self
+            .texts
+            .format(
+                "space-current",
+                &[("name", Value::Text(spaces.current.clone()))],
+            )
+            .into();
+        let trigger = ui::pressable(palette, "space-trigger", name)
+            .flex()
+            .flex_none()
+            .items_center()
+            .min_h(px(size::CONTROL))
+            .px(px(space::S3))
+            .rounded(px(radius::PILL))
+            .bg(rgb(palette.surface))
+            .shadow(ui::lifted(palette))
+            .when_some(current, |this, space| this.child(self.avatars(space)))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.forms.menu_open = !this.forms.menu_open;
+                cx.notify();
+            }));
+        Some(div().flex_none().child(trigger).into_any_element())
+    }
+
+    /// The menu under the switcher, placed against the header.
+    pub(crate) fn space_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let palette = self.theme.palette;
+        let spaces = self.vm.spaces.as_ref()?;
+        if !self.forms.menu_open {
+            return None;
+        }
+        let rows = spaces.spaces.iter().map(|choice| {
+            let household = choice.id;
+            // Zero is no household's id, so it can stand for the personal one.
+            let id = ("space", household.unwrap_or(0));
+            ui::pressable(palette, id, choice.name.clone())
+                .aria_toggled(if choice.selected {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+                .flex()
+                .items_center()
+                .gap(px(space::S3))
+                .min_h(px(size::CONTROL))
+                .px(px(space::S3))
+                .rounded(px(radius::MEDIUM))
+                .when(choice.selected, |this| this.bg(rgb(palette.sunken)))
+                .child(text(tokens::BODY).flex_1().child(choice.name.clone()))
+                .child(self.avatars(choice))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.forms.menu_open = false;
+                    this.core.dispatch(Event::SelectSpace { household });
+                    cx.notify();
+                }))
+        });
+        let new = ui::pressable(palette, "space-new", self.t("space-new"))
+            .flex()
+            .items_center()
+            .gap(px(space::S3))
+            .min_h(px(size::CONTROL))
+            .px(px(space::S3))
+            .rounded(px(radius::MEDIUM))
+            .text_color(rgb(palette.ink_soft))
+            .child(ui::icon("plus", palette.ink_soft).size(px(16.)))
+            .child(text(tokens::BODY).flex_1().child(self.t("space-new")))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.forms.menu_open = false;
+                this.core.dispatch(Event::Navigate {
+                    to: Destination::Household,
+                });
+                cx.notify();
+            }));
+        let menu = div()
+            .id("space-menu")
+            .role(Role::Menu)
+            .aria_label(self.t("space-switch"))
+            .absolute()
+            .top(px(size::CONTROL + space::S2))
+            .right(px(0.))
+            .min_w(px(256.))
+            .max_w(px(352.))
+            .flex()
+            .flex_col()
+            .gap(px(space::S1))
+            .p(px(space::S2))
+            .rounded(px(radius::LARGE))
+            .border_1()
+            .border_color(rgb(palette.line))
+            .bg(rgb(palette.surface))
+            .shadow(ui::lifted(palette))
+            .occlude()
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    this.forms.menu_open = false;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.forms.menu_open = false;
+                cx.notify();
+            }))
+            .children(rows)
+            .child(div().h(px(1.)).my(px(space::S1)).bg(rgb(palette.line)))
+            .child(new);
+        Some(deferred(menu).with_priority(1).into_any_element())
     }
 
     pub(crate) fn household_page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

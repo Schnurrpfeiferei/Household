@@ -44,38 +44,119 @@ struct JoinScreen: View {
     }
 }
 
-/// The space switcher and the latest news about a membership.
-struct SpaceBar: View {
+/// The latest news about a membership.
+struct SpaceNotice: View {
     @EnvironmentObject private var store: HouseholdStore
     let spaces: SpacesView
-    let manage: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Kiesel.Space.s2) {
-            Text(store.t("space-switch")).font(Kiesel.TextStyle.label)
-            KColumnTrack {
-                ForEach(spaces.spaces, id: \.id) { space in
-                    KChoice(selected: space.selected, action: { store.send(.selectSpace(household: space.id)) }) {
-                        Text(space.name)
-                            .font(Kiesel.TextStyle.label)
-                            .padding(.horizontal, Kiesel.Space.s4)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            if manage {
-                Button(store.t("space-manage")) { store.send(.navigate(to: .household)) }
-                    .buttonStyle(KButtonStyle(kind: .outline))
-            }
-            if let notice = spaces.notice {
-                HStack(spacing: Kiesel.Space.s3) {
-                    Text(notice).font(Kiesel.TextStyle.label)
-                    Spacer()
-                    Button(store.t("action-dismiss")) { store.send(.dismissError) }
-                        .buttonStyle(KButtonStyle(kind: .quiet, small: true))
-                }
+        if let notice = spaces.notice {
+            HStack(spacing: Kiesel.Space.s3) {
+                Text(notice).font(Kiesel.TextStyle.label)
+                Spacer()
+                Button(store.t("action-dismiss")) { store.send(.dismissError) }
+                    .buttonStyle(KButtonStyle(kind: .quiet, small: true))
             }
         }
+    }
+}
+
+/// The people of a space as overlapping circles with their initials. They are
+/// decoration: whatever holds them is named after the space.
+private struct Avatars: View {
+    let space: SpaceChoice
+
+    private let tones: [(Color, Color)] = [
+        (Kiesel.recipes, Kiesel.recipesWash),
+        (Kiesel.cooking, Kiesel.cookingWash),
+        (Kiesel.money, Kiesel.moneyWash),
+        (Kiesel.home, Kiesel.homeWash),
+    ]
+
+    var body: some View {
+        HStack(spacing: -8) {
+            ForEach(Array(space.avatars.enumerated()), id: \.offset) { _, avatar in
+                let tone = tones[Int(avatar.tone) % tones.count]
+                circle(avatar.initials, ink: tone.0, wash: tone.1)
+            }
+            if space.more > 0 {
+                circle("+\(space.more)", ink: Kiesel.inkSoft, wash: Kiesel.sunken)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func circle(_ label: String, ink: Color, wash: Color) -> some View {
+        Text(verbatim: label)
+            .font(Kiesel.TextStyle.meta.weight(.bold))
+            .foregroundStyle(ink)
+            .frame(width: 32, height: 32)
+            .background(wash, in: Circle())
+            .overlay(Circle().strokeBorder(Kiesel.surface, lineWidth: 2))
+    }
+}
+
+/// The current space as avatars; a tap opens the list of every space.
+struct SpaceSwitcher: View {
+    @EnvironmentObject private var store: HouseholdStore
+    let spaces: SpacesView
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            if let current = spaces.spaces.first(where: { $0.selected }) {
+                Avatars(space: current)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, Kiesel.Space.s3)
+        .frame(minHeight: Kiesel.Size.control)
+        .background(Kiesel.surface, in: Capsule())
+        .lifted()
+        .accessibilityLabel(store.t("space-current", ["name": .text(text: spaces.current)]))
+        .popover(isPresented: $open) { list.presentationCompactAdaptation(.popover) }
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: Kiesel.Space.s1) {
+            ForEach(spaces.spaces, id: \.id) { space in
+                Button {
+                    open = false
+                    store.send(.selectSpace(household: space.id))
+                } label: {
+                    HStack(spacing: Kiesel.Space.s3) {
+                        Text(space.name).font(Kiesel.TextStyle.body)
+                        Spacer(minLength: Kiesel.Space.s3)
+                        Avatars(space: space)
+                    }
+                    .padding(.horizontal, Kiesel.Space.s3)
+                    .frame(minHeight: Kiesel.Size.control)
+                    .background(space.selected ? Kiesel.sunken : Color.clear, in: RoundedRectangle(cornerRadius: Kiesel.Radius.medium))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(space.selected ? .isSelected : [])
+            }
+            Divider()
+            Button {
+                open = false
+                store.send(.navigate(to: .household))
+            } label: {
+                HStack(spacing: Kiesel.Space.s3) {
+                    KIcon(name: "plus", size: 16)
+                    Text(store.t("space-new")).font(Kiesel.TextStyle.body)
+                    Spacer()
+                }
+                .foregroundStyle(Kiesel.inkSoft)
+                .padding(.horizontal, Kiesel.Space.s3)
+                .frame(minHeight: Kiesel.Size.control)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(Kiesel.Space.s2)
+        .frame(minWidth: 256)
+        .background(Kiesel.surface)
     }
 }
 

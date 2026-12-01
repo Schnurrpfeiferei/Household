@@ -4,6 +4,17 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +58,7 @@ import uniffi.householdcore.InvitesView
 import uniffi.householdcore.JoinStep
 import uniffi.householdcore.JoinView
 import uniffi.householdcore.MascotMove
+import uniffi.householdcore.SpaceChoice
 import uniffi.householdcore.SpacesView
 
 /** The mascot, who the invite is from and what to do about it. */
@@ -90,38 +102,106 @@ fun JoinScreen(join: JoinView, error: String?, send: (HouseholdEvent) -> Unit, m
     }
 }
 
-/** The space switcher and the latest news about a membership. */
+/** The latest news about a membership. */
 @Composable
-fun SpaceBar(spaces: SpacesView, manage: Boolean, send: (HouseholdEvent) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.s2)) {
-        KText(t("space-switch"), Type.label)
-        KColumnTrack(Modifier.fillMaxWidth().selectableGroup()) {
+fun SpaceNotice(spaces: SpacesView, send: (HouseholdEvent) -> Unit) {
+    val notice = spaces.notice ?: return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Space.s3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KText(notice, Type.label, Modifier.weight(1f))
+        KButton(t("action-dismiss"), { send(HouseholdEvent.DismissError) }, kind = ButtonKind.QUIET, small = true)
+    }
+}
+
+/** A person as a coloured circle with their initials. */
+@Composable
+private fun Avatar(initials: String, ink: Color, wash: Color, overlap: Boolean) {
+    Box(
+        Modifier
+            .padding(start = if (overlap) (-8).dp else 0.dp)
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(wash)
+            .border(2.dp, Kiesel.palette.surface, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        KText(initials, Type.meta, color = ink)
+    }
+}
+
+/** The people of a space as overlapping circles. Decoration: whatever holds
+ * them is named after the space. */
+@Composable
+private fun Avatars(space: SpaceChoice, modifier: Modifier = Modifier) {
+    val palette = Kiesel.palette
+    val tones = listOf(
+        palette.recipes to palette.recipesWash,
+        palette.cooking to palette.cookingWash,
+        palette.money to palette.moneyWash,
+        palette.home to palette.homeWash,
+    )
+    Row(modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+        space.avatars.forEachIndexed { index, avatar ->
+            val (ink, wash) = tones[avatar.tone.toInt() % tones.size]
+            Avatar(avatar.initials, ink, wash, overlap = index > 0)
+        }
+        if (space.more > 0u) {
+            Avatar("+${space.more}", palette.inkSoft, palette.sunken, overlap = space.avatars.isNotEmpty())
+        }
+    }
+}
+
+/** The current space as avatars; a tap opens the menu of every space. */
+@Composable
+fun SpaceSwitcher(spaces: SpacesView, send: (HouseholdEvent) -> Unit) {
+    val palette = Kiesel.palette
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(percent = 50)
+    val name = t("space-current", "name" to spaces.current)
+    Box {
+        Box(
+            Modifier
+                .heightIn(min = Size.control)
+                .shadow(6.dp, shape, ambientColor = palette.shadow, spotColor = palette.shadow)
+                .background(palette.surface, shape)
+                .pressable(shape) { open = true }
+                .semantics { contentDescription = name }
+                .padding(horizontal = Space.s3),
+            contentAlignment = Alignment.Center,
+        ) {
+            spaces.spaces.firstOrNull { it.selected }?.let { Avatars(it) }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = palette.surface) {
             for (space in spaces.spaces) {
-                KChoice(space.selected, { send(HouseholdEvent.SelectSpace(space.id)) }, Modifier.fillMaxWidth()) {
-                    KText(space.name, Type.label, Modifier.padding(horizontal = Space.s4), it)
-                }
-            }
-        }
-        if (manage) {
-            KButton(
-                t("space-manage"),
-                { send(HouseholdEvent.Navigate(uniffi.householdcore.Destination.HOUSEHOLD)) },
-                kind = ButtonKind.OUTLINE,
-            )
-        }
-        spaces.notice?.let { notice ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.s3),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                KText(notice, Type.label, Modifier.weight(1f))
-                KButton(
-                    t("action-dismiss"),
-                    { send(HouseholdEvent.DismissError) },
-                    kind = ButtonKind.QUIET,
-                    small = true,
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            KText(space.name, Type.body, Modifier.weight(1f, fill = false).padding(end = Space.s3))
+                            Avatars(space)
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        send(HouseholdEvent.SelectSpace(space.id))
+                    },
+                    modifier = Modifier.semantics { selected = space.selected },
                 )
             }
+            HorizontalDivider(color = palette.line)
+            DropdownMenuItem(
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+                        KIcon(IconPath.plus, palette.inkSoft, size = 16.dp)
+                        KText(t("space-new"), Type.body, color = palette.inkSoft)
+                    }
+                },
+                onClick = {
+                    open = false
+                    send(HouseholdEvent.Navigate(uniffi.householdcore.Destination.HOUSEHOLD))
+                },
+            )
         }
     }
 }

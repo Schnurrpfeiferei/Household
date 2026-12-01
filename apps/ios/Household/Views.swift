@@ -193,7 +193,7 @@ private struct ShellView: View {
                     .padding(.bottom, Kiesel.Space.s4)
                 ForEach(areas) { entry($0) }
                 Spacer().frame(height: Kiesel.Space.s5)
-                entry(Area(to: .household, icon: "household", key: "screen-household"))
+
                 entry(Area(to: .profile, icon: "profile", key: "screen-profile"))
                 entry(Area(to: .settings, icon: "settings", key: "screen-settings"))
             }
@@ -241,8 +241,8 @@ private struct ScreenView: View {
         VStack(alignment: .leading, spacing: Kiesel.Space.s4) {
             header
             ErrorLine(error: snapshot.error)
-            if let spaces = snapshot.spaces, showsSpaces {
-                SpaceBar(spaces: spaces, manage: snapshot.destination != .household)
+            if let spaces = snapshot.spaces {
+                SpaceNotice(spaces: spaces)
             }
             screen
         }
@@ -250,9 +250,6 @@ private struct ScreenView: View {
         .frame(maxWidth: Kiesel.Size.column)
     }
 
-    private var showsSpaces: Bool {
-        ![Destination.settings, .profile, .components].contains(snapshot.destination)
-    }
 
     private var header: some View {
         let destination = snapshot.destination
@@ -269,10 +266,10 @@ private struct ScreenView: View {
                     : Kiesel.TextStyle.title)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
+            if let spaces = snapshot.spaces {
+                SpaceSwitcher(spaces: spaces)
+            }
             if phone {
-                KIconButton(icon: "household", label: store.t("screen-household")) {
-                    store.send(.navigate(to: .household))
-                }
                 KIconButton(icon: "profile", label: store.t("screen-profile")) {
                     store.send(.navigate(to: .profile))
                 }
@@ -338,6 +335,12 @@ private struct SettingsView: View {
     ]
 
     var body: some View {
+        KCard {
+            Text(store.t("screen-household")).font(Kiesel.TextStyle.label)
+            Text(store.t("settings-households-note")).metaStyle()
+            Button(store.t("settings-households-open")) { store.send(.navigate(to: .household)) }
+                .buttonStyle(KButtonStyle(kind: .outline))
+        }
         KCard {
             Text(store.t("settings-appearance")).font(Kiesel.TextStyle.label)
             KTrack {

@@ -338,7 +338,6 @@ screen-household = Household
 space-switch = Space
 space-personal = Personal
 space-loading = Loading…
-space-manage = Manage households
 space-new = New household or join with a link
 space-current = Space: { $name }
 household-create-title = New household

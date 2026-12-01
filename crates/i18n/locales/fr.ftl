@@ -324,7 +324,6 @@ screen-household = Foyer
 space-switch = Espace
 space-personal = Personnel
 space-loading = Chargement…
-space-manage = Gérer les foyers
 space-new = Nouveau foyer ou rejoindre avec un lien
 space-current = Espace : { $name }
 household-create-title = Nouveau foyer
