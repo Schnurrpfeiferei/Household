@@ -368,3 +368,42 @@ join-decline = Rifiuta
 join-open-app = Apri nell’app
 join-joining = Ingresso in corso…
 join-unchecked = Non è stato possibile controllare l’invito. Apri di nuovo il link per riprovare.
+
+## Attività
+tasks-someone = Qualcuno
+# $title è il titolo dell’attività.
+tasks-complete = Segna «{ $title }» come fatta
+tasks-reopen = Segna «{ $title }» come non fatta
+tasks-sync-offline = Sei offline. Le modifiche vengono salvate su questo dispositivo.
+# $count è un numero intero di modifiche.
+tasks-sync-offline-waiting = { $count ->
+    [one] Sei offline. { $count } modifica verrà inviata quando tornerai online.
+   *[other] Sei offline. { $count } modifiche verranno inviate quando tornerai online.
+}
+tasks-sync-waiting = { $count ->
+    [one] Invio di { $count } modifica…
+   *[other] Invio di { $count } modifiche…
+}
+error-task-refused = Il server non ha accettato una modifica a un’attività, che è stata scartata. { $reason }
+error-task-title = Un’attività ha bisogno di un titolo da 1 a 200 caratteri.
+error-task-note = Una nota può avere fino a 2000 caratteri.
+error-task-due = Il giorno di scadenza non è una data.
+error-task-assignee = Solo un membro della famiglia può ricevere un’attività, e un’attività personale non ha nessuno a cui assegnarla.
+tasks-add-heading = Nuova attività
+tasks-field-title = Titolo
+tasks-field-note = Nota
+tasks-field-due = Giorno di scadenza
+tasks-due-hint = Scrivi il giorno così: 2026-12-24
+tasks-field-assignee = Assegnata a
+tasks-assignee-nobody = Nessuno
+tasks-add = Aggiungi attività
+# $date è un giorno, scritto secondo la regione.
+tasks-due = Scade { $date }
+# $name è il nome utente di una persona.
+tasks-for = Per { $name }
+tasks-overdue = In ritardo
+tasks-waiting = Non ancora inviata
+tasks-empty-home-title = Ancora nessuna attività qui
+tasks-empty-home-note = Aggiungi la prima qui sopra. Funziona anche senza connessione.
+tasks-empty-today-title = Niente in scadenza oggi
+tasks-empty-today-note = Qui compaiono le attività aperte in scadenza oggi o prima, di tutti i tuoi spazi.

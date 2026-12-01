@@ -8,6 +8,7 @@ pub mod error;
 pub mod household;
 pub mod profile;
 pub mod rest;
+pub mod task;
 pub mod types;
 pub mod ws;
 

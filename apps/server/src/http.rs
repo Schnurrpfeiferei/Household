@@ -7,7 +7,7 @@ use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use protocol::household::{
     self, CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
@@ -19,6 +19,7 @@ use protocol::rest::{
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest, ServerSettings,
 };
+use protocol::task::{self, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse};
 use protocol::{ApiError, ChannelId, ErrorCode, UserId};
 use server_core::{InviteProblem, ServiceError, StoreError};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -50,6 +51,8 @@ pub(crate) fn router(state: AppState) -> Router {
             household::HOUSEHOLDS_PATH,
             get(households).post(create_household),
         )
+        .route(task::TASKS_PATH, get(tasks).post(create_task))
+        .route("/api/tasks/{task}", put(set_task_done))
         .route(household::INVITE_ACCEPT_PATH, post(accept_household_invite))
         .route("/api/households/{household}", get(read_household))
         .route(
@@ -142,6 +145,8 @@ impl IntoResponse for Failure {
             | ServiceError::WeakPassword
             | ServiceError::InvalidHandle
             | ServiceError::InvalidName
+            | ServiceError::NoteTooLong
+            | ServiceError::InvalidDueDay
             | ServiceError::InvalidBirthday
             | ServiceError::BirthdayInFuture
             | ServiceError::InvalidSetting
@@ -160,9 +165,11 @@ impl IntoResponse for Failure {
                 StoreError::NoSuchInvite
                 | StoreError::NoSuchHousehold
                 | StoreError::NoSuchMember
+                | StoreError::NoSuchTask
                 | StoreError::Invite(InviteProblem::Unknown),
             ) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
+            ServiceError::Store(StoreError::InvalidAssignee) => StatusCode::BAD_REQUEST,
             ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
             ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
@@ -573,4 +580,35 @@ async fn history(
     Query(query): Query<HistoryQuery>,
 ) -> Result<Json<HistoryResponse>, Failure> {
     Ok(Json(state.chat.history(ChannelId(channel), query).await?))
+}
+
+async fn tasks(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    query: Result<Query<TasksQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<TasksResponse>, Failure> {
+    let Query(TasksQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(state.chat.tasks(&token, since).await?))
+}
+
+async fn create_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateTask>, JsonRejection>,
+) -> Result<Json<Task>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.create_task(&token, request).await?))
+}
+
+async fn set_task_done(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<SetTaskDone>, JsonRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state.chat.set_task_done(&token, id, request.done).await?,
+    ))
 }

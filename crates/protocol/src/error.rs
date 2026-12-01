@@ -42,6 +42,13 @@ pub enum ErrorCode {
     OwnerMustStay,
     /// Only an owner of the household may do that.
     NotOwner,
+    /// An assignee who is not a member of the task's household, or any
+    /// assignee on a personal task.
+    InvalidAssignee,
+    /// Not a date.
+    InvalidDueDay,
+    /// A task note that is too long.
+    NoteTooLong,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

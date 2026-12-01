@@ -11,6 +11,7 @@ use protocol::rest::{
     CreatedInvite, DEFAULT_INVITE_DAYS, HistoryQuery, HistoryResponse, InvitesResponse,
     LoginResponse, MAX_INVITE_DAYS, ServerSettings,
 };
+use protocol::task::{MAX_TASK_NOTE_CHARS, Task};
 use protocol::{
     Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS,
     MAX_PAGE_SIZE, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, Sequenced, User, UserId, Uuid,
@@ -87,6 +88,10 @@ pub enum ServiceError {
     NotAnImage,
     #[error("the request could not be read")]
     BadRequest,
+    #[error("the task note is longer than {MAX_TASK_NOTE_CHARS} characters")]
+    NoteTooLong,
+    #[error("that is not a day")]
+    InvalidDueDay,
     #[error("the message is empty")]
     EmptyMessage,
     #[error("the message is longer than {MAX_MESSAGE_CHARS} characters")]
@@ -116,6 +121,10 @@ impl ServiceError {
             ) => ErrorCode::NotFound,
             Self::Store(StoreError::NotOwner) => ErrorCode::NotOwner,
             Self::Store(StoreError::OwnerMustStay) => ErrorCode::OwnerMustStay,
+            Self::Store(StoreError::NoSuchTask) => ErrorCode::NotFound,
+            Self::Store(StoreError::InvalidAssignee) => ErrorCode::InvalidAssignee,
+            Self::NoteTooLong => ErrorCode::NoteTooLong,
+            Self::InvalidDueDay => ErrorCode::InvalidDueDay,
             Self::Store(StoreError::Invite(problem)) => match problem {
                 InviteProblem::Unknown => ErrorCode::InviteUnknown,
                 InviteProblem::Used => ErrorCode::InviteUsed,
@@ -145,6 +154,7 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 type Result<T> = std::result::Result<T, ServiceError>;
 
 mod household;
+mod task;
 
 /// When an invite created at `now` and meant to work for `valid_days` stops
 /// working.
@@ -165,12 +175,22 @@ pub struct Subscription {
     pub replay: Option<Vec<Sequenced>>,
     /// Every event after `head`, in order.
     pub live: broadcast::Receiver<Arc<Sequenced>>,
+    /// Every task change after subscribing, for whoever is in its audience.
+    pub tasks: broadcast::Receiver<Arc<TaskEvent>>,
+}
+
+/// A task change and who is to hear of it.
+#[derive(Debug)]
+pub struct TaskEvent {
+    pub task: Task,
+    pub audience: Vec<UserId>,
 }
 
 struct Inner {
     store: Arc<dyn Store>,
     config: ServiceConfig,
     events: broadcast::Sender<Arc<Sequenced>>,
+    task_events: broadcast::Sender<Arc<TaskEvent>>,
     /// Highest sequence number broadcast. Holding the lock serialises
     /// publishing, so subscribers see events in order.
     published: Mutex<u64>,
@@ -264,6 +284,7 @@ impl HouseholdService {
     pub async fn new(store: Arc<dyn Store>, config: ServiceConfig) -> Result<Self> {
         let head = store.head().await?;
         let (events, _) = broadcast::channel(config.fanout_capacity);
+        let (task_events, _) = broadcast::channel(config.fanout_capacity);
         Ok(Self {
             inner: Arc::new(Inner {
                 sends: RateLimiter::new(config.send_limit),
@@ -274,6 +295,7 @@ impl HouseholdService {
                 store,
                 config,
                 events,
+                task_events,
                 published: Mutex::new(head),
             }),
         })
@@ -553,6 +575,7 @@ impl HouseholdService {
         let published = self.inner.published.lock().await;
         let head = *published;
         let live = self.inner.events.subscribe();
+        let tasks = self.inner.task_events.subscribe();
         let limit = self.inner.config.replay_limit;
         let replay = match resume_from {
             Some(from) if from <= head && head - from <= u64::from(limit) => {
@@ -562,7 +585,12 @@ impl HouseholdService {
             }
             _ => None,
         };
-        Ok(Subscription { head, replay, live })
+        Ok(Subscription {
+            head,
+            replay,
+            live,
+            tasks,
+        })
     }
 
     /// Whether the store answers.

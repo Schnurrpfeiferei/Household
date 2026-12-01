@@ -1189,3 +1189,155 @@ async fn invite_endpoints_answer_only_whom_they_should() {
     assert!(unknown.body.contains("invite_unknown"));
     server.stop().await;
 }
+
+async fn call(
+    server: &TestServer,
+    method: Method,
+    path: &str,
+    bearer: &str,
+    body: Option<String>,
+) -> platform::HttpResponse {
+    NativeHttp::new()
+        .unwrap()
+        .send(HttpRequest {
+            method,
+            url: format!("{}{path}", server.url),
+            bearer: Some(bearer.to_owned()),
+            json_body: body,
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
+    use protocol::task::{self, CreateTask, SetTaskDone, Task, TaskSpace, TasksResponse};
+    let server = TestServer::start().await;
+    let ada = login(&server, "ada").await;
+    let bob = login(&server, "bob").await;
+    let eve = login(&server, "eve").await;
+    let body = serde_json::to_string(&household::CreateHouseholdRequest {
+        name: "Maple".into(),
+    })
+    .unwrap();
+    let home: Household = serde_json::from_str(
+        &post(&server, household::HOUSEHOLDS_PATH, Some(&ada), &body)
+            .await
+            .body,
+    )
+    .unwrap();
+    let invite: CreatedInvite = serde_json::from_str(
+        &post(&server, &household::invites_path(home.id), Some(&ada), "{}")
+            .await
+            .body,
+    )
+    .unwrap();
+    let accept = serde_json::to_string(&HouseholdInviteRequest {
+        token: invite.token,
+    })
+    .unwrap();
+    let joined = post(&server, household::INVITE_ACCEPT_PATH, Some(&bob), &accept).await;
+    assert_eq!(joined.status, 200);
+
+    // Bob and Eve listen.
+    let mut sockets = Vec::new();
+    for token in [&bob, &eve] {
+        let mut socket = open(&server).await;
+        write(&mut socket, hello(token, PROTOCOL_VERSION)).await;
+        assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
+        sockets.push(socket);
+    }
+    let mut eve_socket = sockets.pop().unwrap();
+    let mut bob_socket = sockets.pop().unwrap();
+
+    let new = CreateTask {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Household(home.id),
+        title: "Water the plants".into(),
+        note: None,
+        due: None,
+        assignee: None,
+    };
+    let body = serde_json::to_string(&new).unwrap();
+    // The reply is lost, so the device sends the same request again.
+    let first = post(&server, task::TASKS_PATH, Some(&ada), &body).await;
+    let retry = post(&server, task::TASKS_PATH, Some(&ada), &body).await;
+    assert_eq!((first.status, retry.status), (200, 200));
+    let made: Task = serde_json::from_str(&first.body).unwrap();
+    assert_eq!(serde_json::from_str::<Task>(&retry.body).unwrap(), made);
+
+    let ServerMsg::TaskChanged { task } = read(&mut bob_socket).await else {
+        panic!("expected the task");
+    };
+    assert_eq!(task, made);
+    // Exactly one announcement, and none to someone outside the household.
+    let ping = r#"{"type":"ping"}"#.to_owned();
+    write(&mut bob_socket, ping.clone()).await;
+    assert_eq!(read(&mut bob_socket).await, ServerMsg::Pong);
+    write(&mut eve_socket, ping).await;
+    assert_eq!(read(&mut eve_socket).await, ServerMsg::Pong);
+
+    // Bob ticks it; Ada's list from her last version shows it.
+    let tick = serde_json::to_string(&SetTaskDone { done: true }).unwrap();
+    let path = task::task_path(made.id);
+    let ticked = call(&server, Method::Put, &path, &bob, Some(tick.clone())).await;
+    assert_eq!(ticked.status, 200);
+    let list = call(
+        &server,
+        Method::Get,
+        &task::tasks_since_path(made.version),
+        &ada,
+        None,
+    )
+    .await;
+    let list: TasksResponse = serde_json::from_str(&list.body).unwrap();
+    assert_eq!(list.tasks.len(), 1);
+    assert!(list.tasks[0].done && list.tasks[0].version > made.version);
+    assert_eq!(list.head, list.tasks[0].version);
+
+    // Eve cannot tell the task exists.
+    assert_eq!(
+        call(&server, Method::Put, &path, &eve, Some(tick))
+            .await
+            .status,
+        404
+    );
+    let theirs = call(&server, Method::Get, task::TASKS_PATH, &eve, None).await;
+    assert!(
+        serde_json::from_str::<TasksResponse>(&theirs.body)
+            .unwrap()
+            .tasks
+            .is_empty()
+    );
+    let outside = serde_json::to_string(&CreateTask {
+        key: Uuid::new_v4(),
+        ..new.clone()
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, task::TASKS_PATH, Some(&eve), &outside)
+            .await
+            .status,
+        404
+    );
+    // A person who is no member cannot be assigned.
+    let bad = serde_json::to_string(&CreateTask {
+        key: Uuid::new_v4(),
+        assignee: Some(protocol::UserId(9999)),
+        ..new
+    })
+    .unwrap();
+    let refused = post(&server, task::TASKS_PATH, Some(&ada), &bad).await;
+    assert_eq!(refused.status, 400);
+    assert_eq!(
+        serde_json::from_str::<protocol::ApiError>(&refused.body)
+            .unwrap()
+            .code,
+        ErrorCode::InvalidAssignee
+    );
+    assert_eq!(
+        post(&server, task::TASKS_PATH, None, &body).await.status,
+        401
+    );
+    server.stop().await;
+}

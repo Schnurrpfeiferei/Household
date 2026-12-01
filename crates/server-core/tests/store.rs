@@ -9,6 +9,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use protocol::household::{Household, Role};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
+use protocol::task::{CreateTask, TaskSpace};
 use protocol::{ChannelId, ErrorCode, Uuid};
 use server_core::{
     HouseholdService, InviteProblem, MemoryStore, ServiceConfig, ServiceError, Store, StoreError,
@@ -537,6 +538,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
 
     invites(&chat, &store, &ada.token).await;
     households(&chat, &store, &ada.token).await;
+    tasks(&chat, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -560,6 +562,169 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     );
     assert!(restarted.subscribe(Some(2)).await.unwrap().replay.is_none());
     assert_eq!(restarted.authenticate(&ada.token).await.unwrap(), ada.user);
+}
+
+fn new_task(space: TaskSpace, title: &str) -> CreateTask {
+    CreateTask {
+        key: Uuid::new_v4(),
+        space,
+        title: title.into(),
+        note: None,
+        due: None,
+        assignee: None,
+    }
+}
+
+/// What every store does with tasks. Registration is open on entry.
+async fn tasks(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("tasks-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Tasks Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.tasks(ada, 0).await.unwrap().head;
+
+    // The server assigns the id; a repeated key changes nothing.
+    let first = new_task(TaskSpace::Personal, "  Pay rent ");
+    let made = chat.create_task(ada, first.clone()).await.unwrap();
+    assert_eq!(made.title, "Pay rent");
+    assert!(made.version > before && !made.done);
+    let again = chat.create_task(ada, first.clone()).await.unwrap();
+    assert_eq!(again, made);
+    assert_eq!(
+        chat.tasks(ada, before).await.unwrap().tasks,
+        std::slice::from_ref(&made)
+    );
+    // The same key from someone else is a task of their own.
+    let theirs = chat.create_task(ev, first).await.unwrap();
+    assert_ne!(theirs.id, made.id);
+
+    // Personal tasks are the owner's alone, and nobody else can tell they exist.
+    assert!(chat.tasks(bo, before).await.unwrap().tasks.is_empty());
+    for token in [bo, ev] {
+        assert!(matches!(
+            chat.set_task_done(token, made.id, true).await,
+            Err(ServiceError::Store(StoreError::NoSuchTask))
+        ));
+    }
+    assert!(matches!(
+        chat.set_task_done(ada, made.id + 1000, true).await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+
+    // Ticking is idempotent and later changes win.
+    let done = chat.set_task_done(ada, made.id, true).await.unwrap();
+    assert!(done.done && done.version > made.version);
+    let repeat = chat.set_task_done(ada, made.id, true).await.unwrap();
+    assert_eq!(repeat, done);
+    let reopened = chat.set_task_done(ada, made.id, false).await.unwrap();
+    assert!(!reopened.done && reopened.version > done.version);
+    let since = chat.tasks(ada, made.version).await.unwrap();
+    assert_eq!(since.tasks, [reopened]);
+
+    // A household's members all see and change its tasks; others do not.
+    let mut chore = new_task(space, "Water the plants");
+    chore.assignee = Some(bob.user.id);
+    chore.due = Some("2026-12-24".into());
+    chore.note = Some(" every other day ".into());
+    let shared = chat.create_task(ada, chore).await.unwrap();
+    assert_eq!(shared.assignee, Some(bob.user.id));
+    assert_eq!(shared.note.as_deref(), Some("every other day"));
+    assert_eq!(
+        chat.tasks(bo, before).await.unwrap().tasks,
+        std::slice::from_ref(&shared)
+    );
+    assert!(
+        chat.tasks(ev, shared.version - 1)
+            .await
+            .unwrap()
+            .tasks
+            .iter()
+            .all(|t| t.id != shared.id)
+    );
+    assert!(chat.set_task_done(bo, shared.id, true).await.unwrap().done);
+    assert!(matches!(
+        chat.set_task_done(ev, shared.id, true).await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+    assert!(matches!(
+        chat.create_task(ev, new_task(space, "Sneak in")).await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // An assignee must be a member; personal tasks have none.
+    let mut bad = new_task(space, "Cook");
+    bad.assignee = Some(eve.user.id);
+    assert!(matches!(
+        chat.create_task(ada, bad).await,
+        Err(ServiceError::Store(StoreError::InvalidAssignee))
+    ));
+    let mut bad = new_task(TaskSpace::Personal, "Cook");
+    bad.assignee = Some(bob.user.id);
+    assert!(matches!(
+        chat.create_task(ada, bad).await,
+        Err(ServiceError::Store(StoreError::InvalidAssignee))
+    ));
+
+    // Leaving takes the household's tasks out of sight.
+    chat.remove_member(bo, home.id, bob.user.id).await.unwrap();
+    assert!(
+        chat.tasks(bo, 0)
+            .await
+            .unwrap()
+            .tasks
+            .iter()
+            .all(|t| t.id != shared.id)
+    );
+
+    // Bad input.
+    let long = "x".repeat(201);
+    for title in ["", "  ", long.as_str(), "a\nb"] {
+        assert!(matches!(
+            chat.create_task(ada, new_task(TaskSpace::Personal, title))
+                .await,
+            Err(ServiceError::InvalidName)
+        ));
+    }
+    for due in [
+        "tomorrow",
+        "2026-13-01",
+        "2026-02-30",
+        "+2026-01-02",
+        "2026-1-2",
+        "",
+    ] {
+        let mut bad = new_task(TaskSpace::Personal, "x");
+        bad.due = Some(due.into());
+        assert!(
+            matches!(
+                chat.create_task(ada, bad).await,
+                Err(ServiceError::InvalidDueDay)
+            ),
+            "{due}"
+        );
+    }
+    let mut bad = new_task(TaskSpace::Personal, "x");
+    bad.note = Some("n".repeat(2001));
+    assert!(matches!(
+        chat.create_task(ada, bad).await,
+        Err(ServiceError::NoteTooLong)
+    ));
+    assert!(matches!(
+        chat.create_task("nope", new_task(TaskSpace::Personal, "x"))
+            .await,
+        Err(ServiceError::Unauthorized)
+    ));
 }
 
 fn handle(value: &str) -> ProfileUpdate {

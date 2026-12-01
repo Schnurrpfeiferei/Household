@@ -368,3 +368,42 @@ join-decline = Rechazar
 join-open-app = Abrir en la aplicación
 join-joining = Uniéndote…
 join-unchecked = No se pudo comprobar la invitación. Abre el enlace de nuevo para reintentarlo.
+
+## Tareas
+tasks-someone = Alguien
+# $title es el título de la tarea.
+tasks-complete = Marcar «{ $title }» como hecha
+tasks-reopen = Marcar «{ $title }» como no hecha
+tasks-sync-offline = Estás sin conexión. Los cambios se guardan en este dispositivo.
+# $count es un número entero de cambios.
+tasks-sync-offline-waiting = { $count ->
+    [one] Estás sin conexión. { $count } cambio se enviará cuando vuelvas a tener conexión.
+   *[other] Estás sin conexión. { $count } cambios se enviarán cuando vuelvas a tener conexión.
+}
+tasks-sync-waiting = { $count ->
+    [one] Enviando { $count } cambio…
+   *[other] Enviando { $count } cambios…
+}
+error-task-refused = El servidor no aceptó un cambio en una tarea, así que se descartó. { $reason }
+error-task-title = Una tarea necesita un título de 1 a 200 caracteres.
+error-task-note = Una nota puede tener hasta 2000 caracteres.
+error-task-due = El día de vencimiento no es una fecha.
+error-task-assignee = Solo un miembro del hogar puede recibir una tarea, y una tarea personal no tiene a quién asignarse.
+tasks-add-heading = Nueva tarea
+tasks-field-title = Título
+tasks-field-note = Nota
+tasks-field-due = Día de vencimiento
+tasks-due-hint = Escribe el día así: 2026-12-24
+tasks-field-assignee = Asignada a
+tasks-assignee-nobody = Nadie
+tasks-add = Añadir tarea
+# $date es un día, escrito según la región.
+tasks-due = Vence { $date }
+# $name es el alias de una persona.
+tasks-for = Para { $name }
+tasks-overdue = Vencida
+tasks-waiting = Aún sin enviar
+tasks-empty-home-title = Aún no hay tareas aquí
+tasks-empty-home-note = Añade la primera arriba. Funciona sin conexión.
+tasks-empty-today-title = Nada vence hoy
+tasks-empty-today-note = Aquí aparecen las tareas abiertas que vencen hoy o antes, de todos tus espacios.

@@ -150,3 +150,50 @@ fn invite_shapes() {
         json!("invite_expired")
     );
 }
+
+#[test]
+fn task_shapes() {
+    use protocol::task::{CreateTask, Task, TaskSpace, TasksQuery};
+    // Empty optional fields are left out, and a space names its household.
+    let task = Task {
+        id: 3,
+        space: TaskSpace::Household(7),
+        title: "Water".into(),
+        note: None,
+        due: Some("2026-12-24".into()),
+        assignee: None,
+        done: false,
+        version: 9,
+    };
+    let wire = serde_json::to_value(&task).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 3, "space": {"kind": "household", "id": 7}, "title": "Water",
+               "due": "2026-12-24", "done": false, "version": 9})
+    );
+    assert_eq!(serde_json::from_value::<Task>(wire).unwrap(), task);
+    assert_eq!(
+        serde_json::to_value(TaskSpace::Personal).unwrap(),
+        json!({"kind": "personal"})
+    );
+    // A create without optional fields is understood.
+    let key = "8d0c8f0e-6a58-4f4c-a0a6-0a1b2c3d4e5f";
+    let create: CreateTask =
+        serde_json::from_value(json!({"key": key, "space": {"kind": "personal"}, "title": "x"}))
+            .unwrap();
+    assert_eq!(
+        (create.note, create.due, create.assignee),
+        (None, None, None)
+    );
+    // No query asks for everything.
+    assert_eq!(
+        serde_json::from_value::<TasksQuery>(json!({}))
+            .unwrap()
+            .since,
+        0
+    );
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InvalidAssignee).unwrap(),
+        json!("invalid_assignee")
+    );
+}

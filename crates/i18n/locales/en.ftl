@@ -382,3 +382,42 @@ join-decline = Decline
 join-open-app = Open in the app
 join-joining = Joining…
 join-unchecked = The invite could not be checked. Open the link again to retry.
+
+## To-do tasks
+tasks-someone = Someone
+# $title is the task's title.
+tasks-complete = Mark “{ $title }” as done
+tasks-reopen = Mark “{ $title }” as not done
+tasks-sync-offline = You are offline. Changes are saved on this device.
+# $count is a whole number of changes.
+tasks-sync-offline-waiting = { $count ->
+    [one] You are offline. { $count } change will be sent when you are back online.
+   *[other] You are offline. { $count } changes will be sent when you are back online.
+}
+tasks-sync-waiting = { $count ->
+    [one] Sending { $count } change…
+   *[other] Sending { $count } changes…
+}
+error-task-refused = The server did not accept a change to a task, so it was dropped. { $reason }
+error-task-title = A task needs a title of 1 to 200 characters.
+error-task-note = A note can have up to 2000 characters.
+error-task-due = The due day is not a date.
+error-task-assignee = Only a member of the household can be given a task, and a personal task has no one to give it to.
+tasks-add-heading = New task
+tasks-field-title = Title
+tasks-field-note = Note
+tasks-field-due = Due day
+tasks-due-hint = Write the day like 2026-12-24
+tasks-field-assignee = Assigned to
+tasks-assignee-nobody = Nobody
+tasks-add = Add task
+# $date is a day, written for the locale.
+tasks-due = Due { $date }
+# $name is a person's handle.
+tasks-for = For { $name }
+tasks-overdue = Overdue
+tasks-waiting = Not sent yet
+tasks-empty-home-title = No tasks here yet
+tasks-empty-home-note = Add the first one above. It works without a connection.
+tasks-empty-today-title = Nothing due today
+tasks-empty-today-note = Open tasks due today or earlier, from all your spaces, show up here.

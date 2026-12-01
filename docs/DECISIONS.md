@@ -50,7 +50,9 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     retry and discard, paging, foreground and background.
 14. Message cache and unsent messages live **in memory only**. Restarting an
     app resyncs, and loses messages that were never confirmed. Offline-first
-    sync is a non-goal.
+    sync is a non-goal. **Replaced for tasks by 89 to 94**, which keep data on
+    the device and sync it; the chat stand-in still follows this one until it
+    is removed.
 15. Reconnect uses exponential backoff with jitter (0.5 s doubling to 30 s).
     A ping every 20 s, with a 45 s silence limit, detects dead sockets and
     hung connection attempts.
@@ -331,3 +333,60 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     `Household` carries its members on the list too, additive like the rest.
 88. **Managing households lives in Settings**, with a link from the menu, rather
     than as a page of its own in the sidebar.
+
+## To-do tasks and offline use
+
+89. **The server assigns every task id.** The ticket let devices choose ids; the
+    operator asked for ids from the server (2026-12-01). A device that creates a
+    task offline has no id, so each create carries a `key`, a random value that
+    only makes a retry safe: the server remembers it per account and answers a
+    repeated key with the task it made, creating nothing. Keys are never an
+    identity and are scoped to the account, so nobody can collide with or learn
+    another person's key. Nothing needs the "refuse an id owned by someone else"
+    rule: a key of someone else's is simply a new task, and a task id of one's
+    own that one cannot see answers 404 like a task that does not exist.
+90. **Shared rules live in `protocol` as constants** (`MAX_TASK_TITLE_CHARS`,
+    `MAX_TASK_NOTE_CHARS`, the path functions, the wire types), because
+    `protocol` may depend only on `serde` and `uuid`. The checks that use them
+    (trimming, a title of 1 to 200 characters, a note of up to 2000, a due day
+    that is a real `YYYY-MM-DD` date, an assignee who is a household member) are
+    written twice: in `server-core`, which decides, and in the core, which only
+    spares a person from queuing what the server is sure to refuse. A mismatch
+    can therefore only make the core too strict or too lax, never grant
+    anything.
+91. **Last change to reach the server wins.** Every create or tick takes the next
+    task *version* from a row that the transaction locks, so versions follow
+    commit order and "everything after version N" cannot miss a change that
+    committed late. A client holds a task only if its version is newer than the
+    one it has. Ticking a task to the state it is already in changes nothing and
+    announces nothing, so a retry is harmless too. The queue is sent in order, so
+    a person's own changes reach the server in the order they were made.
+92. **How a device syncs.** `GET /api/tasks?since=N` returns what changed after
+    version N together with the head, which is read first so that a task
+    committed meanwhile is not skipped. A device fetches after every handshake
+    and after joining a household (from 0, as the new household's tasks are
+    older than its position), and `ServerMsg::TaskChanged` delivers changes to
+    everyone who can see the task while connected. Whoever is a member when a
+    change is made hears of it; one who leaves has the household's tasks
+    dropped when the household list next shows it. `ServerMsg::TaskChanged` and
+    the new error codes are additive, so the protocol version stays 2.
+93. **The device keeps its tasks and queue as JSON under one storage key**,
+    `tasks`, with the signed-in account's id. A restart reads it before any
+    network, so tasks show and can be changed while offline. It is kept when a
+    session expires, so that unsent changes are not lost, dropped when someone
+    signs out on purpose, and discarded when another account signs in. A queued
+    change is sent one at a time; a network error, a 5xx, 408 or 429 is tried
+    again at the next 20 second tick (the create key makes that safe), and any
+    other refusal drops that change with a message. A tick on a task whose
+    create was refused is dropped with it. Rows carry an opaque id, the key for
+    a task not yet known to the server, so a task keeps working through the
+    moment the server gives it its own id.
+94. **Offline is "the socket is down, or the last request did not get through"**,
+    so it shows within one request instead of after the 45 second silence limit.
+    The notice says how many changes wait.
+95. **Tasks live on Home (the current space) and Today (every space).** Open
+    tasks come first, by due day with the undated last, then done ones. Today
+    lists open tasks due today or earlier, where "today" is the device's own day.
+    A task due before today and not done is marked overdue in words as well as
+    colour. A household's tasks can go to one of its members; a personal task
+    has none. An assignee who later leaves still shows, as "Someone".

@@ -123,6 +123,26 @@ pub enum Event {
     },
     /// Put away the household link just created.
     DismissHouseholdInviteLink,
+    /// Add a task to the current space. Works without a connection; the task
+    /// is sent when there is one. A task that cannot be made is reported in
+    /// [`ViewModel::error`](crate::ViewModel).
+    AddTask {
+        title: String,
+        #[serde(default)]
+        note: Option<String>,
+        /// `YYYY-MM-DD`.
+        #[serde(default)]
+        due: Option<String>,
+        /// A member of the current household. Never for a personal task.
+        #[serde(default)]
+        assignee: Option<UserId>,
+    },
+    /// Tick a task off, or back to open. `id` is a
+    /// [`TaskRow::id`](crate::TaskRow).
+    SetTaskDone {
+        id: String,
+        done: bool,
+    },
     SetAppearance {
         appearance: Appearance,
     },

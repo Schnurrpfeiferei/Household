@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use protocol::household::{Household, HouseholdDetails};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
+use protocol::task::{CreateTask, Task, TasksResponse};
 use protocol::{Channel, ChannelId, Sequenced, User, UserId, Uuid};
 
 /// Channels every new database starts with. `migrations/` seeds the same ones.
@@ -30,6 +31,11 @@ pub enum StoreError {
     NotOwner,
     #[error("an owner cannot leave while others are members")]
     OwnerMustStay,
+    /// Also for a task the caller may not see.
+    #[error("not found")]
+    NoSuchTask,
+    #[error("the assignee is not a member of the household")]
+    InvalidAssignee,
     #[error("storage backend: {0}")]
     Backend(String),
 }
@@ -95,6 +101,17 @@ pub enum Inserted {
     Created(Sequenced),
     /// This author already used this nonce. Holds the original message.
     Duplicate(Sequenced),
+}
+
+/// A task as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskChange {
+    pub task: Task,
+    /// Everyone who can see the task now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing: a create key used again, or
+    /// a task already in the state asked for. Nothing is announced then.
+    pub changed: bool,
 }
 
 /// Persistence. Sequence numbers are assigned here, starting at 1 with no gaps.
@@ -244,6 +261,23 @@ pub trait Store: Send + Sync + 'static {
         token_hash: &str,
         now_ms: u64,
     ) -> Result<Household>;
+
+    /// Creates the task, with the next version, for `user`. The same `key`
+    /// from the same user again changes nothing and returns the task it made
+    /// first, as it is now. A household task needs `user` to be a member
+    /// ([`StoreError::NoSuchHousehold`]) and an assignee to be a member too
+    /// ([`StoreError::InvalidAssignee`]); a personal one has no assignee.
+    async fn create_task(&self, user: UserId, new: &CreateTask) -> Result<TaskChange>;
+
+    /// Sets whether a task is done. Whoever can see the task may. The last
+    /// change to arrive wins: it takes the next version. Setting the state a
+    /// task is already in changes nothing. [`StoreError::NoSuchTask`] for a
+    /// task `user` cannot see.
+    async fn set_task_done(&self, user: UserId, task: u64, done: bool) -> Result<TaskChange>;
+
+    /// The tasks `user` can see with a version above `since`, lowest version
+    /// first, and the highest version assigned.
+    async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

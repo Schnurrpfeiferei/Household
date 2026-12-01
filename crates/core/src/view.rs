@@ -303,6 +303,64 @@ pub struct JoinView {
     pub app_link: Option<String>,
 }
 
+/// One task, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskRow {
+    /// What to send in [`SetTaskDone`](crate::Event::SetTaskDone). Opaque, and
+    /// stable while the row exists: a task made offline keeps working after
+    /// the server has given it its own id.
+    pub id: String,
+    pub title: String,
+    pub note: Option<String>,
+    /// `YYYY-MM-DD`, for a date field.
+    pub due: Option<String>,
+    /// The due day in words, in the language and locale in use.
+    pub due_text: Option<String>,
+    /// Due before today and not done.
+    pub overdue: bool,
+    pub done: bool,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+    /// Who it is for, as a handle; `None` without an assignee.
+    pub assignee: Option<String>,
+    /// The name of the space it belongs to.
+    pub space: String,
+    /// The name of the tick box, which says what ticking it does.
+    pub toggle_label: String,
+}
+
+/// A person a task can be given to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssigneeChoice {
+    pub id: UserId,
+    pub name: String,
+}
+
+/// Whether the device can reach the server, and what waits for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncView {
+    pub offline: bool,
+    /// Changes made here that the server has not taken yet.
+    pub waiting: u32,
+    /// Both in words; empty when online with nothing waiting.
+    pub text: String,
+}
+
+/// What the task screens show. Present while somebody is signed in, and also
+/// without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksView {
+    /// The tasks of the current space: open ones first by due day, then done
+    /// ones.
+    pub home: Vec<TaskRow>,
+    /// Open tasks of every space due today or earlier.
+    pub today: Vec<TaskRow>,
+    /// Who a new task in the current space can be given to. Empty in the
+    /// personal space.
+    pub assignees: Vec<AssigneeChoice>,
+    pub sync: SyncView,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
@@ -320,6 +378,8 @@ pub struct ViewModel {
     pub invite: Option<InviteView>,
     /// Present while somebody is signed in.
     pub spaces: Option<SpacesView>,
+    /// Present while somebody is signed in.
+    pub tasks: Option<TasksView>,
     /// A household invite waiting for an answer. While present it is shown
     /// instead of the app, with the sign-in form when nobody is signed in.
     pub join: Option<JoinView>,

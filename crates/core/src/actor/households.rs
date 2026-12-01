@@ -453,6 +453,7 @@ impl Actor {
         if gone.is_some() {
             self.save_space().await;
         }
+        self.tasks_households().await;
     }
 
     /// Adds a household the account just got into and switches to it.
@@ -464,6 +465,7 @@ impl Actor {
         }
         self.households.switch(Some(id));
         self.save_space().await;
+        self.tasks_households().await;
     }
 
     async fn removed(&mut self, household: u64, member: UserId) {
