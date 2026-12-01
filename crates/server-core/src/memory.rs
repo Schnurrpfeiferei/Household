@@ -133,10 +133,20 @@ impl State {
 
     fn as_seen_by(&self, user: UserId, household: u64) -> Result<Household> {
         let (found, is_owner) = self.membership(user, household)?;
+        let members = found
+            .members
+            .iter()
+            .map(|&(id, is_owner)| Member {
+                id,
+                name: self.public_name(id),
+                role: role(is_owner),
+            })
+            .collect();
         Ok(Household {
             id: household,
             name: found.name.clone(),
             role: role(is_owner),
+            members,
         })
     }
 

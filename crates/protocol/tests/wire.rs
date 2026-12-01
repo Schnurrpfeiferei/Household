@@ -106,9 +106,18 @@ fn ready_says_whether_the_account_is_the_admin() {
 #[test]
 fn household_shapes() {
     use protocol::household::{Household, Role};
-    let household = json!({"id": 3, "name": "Maple Street", "role": "owner"});
+    let household = json!({
+        "id": 3,
+        "name": "Maple Street",
+        "role": "owner",
+        "members": [{"id": 1, "name": "ada", "role": "owner"}],
+    });
     let read: Household = serde_json::from_value(household.clone()).unwrap();
     assert_eq!(serde_json::to_value(&read).unwrap(), household);
+    // An older server sends no members.
+    let older = json!({"id": 3, "name": "Maple Street", "role": "owner"});
+    let read: Household = serde_json::from_value(older).unwrap();
+    assert!(read.members.is_empty());
     // A role from a newer server grants nothing.
     let newer = json!({"id": 3, "name": "Maple Street", "role": "guest"});
     let read: Household = serde_json::from_value(newer).unwrap();

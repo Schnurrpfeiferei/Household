@@ -67,10 +67,17 @@ export interface InvitesView {
   validity: { days: number; label: string; is_default: boolean }[];
 }
 
+export interface AvatarView {
+  initials: string;
+  tone: number;
+}
+
 export interface SpaceChoice {
   id: number | null;
   name: string;
   selected: boolean;
+  avatars: AvatarView[];
+  more: number;
 }
 
 export interface MemberRow {

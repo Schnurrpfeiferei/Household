@@ -3,8 +3,9 @@
 
 import { inviteCard } from "./invites";
 import { playMascot } from "./mascot";
-import { text } from "./shell";
-import type { Event, HouseholdView, JoinView, MemberRow, SpacesView, ViewModel } from "./types";
+import { icons } from "./generated/tokens";
+import { format, text } from "./shell";
+import type { Event, HouseholdView, JoinView, MemberRow, SpaceChoice, SpacesView, ViewModel } from "./types";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -27,10 +28,7 @@ export function setUpHouseholds(dispatch: (event: Event) => void) {
     cancel: (id) => send({ type: "cancel_household_invite", id }),
     dismiss: () => send({ type: "dismiss_household_invite_link" }),
   });
-  const select = byId<HTMLSelectElement>("space");
-  select.addEventListener("change", () => {
-    send({ type: "select_space", household: select.value ? Number(select.value) : null });
-  });
+  setUpSwitcher();
   byId("create-household").addEventListener("submit", (event) => {
     event.preventDefault();
     send({ type: "create_household", name: byId<HTMLInputElement>("household-new-name").value });
@@ -51,21 +49,133 @@ export function setUpHouseholds(dispatch: (event: Event) => void) {
   }
 }
 
-function drawSwitcher(spaces: SpacesView) {
-  const select = byId<HTMLSelectElement>("space");
-  const wanted = JSON.stringify(spaces.spaces);
-  if (wanted !== drawnSpaces) {
-    drawnSpaces = wanted;
-    select.replaceChildren(
-      ...spaces.spaces.map(
-        ({ id, name, selected }) => new Option(name, id === null ? "" : String(id), selected, selected),
-      ),
-    );
+// The people of a space as overlapping circles with their initials. It is
+// decoration: the name of the space is the label of whatever holds it.
+function avatars(space: SpaceChoice) {
+  const stack = document.createElement("span");
+  stack.className = "avatars";
+  stack.setAttribute("aria-hidden", "true");
+  for (const avatar of space.avatars) {
+    const chip = document.createElement("span");
+    chip.className = `avatar-chip tone-${avatar.tone}`;
+    chip.textContent = avatar.initials;
+    stack.append(chip);
   }
-  // A saved space that is not listed yet selects nothing.
-  const chosen = spaces.spaces.find((space) => space.selected);
-  if (!chosen) select.selectedIndex = -1;
-  else select.value = chosen.id === null ? "" : String(chosen.id);
+  if (space.more > 0) {
+    const more = document.createElement("span");
+    more.className = "avatar-chip more";
+    more.textContent = `+${space.more}`;
+    stack.append(more);
+  }
+  return stack;
+}
+
+const menu = () => byId("space-list");
+const trigger = () => byId<HTMLButtonElement>("space-trigger");
+const items = () => [...menu().querySelectorAll<HTMLButtonElement>("button")];
+
+function closeMenu(focus: boolean) {
+  menu().hidden = true;
+  trigger().setAttribute("aria-expanded", "false");
+  if (focus) trigger().focus();
+}
+
+function openMenu() {
+  menu().hidden = false;
+  trigger().setAttribute("aria-expanded", "true");
+  // The keyboard goes to the space in use.
+  const current = items().find((item) => item.getAttribute("aria-checked") === "true");
+  (current ?? items()[0])?.focus();
+}
+
+function setUpSwitcher() {
+  trigger().addEventListener("click", () => (menu().hidden ? openMenu() : closeMenu(true)));
+  // A click elsewhere closes it, and so does leaving it with Tab.
+  document.addEventListener("click", (event) => {
+    if (!menu().hidden && !byId("space-menu").contains(event.target as Node)) closeMenu(false);
+  });
+  byId("space-menu").addEventListener("focusout", (event) => {
+    const next = event.relatedTarget as Node | null;
+    if (!menu().hidden && next && !byId("space-menu").contains(next)) closeMenu(false);
+  });
+  byId("space-menu").addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu().hidden) {
+      event.preventDefault();
+      closeMenu(true);
+    }
+    const open = !menu().hidden;
+    const list = items();
+    const at = list.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (to: number) => {
+      event.preventDefault();
+      list[(to + list.length) % list.length]?.focus();
+    };
+    if (event.key === "ArrowDown") {
+      if (!open) openMenu();
+      else move(at + 1);
+    } else if (event.key === "ArrowUp" && open) {
+      move(at - 1);
+    } else if (event.key === "Home" && open) {
+      move(0);
+    } else if (event.key === "End" && open) {
+      move(-1);
+    }
+  });
+}
+
+function drawSwitcher(spaces: SpacesView) {
+  byId("space-menu").hidden = false;
+  const current = spaces.spaces.find((space) => space.selected);
+  const wanted = JSON.stringify([spaces.spaces, spaces.current, text("space-new")]);
+  if (wanted === drawnSpaces) return;
+  drawnSpaces = wanted;
+
+  // The name is only for assistive technology and a hover.
+  const name = format("space-current", { name: spaces.current });
+  trigger().setAttribute("aria-label", name);
+  trigger().title = name;
+  trigger().replaceChildren(current ? avatars(current) : document.createTextNode("…"));
+
+  const entry = (content: Node[], checked: boolean | undefined, run: () => void) => {
+    const item = document.createElement("li");
+    item.setAttribute("role", "none");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", checked === undefined ? "menuitem" : "menuitemradio");
+    if (checked !== undefined) button.setAttribute("aria-checked", String(checked));
+    button.tabIndex = -1;
+    button.append(...content);
+    button.addEventListener("click", () => {
+      run();
+      closeMenu(true);
+    });
+    item.append(button);
+    return item;
+  };
+  const rows = spaces.spaces.map((space) => {
+    const label = document.createElement("span");
+    label.className = "name";
+    label.textContent = space.name;
+    return entry([label, avatars(space)], space.selected, () =>
+      send({ type: "select_space", household: space.id }),
+    );
+  });
+  const divider = document.createElement("li");
+  divider.setAttribute("role", "separator");
+  divider.className = "divider";
+  const plus = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  plus.setAttribute("data-icon", "plus");
+  plus.setAttribute("viewBox", "0 0 24 24");
+  plus.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", icons.plus);
+  plus.append(path);
+  const label = document.createElement("span");
+  label.className = "name";
+  label.textContent = text("space-new");
+  const create = entry([plus, label], undefined, () => send({ type: "navigate", to: "household" }));
+  create.classList.add("new");
+  menu().replaceChildren(...rows, divider, create);
 }
 
 function memberRow(member: MemberRow, removing: number | null) {
@@ -148,13 +258,13 @@ export function drawSpaces(vm: ViewModel) {
   if (!spaces) {
     // The next person on this device starts with empty fields.
     formRevision = undefined;
+    byId("space-menu").hidden = true;
     byId<HTMLFormElement>("create-household").reset();
     byId<HTMLFormElement>("paste-invite").reset();
     return;
   }
   drawSwitcher(spaces);
-  byId("space-bar").hidden = vm.destination === "settings" || vm.destination === "profile";
-  byId("manage-spaces").hidden = vm.destination === "household";
+
   const notice = byId("space-notice");
   notice.hidden = !spaces.notice;
   put(notice.querySelector("span")!, spaces.notice ?? "");

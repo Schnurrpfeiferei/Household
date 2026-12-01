@@ -120,6 +120,18 @@ pub fn household(id: u64, name: &str, role: Role) -> Household {
         id,
         name: name.into(),
         role,
+        members: vec![
+            Member {
+                id: UserId(2),
+                name: "bo".into(),
+                role: Role::Owner,
+            },
+            Member {
+                id: UserId(1),
+                name: "ada".into(),
+                role: Role::Member,
+            },
+        ],
     }
 }
 

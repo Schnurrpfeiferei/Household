@@ -17,8 +17,8 @@ use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
 pub use households::{
-    ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow, SpaceChoice,
-    SpacesView, ValidityChoice,
+    AvatarView, ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow,
+    SpaceChoice, SpacesView, ValidityChoice,
 };
 pub use mascot::{
     MascotMove, MascotPaint, MascotSegment, MascotShape, mascot_duration_ms, mascot_frame,

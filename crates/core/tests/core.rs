@@ -829,7 +829,13 @@ fn json_shape_matches_the_web_types() {
             },
             "invite": null,
             "spaces": {
-                "spaces": [{"id": null, "name": "Personal", "selected": true}],
+                "spaces": [{
+                    "id": null,
+                    "name": "Personal",
+                    "selected": true,
+                    "avatars": [{"initials": "AD", "tone": 1}],
+                    "more": 0,
+                }],
                 "current": "Personal",
                 "loading": false,
                 "creating": false,

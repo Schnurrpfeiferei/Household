@@ -323,3 +323,11 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 86. **The mascot greets on the household invite screen**, playing "hello" once
     in every state of that screen. The server invite's registration screen has
     none.
+87. **The space switcher is the member avatars of the current space**; it opens a
+    menu, and the name of the space is only for
+    assistive technology and a hover. An area's own title is read by screen
+    readers but not shown, as the sidebar or tab bar says where one is. Avatars
+    are initials, as pictures are served to their owner only (70), so
+    `Household` carries its members on the list too, additive like the rest.
+88. **Managing households lives in Settings**, with a link from the menu, rather
+    than as a page of its own in the sidebar.

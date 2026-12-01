@@ -56,6 +56,10 @@ pub struct Household {
     pub name: String,
     /// The caller's own role.
     pub role: Role,
+    /// Everyone in it, in the order they joined, so that a list of households
+    /// can show who is in each. Older servers send none.
+    #[serde(default)]
+    pub members: Vec<Member>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -184,6 +184,15 @@ pub struct InviteView {
     pub note: String,
 }
 
+/// A person as a coloured circle with their initials. Nobody's picture is
+/// shared with others, so this is all there is to show.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AvatarView {
+    pub initials: String,
+    /// Which of the four area colours, from 0 to 3. A person keeps theirs.
+    pub tone: u8,
+}
+
 /// A space to switch to: the personal one, or a household.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpaceChoice {
@@ -191,6 +200,10 @@ pub struct SpaceChoice {
     pub id: Option<u64>,
     pub name: String,
     pub selected: bool,
+    /// The first people in it. The personal space has only oneself.
+    pub avatars: Vec<AvatarView>,
+    /// How many more people there are than `avatars` shows.
+    pub more: u32,
 }
 
 /// What the space switcher and the household screen show.

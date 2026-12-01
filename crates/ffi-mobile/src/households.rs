@@ -2,12 +2,23 @@
 
 use app_core as core;
 
+/// A person as a coloured circle with their initials.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AvatarView {
+    pub initials: String,
+    /// Which of the four area colours, from 0 to 3.
+    pub tone: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SpaceChoice {
     /// `None` is the personal space.
     pub id: Option<u64>,
     pub name: String,
     pub selected: bool,
+    pub avatars: Vec<AvatarView>,
+    /// How many more people there are than `avatars` shows.
+    pub more: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -122,7 +133,27 @@ impl From<core::SpacesView> for SpacesView {
         Self {
             spaces: spaces
                 .into_iter()
-                .map(|core::SpaceChoice { id, name, selected }| SpaceChoice { id, name, selected })
+                .map(
+                    |core::SpaceChoice {
+                         id,
+                         name,
+                         selected,
+                         avatars,
+                         more,
+                     }| SpaceChoice {
+                        id,
+                        name,
+                        selected,
+                        avatars: avatars
+                            .into_iter()
+                            .map(|core::AvatarView { initials, tone }| AvatarView {
+                                initials,
+                                tone,
+                            })
+                            .collect(),
+                        more,
+                    },
+                )
                 .collect(),
             current,
             loading,

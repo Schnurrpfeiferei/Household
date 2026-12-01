@@ -12,8 +12,23 @@ use crate::invite::Invites;
 use crate::notice::Notice;
 use crate::profile::Device;
 use crate::view::{
-    ConfirmView, HouseholdView, JoinStep, JoinView, MemberRow, SpaceChoice, SpacesView,
+    AvatarView, ConfirmView, HouseholdView, JoinStep, JoinView, MemberRow, SpaceChoice, SpacesView,
 };
+
+/// The most avatars a space shows.
+const MOST_AVATARS: usize = 3;
+
+fn avatar(id: UserId, name: &str) -> AvatarView {
+    let initials: String = name.chars().take(2).flat_map(char::to_uppercase).collect();
+    AvatarView {
+        initials: if initials.is_empty() {
+            "·".to_owned()
+        } else {
+            initials
+        },
+        tone: (id.0 % 4) as u8,
+    }
+}
 
 /// The path of a household invite link. The token follows as the fragment, as
 /// for a server invite.
@@ -115,7 +130,7 @@ impl Households {
 
     pub fn view(
         &self,
-        me: Option<UserId>,
+        me: Option<&protocol::User>,
         server: &str,
         device: &Device,
         texts: &Texts,
@@ -124,11 +139,20 @@ impl Households {
             id: None,
             name: texts.get("space-personal"),
             selected: self.space.is_none(),
+            avatars: me.map(|me| avatar(me.id, &me.name)).into_iter().collect(),
+            more: 0,
         };
         let households = self.list.iter().flatten().map(|h| SpaceChoice {
             id: Some(h.id),
             name: h.name.clone(),
             selected: self.space == Some(h.id),
+            avatars: h
+                .members
+                .iter()
+                .take(MOST_AVATARS)
+                .map(|member| avatar(member.id, &member.name))
+                .collect(),
+            more: u32::try_from(h.members.len().saturating_sub(MOST_AVATARS)).unwrap_or(u32::MAX),
         });
         let spaces: Vec<SpaceChoice> = std::iter::once(personal).chain(households).collect();
         let current = spaces
@@ -148,9 +172,10 @@ impl Households {
             }),
             form_revision: self.form_revision,
             notice: self.notice.as_ref().map(|notice| notice.text(texts)),
-            household: self
-                .current()
-                .map(|household| self.household_view(household, me, server, device, texts)),
+            household: self.current().map(|household| {
+                let me = me.map(|me| me.id);
+                self.household_view(household, me, server, device, texts)
+            }),
         }
     }
 

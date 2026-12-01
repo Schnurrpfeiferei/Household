@@ -107,7 +107,32 @@ fn household(row: &PgRow) -> std::result::Result<Household, sqlx::Error> {
         id: from_db(row.try_get("id")?),
         name: row.try_get("name")?,
         role: role(row.try_get("is_owner")?),
+        members: Vec::new(),
     })
+}
+
+/// Fills in the members of households read without them.
+async fn load_members(connection: &mut PgConnection, households: &mut [Household]) -> Result<()> {
+    let ids: Vec<i64> = households.iter().map(|h| to_db(h.id)).collect();
+    let rows = sqlx::query(
+        "SELECT m.household_id, u.id, u.public_name AS name, m.is_owner
+         FROM household_members m JOIN users u ON u.id = m.user_id
+         WHERE m.household_id = ANY($1) ORDER BY m.joined",
+    )
+    .bind(ids)
+    .fetch_all(connection)
+    .await?;
+    for row in &rows {
+        let id = from_db(row.try_get("household_id")?);
+        if let Some(found) = households.iter_mut().find(|h| h.id == id) {
+            found.members.push(Member {
+                id: UserId(from_db(row.try_get("id")?)),
+                name: row.try_get("name")?,
+                role: role(row.try_get("is_owner")?),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A household as `user` sees it, if they are a member of it.
@@ -120,6 +145,14 @@ async fn membership(connection: &mut PgConnection, user: UserId, id: i64) -> Res
         .await?
         .ok_or(StoreError::NoSuchHousehold)?;
     Ok(household(&row)?)
+}
+
+/// A household with its members.
+async fn complete(connection: &mut PgConnection, household: Household) -> Result<Household> {
+    let mut one = [household];
+    load_members(connection, &mut one).await?;
+    let [household] = one;
+    Ok(household)
 }
 
 /// Holds a household's row until the transaction ends. Every change to its
@@ -610,24 +643,30 @@ impl Store for PostgresStore {
         .bind(to_db(owner.0))
         .execute(&mut *tx)
         .await?;
-        tx.commit().await?;
-        Ok(Household {
+        let created = Household {
             id: from_db(id),
             name: name.to_owned(),
             role: Role::Owner,
-        })
+            members: Vec::new(),
+        };
+        let created = complete(&mut tx, created).await?;
+        tx.commit().await?;
+        Ok(created)
     }
 
     async fn households(&self, user: UserId) -> Result<Vec<Household>> {
         let query = format!("{MEMBERSHIPS} ORDER BY m.joined");
+        let mut connection = self.pool.acquire().await?;
         let rows = sqlx::query(AssertSqlSafe(query))
             .bind(to_db(user.0))
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *connection)
             .await?;
-        Ok(rows
+        let mut households = rows
             .iter()
             .map(household)
-            .collect::<std::result::Result<_, _>>()?)
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        load_members(&mut connection, &mut households).await?;
+        Ok(households)
     }
 
     async fn household(
@@ -642,7 +681,7 @@ impl Store for PostgresStore {
             .execute(&mut *tx)
             .await?;
         let id = to_db(household);
-        let seen = membership(&mut tx, user, id).await?;
+        let mut seen = membership(&mut tx, user, id).await?;
         let rows = sqlx::query(
             "SELECT u.id, u.public_name AS name, m.is_owner
              FROM household_members m JOIN users u ON u.id = m.user_id
@@ -679,6 +718,7 @@ impl Store for PostgresStore {
                 .map(invite)
                 .collect::<std::result::Result<_, _>>()?;
         }
+        seen.members.clone_from(&members);
         tx.commit().await?;
         Ok(HouseholdDetails {
             household: seen,
@@ -843,13 +883,13 @@ impl Store for PostgresStore {
         if let Some(seen) = &member
             && used_by == Some(to_db(user.0))
         {
-            return Ok(seen.clone());
+            return complete(&mut tx, seen.clone()).await;
         }
         if let Some(problem) = invite_problem(&row)? {
             return Err(problem.into());
         }
         if let Some(seen) = member {
-            return Ok(seen);
+            return complete(&mut tx, seen).await;
         }
         sqlx::query(
             "INSERT INTO household_members (household_id, user_id, is_owner)
@@ -870,6 +910,7 @@ impl Store for PostgresStore {
         .execute(&mut *tx)
         .await?;
         let seen = membership(&mut tx, user, household).await?;
+        let seen = complete(&mut tx, seen).await?;
         tx.commit().await?;
         Ok(seen)
     }

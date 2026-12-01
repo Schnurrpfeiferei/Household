@@ -473,14 +473,125 @@ a.btn {
 }
 
 /* ---------- spaces ---------- */
-#space-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--s3);
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-#space-bar .field {
-  flex: 1 1 12rem;
+#content > header {
+  position: relative;
+}
+#space-menu {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+#content > header:has(#heading:not(.sr-only)) #space-menu {
+  flex: none;
+}
+#space-trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-control);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+#space-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--s2));
+  left: 0;
+  min-width: 16rem;
+  max-width: calc(100vw - 2 * var(--size-gutter));
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+#space-list li {
+  list-style: none;
+}
+#space-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--size-control);
+  padding: var(--s1) var(--s3);
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: none;
+  text-align: start;
+}
+#space-list button:hover,
+#space-list button[aria-checked="true"] {
+  background: var(--sunken);
+}
+#space-list .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#space-list li.divider {
+  height: 1px;
+  margin: var(--s2) 0;
+  background: var(--line);
+}
+#space-list li.new button {
+  color: var(--ink-soft);
+}
+#space-list svg {
+  width: 1rem;
+  height: 1rem;
+}
+.avatars {
+  display: inline-flex;
+  align-items: center;
+}
+.avatar-chip {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--wash);
+  color: var(--area);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.avatar-chip + .avatar-chip {
+  margin-inline-start: -0.5rem;
+}
+.avatar-chip.more {
+  --wash: var(--sunken);
+  --area: var(--ink-soft);
+}
+.avatar-chip.tone-0 {
+  --area: var(--recipes);
+  --wash: var(--recipes-wash);
+}
+.avatar-chip.tone-1 {
+  --area: var(--cooking);
+  --wash: var(--cooking-wash);
+}
+.avatar-chip.tone-2 {
+  --area: var(--money);
+  --wash: var(--money-wash);
+}
+.avatar-chip.tone-3 {
+  --area: var(--home);
+  --wash: var(--home-wash);
 }
 #space-notice {
   display: flex;
@@ -524,6 +635,8 @@ body:not([data-layout="phone"]) #shell {
 }
 #heading {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Focused only so that the keyboard continues from here; it is not a control. */
 #heading:focus-visible {

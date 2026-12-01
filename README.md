@@ -25,7 +25,8 @@ deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
 Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
 2026-11-30.
 
-Households (2026-12-01, Windows): `cargo xtask ci`, the wasm clippy check,
+Households (2026-12-01, Windows; the web switcher was reworked afterwards as
+the avatar menu): `cargo xtask ci`, the wasm clippy check,
 `cargo xtask web`, `cargo xtask bindings` and `cargo xtask android` passed, and
 the store and end-to-end tests also ran against Postgres 16. The web app was
 used in German against the in-memory server, at desktop and phone widths, light
@@ -169,11 +170,14 @@ person's devices.
 
 ## Households
 
-Anyone with an account can create a household and belong to several. The **space
-switcher** on the area screens chooses the personal space or one household, and
-remembers it on the device. **Household** (in the sidebar, or a button at the top
-of a phone) manages the current one and creates or joins others. It needs a
-connection to the server.
+Anyone with an account can create a household and belong to several. The
+**space switcher**, the avatars of the current space's members at the top left of
+every screen, opens a list of the personal space and the households, each with
+its members' avatars, and remembers the choice on the device. Its last entry
+leads to the household screen, as does **Households** in Settings: members,
+invites, leaving, and creating or joining another household. All of it needs a
+connection to the server. Avatars are initials on a colour: a person's picture
+is shown only to them.
 
 Whoever creates a household is its **owner**. The owner invites and removes
 members; members see each other's handles and can leave. A removed member loses

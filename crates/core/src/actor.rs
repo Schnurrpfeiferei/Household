@@ -378,9 +378,12 @@ impl Actor {
             error: self.error.as_ref().map(|notice| notice.text(&texts)),
             info: self.info.as_ref().map(|notice| notice.text(&texts)),
             spaces: self.token.is_some().then(|| {
-                let me = self.chat.me.as_ref().map(|me| me.id);
-                self.households
-                    .view(me, &self.config.server_url, &self.device, &texts)
+                self.households.view(
+                    self.chat.me.as_ref(),
+                    &self.config.server_url,
+                    &self.device,
+                    &texts,
+                )
             }),
             changing_password: self.changing_password,
             ..ViewModel::default()
