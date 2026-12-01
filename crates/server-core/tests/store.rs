@@ -601,7 +601,10 @@ async fn tasks(chat: &HouseholdService, ada: &str) {
     assert!(made.version > before && !made.done);
     let again = chat.create_task(ada, first.clone()).await.unwrap();
     assert_eq!(again, made);
-    assert_eq!(chat.tasks(ada, before).await.unwrap().tasks, [made.clone()]);
+    assert_eq!(
+        chat.tasks(ada, before).await.unwrap().tasks,
+        std::slice::from_ref(&made)
+    );
     // The same key from someone else is a task of their own.
     let theirs = chat.create_task(ev, first).await.unwrap();
     assert_ne!(theirs.id, made.id);
@@ -639,7 +642,7 @@ async fn tasks(chat: &HouseholdService, ada: &str) {
     assert_eq!(shared.note.as_deref(), Some("every other day"));
     assert_eq!(
         chat.tasks(bo, before).await.unwrap().tasks,
-        [shared.clone()]
+        std::slice::from_ref(&shared)
     );
     assert!(
         chat.tasks(ev, shared.version - 1)

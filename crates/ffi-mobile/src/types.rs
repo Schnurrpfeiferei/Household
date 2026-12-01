@@ -8,7 +8,7 @@ use app_core as core;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::{JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView};
+use crate::{JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Connection {
@@ -98,6 +98,8 @@ pub struct HouseholdSnapshot {
     pub profile: Option<ProfileView>,
     /// Present while somebody is signed in.
     pub spaces: Option<SpacesView>,
+    /// Present while somebody is signed in, with or without a connection.
+    pub tasks: Option<TasksView>,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
     /// The connection state in words.
@@ -162,6 +164,20 @@ pub enum HouseholdEvent {
     DismissError,
     Navigate {
         to: Destination,
+    },
+    /// Adds a task to the current space. Works without a connection.
+    AddTask {
+        title: String,
+        note: Option<String>,
+        /// `YYYY-MM-DD`.
+        due: Option<String>,
+        /// A member of the current household.
+        assignee: Option<u64>,
+    },
+    /// `id` is a task row's id.
+    SetTaskDone {
+        id: String,
+        done: bool,
     },
     SetAppearance {
         appearance: Appearance,
@@ -262,6 +278,18 @@ impl HouseholdEvent {
             Self::Background => Event::Background,
             Self::DismissError => Event::DismissError,
             Self::Navigate { to } => Event::Navigate { to: to.into() },
+            Self::AddTask {
+                title,
+                note,
+                due,
+                assignee,
+            } => Event::AddTask {
+                title,
+                note,
+                due,
+                assignee: assignee.map(app_core::UserId),
+            },
+            Self::SetTaskDone { id, done } => Event::SetTaskDone { id, done },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
@@ -437,6 +465,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             onboarding,
             profile,
             spaces,
+            tasks,
             join,
             status,
             me,
@@ -463,6 +492,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             onboarding: onboarding.map(Into::into),
             profile: profile.map(Into::into),
             spaces: spaces.map(Into::into),
+            tasks: tasks.map(Into::into),
             join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),
