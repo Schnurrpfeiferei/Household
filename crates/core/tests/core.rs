@@ -814,9 +814,44 @@ fn json_shape_matches_the_web_types() {
             ],
         })
     );
+    // The month grid is long too; its keys are what the shells read.
+    let calendar = vm["calendar"].clone();
+    let mut keys: Vec<&str> = calendar
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "cells",
+            "colors",
+            "default_space",
+            "month",
+            "month_title",
+            "on_today",
+            "selected",
+            "spaces",
+            "sync",
+            "today",
+            "tomorrow",
+            "weekdays"
+        ]
+    );
+    let cell = calendar["cells"][0].as_object().unwrap();
+    assert!(
+        [
+            "day", "number", "in_month", "today", "selected", "markers", "more", "label"
+        ]
+        .iter()
+        .all(|key| cell.contains_key(*key))
+    );
     assert_eq!(
         vm,
         serde_json::json!({
+            "calendar": calendar,
             "connection": {"kind": "online"},
             "destination": "today",
             "not_found": false,
@@ -1754,4 +1789,304 @@ fn bad_input_makes_no_task() {
         assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
         h.dispatch(Event::DismissError);
     }
+}
+
+// ---- calendar ---------------------------------------------------------------
+
+fn add_entry(h: &mut Harness, household: Option<u64>, title: &str, day: &str) {
+    h.dispatch(Event::AddEntry {
+        household,
+        title: title.into(),
+        color: "money".into(),
+        day: day.into(),
+    });
+}
+
+fn entry_titles(rows: &[app_core::EntryRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.title.as_str()).collect()
+}
+
+#[test]
+fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add_entry(&mut h, None, " Dentist ", "1970-01-05");
+    add_entry(&mut h, None, "Birthday", "1970-01-06");
+    let view = h.view().calendar.unwrap();
+    assert!(view.sync.offline && view.sync.waiting == 2);
+    let day = |view: &app_core::CalendarView, day: &str| {
+        view.cells.iter().find(|c| c.day == day).cloned().unwrap()
+    };
+    assert_eq!(day(&view, "1970-01-05").markers, ["money"]);
+
+    // Changing one that was not sent yet changes what is sent; deleting the
+    // other sends nothing.
+    h.dispatch(Event::SelectDay {
+        day: "1970-01-05".into(),
+    });
+    let row = h.view().calendar.unwrap().selected.unwrap().entries[0].clone();
+    assert_eq!(row.title, "Dentist");
+    h.dispatch(Event::EditEntry {
+        id: row.id.clone(),
+        title: "Dentist at 9".into(),
+        color: "home".into(),
+        day: "1970-01-07".into(),
+    });
+    let view = h.view().calendar.unwrap();
+    assert_eq!(
+        view.sync.waiting, 2,
+        "an edit of an unsent entry is no change"
+    );
+    assert!(day(&view, "1970-01-05").markers.is_empty());
+    assert_eq!(day(&view, "1970-01-07").markers, ["home"]);
+    h.dispatch(Event::SelectDay {
+        day: "1970-01-06".into(),
+    });
+    let birthday = h.view().calendar.unwrap().selected.unwrap().entries[0]
+        .id
+        .clone();
+    h.dispatch(Event::DeleteEntry { id: birthday });
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 1);
+    drop(h);
+
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 1);
+
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.calendar.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(
+        (
+            stored[0].title.as_str(),
+            stored[0].day.as_str(),
+            stored[0].color.as_str()
+        ),
+        ("Dentist at 9", "1970-01-07", "home")
+    );
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.sync.waiting, 0);
+    assert_eq!(view.cells.iter().map(|c| c.markers.len()).sum::<usize>(), 1);
+}
+
+#[test]
+fn changing_and_deleting_a_sent_entry_goes_to_the_server() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_entry(&mut h, None, "Dentist", "1970-01-05");
+    h.dispatch(Event::SelectDay {
+        day: "1970-01-05".into(),
+    });
+    let row = h.view().calendar.unwrap().selected.unwrap().entries[0].clone();
+    assert!(!row.waiting);
+    h.dispatch(Event::EditEntry {
+        id: row.id.clone(),
+        title: "Dentist".into(),
+        color: "money".into(),
+        day: "1970-01-08".into(),
+    });
+    assert_eq!(h.http.calendar.lock().unwrap().list[0].day, "1970-01-08");
+    h.dispatch(Event::DeleteEntry { id: row.id });
+    assert!(h.http.calendar.lock().unwrap().list[0].deleted);
+    let view = h.view().calendar.unwrap();
+    assert!(view.cells.iter().all(|c| c.markers.is_empty()));
+}
+
+#[test]
+fn the_month_starts_on_monday_marks_three_entries_and_moves() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    // The fake clock stands on Thursday 1 January 1970.
+    for title in ["a", "b", "c", "d", "e"] {
+        add_entry(&mut h, None, title, "1970-01-12");
+    }
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.weekdays.len(), 7);
+    assert_eq!(view.cells.len() % 7, 0);
+    assert_eq!(view.cells[0].day, "1969-12-29", "a Monday, before the 1st");
+    assert!(!view.cells[0].in_month && view.cells[3].in_month);
+    assert!(view.cells[3].today && view.on_today);
+    let busy = view.cells.iter().find(|c| c.day == "1970-01-12").unwrap();
+    assert_eq!((busy.markers.len(), busy.more), (3, 2));
+    assert!(busy.label.contains('5'), "the label says how many");
+
+    h.dispatch(Event::CalendarMonth { delta: 1 });
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.month, "1970-02");
+    assert!(!view.on_today);
+    h.dispatch(Event::CalendarMonth { delta: -2 });
+    assert_eq!(h.view().calendar.unwrap().month, "1969-12");
+    h.dispatch(Event::CalendarToday);
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.month, "1970-01");
+    assert_eq!(view.selected.unwrap().day, "1970-01-01");
+}
+
+#[test]
+fn tapping_a_day_lists_its_entries_and_tapping_it_again_puts_it_away() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_entry(&mut h, None, "Dentist", "1970-01-05");
+    let tap = |h: &mut Harness| {
+        h.dispatch(Event::SelectDay {
+            day: "1970-01-05".into(),
+        });
+        h.view().calendar.unwrap().selected
+    };
+    let detail = tap(&mut h).unwrap();
+    assert_eq!(entry_titles(&detail.entries), ["Dentist"]);
+    assert!(tap(&mut h).is_none());
+    // Nothing that is not a day selects anything.
+    h.dispatch(Event::SelectDay { day: "soon".into() });
+    assert!(h.view().calendar.unwrap().selected.is_none());
+}
+
+#[test]
+fn personal_and_household_entries_show_together_and_name_their_owner() {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Member));
+    let server = h.online(0);
+    h.settle();
+    add_entry(&mut h, None, "Mine", "1970-01-01");
+    add_entry(&mut h, Some(7), "Shared", "1970-01-01");
+    let theirs = h
+        .http
+        .calendar
+        .lock()
+        .unwrap()
+        .put(2, "Bo's party", "cooking", "1970-01-02");
+    h.server_send(&server, ServerMsg::EntryChanged { entry: theirs });
+
+    let view = h.view().calendar.unwrap();
+    assert_eq!(entry_titles(&view.today), ["Mine", "Shared"]);
+    assert_eq!(entry_titles(&view.tomorrow), ["Bo's party"]);
+    assert_eq!(view.today[0].owner, "@ada");
+    assert_eq!(view.today[0].space, "Personal");
+    assert_eq!(view.today[1].space, "Maple Street");
+    assert_eq!(view.tomorrow[0].owner, "@bo");
+    // Colour comes with its name, so it is never the only sign.
+    assert!(!view.tomorrow[0].color_name.is_empty());
+    assert_eq!(view.spaces.len(), 2);
+
+    // Somebody not in the household cannot put an entry in it.
+    add_entry(&mut h, Some(99), "Nope", "1970-01-01");
+    assert!(h.view().error.is_some());
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 0);
+}
+
+#[test]
+fn an_entry_deleted_elsewhere_disappears_and_an_older_copy_does_not_bring_it_back() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let entry = h
+        .http
+        .calendar
+        .lock()
+        .unwrap()
+        .put(2, "Party", "home", "1970-01-03");
+    h.server_send(
+        &server,
+        ServerMsg::EntryChanged {
+            entry: entry.clone(),
+        },
+    );
+    assert_eq!(
+        h.view()
+            .calendar
+            .unwrap()
+            .cells
+            .iter()
+            .filter(|c| !c.markers.is_empty())
+            .count(),
+        1
+    );
+    let gone = protocol::calendar::CalendarEntry {
+        deleted: true,
+        title: String::new(),
+        version: entry.version + 1,
+        ..entry.clone()
+    };
+    h.server_send(&server, ServerMsg::EntryChanged { entry: gone });
+    h.server_send(&server, ServerMsg::EntryChanged { entry });
+    assert!(
+        h.view()
+            .calendar
+            .unwrap()
+            .cells
+            .iter()
+            .all(|c| c.markers.is_empty())
+    );
+}
+
+#[test]
+fn a_day_does_not_move_with_the_time_zone() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_entry(&mut h, None, "Birthday", "1970-01-01");
+    let on_day = |h: &Harness| {
+        let view = h.view().calendar.unwrap();
+        view.cells
+            .iter()
+            .filter(|c| !c.markers.is_empty())
+            .map(|c| c.day.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(on_day(&h), ["1970-01-01"]);
+    for offset in [-12 * 60, 14 * 60] {
+        h.dispatch(Event::SetDeviceRegion {
+            locale: "en".into(),
+            utc_offset_minutes: offset,
+        });
+        // Only what counts as today moves; the entry stays on its date.
+        assert!(
+            on_day(&h) == ["1970-01-01"] || h.view().calendar.is_some_and(|v| v.month != "1970-01")
+        );
+    }
+}
+
+#[test]
+fn bad_entry_input_makes_no_entry() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for (title, color, day) in [
+        ("  ", "money", "1970-01-05"),
+        ("x", "pink", "1970-01-05"),
+        ("x", "money", "1970-02-31"),
+        ("x", "money", "+1970-01-05"),
+    ] {
+        h.dispatch(Event::AddEntry {
+            household: None,
+            title: title.into(),
+            color: color.into(),
+            day: day.into(),
+        });
+        assert!(h.view().error.is_some(), "{title:?} {color} {day}");
+        h.dispatch(Event::DismissError);
+    }
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 0);
+    assert!(h.http.calendar.lock().unwrap().list.is_empty());
 }

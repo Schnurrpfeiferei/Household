@@ -187,6 +187,11 @@ impl Texts {
         format::date_time(self.formats, date, hour, minute)
     }
 
+    /// The month and year of a date, such as "December 2026".
+    pub fn month(&self, date: CalendarDate) -> String {
+        format::month(self.formats, date)
+    }
+
     /// Seven consecutive days from `first`, labelled for a week strip.
     pub fn week(&self, first: CalendarDate) -> Vec<WeekDay> {
         format::week(self.formats, first)

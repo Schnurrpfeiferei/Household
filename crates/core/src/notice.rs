@@ -48,6 +48,10 @@ pub(crate) enum Notice {
     TaskRefused(Reason),
     /// A task that was not made, and why.
     TaskNotMade(ErrorCode),
+    /// A change to a calendar entry that the server refused.
+    EntryRefused(Reason),
+    /// An entry that was not made or saved, and why.
+    EntryNotMade(ErrorCode),
     PasswordChanged,
     /// A change of password that was refused.
     PasswordRefused,
@@ -90,9 +94,16 @@ impl Notice {
             Self::TaskRefused(reason) => with_reason("error-task-refused", reason),
             Self::TaskNotMade(code) => texts.get(match code {
                 ErrorCode::NoteTooLong => "error-task-note",
+                ErrorCode::InvalidColor => "error-entry-color",
                 ErrorCode::InvalidDueDay => "error-task-due",
                 ErrorCode::InvalidAssignee => "error-task-assignee",
                 _ => "error-task-title",
+            }),
+            Self::EntryRefused(reason) => with_reason("error-entry-refused", reason),
+            Self::EntryNotMade(code) => texts.get(match code {
+                ErrorCode::InvalidColor => "error-entry-color",
+                ErrorCode::InvalidDueDay => "error-entry-day",
+                _ => "error-entry-title",
             }),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),
@@ -145,6 +156,7 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InvalidAssignee => "error-task-assignee",
         ErrorCode::InvalidDueDay => "error-task-due",
         ErrorCode::NoteTooLong => "error-task-note",
+        ErrorCode::InvalidColor => "error-entry-color",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

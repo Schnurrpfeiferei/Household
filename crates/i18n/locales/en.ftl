@@ -421,3 +421,46 @@ tasks-empty-home-title = No tasks here yet
 tasks-empty-home-note = Add the first one above. It works without a connection.
 tasks-empty-today-title = Nothing due today
 tasks-empty-today-note = Open tasks due today or earlier, from all your spaces, show up here.
+
+## Shared calendar
+# $date is a day written out, $count a whole number of entries.
+calendar-day-label = { $count ->
+    [0] { $date }, no entries
+    [one] { $date }, { $count } entry
+   *[other] { $date }, { $count } entries
+}
+calendar-color-recipes = Red
+calendar-color-cooking = Amber
+calendar-color-money = Green
+calendar-color-home = Purple
+error-entry-refused = The server did not accept a change to a calendar entry, so it was dropped. { $reason }
+error-entry-title = An entry needs a title of 1 to 200 characters, and a household that you belong to.
+error-entry-color = Choose one of the colours offered.
+error-entry-day = The day is not a date.
+calendar-heading = Calendar
+calendar-previous = Previous month
+calendar-next = Next month
+calendar-go-today = Go to today
+calendar-today = Today
+calendar-tomorrow = Tomorrow
+calendar-add-heading = New entry
+calendar-edit-heading = Edit entry
+calendar-field-title = Title
+calendar-field-color = Colour
+calendar-field-day = Day
+calendar-field-space = Calendar
+calendar-space-fixed = The calendar cannot be changed later.
+calendar-add = Add entry
+calendar-save = Save
+calendar-cancel = Cancel
+calendar-edit = Edit
+calendar-delete = Delete
+# $title is the entry's title.
+calendar-edit-label = Edit “{ $title }”
+calendar-delete-label = Delete “{ $title }”
+# $name is a person's handle.
+calendar-by = By { $name }
+calendar-empty-day = Nothing on this day.
+calendar-empty-today = Nothing today.
+calendar-empty-tomorrow = Nothing tomorrow.
+calendar-pick-day = Choose a day to see its entries.

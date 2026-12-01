@@ -90,6 +90,8 @@ pub enum ServiceError {
     BadRequest,
     #[error("the task note is longer than {MAX_TASK_NOTE_CHARS} characters")]
     NoteTooLong,
+    #[error("that is not one of the colours")]
+    InvalidColor,
     #[error("that is not a day")]
     InvalidDueDay,
     #[error("the message is empty")]
@@ -125,6 +127,8 @@ impl ServiceError {
             Self::Store(StoreError::InvalidAssignee) => ErrorCode::InvalidAssignee,
             Self::NoteTooLong => ErrorCode::NoteTooLong,
             Self::InvalidDueDay => ErrorCode::InvalidDueDay,
+            Self::InvalidColor => ErrorCode::InvalidColor,
+            Self::Store(StoreError::NoSuchEntry) => ErrorCode::NotFound,
             Self::Store(StoreError::Invite(problem)) => match problem {
                 InviteProblem::Unknown => ErrorCode::InviteUnknown,
                 InviteProblem::Used => ErrorCode::InviteUsed,
@@ -153,6 +157,7 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
 
+mod calendar;
 mod household;
 mod task;
 
@@ -177,6 +182,8 @@ pub struct Subscription {
     pub live: broadcast::Receiver<Arc<Sequenced>>,
     /// Every task change after subscribing, for whoever is in its audience.
     pub tasks: broadcast::Receiver<Arc<TaskEvent>>,
+    /// Every calendar change after subscribing.
+    pub entries: broadcast::Receiver<Arc<EntryEvent>>,
 }
 
 /// A task change and who is to hear of it.
@@ -186,11 +193,19 @@ pub struct TaskEvent {
     pub audience: Vec<UserId>,
 }
 
+/// A calendar change and who is to hear of it.
+#[derive(Debug)]
+pub struct EntryEvent {
+    pub entry: protocol::calendar::CalendarEntry,
+    pub audience: Vec<UserId>,
+}
+
 struct Inner {
     store: Arc<dyn Store>,
     config: ServiceConfig,
     events: broadcast::Sender<Arc<Sequenced>>,
     task_events: broadcast::Sender<Arc<TaskEvent>>,
+    entry_events: broadcast::Sender<Arc<EntryEvent>>,
     /// Highest sequence number broadcast. Holding the lock serialises
     /// publishing, so subscribers see events in order.
     published: Mutex<u64>,
@@ -285,6 +300,7 @@ impl HouseholdService {
         let head = store.head().await?;
         let (events, _) = broadcast::channel(config.fanout_capacity);
         let (task_events, _) = broadcast::channel(config.fanout_capacity);
+        let (entry_events, _) = broadcast::channel(config.fanout_capacity);
         Ok(Self {
             inner: Arc::new(Inner {
                 sends: RateLimiter::new(config.send_limit),
@@ -296,6 +312,7 @@ impl HouseholdService {
                 config,
                 events,
                 task_events,
+                entry_events,
                 published: Mutex::new(head),
             }),
         })
@@ -576,6 +593,7 @@ impl HouseholdService {
         let head = *published;
         let live = self.inner.events.subscribe();
         let tasks = self.inner.task_events.subscribe();
+        let entries = self.inner.entry_events.subscribe();
         let limit = self.inner.config.replay_limit;
         let replay = match resume_from {
             Some(from) if from <= head && head - from <= u64::from(limit) => {
@@ -590,6 +608,7 @@ impl HouseholdService {
             replay,
             live,
             tasks,
+            entries,
         })
     }
 

@@ -15,6 +15,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
+use crate::calendar::EntryForms;
 use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;
@@ -100,6 +101,7 @@ pub struct HouseholdView {
     pub(crate) mascot: Option<Playing>,
     pub(crate) forms: Forms,
     pub(crate) task_forms: TaskForms,
+    pub(crate) entry_forms: EntryForms,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
@@ -160,19 +162,30 @@ impl HouseholdView {
             field("tasks-field-note"),
             field("tasks-field-due"),
         );
+        let entry_forms =
+            EntryForms::new(field("calendar-field-title"), field("calendar-field-day"));
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
-        let task_subscriptions =
-            task_forms
-                .fields()
-                .map(|input| {
-                    cx.subscribe_in(input, window, |this: &mut Self, _, event, window, cx| {
-                        match event {
-                            InputEvent::Submitted => this.add_task(window, cx),
-                        }
-                    })
-                })
-                .into();
+        let subscribe_form =
+            |input: &Entity<TextInput>,
+             window: &mut Window,
+             cx: &mut Context<Self>,
+             submit: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                cx.subscribe_in(
+                    input,
+                    window,
+                    move |this: &mut Self, _, event, window, cx| match event {
+                        InputEvent::Submitted => submit(this, window, cx),
+                    },
+                )
+            };
+        let mut task_subscriptions = Vec::new();
+        for input in task_forms.fields() {
+            task_subscriptions.push(subscribe_form(input, window, cx, Self::add_task));
+        }
+        for input in entry_forms.fields() {
+            task_subscriptions.push(subscribe_form(input, window, cx, Self::save_entry));
+        }
         let field_subscriptions = fields
             .all()
             .map(|field| {
@@ -236,6 +249,7 @@ impl HouseholdView {
             mascot: None,
             forms: Forms::new(household_name, pasted_link),
             task_forms,
+            entry_forms,
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
@@ -281,6 +295,8 @@ impl HouseholdView {
             (&self.task_forms.title, "tasks-field-title"),
             (&self.task_forms.note, "tasks-field-note"),
             (&self.task_forms.due, "tasks-field-due"),
+            (&self.entry_forms.title, "calendar-field-title"),
+            (&self.entry_forms.day, "calendar-field-day"),
         ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }

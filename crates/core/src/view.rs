@@ -361,6 +361,96 @@ pub struct TasksView {
     pub sync: SyncView,
 }
 
+/// One calendar entry, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryRow {
+    /// What [`Event::EditEntry`](crate::Event) and `DeleteEntry` take. Opaque
+    /// and stable while the row exists.
+    pub id: String,
+    pub title: String,
+    /// The name of a design token, one of [`ColorChoice::id`].
+    pub color: String,
+    /// The colour in words, so that colour is never the only sign.
+    pub color_name: String,
+    /// `YYYY-MM-DD`.
+    pub day: String,
+    pub day_text: Option<String>,
+    /// Who made it, as a handle.
+    pub owner: String,
+    /// The name of the space it belongs to.
+    pub space: String,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+}
+
+/// A colour an entry may have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColorChoice {
+    /// A design token name.
+    pub id: String,
+    pub name: String,
+}
+
+/// Where a new entry can go.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntrySpaceChoice {
+    /// The household's id; `None` for the personal calendar.
+    pub household: Option<u64>,
+    pub name: String,
+}
+
+/// One day of the month grid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayCell {
+    /// `YYYY-MM-DD`, to send in [`Event::SelectDay`](crate::Event).
+    pub day: String,
+    /// The day of the month.
+    pub number: String,
+    /// In the month on show; the others only fill the weeks.
+    pub in_month: bool,
+    pub today: bool,
+    pub selected: bool,
+    /// Colours of up to three entries, as design token names.
+    pub markers: Vec<String>,
+    /// Entries beyond the markers.
+    pub more: u32,
+    /// The date and the number of entries in words.
+    pub label: String,
+}
+
+/// The entries of the selected day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayDetail {
+    pub day: String,
+    /// The date in words.
+    pub title: String,
+    pub entries: Vec<EntryRow>,
+}
+
+/// What the calendar screens show. Present while somebody is signed in, and
+/// also without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarView {
+    /// `YYYY-MM` of the month on show.
+    pub month: String,
+    pub month_title: String,
+    /// Seven short names, Monday first.
+    pub weekdays: Vec<String>,
+    /// Whole weeks starting on Monday.
+    pub cells: Vec<DayCell>,
+    /// The month on show is the current one.
+    pub on_today: bool,
+    pub selected: Option<DayDetail>,
+    pub today: Vec<EntryRow>,
+    pub tomorrow: Vec<EntryRow>,
+    pub colors: Vec<ColorChoice>,
+    /// Where a new entry can go: the personal calendar and each household.
+    pub spaces: Vec<EntrySpaceChoice>,
+    /// The space a new entry starts in: the current one.
+    pub default_space: Option<u64>,
+    pub sync: SyncView,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
@@ -380,6 +470,8 @@ pub struct ViewModel {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in.
+    pub calendar: Option<CalendarView>,
     /// A household invite waiting for an answer. While present it is shown
     /// instead of the app, with the sign-in form when nobody is signed in.
     pub join: Option<JoinView>,

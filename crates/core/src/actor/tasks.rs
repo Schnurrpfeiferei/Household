@@ -116,7 +116,11 @@ impl Actor {
             today,
             texts,
             &names,
-            sync_view(offline, self.tasks.waiting(), texts),
+            sync_view(
+                offline,
+                self.tasks.waiting() + self.calendar.waiting(),
+                texts,
+            ),
             assignees,
         )
     }

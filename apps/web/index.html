@@ -293,6 +293,14 @@
 
         <section data-screen="today" hidden>
           <ul class="card stack" id="today-list" aria-labelledby="heading"></ul>
+          <section class="card stack" aria-labelledby="cal-today-heading">
+            <h2 id="cal-today-heading" class="text-label" data-i18n="calendar-today"></h2>
+            <ul class="entries" id="cal-today-list"></ul>
+            <p class="text-note" id="cal-today-empty" data-i18n="calendar-empty-today"></p>
+            <h2 id="cal-tomorrow-heading" class="text-label" data-i18n="calendar-tomorrow"></h2>
+            <ul class="entries" id="cal-tomorrow-list"></ul>
+            <p class="text-note" id="cal-tomorrow-empty" data-i18n="calendar-empty-tomorrow"></p>
+          </section>
           <div class="card flat stack" id="today-empty">
             <p class="text-item" data-i18n="tasks-empty-today-title"></p>
             <p class="text-note" data-i18n="tasks-empty-today-note"></p>
@@ -336,6 +344,50 @@
             <p class="text-item" data-i18n="tasks-empty-home-title"></p>
             <p class="text-note" data-i18n="tasks-empty-home-note"></p>
           </div>
+
+          <section class="card stack" id="calendar" aria-labelledby="calendar-heading">
+            <h2 id="calendar-heading" class="text-label" data-i18n="calendar-heading"></h2>
+            <div class="cal-bar">
+              <button type="button" class="btn outline small" id="cal-prev" data-i18n-label="calendar-previous"></button>
+              <p class="text-item" id="cal-month" role="status"></p>
+              <button type="button" class="btn outline small" id="cal-next" data-i18n-label="calendar-next"></button>
+              <button type="button" class="btn quiet small" id="cal-go-today" data-i18n="calendar-go-today"></button>
+            </div>
+            <table class="cal-grid" id="cal-grid" aria-labelledby="cal-month">
+              <thead><tr id="cal-weekdays"></tr></thead>
+              <tbody id="cal-weeks"></tbody>
+            </table>
+            <div id="cal-detail" aria-live="polite">
+              <h3 class="text-label" id="cal-detail-title"></h3>
+              <ul class="entries" id="cal-detail-list"></ul>
+              <p class="text-note" id="cal-detail-empty" data-i18n="calendar-empty-day"></p>
+            </div>
+            <p class="text-note" id="cal-pick" data-i18n="calendar-pick-day"></p>
+            <form id="cal-form" class="stack" novalidate>
+              <h3 class="text-label" id="cal-form-heading" data-i18n="calendar-add-heading"></h3>
+              <div class="field">
+                <label class="text-label" for="cal-title" data-i18n="calendar-field-title"></label>
+                <input id="cal-title" maxlength="200" autocomplete="off" required />
+              </div>
+              <div class="field">
+                <label class="text-label" for="cal-color" data-i18n="calendar-field-color"></label>
+                <select id="cal-color"></select>
+              </div>
+              <div class="field">
+                <label class="text-label" for="cal-day" data-i18n="calendar-field-day"></label>
+                <input id="cal-day" type="date" required />
+              </div>
+              <div class="field">
+                <label class="text-label" for="cal-space" data-i18n="calendar-field-space"></label>
+                <select id="cal-space"></select>
+                <p class="text-meta" data-i18n="calendar-space-fixed"></p>
+              </div>
+              <div class="row">
+                <button type="submit" class="btn" id="cal-submit" data-i18n="calendar-add"></button>
+                <button type="button" class="btn quiet" id="cal-cancel" data-i18n="calendar-cancel" hidden></button>
+              </div>
+            </form>
+          </section>
         </section>
 
         <section data-screen="profile" hidden>

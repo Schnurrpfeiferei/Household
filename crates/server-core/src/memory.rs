@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
@@ -9,8 +10,8 @@ use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
-    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result, Store,
-    StoreError, TaskChange,
+    Account, DEFAULT_CHANNELS, EntryChange, Inserted, InviteProblem, NewMessage, Offer, Result,
+    Store, StoreError, TaskChange,
 };
 
 /// Keeps everything in memory: for development and tests. Data is lost when
@@ -42,6 +43,10 @@ struct State {
     task_keys: HashMap<(UserId, Uuid), usize>,
     /// Highest task version assigned.
     task_head: u64,
+    /// Every calendar entry; the id is the index plus 1.
+    entries: Vec<CalendarEntry>,
+    entry_keys: HashMap<(UserId, Uuid), usize>,
+    entry_head: u64,
 }
 
 struct StoredTask {
@@ -140,6 +145,45 @@ impl State {
                 .get(&id)
                 .map(|h| h.members.iter().map(|(m, _)| *m).collect())
                 .unwrap_or_default(),
+        }
+    }
+
+    fn can_see_entry(&self, user: UserId, index: usize) -> bool {
+        let entry = &self.entries[index];
+        match entry.space {
+            TaskSpace::Personal => entry.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    fn entry_audience(&self, index: usize) -> Vec<UserId> {
+        let entry = &self.entries[index];
+        match entry.space {
+            TaskSpace::Personal => vec![entry.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The index of a live entry `user` can see.
+    fn visible_entry(&self, user: UserId, id: u64) -> Result<usize> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| {
+                self.entries.get(i).is_some_and(|e| !e.deleted) && self.can_see_entry(user, i)
+            })
+            .ok_or(StoreError::NoSuchEntry)
+    }
+
+    fn entry_change(&self, index: usize, changed: bool) -> EntryChange {
+        EntryChange {
+            entry: self.entries[index].clone(),
+            audience: self.entry_audience(index),
+            changed,
         }
     }
 
@@ -728,6 +772,87 @@ impl Store for MemoryStore {
         Ok(TasksResponse {
             tasks,
             head: state.task_head,
+        })
+    }
+
+    async fn create_entry(&self, user: UserId, new: &CreateEntry) -> Result<EntryChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.entry_keys.get(&(user, new.key)) {
+            return Ok(state.entry_change(index, false));
+        }
+        if let TaskSpace::Household(id) = new.space {
+            state.membership(user, id)?;
+        }
+        state.entry_head += 1;
+        let index = state.entries.len();
+        let entry = CalendarEntry {
+            id: index as u64 + 1,
+            space: new.space,
+            owner: user,
+            title: new.title.clone(),
+            color: new.color.clone(),
+            day: new.day.clone(),
+            deleted: false,
+            version: state.entry_head,
+        };
+        state.entries.push(entry);
+        state.entry_keys.insert((user, new.key), index);
+        Ok(state.entry_change(index, true))
+    }
+
+    async fn update_entry(
+        &self,
+        user: UserId,
+        entry: u64,
+        to: &UpdateEntry,
+    ) -> Result<EntryChange> {
+        let mut state = self.lock();
+        let index = state.visible_entry(user, entry)?;
+        let found = &state.entries[index];
+        let changed = (&found.title, &found.color, &found.day) != (&to.title, &to.color, &to.day);
+        if changed {
+            state.entry_head += 1;
+            let version = state.entry_head;
+            let found = &mut state.entries[index];
+            found.title.clone_from(&to.title);
+            found.color.clone_from(&to.color);
+            found.day.clone_from(&to.day);
+            found.version = version;
+        }
+        Ok(state.entry_change(index, changed))
+    }
+
+    async fn delete_entry(&self, user: UserId, entry: u64) -> Result<EntryChange> {
+        let mut state = self.lock();
+        let index = usize::try_from(entry)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| state.entries.get(i).is_some() && state.can_see_entry(user, i))
+            .ok_or(StoreError::NoSuchEntry)?;
+        let changed = !state.entries[index].deleted;
+        if changed {
+            state.entry_head += 1;
+            let version = state.entry_head;
+            let found = &mut state.entries[index];
+            found.deleted = true;
+            // A tombstone keeps nothing of what the entry said.
+            found.title.clear();
+            found.version = version;
+        }
+        Ok(state.entry_change(index, changed))
+    }
+
+    async fn entries_since(&self, user: UserId, since: u64) -> Result<CalendarResponse> {
+        let state = self.lock();
+        let mut entries: Vec<CalendarEntry> = (0..state.entries.len())
+            .filter(|&i| state.can_see_entry(user, i))
+            .map(|i| state.entries[i].clone())
+            .filter(|e| e.version > since)
+            .collect();
+        entries.sort_by_key(|e| e.version);
+        Ok(CalendarResponse {
+            entries,
+            head: state.entry_head,
         })
     }
 

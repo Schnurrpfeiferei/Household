@@ -407,3 +407,46 @@ tasks-empty-home-title = Aucune tâche ici pour l’instant
 tasks-empty-home-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexion.
 tasks-empty-today-title = Rien à faire aujourd’hui
 tasks-empty-today-note = Les tâches ouvertes dues aujourd’hui ou avant, de tous vos espaces, apparaissent ici.
+
+## Calendrier partagé
+# $date est un jour écrit en toutes lettres, $count le nombre d'entrées.
+calendar-day-label = { $count ->
+    [0] { $date }, aucune entrée
+    [one] { $date }, { $count } entrée
+   *[other] { $date }, { $count } entrées
+}
+calendar-color-recipes = Rouge
+calendar-color-cooking = Ambre
+calendar-color-money = Vert
+calendar-color-home = Violet
+error-entry-refused = Le serveur n’a pas accepté une modification d’une entrée du calendrier, elle a été abandonnée. { $reason }
+error-entry-title = Une entrée a besoin d’un titre de 1 à 200 caractères et d’un foyer dont vous faites partie.
+error-entry-color = Choisissez l’une des couleurs proposées.
+error-entry-day = Le jour n’est pas une date.
+calendar-heading = Calendrier
+calendar-previous = Mois précédent
+calendar-next = Mois suivant
+calendar-go-today = Aller à aujourd’hui
+calendar-today = Aujourd’hui
+calendar-tomorrow = Demain
+calendar-add-heading = Nouvelle entrée
+calendar-edit-heading = Modifier l’entrée
+calendar-field-title = Titre
+calendar-field-color = Couleur
+calendar-field-day = Jour
+calendar-field-space = Calendrier
+calendar-space-fixed = Le calendrier ne pourra plus être changé ensuite.
+calendar-add = Ajouter l’entrée
+calendar-save = Enregistrer
+calendar-cancel = Annuler
+calendar-edit = Modifier
+calendar-delete = Supprimer
+# $title est le titre de l'entrée.
+calendar-edit-label = Modifier « { $title } »
+calendar-delete-label = Supprimer « { $title } »
+# $name est le pseudo d'une personne.
+calendar-by = Par { $name }
+calendar-empty-day = Rien ce jour-là.
+calendar-empty-today = Rien aujourd’hui.
+calendar-empty-tomorrow = Rien demain.
+calendar-pick-day = Choisissez un jour pour voir ses entrées.
