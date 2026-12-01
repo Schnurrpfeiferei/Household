@@ -439,3 +439,27 @@ error-contact-name = Un contact a besoin d’un nom de 1 à 200 caractères.
 error-contact-email = Ce n’est pas une adresse e-mail. Écrivez-la ainsi : nom@example.org.
 error-contact-phone = Ce n’est pas un numéro de téléphone. Utilisez des chiffres, avec un + au début si vous voulez.
 error-contact-long = La fonction et le téléphone peuvent avoir jusqu’à 200 caractères, la note jusqu’à 2000.
+## Notes
+error-note-refused = Le serveur n’a pas accepté une modification d’une note, elle a donc été abandonnée. { $reason }
+error-note-empty = Une note a besoin d’un titre ou d’un peu de texte.
+error-note-title = Le titre d’une note peut compter jusqu’à 200 caractères.
+error-note-text = Une note peut compter jusqu’à 20000 caractères.
+notes-add-heading = Nouvelle note
+notes-field-title = Titre
+notes-field-text = Texte
+notes-add = Ajouter la note
+notes-save = Enregistrer
+notes-cancel = Annuler
+notes-edit = Modifier
+notes-delete = Supprimer
+# $heading is the note's title or first line.
+notes-edit-label = Modifier la note « { $heading } »
+# $heading is the note's title or first line.
+notes-delete-label = Supprimer la note « { $heading } »
+notes-search = Rechercher des notes
+notes-waiting = Pas encore envoyée
+notes-empty-title = Aucune note ici pour l’instant
+notes-empty-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexion.
+notes-no-match-title = Aucune note ne correspond
+notes-no-match-note = Essayez un autre mot.
+notes-heading = Notes

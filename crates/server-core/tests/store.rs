@@ -8,6 +8,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use protocol::contact::{ContactFields, CreateContact};
 use protocol::household::{Household, Role};
+use protocol::note::{CreateNote, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use protocol::task::{CreateTask, TaskSpace};
@@ -541,6 +542,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     households(&chat, &store, &ada.token).await;
     tasks(&chat, &ada.token).await;
     contacts(&chat, &ada.token).await;
+    notes(&chat, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -1127,4 +1129,154 @@ async fn futures_collect<T>(handles: impl Iterator<Item = tokio::task::JoinHandl
         out.push(handle.await.unwrap());
     }
     out
+}
+
+fn new_note(space: TaskSpace, title: Option<&str>, text: Option<&str>) -> CreateNote {
+    CreateNote {
+        key: Uuid::new_v4(),
+        space,
+        created: 1_000,
+        title: title.map(Into::into),
+        text: text.map(Into::into),
+    }
+}
+
+/// What every store does with notes. Registration is open on entry.
+async fn notes(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("notes-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Notes Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.notes(ada, 0).await.unwrap().head;
+
+    // The server assigns the id; a repeated key changes nothing; text is
+    // tidied, and a text of white space is no text.
+    let first = new_note(TaskSpace::Personal, Some(" Wi-Fi "), Some("  "));
+    let made = chat.create_note(ada, first.clone()).await.unwrap();
+    assert_eq!(
+        (made.title.as_deref(), made.text.as_deref()),
+        (Some("Wi-Fi"), None)
+    );
+    assert!(made.version > before);
+    assert_eq!(chat.create_note(ada, first.clone()).await.unwrap(), made);
+    assert_eq!(
+        chat.notes(ada, before).await.unwrap().notes,
+        std::slice::from_ref(&made)
+    );
+    // The same key from someone else is a note of their own.
+    assert_ne!(chat.create_note(ev, first).await.unwrap().id, made.id);
+
+    // A personal note is its owner's alone, and others cannot tell it exists.
+    assert!(chat.notes(bo, before).await.unwrap().notes.is_empty());
+    let edit = UpdateNote {
+        title: None,
+        text: Some("x".into()),
+    };
+    for token in [bo, ev] {
+        assert!(matches!(
+            chat.update_note(token, made.id, edit.clone()).await,
+            Err(ServiceError::Store(StoreError::NoSuchNote))
+        ));
+        assert!(matches!(
+            chat.delete_note(token, made.id).await,
+            Err(ServiceError::Store(StoreError::NoSuchNote))
+        ));
+    }
+
+    // Editing replaces both fields; the same edit again changes nothing.
+    let edited = chat.update_note(ada, made.id, edit.clone()).await.unwrap();
+    assert_eq!(
+        (edited.title.as_deref(), edited.text.as_deref()),
+        (None, Some("x"))
+    );
+    assert!(edited.version > made.version);
+    assert_eq!(chat.update_note(ada, made.id, edit).await.unwrap(), edited);
+
+    // A household's members all see and change its notes; others do not.
+    let shared = chat
+        .create_note(ada, new_note(space, None, Some("Packing list")))
+        .await
+        .unwrap();
+    assert_eq!(chat.notes(bo, before).await.unwrap().notes.len(), 1);
+    let theirs = UpdateNote {
+        title: Some("Trip".into()),
+        text: shared.text.clone(),
+    };
+    assert_eq!(
+        chat.update_note(bo, shared.id, theirs)
+            .await
+            .unwrap()
+            .title
+            .as_deref(),
+        Some("Trip")
+    );
+    assert!(matches!(
+        chat.create_note(ev, new_note(space, None, Some("Sneak in")))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves a tombstone without text that devices can fetch; it is
+    // idempotent, and the note cannot be edited afterwards.
+    let gone = chat.delete_note(bo, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.title.is_none() && gone.text.is_none());
+    assert_eq!(chat.delete_note(ada, shared.id).await.unwrap(), gone);
+    let seen = chat.notes(ada, gone.version - 1).await.unwrap();
+    assert_eq!(seen.notes, std::slice::from_ref(&gone));
+    assert!(matches!(
+        chat.update_note(
+            ada,
+            shared.id,
+            UpdateNote {
+                title: Some("again".into()),
+                text: None
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchNote))
+    ));
+
+    // Bad input: nothing to save, and too much.
+    for (title, text) in [(None, None), (Some("  "), Some("\n"))] {
+        assert!(matches!(
+            chat.create_note(ada, new_note(TaskSpace::Personal, title, text))
+                .await,
+            Err(ServiceError::NoteEmpty)
+        ));
+    }
+    assert!(matches!(
+        chat.update_note(
+            ada,
+            made.id,
+            UpdateNote {
+                title: None,
+                text: None
+            }
+        )
+        .await,
+        Err(ServiceError::NoteEmpty)
+    ));
+    let long = "x".repeat(201);
+    assert!(matches!(
+        chat.create_note(ada, new_note(TaskSpace::Personal, Some(&long), None))
+            .await,
+        Err(ServiceError::InvalidName)
+    ));
+    let long = "x".repeat(20_001);
+    assert!(matches!(
+        chat.create_note(ada, new_note(TaskSpace::Personal, None, Some(&long)))
+            .await,
+        Err(ServiceError::NoteTextTooLong)
+    ));
 }

@@ -21,5 +21,9 @@ pub use service::{
 };
 pub use store::{
     Account, ContactChange, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Store,
+    HouseholdService, NoteEvent, ServiceConfig, ServiceError, Subscription, TaskEvent,
+};
+pub use store::{
+    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, NoteChange, Offer, Store,
     StoreError, TaskChange,
 };

@@ -208,6 +208,7 @@ impl HouseholdView {
             cx,
         ));
         screen.extend(self.contacts_section(cx));
+        screen.extend(self.notes_section(cx));
         screen
     }
 

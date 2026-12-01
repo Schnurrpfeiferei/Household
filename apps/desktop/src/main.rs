@@ -15,6 +15,7 @@ mod households;
 mod keychain;
 mod mascot;
 mod motion;
+mod notes;
 mod options;
 mod profile;
 mod tasks;

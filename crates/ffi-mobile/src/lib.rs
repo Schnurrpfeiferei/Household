@@ -6,6 +6,7 @@
 mod contacts;
 mod households;
 mod mascot;
+mod notes;
 mod profile;
 mod tasks;
 mod texts;
@@ -27,6 +28,7 @@ pub use mascot::{
     MascotMove, MascotPaint, MascotSegment, MascotShape, mascot_duration_ms, mascot_frame,
     mascot_view_box,
 };
+pub use notes::{NoteRow, NotesView};
 pub use profile::{
     ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
     RegionView, SettingView,

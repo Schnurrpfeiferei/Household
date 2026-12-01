@@ -19,6 +19,7 @@ use crate::contacts::ContactForms;
 use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;
+use crate::notes::NoteForms;
 use crate::profile::{Fields, Picture};
 use crate::tasks::TaskForms;
 use crate::text_input::{InputEvent, TextInput};
@@ -102,6 +103,8 @@ pub struct HouseholdView {
     pub(crate) forms: Forms,
     pub(crate) task_forms: TaskForms,
     pub(crate) contact_forms: ContactForms,
+    pub(crate) note_forms: NoteForms,
+    _note_subscriptions: Vec<Subscription>,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
@@ -138,9 +141,11 @@ impl HouseholdView {
         let subscriptions = [
             cx.subscribe(&email, |this, _, event, cx| match event {
                 InputEvent::Submitted => this.sign_in(cx),
+                InputEvent::Changed => {}
             }),
             cx.subscribe(&password, |this, _, event, cx| match event {
                 InputEvent::Submitted => this.sign_in(cx),
+                InputEvent::Changed => {}
             }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 this.apply_theme(window, cx);
@@ -188,6 +193,41 @@ impl HouseholdView {
         contact_subscriptions.push(cx.observe(&contact_forms.search, |this: &mut Self, _, cx| {
             this.search_changed(cx);
         }));
+        let note_forms = NoteForms::new([
+            field("notes-field-title"),
+            field("notes-field-text"),
+            field("notes-search"),
+            field("notes-field-title"),
+            field("notes-field-text"),
+        ]);
+        let household_name = field("household-name");
+        let pasted_link = field("household-link-label");
+        let note_subscriptions = note_forms
+            .fields()
+            .map(|input| {
+                cx.subscribe_in(
+                    input,
+                    window,
+                    |this: &mut Self, input, event, window, cx| {
+                        let is = |other: &Entity<TextInput>| input == other;
+                        match event {
+                            InputEvent::Submitted if is(&this.note_forms.search) => {}
+                            InputEvent::Submitted
+                                if is(&this.note_forms.edit_title)
+                                    || is(&this.note_forms.edit_text) =>
+                            {
+                                this.save_note(cx);
+                            }
+                            InputEvent::Submitted => this.add_note(window, cx),
+                            InputEvent::Changed if is(&this.note_forms.search) => {
+                                this.search_notes(cx)
+                            }
+                            InputEvent::Changed => {}
+                        }
+                    },
+                )
+            })
+            .into();
         let task_subscriptions =
             task_forms
                 .fields()
@@ -195,6 +235,7 @@ impl HouseholdView {
                     cx.subscribe_in(input, window, |this: &mut Self, _, event, window, cx| {
                         match event {
                             InputEvent::Submitted => this.add_task(window, cx),
+                            InputEvent::Changed => {}
                         }
                     })
                 })
@@ -204,6 +245,7 @@ impl HouseholdView {
             .map(|field| {
                 cx.subscribe(field, |this: &mut Self, _, event, cx| match event {
                     InputEvent::Submitted => this.submit_details(cx),
+                    InputEvent::Changed => {}
                 })
             })
             .into();
@@ -213,10 +255,12 @@ impl HouseholdView {
                 &household_name,
                 |this: &mut Self, _, event, cx| match event {
                     InputEvent::Submitted => this.create_household(cx),
+                    InputEvent::Changed => {}
                 },
             ),
             cx.subscribe(&pasted_link, |this: &mut Self, _, event, cx| match event {
                 InputEvent::Submitted => this.open_pasted_link(cx),
+                InputEvent::Changed => {}
             }),
         ];
 
@@ -263,6 +307,8 @@ impl HouseholdView {
             forms: Forms::new(household_name, pasted_link),
             task_forms,
             contact_forms,
+            note_forms,
+            _note_subscriptions: note_subscriptions,
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
@@ -315,6 +361,11 @@ impl HouseholdView {
             (&self.contact_forms.email, "contacts-field-email"),
             (&self.contact_forms.note, "contacts-field-note"),
             (&self.contact_forms.search, "contacts-search"),
+            (&self.note_forms.title, "notes-field-title"),
+            (&self.note_forms.text, "notes-field-text"),
+            (&self.note_forms.search, "notes-search"),
+            (&self.note_forms.edit_title, "notes-field-title"),
+            (&self.note_forms.edit_text, "notes-field-text"),
         ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }

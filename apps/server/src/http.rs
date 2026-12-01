@@ -16,6 +16,7 @@ use protocol::household::{
     self, CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
 };
+use protocol::note::{self, CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use protocol::profile::{self, MAX_PICTURE_BYTES, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
@@ -61,6 +62,8 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route(task::TASKS_PATH, get(tasks).post(create_task))
         .route("/api/tasks/{task}", put(set_task_done))
+        .route(note::NOTES_PATH, get(notes).post(create_note))
+        .route("/api/notes/{note}", put(update_note).delete(delete_note))
         .route(household::INVITE_ACCEPT_PATH, post(accept_household_invite))
         .route("/api/households/{household}", get(read_household))
         .route(
@@ -158,6 +161,8 @@ impl IntoResponse for Failure {
             | ServiceError::InvalidContactEmail
             | ServiceError::InvalidContactPhone
             | ServiceError::ContactFieldTooLong
+            | ServiceError::NoteEmpty
+            | ServiceError::NoteTextTooLong
             | ServiceError::InvalidDueDay
             | ServiceError::InvalidBirthday
             | ServiceError::BirthdayInFuture
@@ -179,6 +184,7 @@ impl IntoResponse for Failure {
                 | StoreError::NoSuchMember
                 | StoreError::NoSuchTask
                 | StoreError::NoSuchContact
+                | StoreError::NoSuchNote
                 | StoreError::Invite(InviteProblem::Unknown),
             ) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
@@ -667,4 +673,40 @@ async fn delete_contact(
 ) -> Result<Json<Contact>, Failure> {
     let id = ids(path)?;
     Ok(Json(state.chat.delete_contact(&token, id).await?))
+async fn notes(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    query: Result<Query<NotesQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<NotesResponse>, Failure> {
+    let Query(NotesQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(state.chat.notes(&token, since).await?))
+}
+
+async fn create_note(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateNote>, JsonRejection>,
+) -> Result<Json<Note>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.create_note(&token, request).await?))
+}
+
+async fn update_note(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateNote>, JsonRejection>,
+) -> Result<Json<Note>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.update_note(&token, id, request).await?))
+}
+
+async fn delete_note(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Note>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_note(&token, id).await?))
 }

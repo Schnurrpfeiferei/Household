@@ -19,6 +19,7 @@ use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
 };
+use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
@@ -119,6 +120,8 @@ pub struct FakeHttp {
     pub tasks: Mutex<FakeTasks>,
     /// The server's contacts.
     pub contacts: Mutex<FakeContacts>,
+    /// The server's notes.
+    pub notes: Mutex<FakeNotes>,
     /// Every request fails to reach the server while set.
     pub unreachable: Mutex<bool>,
     /// The server takes requests, but the replies are lost while set.
@@ -128,6 +131,8 @@ pub struct FakeHttp {
 #[derive(Default)]
 pub struct FakeContacts {
     pub list: Vec<Contact>,
+pub struct FakeNotes {
+    pub list: Vec<Note>,
     keys: Vec<(Uuid, u64)>,
     pub head: u64,
 }
@@ -148,6 +153,21 @@ impl FakeContacts {
         };
         self.list.push(contact.clone());
         contact
+impl FakeNotes {
+    /// A change made by someone else.
+    pub fn put(&mut self, title: Option<&str>, text: Option<&str>, created: u64) -> Note {
+        self.head += 1;
+        let note = Note {
+            id: self.list.len() as u64 + 100,
+            space: TaskSpace::Personal,
+            title: title.map(str::to_owned),
+            text: text.map(str::to_owned),
+            created,
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(note.clone());
+        note
     }
 }
 
@@ -221,6 +241,7 @@ impl Default for FakeHttp {
             members: Mutex::default(),
             tasks: Mutex::default(),
             contacts: Mutex::default(),
+            notes: Mutex::default(),
             unreachable: Mutex::default(),
             lose_replies: Mutex::default(),
         }
@@ -359,6 +380,8 @@ impl FakeHttp {
             }
         } else if path.starts_with("/api/contacts") {
             return self.contacts_reply(request, path);
+        } else if path.starts_with("/api/notes") {
+            return self.notes_reply(request, path);
         } else if path.starts_with("/api/tasks") {
             return self.tasks_reply(request, path);
         } else if path == "/api/channels" {
@@ -390,6 +413,14 @@ impl FakeHttp {
             status: 200,
             body: serde_json::to_string(contact).unwrap(),
         };
+    /// The note endpoints, as the server answers them.
+    fn notes_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut notes = self.notes.lock().unwrap();
+        let ok = |note: &Note| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(note).unwrap(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
         let missing = || HttpResponse {
             status: 404,
             body: r#"{"code":"not_found","message":""}"#.into(),
@@ -462,6 +493,59 @@ impl FakeHttp {
                     body: serde_json::to_string(&ContactsResponse {
                         contacts: list,
                         head: contacts.head,
+        match request.method {
+            Method::Post => {
+                let new: CreateNote = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = notes.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(notes.list.iter().find(|n| n.id == *id).unwrap());
+                }
+                notes.head += 1;
+                let note = Note {
+                    id: notes.list.len() as u64 + 100,
+                    space: new.space,
+                    title: new.title,
+                    text: new.text,
+                    created: new.created,
+                    deleted: false,
+                    version: notes.head,
+                };
+                notes.list.push(note.clone());
+                notes.keys.push((new.key, note.id));
+                ok(&note)
+            }
+            Method::Put | Method::Delete => {
+                let id: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
+                notes.head += 1;
+                let head = notes.head;
+                let Some(note) = notes.list.iter_mut().find(|n| n.id == id && !n.deleted) else {
+                    return missing();
+                };
+                if request.method == Method::Delete {
+                    note.title = None;
+                    note.text = None;
+                    note.deleted = true;
+                } else {
+                    let to: UpdateNote = serde_json::from_str(body).unwrap();
+                    note.title = to.title;
+                    note.text = to.text;
+                }
+                note.version = head;
+                ok(&note.clone())
+            }
+            _ => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&NotesResponse {
+                        notes: notes
+                            .list
+                            .iter()
+                            .filter(|n| n.version > since)
+                            .cloned()
+                            .collect(),
+                        head: notes.head,
                     })
                     .unwrap(),
                 }

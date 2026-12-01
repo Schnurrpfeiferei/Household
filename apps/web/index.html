@@ -374,6 +374,28 @@
           <div class="card flat stack" id="contact-empty">
             <p class="text-item" id="contact-empty-title"></p>
             <p class="text-note" id="contact-empty-note"></p>
+
+          <h2 class="text-label" id="notes-heading" data-i18n="notes-heading"></h2>
+          <form id="note-form" class="card stack" novalidate>
+            <h3 class="text-label" data-i18n="notes-add-heading"></h3>
+            <div class="field">
+              <label class="text-label" for="note-title" data-i18n="notes-field-title"></label>
+              <input id="note-title" maxlength="200" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="text-label" for="note-text" data-i18n="notes-field-text"></label>
+              <textarea id="note-text" rows="4" maxlength="20000" autocomplete="off"></textarea>
+            </div>
+            <button type="submit" class="btn" data-i18n="notes-add"></button>
+          </form>
+          <div class="field">
+            <label class="text-label" for="note-search" data-i18n="notes-search"></label>
+            <input id="note-search" type="search" autocomplete="off" />
+          </div>
+          <ul class="card stack" id="note-list" aria-labelledby="notes-heading"></ul>
+          <div class="card flat stack" id="note-empty">
+            <p class="text-item"></p>
+            <p class="text-note"></p>
           </div>
         </section>
 

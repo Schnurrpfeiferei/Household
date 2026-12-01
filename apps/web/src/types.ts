@@ -220,6 +220,20 @@ export interface ContactsView {
   total: number;
   saved: number;
   sync: SyncView;
+export interface NoteRow {
+  id: string;
+  title: string | null;
+  text: string | null;
+  heading: string;
+  snippet: string | null;
+  created_text: string;
+  waiting: boolean;
+}
+
+export interface NotesView {
+  rows: NoteRow[];
+  search: string;
+  searching: boolean;
 }
 
 export interface ViewModel {
@@ -233,6 +247,7 @@ export interface ViewModel {
   tasks: TasksView | null;
   contacts: ContactsView | null;
   contact_query: string;
+  notes: NotesView | null;
   join: JoinView | null;
   appearance: Appearance;
   language: Language;
@@ -279,6 +294,10 @@ export type Event =
   | { type: "edit_contact"; id: string; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }
   | { type: "delete_contact"; id: string }
   | { type: "set_contact_search"; query: string }
+  | { type: "add_note"; title: string | null; text: string | null }
+  | { type: "edit_note"; id: string; title: string | null; text: string | null }
+  | { type: "delete_note"; id: string }
+  | { type: "set_note_search"; query: string }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

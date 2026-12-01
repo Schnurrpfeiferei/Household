@@ -140,6 +140,7 @@ impl Connection {
             mut live,
             tasks: mut task_events,
             contacts: mut contact_events,
+            notes: mut note_events,
         } = subscription;
 
         self.send(&ServerMsg::Ready {
@@ -197,6 +198,12 @@ impl Connection {
                         self.send(&ServerMsg::ContactChanged { contact: event.contact.clone() }).await?;
                     }
                     Ok(_) => {}
+                event = note_events.recv() => match event {
+                    Ok(event) if event.audience.contains(&user.id) => {
+                        self.send(&ServerMsg::NoteChanged { note: event.note.clone() }).await?;
+                    }
+                    Ok(_) => {}
+                    // The client asks for what it missed after it reconnects.
                     Err(RecvError::Lagged(_)) => {
                         return Err(Close(close_code::AGAIN, "too slow, reconnect"));
                     }

@@ -420,3 +420,33 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     `saved` counter moved, so a refused email keeps what was typed. Android and
     iOS: the view models and events exist in `ffi-mobile`, but their screens are
     not built (as for tasks).
+96. **Notes sync like tasks, with deletes kept as tombstones.** Same design as
+    89 to 94: the server assigns ids, a create carries a key, versions come from
+    a locked row (`note_head`), `GET /api/notes?since=N` and
+    `ServerMsg::NoteChanged` carry changes, and the device keeps notes and its
+    queue as JSON under the key `notes`. Unlike tasks, notes can be edited and
+    deleted. A delete turns the row into a tombstone (`deleted`, no title, no
+    text, a new version) instead of removing it, so a device that was offline
+    learns of it from the next fetch; it is never shown. Editing replaces both
+    title and text and the last change to reach the server wins; editing a
+    deleted note is answered like a note that does not exist, and the device
+    drops that change with a message. Notes and tasks share the offline notice
+    and its count of waiting changes.
+97. **A note is newest first by the time its device made it.** The device sends
+    `created` (milliseconds) with the create, because a note made offline would
+    otherwise be dated by when it was synced. A device with a wrong clock
+    therefore misplaces its own notes; editing never moves a note. Ties go by
+    creation order.
+98. **A note needs a title or text; the first line stands in for a missing
+    title.** Both are trimmed, white space alone is nothing, and if neither is
+    left the note is not saved (`note_empty`). The core makes the heading (the
+    title, or the first line of the text, which is then not repeated in the
+    snippet), so shells do not.
+99. **Search runs in the core on the device,** over title and text, ignoring
+    case, among the notes the device has, so it works offline. The search text
+    is part of the core's state and not kept across runs.
+100. **Notes ship on web and desktop first.** The mobile bindings (`ffi-mobile`)
+    carry notes, but the Android and iOS shells do not draw them yet, as with
+    tasks (see the README). The ticket asks for all four; they could not be
+    built and looked at here. The desktop text field has one line, so a note's
+    text is written on one line there; the web has a multi-line field.

@@ -10,6 +10,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::{
     ContactsView, JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView,
+    JoinView, NotesView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView,
 };
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -106,6 +107,7 @@ pub struct HouseholdSnapshot {
     pub contacts: Option<ContactsView>,
     /// The search the contact list is filtered by.
     pub contact_query: String,
+    pub notes: Option<NotesView>,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
     /// The connection state in words.
@@ -206,6 +208,21 @@ pub enum HouseholdEvent {
         id: String,
     },
     SetContactSearch {
+    /// Adds a note to the current space. Works without a connection.
+    AddNote {
+        title: Option<String>,
+        text: Option<String>,
+    },
+    /// `id` is a note row's id.
+    EditNote {
+        id: String,
+        title: Option<String>,
+        text: Option<String>,
+    },
+    DeleteNote {
+        id: String,
+    },
+    SetNoteSearch {
         query: String,
     },
     SetAppearance {
@@ -349,6 +366,10 @@ impl HouseholdEvent {
             },
             Self::DeleteContact { id } => Event::DeleteContact { id },
             Self::SetContactSearch { query } => Event::SetContactSearch { query },
+            Self::AddNote { title, text } => Event::AddNote { title, text },
+            Self::EditNote { id, title, text } => Event::EditNote { id, title, text },
+            Self::DeleteNote { id } => Event::DeleteNote { id },
+            Self::SetNoteSearch { query } => Event::SetNoteSearch { query },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
@@ -527,6 +548,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             tasks,
             contacts,
             contact_query,
+            notes,
             join,
             status,
             me,
@@ -556,6 +578,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             tasks: tasks.map(Into::into),
             contacts: contacts.map(Into::into),
             contact_query,
+            notes: notes.map(Into::into),
             join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),

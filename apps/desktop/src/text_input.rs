@@ -74,6 +74,8 @@ pub fn key_bindings() -> Vec<KeyBinding> {
 pub enum InputEvent {
     /// The user pressed Enter.
     Submitted,
+    /// The user changed the text. Setting it from code does not count.
+    Changed,
 }
 
 /// Drawn in place of each character of a secret field.
@@ -384,6 +386,7 @@ impl TextInput {
     fn edited(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.reversed = false;
         window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(InputEvent::Changed);
         cx.notify();
     }
 }

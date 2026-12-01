@@ -8,6 +8,8 @@ shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 **Early days:** people can form [households](#households) and keep a shared
 to-do list and [contact list](#contacts) that work [offline](#to-do-tasks), on
 the web and desktop apps (the Android and iOS apps do not show them yet). Every app has the Kiesel design,
+to-do list and [notes](#notes) that work [offline](#to-do-tasks), on the web and
+desktop apps (the Android and iOS apps do not show them yet). Every app has the Kiesel design,
 sign-in, the four areas (Today, Kitchen, Money, Home), a light or dark
 appearance, and English,
 German, Spanish, French and Italian ([translations](docs/TRANSLATIONS.md)). The
@@ -41,6 +43,16 @@ which open the system's phone or mail app; an empty field has no action. An emai
 address that cannot be one is refused with a message. Contacts belong to the
 current space (personal or household), follow the space switcher and work
 offline like tasks. See decisions 96 to 99.
+## Notes
+
+Home also lists the current space's plain-text notes, newest first. A note has
+an optional title and optional text, at least one of them; the first line of
+the text stands in for a missing title. People search in titles and text, edit
+and delete. Notes follow the space switcher, work without a connection like the
+tasks (they share the offline notice) and arrive live on other devices. A
+deleted note stays on the server as a row without text so that other devices
+hear of it. The web has a multi-line text field; the desktop field has one line.
+See decisions 96 to 100.
 
 ## Status
 

@@ -55,6 +55,10 @@ pub enum ErrorCode {
     InvalidContactPhone,
     /// A role, phone number or note of a contact that is too long.
     ContactFieldTooLong,
+    /// A note with neither a title nor text.
+    NoteEmpty,
+    /// A note text that is too long.
+    NoteTextTooLong,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,
