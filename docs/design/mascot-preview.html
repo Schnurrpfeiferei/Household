@@ -1,0 +1,320 @@
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Knolle Animations</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600&family=Newsreader:ital,opsz,wght@0,16,400;0,16,500;1,16,400&display=swap">
+<style>
+/* Layout: area picker, one large live Knolle, then a card for each of that area's moves. Colours from design/tokens.json; mascot colours from MASCOT.md. */
+:root {
+  --paper:#f5f2eb; --surface:#fffdf9; --sunken:#ebe6dc; --ink:#1d1b18; --ink-soft:#5c574e; --line:#ddd6c8; --control:#857d6f; --focus:#2457c5; --inverse:#1d1b18; --on-inverse:#fbf8f1;
+  --recipes-wash:#f9ddd2; --cooking-wash:#fae7b5; --money-wash:#d8e8d8; --home-wash:#e9dcf3;
+  --skin:#dcae68; --skin-shade:#b5813f; --leaf:#6fa77f; --face:#1d1b18; --blush:#e4735a; --white:#fffdf9; --outline:#4a443a;
+  --coin:#f2c45c; --coin-edge:#c97c3c; --pot:#c9694a; --water:#6f9fd0; --box:#4f9a6e; --box-shade:#2f6143; --table:#6a4a8c;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper:#151411; --surface:#211f1b; --sunken:#0e0d0b; --ink:#f3efe6; --ink-soft:#b4ad9f; --line:#37342d; --control:#847d70; --focus:#8db1ff; --inverse:#f3efe6; --on-inverse:#1d1b18;
+  --recipes-wash:#43231a; --cooking-wash:#3d2f0c; --money-wash:#1c3426; --home-wash:#332544; color-scheme:dark } }
+:root[data-theme="dark"] {
+  --paper:#151411; --surface:#211f1b; --sunken:#0e0d0b; --ink:#f3efe6; --ink-soft:#b4ad9f; --line:#37342d; --control:#847d70; --focus:#8db1ff; --inverse:#f3efe6; --on-inverse:#1d1b18;
+  --recipes-wash:#43231a; --cooking-wash:#3d2f0c; --money-wash:#1c3426; --home-wash:#332544; color-scheme:dark }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font:500 15px/22px "Figtree",system-ui,sans-serif; }
+main { max-width:960px; margin:0 auto; padding-block:48px; padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)); display:flex; flex-direction:column; gap:24px; }
+h1 { font:400 40px/43px "Newsreader",Georgia,serif; margin:0 0 8px; }
+h1 em { font-style:italic; }
+p { margin:0; max-width:60ch; }
+button { font:600 13px/17px "Figtree",system-ui,sans-serif; color:var(--ink); cursor:pointer; }
+button:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.bar { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; }
+.areas { display:flex; flex-wrap:wrap; gap:4px; background:var(--sunken); padding:4px; border-radius:24px; }
+.areas button { min-height:36px; padding:0 16px; border:0; border-radius:999px; background:transparent; }
+.areas button[aria-pressed="true"] { background:var(--inverse); color:var(--on-inverse); }
+.pill { min-height:44px; padding:0 24px; border-radius:999px; border:1px solid var(--control); background:var(--surface); }
+#stage { border:0; padding:8px; width:100%; background:var(--wash); border-radius:52px 40px 56px 36px; }
+#stage svg { width:min(100%,420px); margin:0 auto; }
+#now { text-align:center; font:italic 400 15px/21px "Newsreader",Georgia,serif; color:var(--ink-soft); max-width:none; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; }
+.card { text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:28px; padding:8px; display:flex; flex-direction:column; min-width:0; }
+.card .pic { background:var(--wash); border-radius:24px 20px 26px 18px; width:100%; }
+.card b { font:500 20px/25px "Newsreader",Georgia,serif; padding:12px 12px 0; }
+.card span.use { font:italic 400 15px/21px "Newsreader",Georgia,serif; color:var(--ink-soft); padding:4px 12px 0; }
+.card span.time { font:500 12.5px/17px "Figtree",system-ui,sans-serif; color:var(--ink-soft); padding:8px 12px; }
+#rm { display:none; }
+svg { display:block; width:100%; height:auto; }
+@media (max-width:600px) { h1 { font-size:33px; line-height:36px; } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .card b { font-size:17px; } }
+/* every transform origin is in viewBox units */
+.k * { transform-box:view-box; }
+.all,.breath,.squash { transform-origin:100px 170px; }
+.top,.sway { transform-origin:100px 60px; }
+.eyes { transform-origin:98px 104px; }
+.face { transition:transform .16s ease-out; }
+.armL { transform-origin:40px 122px; } .armR { transform-origin:160px 122px; }
+.footL { transform-origin:76px 170px; } .footR { transform-origin:126px 170px; }
+.sh { transform-origin:100px 176px; }
+@media (prefers-reduced-motion: reduce) { #rm { display:block; } #pause { display:none; } .face { transition:none; } }
+</style>
+
+<main>
+  <header>
+    <h1>Knolle, <em>alive</em></h1>
+    <p>Pick an area to see its moves; in Cooking, Knolle puts on a chef hat. On the large stage the potato looks at your pointer, fidgets, reacts when poked and dozes off if left alone. Choose a card to see that move up close.</p>
+    <p id="rm" role="status">Your device asks for reduced motion, so Knolle holds still. Cards still show each pose.</p>
+  </header>
+  <div class="bar">
+    <div class="areas" id="areas" role="group" aria-label="Area"></div>
+    <button class="pill" id="pause" type="button">Pause all</button>
+  </div>
+  <button id="stage" type="button" aria-label="Poke Knolle"></button>
+  <p id="now"></p>
+  <div class="grid" id="grid"></div>
+</main>
+
+<script>
+const C = v => `var(--${v})`;
+const p = (d, fill='none', stroke='none', w=4) => `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const circ = (x,y,r,fill,extra='') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;
+const oval = (x,y,rx,ry,fill,extra='') => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra}/>`;
+const g = (cls, inner='', origin) => `<g class="${cls}"${origin ? ` style="transform-origin:${origin}"` : ''}>${inner}</g>`;
+
+/* ---------- face ---------- */
+const EYES = {
+  open: x => oval(x,104,5,6.5,C('face')) + circ(x+1.8,101.6,1.8,C('white')),
+  wide: x => circ(x,104,7,C('face')) + circ(x+2.2,101.4,2.4,C('white')),
+  happy: x => p(`M${x-7} 107q7-10 14 0`,'none',C('face')),
+  sleep: x => p(`M${x-7} 103q7 8 14 0`,'none',C('face')),
+  squint: x => p(x<98 ? `M${x-6} 99l11 5-11 5` : `M${x+6} 99l-11 5 11 5`,'none',C('face')),
+  wink: x => x<98 ? EYES.open(x) : EYES.happy(x)
+};
+const MOUTH = {
+  smile:['M89 119q9 10 18 0'], flat:['M92 123h12'], wobble:['M87 124q5-6 10 0t10 0'], small:['M93 120q5 5 10 0'],
+  open:['M88 117q10 20 20 0Z',1], o:['M98 116a6 7 0 1 0 .1 0Z',1], yawn:['M98 113c-14 0-14 24 0 24s14-24 0-24Z',1], tongue:['M89 119q9 10 18 0']
+};
+const mouth = m => p(MOUTH[m][0], MOUTH[m][1] ? C('face') : 'none', C('face')) + (m==='tongue' ? p('M97 124q1 9 7 6q3-3 1-8Z',C('blush')) : '');
+
+const coin = (x,y,r=15) => circ(x,y,r,C('coin'),`stroke="${C('coin-edge')}" stroke-width="3.5"`) + p(`M${x} ${y-r/2}v${r}`,'none',C('coin-edge'),3.5);
+
+/* ---------- the chef hat, worn only while cooking ---------- */
+const HAT = '<g transform="translate(2 -6)">' + p('M82 63V48C66 50 64 26 82 26C84 10 116 10 118 26C136 26 134 50 118 48V63Z',C('white'),C('outline'),3) + p('M82 54H118','none',C('outline'),3) + '</g>';
+
+/* ---------- shared pieces ---------- */
+const hand = (x,y) => oval(x,y,10,9,C('skin-shade'));
+const armR = (x=182,y=96) => g('armR', p(`M156 124Q${x+2} 118 ${x} ${y}`,'none',C('skin-shade'),12));
+const armL = (x=18,y=96) => g('armL', p(`M44 124Q${x-2} 118 ${x} ${y}`,'none',C('skin-shade'),12));
+const sparkAt = (cls,x,y) => g(cls, p(`M${x} ${y-10}v7M${x} ${y+3}v7M${x-10} ${y}h7M${x+3} ${y}h7`,'none',C('ink-soft'),3.5), `${x}px ${y}px`);
+const noteAt = (cls,x,y) => g(cls, p(`M${x} ${y}v-18l12-4v16`,'none',C('ink-soft'),3.5) + circ(x-4,y,5,C('ink-soft')) + circ(x+8,y-6,5,C('ink-soft')));
+const zAt = (cls,x,y,s) => g(cls, p(`M${x} ${y}h${s}l-${s} ${s}h${s}`,'none',C('ink-soft'),3.5));
+const pot = p('M68 144H132V158C132 168 124 174 114 174H86C76 174 68 168 68 158Z',C('pot')) + p('M62 144H138','none',C('outline'),6);
+
+/* ---------- motion helpers ---------- */
+const R = d => `rotate(${d}deg)`, T = (x,y=0) => `translate(${x}px,${y}px)`, S = (x,y=x) => `scale(${x},${y})`;
+/* evenly spaced transform keyframes; "none" is rest */
+const tf = (...list) => list.map(transform => ({ transform }));
+/* [offset, transform, opacity?] */
+const at = (...list) => list.map(([offset, transform, opacity]) => ({ offset, transform, ...(opacity===undefined ? {} : { opacity }) }));
+const to = (sel, frames, opts={}) => ({ sel, frames, opts });
+const jump = (h, off=0) => at([0,'none'],[.14,S(1.12,.84)],[.34,`${T(0,-h)} ${S(.93,1.08)}`],[.52,`${T(0,-h*.9)} ${S(1)}`],[.66,S(1.13,.83)],[.8,`${T(0,-5)} ${S(.97,1.04)}`],[1,'none']);
+const sparks = (n) => [0,1,2].slice(0,n).map(i => to('.s'+i, at([0,S(.2),0],[.2+i*.1,S(.3),0],[.45+i*.1,`${S(1.2)} ${R(45)}`,1],[1,`${S(.8)} ${R(90)}`,0])));
+
+/* ---------- moves ---------- */
+const M = [];
+const move = (area, id, name, use, dur, def) => M.push({ area, id, name, use, dur, loop:false, eyes:'open', mouth:'smile', front:'', fx:'', tracks:[], ...def });
+
+move('today','idle','Resting','Breathes and blinks.',3600,{ loop:true });
+move('today','hello','Hello','First start of the day.',2200,{ mouth:'open', eyes:'happy', front:armR(), fx:sparkAt('s0',34,56),
+  tracks:[to('.all',tf('none',R(-6),R(-5),R(-6),'none')), to('.armR',tf(R(50),R(-24),R(16),R(-24),R(16),R(50))), to('.top',tf('none',R(-18),R(10),R(-14),'none')), ...sparks(1)] });
+move('today','look','Looking around','Curious while nothing happens.',3200,{ mouth:'small',
+  tracks:[to('.look',at([0,'none'],[.15,T(-9,-2)],[.4,T(-9,-2)],[.52,T(9,-3)],[.78,T(9,-3)],[.9,T(0,-6)],[1,'none'])), to('.squash',at([0,'none'],[.15,`${R(-5)}`],[.4,R(-5)],[.52,R(5)],[.78,R(5)],[1,'none']))] });
+move('today','hop','Little hop','Cannot sit still.',900,{ eyes:'happy', tracks:[to('.all',jump(16)), to('.top',tf('none',R(-8),R(20),R(-22),R(8),'none')), to('.sh',tf('none',S(1.1),S(.7),S(1.15),'none'))] });
+move('today','wiggle','Wiggle','A happy shuffle.',1400,{ eyes:'happy', mouth:'open',
+  tracks:[to('.squash',tf('none',R(-10),R(10),R(-10),R(10),R(-5),'none')), to('.footL',tf('none',T(0,-7),'none',T(0,-7),'none',T(0,-7),'none')), to('.footR',tf(T(0,-7),'none',T(0,-7),'none',T(0,-7),'none',T(0,-7))), to('.top',tf('none',R(20),R(-20),R(20),R(-20),R(8),'none'))] });
+move('today','yawn','Yawn and stretch','Getting a bit sleepy.',2800,{ eyes:'sleep', mouth:'yawn', front:armL()+armR(),
+  tracks:[to('.squash',at([0,'none'],[.25,S(.94,1.1)],[.65,S(.93,1.12)],[.85,S(1.06,.94)],[1,'none'])), to('.armL',at([0,R(-60)],[.3,R(30)],[.7,R(34)],[1,R(-60)])), to('.armR',at([0,R(60)],[.3,R(-30)],[.7,R(-34)],[1,R(60)])), to('.top',at([0,'none'],[.4,R(25)],[.8,R(35)],[1,'none']))] });
+move('today','sneeze','Sneeze','Something tickles.',1800,{ eyes:'squint', mouth:'o', fx:g('puff',circ(46,128,7,C('ink-soft'))+circ(30,118,5,C('ink-soft'))+circ(28,138,4,C('ink-soft')),'60px 126px'),
+  tracks:[to('.all',at([0,'none'],[.35,`${R(9)} ${S(.95,1.08)}`],[.5,`${R(10)} ${S(.94,1.1)}`],[.58,`${R(-14)} ${S(1.14,.84)}`],[.75,R(4)],[1,'none'])), to('.top',at([0,'none'],[.5,R(30)],[.6,R(-50)],[.75,R(24)],[.88,R(-10)],[1,'none'])), to('.puff',at([0,S(.2),0],[.56,S(.2),0],[.68,S(1),.8],[1,`${T(-18,-4)} ${S(1.3)}`,0]))] });
+move('today','giggle','Giggle','You poked the potato.',1200,{ eyes:'squint', mouth:'open',
+  tracks:[to('.squash',tf('none',S(1.14,.84),S(.95,1.06),S(1.08,.92),S(.97,1.04),S(1.05,.96),'none')), to('.face',tf('none',T(-3,2),T(3,-2),T(-3,2),T(3,-2),T(-2,0),'none')), to('.top',tf('none',R(-24),R(24),R(-18),R(14),R(-8),'none'))] });
+move('today','spin','Roll over','Pure joy.',1500,{ eyes:'happy', mouth:'open',
+  tracks:[to('.all',at([0,'none'],[.14,S(1.12,.84)],[.3,`${T(0,-18)} ${S(.2,1.05)}`],[.42,`${T(0,-22)} ${S(-1,1)}`],[.54,`${T(0,-18)} ${S(.2,1.05)}`],[.68,S(1.14,.82)],[.82,S(.96,1.05)],[1,'none'])), to('.sh',tf('none',S(.75),S(.75),S(1.1),'none'))] });
+move('today','dance','Dance','Everything on the list is done.',2600,{ loop:true, eyes:'happy', mouth:'open', front:armL()+armR(), fx:noteAt('n0',26,66)+noteAt('n1',168,52),
+  tracks:[to('.all',tf('none',`${T(-12,-8)} ${R(-9)}`,S(1.06,.93),`${T(12,-8)} ${R(9)}`,'none')), to('.armL',tf('none',R(36),R(-30),R(36),'none')), to('.armR',tf('none',R(36),R(-30),R(36),'none')), to('.top',tf('none',R(24),R(-10),R(-24),'none')), to('.n0',at([0,T(0,20),0],[.3,T(-6,0),1],[1,T(-14,-34),0])), to('.n1',at([0,T(0,26),0],[.5,T(5,0),1],[1,T(12,-30),0]))] });
+move('today','done','All done','The last item is ticked.',1600,{ eyes:'happy', mouth:'open', front:armL()+armR(), fx:sparkAt('s0',22,54)+sparkAt('s1',178,34)+sparkAt('s2',186,120),
+  tracks:[to('.all',jump(28)), to('.sh',tf('none',S(1.1),S(.6),S(1.15),'none')), to('.armL',tf('none',R(-30),R(40),R(-10),'none')), to('.armR',tf('none',R(30),R(-40),R(10),'none')), to('.top',tf('none',R(-8),R(22),R(-26),R(10),'none')), ...sparks(3)] });
+move('today','think','Thinking','A wait longer than a second.',2800,{ loop:true, mouth:'flat', fx:[150,166,182].map((x,i)=>circ(x,24,5,C('ink-soft'),`class="d${i}"`)).join(''),
+  tracks:[to('.squash',tf('none',R(-7),'none',R(7),'none')), to('.look',tf(T(-6,-5),T(-6,-5),T(6,-5),T(6,-5),T(-6,-5))), ...[0,1,2].map(i=>to('.d'+i,at([0,'none'],[.1+i*.12,'none'],[.22+i*.12,T(0,-10)],[.36+i*.12,'none'],[1,'none'])))] });
+move('today','oops','Oh no','Saving or syncing failed.',2400,{ eyes:'wide', mouth:'wobble', fx:g('tear',p('M34 62q-11 15-7 21a8.5 8.5 0 0 0 14 0q4-6-7-21Z',C('water'))),
+  tracks:[to('.all',at([0,'none'],[.08,T(-9)],[.16,T(9)],[.24,T(-7)],[.32,T(6)],[.4,'none'],[1,'none'])), to('.squash',at([0,'none'],[.45,S(1.08,.9)],[.85,S(1.08,.9)],[1,'none'])), to('.top',at([0,'none'],[.4,R(65)],[.85,R(65)],[1,'none'])), to('.tear',at([0,T(0,-8),0],[.35,T(0,-8),0],[.5,'none',1],[1,T(0,34),0]))] });
+move('today','sleep','Asleep','Nothing is due, or left alone.',5000,{ loop:true, eyes:'sleep', mouth:'o', fx:zAt('z0',146,50,12)+zAt('z1',162,38,10)+zAt('z2',172,58,8),
+  tracks:[to('.squash',tf('none',S(1.06,.9),'none')), to('.top',tf(R(22),R(36),R(22))), ...[0,1,2].map(i=>to('.z'+i,at([0,T(-12,24),0],[.3,T(-4,8),1],[.65,T(5,-10),1],[1,T(14,-30),0]),{ delay:-i*1660 }))] });
+move('today','wake','Waking up','You came back.',1500,{ eyes:'wide', mouth:'o', fx:sparkAt('s0',32,44),
+  tracks:[to('.all',jump(14)), to('.top',tf(R(30),R(-30),R(16),R(-6),'none')), to('.eyes',at([0,S(1,.1)],[.2,S(1,.1)],[.3,S(1,1.15)],[.42,S(1,.1)],[.55,S(1)],[1,'none'])), ...sparks(1)] });
+
+move('cooking','stir','Stirring','A timer is running.',1400,{ loop:true, mouth:'tongue', front:g('spoon',p('M100 150L114 116','none',C('coin-edge'),7),'100px 150px')+pot+hand(64,156)+hand(136,156), fx:g('st0',p('M24 112c-9-9 9-16 0-28','none',C('ink-soft'),4))+g('st1',p('M182 112c-9-9 9-16 0-28','none',C('ink-soft'),4)),
+  tracks:[to('.spoon',tf(`${T(-16)} ${R(-16)}`,`${T(0,5)}`,`${T(16)} ${R(16)}`,`${T(0,-3)}`,`${T(-16)} ${R(-16)}`)), to('.squash',tf(R(-3),R(0),R(3),R(0),R(-3))), to('.look',tf(T(-4,4),T(0,5),T(4,4),T(0,3),T(-4,4))), ...[0,1].map(i=>to('.st'+i,at([0,T(0,12),0],[.4,'none',.9],[1,T(0,-34),0]),{ duration:2400, delay:-i*1200 }))] });
+move('cooking','taste','Tasting','A recipe step is finished.',2400,{ eyes:'happy', mouth:'tongue', front:g('ladle',p('M150 140L122 126','none',C('coin-edge'),7)+oval(118,124,12,8,C('coin-edge'))+hand(154,142),'154px 142px')+pot, fx:sparkAt('s0',30,60)+sparkAt('s1',176,70),
+  tracks:[to('.ladle',at([0,T(10,24)],[.3,T(-4,0)],[.55,T(-4,0)],[.75,T(10,24)],[1,T(10,24)])), to('.squash',at([0,'none'],[.3,R(5)],[.55,R(5)],[.7,S(1.1,.88)],[.82,S(.94,1.08)],[1,'none'])), to('.top',at([0,'none'],[.68,'none'],[.78,`${T(0,-14)} ${R(-10)}`],[.9,'none'],[1,'none'])), ...sparks(2)] });
+move('cooking','flip','Flipping a pancake','Something to turn over.',1800,{ eyes:'wide', mouth:'o', front:g('pan',p('M112 150H178','none',C('outline'),9)+p('M56 146H116Q112 160 86 160Q60 160 56 146Z',C('outline'))+hand(174,150),'174px 150px'), fx:g('cake',oval(86,140,28,7,C('coin'),`stroke="${C('coin-edge')}" stroke-width="3"`),'86px 140px'),
+  tracks:[to('.pan',at([0,'none'],[.14,R(-9)],[.24,R(18)],[.4,'none'],[.78,'none'],[.84,R(-8)],[1,'none'])), to('.cake',at([0,'none'],[.16,T(0,8)],[.34,`${T(4,-118)} ${S(1,-1)}`],[.48,`${T(6,-150)} ${S(1,.2)}`],[.64,`${T(4,-110)} ${S(1,-1)}`],[.8,`${T(0,2)}`],[1,'none'])), to('.look',at([0,T(-3,6)],[.2,T(-3,6)],[.48,T(-1,-9)],[.8,T(-3,7)],[1,T(-3,6)])), to('.squash',at([0,'none'],[.14,S(1.08,.92)],[.28,S(.94,1.07)],[.8,'none'],[.86,S(1.07,.92)],[1,'none']))] });
+move('cooking','ring','Timer rings','Food is ready.',1200,{ loop:true, eyes:'wide', mouth:'open', front:armR(172,84), fx:g('bell',p('M162 80Q162 54 178 54Q194 54 194 80L198 86H158Z',C('coin'),C('coin-edge'),3)+circ(178,90,4,C('coin-edge')),'178px 54px')+g('s0',p('M150 54l-9-5M150 70h-10M196 42l5-9','none',C('ink-soft'),3.5),'178px 66px'),
+  tracks:[to('.bell',tf(R(-22),R(22),R(-22),R(22),R(-22))), to('.s0',tf(S(.85),S(1.1),S(.85),S(1.1),S(.85))), to('.all',tf('none',T(0,-11),'none',T(0,-11),'none')), to('.armR',tf(R(-6),R(6),R(-6),R(6),R(-6))), to('.top',tf(R(-6),R(6),R(-6),R(6),R(-6)))] });
+
+const book = (extra='') => p('M100 136C90 128 74 128 64 132V164C74 160 90 160 100 168C110 160 126 160 136 164V132C126 128 110 128 100 136Z',C('white'),C('pot'))+p('M100 136V168M73 141q9-2 18 1M73 151q9-2 18 1M109 142q9-3 18-1M109 152q9-3 18-1','none',C('pot'),3)+extra;
+move('recipes','read','Reading','Browsing recipes.',3200,{ loop:true, mouth:'small', front:book(g('leafpage',p('M100 136C108 126 122 126 131 129V160C122 157 108 158 100 167Z',C('white'),C('pot'),3),'100px 148px'))+hand(63,152)+hand(137,152),
+  tracks:[to('.look',at([0,T(-6,5)],[.35,T(6,5)],[.4,T(-6,7)],[.72,T(6,7)],[.85,T(0,3)],[1,T(-6,5)])), to('.leafpage',at([0,S(1),0],[.7,S(1),0],[.73,S(1),1],[.92,S(-1,1),1],[.94,S(-1,1),0],[1,S(1),0])), to('.top',tf('none',R(3),'none',R(-3),'none'))] });
+move('recipes','idea','Dinner idea','A suggestion appears.',2200,{ eyes:'wide', mouth:'open', front:armR(176,88), fx:g('bulb',circ(174,42,15,C('coin'),`stroke="${C('coin-edge')}" stroke-width="3"`)+p('M168 62h12M171 68h6M174 14v7M148 28l6 5M200 28l-6 5','none',C('ink-soft'),3.5),'174px 62px'),
+  tracks:[to('.bulb',at([0,S(0),0],[.28,S(0),0],[.4,S(1.3),1],[.5,S(.92),1],[.6,S(1),1],[.88,S(1),1],[1,S(0),0])), to('.all',at([0,'none'],[.2,S(1.08,.9)],[.38,`${T(0,-18)} ${S(.95,1.07)}`],[.55,S(1.09,.9)],[.7,'none'],[1,'none'])), to('.look',at([0,T(-6,3)],[.25,T(-6,3)],[.4,T(7,-7)],[.85,T(7,-7)],[1,T(-6,3)])), to('.top',at([0,R(-4)],[.38,`${T(0,-10)} ${R(8)}`],[.6,'none'],[1,R(-4)]))] });
+move('recipes','search','Searching','Looking for a recipe.',3000,{ loop:true, mouth:'flat', front:g('glass',p('M150 128L168 150','none',C('coin-edge'),9)+circ(134,106,22,C('water'),`fill-opacity=".25" stroke="${C('outline')}" stroke-width="5"`)+hand(168,150)),
+  tracks:[to('.glass',at([0,'none'],[.25,T(-12,-8)],[.5,T(-74,4)],[.75,T(-30,16)],[1,'none'])), to('.look',at([0,T(6,0)],[.25,T(3,-3)],[.5,T(-9,1)],[.75,T(-2,5)],[1,T(6,0)])), to('.squash',tf(R(4),'none',R(-6),'none',R(4)))] });
+move('recipes','savour','Dreaming of food','A favourite is saved.',2600,{ eyes:'happy', mouth:'tongue', fx:g('heart',p('M170 62C150 48 154 30 164 30Q169 30 170 37Q171 30 176 30C186 30 190 48 170 62Z',C('blush')),'170px 46px')+sparkAt('s0',30,66),
+  tracks:[to('.squash',tf('none',R(-8),R(8),R(-5),'none')), to('.heart',at([0,`${T(0,30)} ${S(.2)}`,0],[.25,S(1.15),1],[.4,S(.95),1],[.55,S(1.15),1],[1,`${T(4,-32)} ${S(.8)}`,0])), to('.top',tf('none',R(6),R(-6),R(4),'none')), ...sparks(1)] });
+
+move('money','toss','Coin toss','An expense is saved.',1800,{ mouth:'small', fx:g('coin',coin(178,84),'178px 84px'), front:g('armR',p('M154 126Q162 138 170 134','none',C('skin-shade'),12)+hand(170,134),'150px 130px'),
+  tracks:[to('.coin',at([0,T(0,38)],[.14,T(0,40)],[.3,`${T(0,-26)} ${S(.15,1)}`],[.46,T(0,-52)],[.62,`${T(0,-26)} ${S(.15,1)}`],[.8,T(0,38)],[1,T(0,38)])), to('.armR',at([0,'none'],[.1,T(0,8)],[.2,T(0,-12)],[.4,'none'],[.82,T(0,7)],[1,'none'])), to('.look',at([0,T(7,3)],[.15,T(7,3)],[.46,T(7,-8)],[.8,T(7,4)],[1,T(7,3)])), to('.squash',at([0,'none'],[.1,S(1.06,.94)],[.22,S(.95,1.06)],[.82,S(1.06,.94)],[1,'none']))] });
+move('money','settled','High five','Everyone is paid back.',2400,{ eyes:'happy', mouth:'open', front:g('armR',p('M156 124Q176 118 173 88','none',C('skin-shade'),12)+hand(173,86)),
+  fx:g('pal',p('M230 132Q198 122 191 86','none',C('box'),12)+oval(190,83,10,9,C('box')))+g('clap',p('M182 64v-14M170 66l-8-11M194 66l8-11','none',C('ink-soft'),3.5),'182px 72px')+sparkAt('s0',30,52),
+  tracks:[to('.pal',at([0,T(44),0],[.16,T(44),0],[.34,T(14,-4),1],[.46,'none',1],[.58,'none',1],[.74,T(44),0],[1,T(44),0])), to('.armR',at([0,R(70)],[.22,R(-8)],[.36,R(-26)],[.46,R(2)],[.58,R(-2)],[.8,R(-14)],[1,R(70)])), to('.clap',at([0,S(.3),0],[.44,S(.3),0],[.52,S(1.15),1],[.66,S(1.3),0],[1,S(.3),0])), to('.squash',at([0,'none'],[.36,R(-8)],[.46,`${R(7)} ${S(1.05,.95)}`],[.58,R(3)],[1,'none'])), to('.all',at([0,'none'],[.58,'none'],[.66,S(1.1,.88)],[.78,`${T(0,-18)} ${S(.95,1.07)}`],[.9,S(1.08,.9)],[1,'none'])), ...sparks(1)] });
+move('money','count','Counting','Adding up the month.',3000,{ loop:true, mouth:'flat', front:[0,1,2,3].map(i=>g('c'+i,oval(160,168-i*11,18,7,C('coin'),`stroke="${C('coin-edge')}" stroke-width="3"`))).join('')+g('armR',hand(138,150)),
+  tracks:[...[0,1,2,3].map(i=>to('.c'+i,at([0,T(0,-60),0],[.08+i*.18,T(0,-34),0],[.18+i*.18,'none',1],[.92,'none',1],[1,'none',0]))), to('.look',tf(T(8,6),T(8,4),T(8,2),T(8,0),T(8,6))), to('.armR',tf('none',T(8,-8),'none',T(8,-14),'none',T(8,-18),'none')), to('.squash',tf(R(2),R(5),R(2),R(5),R(2)))] });
+move('money','piggy','Dropping a coin in','Saving towards a goal.',2200,{ eyes:'happy', front:p('M132 140H186V174H132Z',C('box'),C('box-shade'),4)+p('M148 140h22','none',C('face'),5)+hand(132,150), fx:g('drop',coin(159,108,12),'159px 108px'),
+  tracks:[to('.drop',at([0,T(0,-60),0],[.15,T(0,-44),1],[.5,T(0,24),1],[.56,T(0,32),0],[1,T(0,32),0])), to('.squash',at([0,'none'],[.5,'none'],[.62,S(1.1,.88)],[.74,S(.95,1.07)],[.86,'none'],[1,'none'])), to('.top',at([0,'none'],[.62,'none'],[.72,T(0,-12)],[.86,'none'],[1,'none']))] });
+
+const broom = p('M172 96V150','none',C('coin-edge'),6)+p('M163 148H181L190 174H154Z',C('coin'),C('coin-edge'),3)+p('M168 158l-3 13M176 158l3 13','none',C('coin-edge'),2.5)+hand(170,122);
+move('home','sweep','Sweeping','Cleaning chores.',1300,{ loop:true, eyes:'happy', front:g('broom',broom,'170px 104px'), fx:g('dust',circ(186,168,5,C('ink-soft'))+circ(194,156,3.5,C('ink-soft'))),
+  tracks:[to('.broom',tf(R(24),R(-12),R(24))), to('.squash',tf(R(5),R(-5),R(5))), to('.footL',tf('none',T(-5,-3),'none')), to('.dust',at([0,'none',0],[.35,'none',0],[.6,T(4,-6),.9],[1,T(12,-18),0]))] });
+move('home','water','Watering','Plant care is done.',4000,{ eyes:'happy', front:g('plant',p('M180 158V142M180 148C178 134 164 132 162 134C162 144 172 150 180 148ZM180 144C180 128 194 124 198 126C198 138 190 146 180 144Z',C('leaf'),C('leaf'),3),'180px 158px')+p('M166 156H194L190 178H170Z',C('pot'))+g('can',p('M146 96L170 88M132 90C124 72 152 70 150 88','none',C('outline'),5)+p('M130 88H156L152 116H134Z',C('water'))+p('M166 83L174 93','none',C('outline'),6)+hand(132,108),'150px 108px'), fx:g('rain',g('drops',circ(184,106,2.8,C('water'))+circ(190,113,2.8,C('water'))+circ(182,120,2.8,C('water')))),
+  tracks:[to('.all',tf(T(-24),T(-24))), to('.sh',tf(T(-24),T(-24))), to('.can',at([0,'none'],[.12,'none'],[.25,R(28)],[.66,R(28)],[.8,'none'],[1,'none'])), to('.rain',at([0,'none',0],[.22,'none',0],[.28,'none',1],[.64,'none',1],[.7,'none',0],[1,'none',0])), to('.drops',tf(T(0,-5),T(0,9)),{ duration:500, iterations:Infinity }), to('.plant',at([0,S(.55)],[.2,S(.55)],[.7,S(1.25)],[.78,S(1.1)],[.92,S(1.15)],[1,S(.55)]))] });
+move('home','hammer','Fixing','A repair is ticked off.',900,{ loop:true, eyes:'open', mouth:'tongue', front:g('hammer',p('M164 132L182 96','none',C('coin-edge'),8)+p('M168 90L196 104','none',C('outline'),14)+hand(164,132),'164px 132px')+g('nail',p('M188 150v22M180 150h16','none',C('outline'),5)), fx:g('s0',p('M174 140l-10-6M196 134l6-9M168 156h-10','none',C('ink-soft'),3.5),'186px 150px'),
+  tracks:[to('.hammer',at([0,R(-34)],[.35,R(-44)],[.55,R(44)],[.68,R(36)],[1,R(-34)])), to('.s0',at([0,S(.3),0],[.52,S(.3),0],[.6,S(1.2),1],[.85,S(1.3),0],[1,S(.3),0])), to('.squash',at([0,'none'],[.35,S(.97,1.04)],[.57,S(1.07,.93)],[1,'none'])), to('.nail',at([0,'none'],[.54,'none'],[.6,T(0,6)],[1,'none']))] });
+move('home','laundry','Folding laundry','Washing is waiting.',2800,{ loop:true, mouth:'small', front:p('M66 168H134',`none`,C('table'),8)+g('cloth',p('M66 138H134V164H66Z',C('water'),C('water'),4)+p('M72 146H128','none',C('white'),4),'100px 164px')+g('hl',hand(64,142))+g('hr',hand(136,142)),
+  tracks:[to('.cloth',at([0,'none'],[.35,S(1,.35)],[.55,S(.55,.35)],[.8,S(.55,.35)],[1,'none'])), to('.hl',at([0,'none'],[.35,T(0,17)],[.55,T(15,17)],[.8,T(15,17)],[1,'none'])), to('.hr',at([0,'none'],[.35,T(0,17)],[.55,T(-15,17)],[.8,T(-15,17)],[1,'none'])), to('.look',tf(T(0,2),T(0,7),T(0,7),T(0,2))), to('.squash',tf('none',S(1.04,.96),R(-3),R(3),'none'))] });
+
+/* ---------- drawing and playing ---------- */
+const AREAS = [
+  { id:'today', name:'Today', wash:'sunken' },
+  { id:'recipes', name:'Recipes', wash:'recipes-wash' },
+  { id:'cooking', name:'Cooking', wash:'cooking-wash', hat:HAT },
+  { id:'money', name:'Money', wash:'money-wash' },
+  { id:'home', name:'Home', wash:'home-wash' }
+];
+const body = p('M106 49C137 50 160 75 161 108C163 145 137 170 102 169C67 171 39 151 39 121C39 102 49 94 52 80C60 59 80 48 106 49Z',C('skin'))
+  + p('M128 72q7-5 13 2M144 144q7-2 9-9M52 142q2 7 9 9M72 76q4-5 10-4','none',C('skin-shade'),3.5)
+  + circ(135,76,2,C('skin-shade')) + circ(147,138,2,C('skin-shade')) + circ(58,142,2,C('skin-shade')) + circ(112,155,2.5,C('skin-shade')) + circ(84,63,1.8,C('skin-shade'));
+const shell = (area, label) => `<svg class="k" viewBox="-6 -34 212 220" role="img" aria-label="${label}">`
+  + oval(100,176,66,6,C('face'),'class="sh" opacity=".12"')
+  + g('all', g('footL',oval(76,170,15,8,C('skin-shade'))) + g('footR',oval(126,170,15,8,C('skin-shade')))
+    + g('breath', g('squash', body + g('top', g('sway', AREAS.find(a => a.id===area).hat || ''))
+      + g('face', g('look', g('eyes')) + oval(62,119,8,4.5,C('blush'),'opacity=".55"') + oval(134,119,8,4.5,C('blush'),'opacity=".55"') + g('mouth'))
+      + g('front'))))
+  + g('fx') + '</svg>';
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let paused = false;
+function animate(el, frames, opts) {
+  if (still.matches || !el) return null;
+  const a = el.animate(frames, opts);
+  if (paused) a.pause();
+  return a;
+}
+/* breathing and the hat's sway never stop; moves are layered on top of them */
+function live(svg, offset=0) {
+  animate(svg.querySelector('.breath'), tf('none',S(1.025,.965),'none'), { duration:3600, iterations:Infinity, easing:'ease-in-out', delay:-offset });
+  animate(svg.querySelector('.sway'), tf(R(0),R(-5),R(0),R(5),R(0)), { duration:4700, iterations:Infinity, easing:'ease-in-out', delay:-offset });
+}
+function play(svg, m, loop, done) {
+  (svg.running || []).forEach(a => a.cancel());
+  const q = s => svg.querySelector(s);
+  q('.eyes').innerHTML = EYES[m.eyes](76) + EYES[m.eyes](120);
+  q('.mouth').innerHTML = mouth(m.mouth);
+  q('.front').innerHTML = m.front;
+  q('.fx').innerHTML = m.fx;
+  svg.running = m.tracks.map(t => animate(q(t.sel), t.frames, { duration:m.dur, easing:'ease-in-out', iterations:loop ? Infinity : 1, ...t.opts })).filter(Boolean);
+  if (done) {
+    const timer = animate(svg, [{}, {}], { duration:m.dur });
+    if (timer) { svg.running.push(timer); timer.onfinish = done; }
+  }
+}
+function blink(svg) {
+  if (!svg.isConnected) return;
+  const eyes = svg.querySelector('.eyes');
+  if (!paused) {
+    const twice = Math.random() < .2;
+    animate(eyes, twice ? tf('none',S(1,.08),'none',S(1,.08),'none') : tf('none',S(1,.08),'none'), { duration:twice ? 360 : 160 });
+  }
+  setTimeout(() => blink(svg), 1800 + Math.random()*3800);
+}
+
+/* ---------- the live stage ---------- */
+const stage = document.getElementById('stage'), now = document.getElementById('now');
+let area = AREAS[0], star, next, doze, asleep = false, dozed = false;
+const find = (a, id) => M.find(m => m.area===a && m.id===id);
+const pick = list => list[Math.floor(Math.random()*list.length)];
+function perform(m) {
+  clearTimeout(next);
+  asleep = m.id==='sleep';
+  now.textContent = `${m.name}. ${m.use}`;
+  const rest = m.id==='idle';
+  /* a chosen loop runs for a few rounds, then back to resting */
+  play(star, m, m.loop, m.loop || rest ? null : () => show(find('today','idle')));
+  if (asleep || still.matches) return;
+  next = setTimeout(fidget, rest ? 2200 + Math.random()*2600 : m.loop ? Math.max(6000, m.dur*3) : m.dur + 6000);
+}
+function fidget() {
+  if (paused) { next = setTimeout(fidget, 1000); return; }
+  const rest = find('today','idle');
+  if (star.current.loop && star.current!==rest) return show(rest);
+  const own = area.id==='today' ? ['look','hop','wiggle','yawn','sneeze','hello'].map(i => find('today',i))
+    : [...M.filter(m => m.area===area.id), find('today','look'), find('today','hop')];
+  show(pick(own));
+}
+function show(m) { dozed = false; star.current = m; perform(m); }
+function wakeTimer() {
+  clearTimeout(doze);
+  doze = setTimeout(() => { if (paused) return wakeTimer(); show(find('today','sleep')); dozed = true; }, 30000);
+}
+/* input wakes the potato only after dozing off unprompted, not when the sleep card was chosen */
+function stir() { wakeTimer(); if (dozed && !paused) show(find('today','wake')); }
+
+function choose(a, arriving=true) {
+  area = a;
+  document.querySelectorAll('#areas button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id===a.id));
+  document.querySelector('main').style.setProperty('--wash', C(a.wash));
+  stage.innerHTML = shell(a.id, a.hat ? 'Knolle wearing a chef hat' : 'Knolle');
+  star = stage.firstElementChild;
+  live(star); blink(star); show(find('today','idle'));
+  if (arriving && a.hat) { /* the chef hat drops on with a little squash */
+    animate(star.querySelector('.top'), at([0,`${T(0,-90)} ${R(-30)}`],[.45,`${T(0,3)} ${R(6)}`],[.65,`${T(0,-9)} ${R(-3)}`],[1,'none']), { duration:700, easing:'ease-in' });
+    animate(star.querySelector('.all'), at([0,'none'],[.4,'none'],[.55,S(1.12,.86)],[.75,S(.96,1.05)],[1,'none']), { duration:800 });
+  }
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  M.filter(m => m.area===a.id).forEach((m,i) => {
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'card';
+    card.innerHTML = `<span class="pic">${shell(a.id, '')}</span><b>${m.name}</b><span class="use">${m.use}</span><span class="time">${m.loop || m.id==='idle' ? 'Loop' : 'Once'} · ${m.dur/1000} s</span>`;
+    card.querySelector('svg').setAttribute('aria-hidden','true');
+    card.addEventListener('click', () => { wakeTimer(); show(m); stage.scrollIntoView({ block:'nearest', behavior:still.matches ? 'auto' : 'smooth' }); });
+    grid.append(card);
+    const svg = card.querySelector('svg');
+    live(svg, i*600); blink(svg); play(svg, m, true);
+  });
+  wakeTimer();
+}
+
+document.getElementById('areas').innerHTML = AREAS.map(a => `<button type="button" data-id="${a.id}" aria-pressed="false">${a.name}</button>`).join('');
+document.querySelectorAll('#areas button').forEach(b => b.addEventListener('click', () => choose(AREAS.find(a => a.id===b.dataset.id))));
+stage.addEventListener('click', () => { wakeTimer(); show(find('today', asleep ? 'wake' : pick(['giggle','spin','hop','done','dance']))); });
+addEventListener('pointermove', e => {
+  stir();
+  if (paused || still.matches) return;
+  const r = star.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height*.58), d = Math.hypot(dx,dy) || 1, reach = Math.min(1, d/220);
+  star.querySelector('.face').style.transform = T(dx/d*7*reach, dy/d*5*reach);
+});
+addEventListener('keydown', stir);
+const pauseButton = document.getElementById('pause');
+pauseButton.addEventListener('click', () => {
+  paused = !paused;
+  document.getAnimations().forEach(a => paused ? a.pause() : a.play());
+  pauseButton.textContent = paused ? 'Play all' : 'Pause all';
+});
+still.addEventListener('change', () => { document.getAnimations().forEach(a => a.cancel()); choose(area, false); });
+choose(AREAS[0], false);
+</script>
