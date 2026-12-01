@@ -25,7 +25,9 @@ use protocol::rest::{
     ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
     RegistrationMode, ServerSettings,
 };
-use protocol::task::{CreateTask, SetTaskDone, Task, TaskSpace, TasksResponse};
+use protocol::task::{
+    CheckTask, CreateTask, Repeat, SetTaskDone, Task, TaskSpace, TasksResponse, UpdateTask,
+};
 use protocol::{
     Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
 };
@@ -198,9 +200,24 @@ impl FakeTasks {
             due: due.map(str::to_owned),
             assignee: None,
             done: false,
+            repeat: None,
+            deleted: false,
             version: self.head,
         };
         self.list.push(task.clone());
+        task
+    }
+
+    /// A recurring task made by someone else, last checked on `checked`.
+    pub fn put_routine(&mut self, title: &str, every_days: u16, checked: Option<&str>) -> Task {
+        let mut task = self.put(title, TaskSpace::Personal, None);
+        task.repeat = Some(Repeat {
+            kind: protocol::task::RepeatKind::Plant,
+            every_days,
+            checked: checked.map(str::to_owned),
+            previous: None,
+        });
+        *self.list.last_mut().unwrap() = task.clone();
         task
     }
 }
@@ -580,6 +597,51 @@ impl FakeHttp {
             body: serde_json::to_string(task).unwrap(),
         };
         let body = request.json_body.as_deref().unwrap_or_default();
+        let id: Option<u64> = path
+            .strip_prefix("/api/tasks/")
+            .and_then(|rest| rest.split('/').next())
+            .and_then(|id| id.parse().ok());
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        // Changes to one task: check, edit, delete.
+        if let Some(id) = id
+            && request.method != Method::Get
+            && (path.ends_with("/check")
+                || path.ends_with("/edit")
+                || request.method == Method::Delete)
+        {
+            tasks.head += 1;
+            let head = tasks.head;
+            let Some(task) = tasks.list.iter_mut().find(|t| t.id == id) else {
+                return missing();
+            };
+            if path.ends_with("/check") {
+                let check: CheckTask = serde_json::from_str(body).unwrap();
+                let repeat = task.repeat.as_mut().unwrap();
+                match check.day {
+                    Some(day) if repeat.checked.as_deref() != Some(day.as_str()) => {
+                        repeat.previous = repeat.checked.take();
+                        repeat.checked = Some(day);
+                    }
+                    Some(_) => {}
+                    None => repeat.checked = repeat.previous.take(),
+                }
+            } else if path.ends_with("/edit") {
+                let update: UpdateTask = serde_json::from_str(body).unwrap();
+                task.title = update.title;
+                task.note = update.note;
+                if let (Some(new), Some(repeat)) = (update.repeat, task.repeat.as_mut()) {
+                    repeat.kind = new.kind;
+                    repeat.every_days = new.every_days;
+                }
+            } else {
+                task.deleted = true;
+            }
+            task.version = head;
+            return ok(&task.clone());
+        }
         match request.method {
             Method::Post => {
                 let new: CreateTask = serde_json::from_str(body).unwrap();
@@ -602,6 +664,13 @@ impl FakeHttp {
                     due: new.due,
                     assignee: new.assignee,
                     done: false,
+                    repeat: new.repeat.map(|r| Repeat {
+                        kind: r.kind,
+                        every_days: r.every_days,
+                        checked: None,
+                        previous: None,
+                    }),
+                    deleted: false,
                     version: tasks.head,
                 };
                 tasks.list.push(task.clone());

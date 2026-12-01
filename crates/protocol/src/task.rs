@@ -32,6 +32,61 @@ pub fn tasks_since_path(since: u64) -> String {
     format!("{TASKS_PATH}?since={since}")
 }
 
+/// Shortest and longest interval of a recurring task, in whole days.
+pub const MIN_REPEAT_DAYS: u16 = 1;
+pub const MAX_REPEAT_DAYS: u16 = 365;
+
+/// Path of a recurring task's check, to tick it off for a day or take that
+/// back.
+pub fn check_path(task: u64) -> String {
+    format!("{TASKS_PATH}/{task}/check")
+}
+
+/// Path of a task's text and interval, to change them.
+pub fn edit_path(task: u64) -> String {
+    format!("{TASKS_PATH}/{task}/edit")
+}
+
+/// What a recurring task is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepeatKind {
+    Chore,
+    Maintenance,
+    Plant,
+    Pet,
+}
+
+/// What makes a task recur: it is due again `every_days` days after the day it
+/// was last checked. Days are calendar days without a time of day, so a change
+/// of clocks moves nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Repeat {
+    pub kind: RepeatKind,
+    /// From [`MIN_REPEAT_DAYS`] to [`MAX_REPEAT_DAYS`].
+    pub every_days: u16,
+    /// `YYYY-MM-DD`: the day it was last checked. Empty until it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<String>,
+    /// The day it was checked before `checked`, which taking the check back
+    /// returns to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<String>,
+}
+
+/// The kind and interval of a recurring task, as a person sets them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewRepeat {
+    pub kind: RepeatKind,
+    pub every_days: u16,
+}
+
+impl NewRepeat {
+    pub fn is_valid(&self) -> bool {
+        (MIN_REPEAT_DAYS..=MAX_REPEAT_DAYS).contains(&self.every_days)
+    }
+}
+
 /// Whose a task is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "id", rename_all = "snake_case")]
@@ -55,6 +110,14 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<UserId>,
     pub done: bool,
+    /// Present on a recurring task, which is never `done`: checking it moves
+    /// its due day instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// The task was deleted. Kept so that every device learns of it; clients
+    /// drop it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
     /// Position of the latest change to this task in the server's order of
     /// changes. A higher version replaces a lower one: the last change to reach
     /// the server wins.
@@ -74,6 +137,30 @@ pub struct CreateTask {
     pub due: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<UserId>,
+    /// Makes it a recurring task, never checked and so due at once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<NewRepeat>,
+}
+
+/// New text and interval of a task. Its space and checks stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateTask {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// Changes the kind and interval of a recurring task; refused for one that
+    /// does not recur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<NewRepeat>,
+}
+
+/// Checks a recurring task or takes the check back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckTask {
+    /// `Some(day)`: checked on that day, as the person's device counts days.
+    /// `None`: take back the last check.
+    #[serde(default)]
+    pub day: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

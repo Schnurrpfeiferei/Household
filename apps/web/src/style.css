@@ -925,3 +925,31 @@ body:not([data-layout="phone"]) .actions .back {
   margin: 0 auto;
   stroke-width: 0;
 }
+
+/* Recurring tasks */
+.routine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+li:last-child > .routine {
+  border-bottom: 0;
+}
+.routine .text-meta.late {
+  color: var(--danger);
+  font-weight: 600;
+}
+.routine-actions,
+.actions-row,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.chips .btn[aria-pressed="true"] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+  border-color: var(--inverse);
+}

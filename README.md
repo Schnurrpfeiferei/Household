@@ -53,6 +53,18 @@ deleted note stays on the server as a row without text so that other devices
 hear of it. The web has a multi-line text field; the desktop field has one line.
 See decisions 96 to 100.
 
+### Recurring tasks
+
+Home also holds recurring chores, maintenance, plants and pets: a name, a kind
+and an interval of 1 to 365 days, filtered by kind, with "To do" and "Later"
+lists. Checking one stores the day, not the time; it is due again from midnight
+on that day plus the interval, and one never checked is due at once. A check
+can be taken back, and a task edited or deleted. Today lists the due ones from
+every space, overdue first with the number of days late. The lists move at
+midnight and when the app returns to the front, and everything works offline.
+Web and desktop only so far: the Android and iOS apps have the bindings but no
+task screens. See decisions 96 to 98.
+
 ## Status
 
 Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on

@@ -450,3 +450,25 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     tasks (see the README). The ticket asks for all four; they could not be
     built and looked at here. The desktop text field has one line, so a note's
     text is written on one line there; the web has a multi-line field.
+96. **A recurring task is a task with a `repeat`**, not a second kind of record.
+    It reuses ids, create keys, versions, the offline queue and live changes.
+    `Repeat` holds a kind (chore, maintenance, plant, pet), an interval of 1 to
+    365 whole days, and the calendar day it was last checked (`YYYY-MM-DD`, no
+    time). It is never `done`, has no due day or assignee of its own, and is due
+    on the checked day plus the interval; one never checked is due at once. Days
+    are civil dates counted on the device's own day, so a change of clocks moves
+    no due day. `previous` keeps the check before the last, so that taking a
+    check back is the same on every device. A check is one change for the whole
+    household and the last to arrive wins; checking the same day twice changes
+    nothing.
+97. **Deleting leaves a record.** `Task::deleted` is set and the row stays, so
+    that a device that was offline learns of it from the next list of changes;
+    clients drop it. Nothing purges these records yet. Editing and deleting are
+    open to anyone who can see the task, as ticking is. Both are additive, so
+    the protocol version stays 2. The edit goes to `PUT /api/tasks/{id}/edit`
+    because the platform's HTTP trait has no PATCH.
+98. **Lists follow the clock, not events.** The view model is computed from the
+    device's day each time it is published, and the actor publishes after the
+    20 second tick and on every return to the front, so "To do" and "Later" move
+    within about 20 seconds of midnight with no extra timer. The kind filter is
+    core state, not saved.

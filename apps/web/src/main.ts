@@ -114,7 +114,7 @@ async function main() {
     drawProfile(vm, () => app.picture());
     drawWizard(vm);
     drawSpaces(vm);
-    drawTasks(vm);
+    drawTasks(vm, send);
     drawContacts(vm);
     rememberForNotes(vm);
     drawNotes(vm);

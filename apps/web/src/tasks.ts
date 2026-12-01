@@ -4,7 +4,7 @@
 
 import { icons } from "./generated/tokens";
 import { format, text } from "./shell";
-import type { Event, TaskRow, ViewModel } from "./types";
+import type { Event, RepeatKind, RoutineRow, TaskRow, ViewModel } from "./types";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -76,7 +76,131 @@ function drawList(list: HTMLElement, rows: TaskRow[], showSpace: boolean) {
   if (keep) list.querySelector<HTMLElement>(`[data-task="${CSS.escape(keep)}"]`)?.focus();
 }
 
-export function drawTasks(vm: ViewModel) {
+const kinds: RepeatKind[] = ["chore", "maintenance", "plant", "pet"];
+
+function action(label: string, name: string, row: RoutineRow, what: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn outline small";
+  button.textContent = label;
+  // Starts with the visible label and says which task it is for.
+  button.setAttribute("aria-label", name);
+  button.dataset.routine = row.id;
+  button.dataset.action = what;
+  return button;
+}
+
+function drawRoutines(list: HTMLElement, rows: RoutineRow[], showSpace: boolean, actions: boolean) {
+  const wanted = JSON.stringify([rows, showSpace, actions, language()]);
+  if (drawn.get(list.id) === wanted) return;
+  drawn.set(list.id, wanted);
+  const focused = document.activeElement as HTMLElement | null;
+  const keep =
+    focused && list.contains(focused)
+      ? `${focused.dataset.routine}|${focused.dataset.action}`
+      : undefined;
+  list.replaceChildren(
+    ...rows.map((row) => {
+      const item = document.createElement("li");
+      const box = document.createElement("div");
+      box.className = "routine";
+      const title = document.createElement("span");
+      title.className = "what";
+      title.textContent = row.title;
+      const late = document.createElement("span");
+      late.className = row.late_days > 0 ? "text-meta late" : "text-meta";
+      late.textContent = [...(showSpace ? [row.space] : []), row.status_text, row.every_text].join(" · ");
+      const last = document.createElement("span");
+      last.className = "text-meta";
+      last.textContent = [
+        row.kind_label,
+        row.checked_text,
+        ...(row.waiting ? [text("tasks-waiting")] : []),
+      ].join(" · ");
+      box.append(title, late, last);
+      if (row.note) {
+        const extra = document.createElement("p");
+        extra.className = "text-note";
+        extra.textContent = row.note;
+        box.append(extra);
+      }
+      const buttons = document.createElement("div");
+      buttons.className = "routine-actions";
+      if (row.due_now) buttons.append(action(text("routine-check-button"), row.check_label, row, "check"));
+      if (actions && row.can_undo) {
+        buttons.append(action(text("routine-undo-button"), row.undo_label, row, "undo"));
+      }
+      if (actions) {
+        buttons.append(action(text("routine-edit-button"), row.edit_label, row, "edit"));
+        buttons.append(action(text("routine-delete-button"), row.delete_label, row, "delete"));
+      }
+      box.append(buttons);
+      item.append(box);
+      return item;
+    }),
+  );
+  if (keep) {
+    const [id = "", what = ""] = keep.split("|");
+    list
+      .querySelector<HTMLElement>(`[data-routine="${CSS.escape(id)}"][data-action="${what}"]`)
+      ?.focus();
+  }
+}
+
+// What the routine form was last drawn for, and the row being edited.
+let editing: RoutineRow | null = null;
+let rowsNow: RoutineRow[] = [];
+
+function language(): string {
+  return document.documentElement.lang;
+}
+
+function drawKinds(select: HTMLSelectElement) {
+  const wanted = language();
+  if (select.dataset.drawn === wanted) return;
+  select.dataset.drawn = wanted;
+  const chosen = select.value;
+  select.replaceChildren(...kinds.map((k) => new Option(text(`routine-kind-${k}`), k)));
+  select.value = chosen || "chore";
+}
+
+function drawFilter(box: HTMLElement, current: RepeatKind | null, send: (event: Event) => void) {
+  const wanted = JSON.stringify([current, language()]);
+  if (box.dataset.drawn === wanted) return;
+  box.dataset.drawn = wanted;
+  const focused = document.activeElement as HTMLElement | null;
+  const keep = focused && box.contains(focused) ? focused.dataset.kind : undefined;
+  const choices: [RepeatKind | null, string][] = [
+    [null, "routine-filter-all"],
+    ["chore", "routine-filter-chore"],
+    ["maintenance", "routine-filter-maintenance"],
+    ["plant", "routine-filter-plant"],
+    ["pet", "routine-filter-pet"],
+  ];
+  box.replaceChildren(
+    ...choices.map(([kind, key]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn outline small";
+      button.dataset.kind = kind ?? "";
+      button.setAttribute("aria-pressed", String(kind === current));
+      button.textContent = text(key);
+      button.addEventListener("click", () => send({ type: "set_routine_filter", kind }));
+      return button;
+    }),
+  );
+  if (keep !== undefined) box.querySelector<HTMLElement>(`[data-kind="${keep}"]`)?.focus();
+}
+
+function stopEditing() {
+  editing = null;
+  byId<HTMLFormElement>("routine-form").reset();
+  byId("routine-form-heading").textContent = text("routine-add-heading");
+  byId("routine-submit").textContent = text("routine-add");
+  byId("routine-cancel").hidden = true;
+}
+
+export function drawTasks(vm: ViewModel, send: (event: Event) => void) {
   const tasks = vm.tasks;
   const sync = byId("sync");
   sync.hidden = !tasks || tasks.sync.text === "";
@@ -90,7 +214,23 @@ export function drawTasks(vm: ViewModel) {
   byId("home-list").hidden = tasks.home.length === 0;
   byId("home-empty").hidden = tasks.home.length > 0;
   byId("today-list").hidden = tasks.today.length === 0;
-  byId("today-empty").hidden = tasks.today.length > 0;
+  byId("today-empty").hidden = tasks.today.length > 0 || tasks.routines_today.length > 0;
+
+  rowsNow = tasks.routines;
+  drawRoutines(byId("routines-today-list"), tasks.routines_today, true, false);
+  byId("routines-today-list").hidden = tasks.routines_today.length === 0;
+  const todo = tasks.routines.filter((r) => r.due_now);
+  const later = tasks.routines.filter((r) => !r.due_now);
+  drawRoutines(byId("routine-todo-list"), todo, false, true);
+  drawRoutines(byId("routine-later-list"), later, false, true);
+  byId("routine-todo-list").hidden = todo.length === 0;
+  byId("routine-todo-empty").hidden = todo.length > 0;
+  byId("routine-later-list").hidden = later.length === 0;
+  byId("routine-later-empty").hidden = later.length > 0;
+  drawKinds(byId<HTMLSelectElement>("routine-kind"));
+  drawFilter(byId("routine-filter"), tasks.routine_filter, send);
+  // The task being edited was deleted elsewhere.
+  if (editing && !tasks.routines.some((r) => r.id === editing!.id)) stopEditing();
 
   // Only a household's tasks can be given to someone.
   const field = byId("task-assignee-field");
@@ -126,6 +266,58 @@ export function setUpTasks(send: (event: Event) => void) {
     if (title.value.trim() !== "") form.reset();
     title.focus();
   });
+  const routineForm = byId<HTMLFormElement>("routine-form");
+  routineForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const note = byId<HTMLInputElement>("routine-note").value;
+    const fields = {
+      title: byId<HTMLInputElement>("routine-title").value,
+      note: note === "" ? null : note,
+      kind: byId<HTMLSelectElement>("routine-kind").value as RepeatKind,
+      // Not a number is not guessed at: 0 is refused by the core.
+      every_days: Number(byId<HTMLInputElement>("routine-every").value) || 0,
+    };
+    if (editing) {
+      send({ type: "update_routine", id: editing.id, ...fields });
+    } else {
+      send({ type: "add_routine", ...fields });
+    }
+    // A refusal shows as the error; what was entered stays to be fixed.
+    if (fields.title.trim() !== "" && fields.every_days >= 1 && fields.every_days <= 365) stopEditing();
+  });
+  byId("routine-cancel").addEventListener("click", stopEditing);
+  for (const id of ["routine-todo-list", "routine-later-list", "routines-today-list"]) {
+    byId(id).addEventListener("click", (event) => {
+      const button = (event.target as Element).closest<HTMLElement>("[data-routine]");
+      if (!button) return;
+      const routine = button.dataset.routine!;
+      switch (button.dataset.action) {
+        case "check":
+          send({ type: "check_routine", id: routine });
+          break;
+        case "undo":
+          send({ type: "uncheck_routine", id: routine });
+          break;
+        case "delete":
+          send({ type: "delete_task", id: routine });
+          break;
+        case "edit": {
+          const row = rowsNow.find((r) => r.id === routine);
+          if (!row) break;
+          editing = row;
+          byId<HTMLInputElement>("routine-title").value = row.title;
+          byId<HTMLInputElement>("routine-note").value = row.note ?? "";
+          byId<HTMLSelectElement>("routine-kind").value = row.kind;
+          byId<HTMLInputElement>("routine-every").value = String(row.every_days);
+          byId("routine-form-heading").textContent = text("routine-edit-heading");
+          byId("routine-submit").textContent = text("routine-save");
+          byId("routine-cancel").hidden = false;
+          byId("routine-title").focus();
+          break;
+        }
+      }
+    });
+  }
   for (const list of [byId("home-list"), byId("today-list")]) {
     list.addEventListener("click", (event) => {
       const button = (event.target as Element).closest<HTMLElement>("[data-task]");

@@ -33,7 +33,7 @@ pub use profile::{
     ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
     RegionView, SettingView,
 };
-pub use tasks::{AssigneeChoice, SyncView, TaskRow, TasksView};
+pub use tasks::{AssigneeChoice, RepeatKind, RoutineRow, SyncView, TaskRow, TasksView};
 pub use texts::{
     CalendarDate, DateLength, TextArg, TextValue, Texts, WeekDay, all_languages, language_name,
 };

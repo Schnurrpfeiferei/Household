@@ -163,6 +163,8 @@ fn task_shapes() {
         due: Some("2026-12-24".into()),
         assignee: None,
         done: false,
+        repeat: None,
+        deleted: false,
         version: 9,
     };
     let wire = serde_json::to_value(&task).unwrap();
@@ -172,6 +174,21 @@ fn task_shapes() {
                "due": "2026-12-24", "done": false, "version": 9})
     );
     assert_eq!(serde_json::from_value::<Task>(wire).unwrap(), task);
+    // A recurring task names its kind in words and leaves out what is empty;
+    // a task from before recurring tasks existed still reads.
+    let recurring = Task {
+        repeat: Some(protocol::task::Repeat {
+            kind: protocol::task::RepeatKind::Plant,
+            every_days: 3,
+            checked: Some("2026-03-02".into()),
+            previous: None,
+        }),
+        ..task.clone()
+    };
+    assert_eq!(
+        serde_json::to_value(&recurring).unwrap()["repeat"],
+        json!({"kind": "plant", "every_days": 3, "checked": "2026-03-02"})
+    );
     assert_eq!(
         serde_json::to_value(TaskSpace::Personal).unwrap(),
         json!({"kind": "personal"})

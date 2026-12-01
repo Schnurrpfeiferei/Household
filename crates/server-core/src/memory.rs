@@ -7,7 +7,7 @@ use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
-use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
+use protocol::task::{CreateTask, Repeat, Task, TaskSpace, TasksResponse, UpdateTask};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
@@ -148,6 +148,43 @@ impl State {
         match stored.task.space {
             TaskSpace::Personal => stored.owner == user,
             TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    /// The index of a task `user` can see.
+    fn visible_task(&self, user: UserId, task: u64) -> Result<usize> {
+        usize::try_from(task)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| self.tasks.get(i).is_some() && self.can_see_task(user, i))
+            .ok_or(StoreError::NoSuchTask)
+    }
+
+    /// Like [`Self::visible_task`], and a deleted task is not there.
+    fn live_task(&self, user: UserId, task: u64) -> Result<usize> {
+        let index = self.visible_task(user, task)?;
+        if self.tasks[index].task.deleted {
+            return Err(StoreError::NoSuchTask);
+        }
+        Ok(index)
+    }
+
+    /// Stores `next` in place of the task at `index` if it differs, with the
+    /// next version.
+    fn replace_task(&mut self, index: usize, mut next: Task) -> TaskChange {
+        let changed = Task {
+            version: self.tasks[index].task.version,
+            ..next.clone()
+        } != self.tasks[index].task;
+        if changed {
+            self.task_head += 1;
+            next.version = self.task_head;
+            self.tasks[index].task = next;
+        }
+        TaskChange {
+            task: self.tasks[index].task.clone(),
+            audience: self.task_audience(index),
+            changed,
         }
     }
 
@@ -775,6 +812,13 @@ impl Store for MemoryStore {
             due: new.due.clone(),
             assignee: new.assignee,
             done: false,
+            repeat: new.repeat.map(|r| Repeat {
+                kind: r.kind,
+                every_days: r.every_days,
+                checked: None,
+                previous: None,
+            }),
+            deleted: false,
             version: state.task_head,
         };
         let index = state.tasks.len();
@@ -810,6 +854,53 @@ impl Store for MemoryStore {
             audience: state.task_audience(index),
             changed,
         })
+    }
+
+    async fn update_task(
+        &self,
+        user: UserId,
+        task: u64,
+        update: &UpdateTask,
+    ) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = state.live_task(user, task)?;
+        if update.repeat.is_some() && state.tasks[index].task.repeat.is_none() {
+            return Err(StoreError::NotRecurring);
+        }
+        let mut next = state.tasks[index].task.clone();
+        next.title = update.title.clone();
+        next.note = update.note.clone();
+        if let (Some(new), Some(repeat)) = (update.repeat, next.repeat.as_mut()) {
+            repeat.kind = new.kind;
+            repeat.every_days = new.every_days;
+        }
+        Ok(state.replace_task(index, next))
+    }
+
+    async fn check_task(&self, user: UserId, task: u64, day: Option<&str>) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = state.live_task(user, task)?;
+        let mut next = state.tasks[index].task.clone();
+        let repeat = next.repeat.as_mut().ok_or(StoreError::NotRecurring)?;
+        match day {
+            Some(day) if repeat.checked.as_deref() != Some(day) => {
+                repeat.previous = repeat.checked.take();
+                repeat.checked = Some(day.to_owned());
+            }
+            Some(_) => {}
+            None => {
+                repeat.checked = repeat.previous.take();
+            }
+        }
+        Ok(state.replace_task(index, next))
+    }
+
+    async fn delete_task(&self, user: UserId, task: u64) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = state.visible_task(user, task)?;
+        let mut next = state.tasks[index].task.clone();
+        next.deleted = true;
+        Ok(state.replace_task(index, next))
     }
 
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {

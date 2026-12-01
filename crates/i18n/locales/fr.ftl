@@ -464,3 +464,57 @@ notes-empty-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexio
 notes-no-match-title = Aucune note ne correspond
 notes-no-match-note = Essayez un autre mot.
 notes-heading = Notes
+
+## Tâches récurrentes
+routine-kind-chore = Corvée
+routine-kind-maintenance = Entretien
+routine-kind-plant = Plante
+routine-kind-pet = Animal
+routine-filter-all = Toutes
+routine-filter-chore = Corvées
+routine-filter-maintenance = Entretien
+routine-filter-plant = Plantes
+routine-filter-pet = Animaux
+routine-section-todo = À faire
+routine-section-later = Plus tard
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Tous les jours
+   *[other] Tous les { $count } jours
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } jour de retard
+   *[other] { $count } jours de retard
+}
+routine-due-today = À faire aujourd’hui
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] À faire demain
+   *[other] À faire dans { $count } jours
+}
+# $date is a day, written for the locale.
+routine-checked = Dernière fois : { $date }
+routine-never = Jamais cochée
+# $title is the task's title.
+routine-check = Fait: { $title }
+routine-undo = Annuler: { $title }
+routine-edit = Modifier: { $title }
+routine-delete = Supprimer: { $title }
+routine-check-button = Fait
+routine-undo-button = Annuler
+routine-edit-button = Modifier
+routine-delete-button = Supprimer
+routine-save = Enregistrer
+routine-cancel = Annuler
+routine-add-heading = Nouvelle tâche récurrente
+routine-edit-heading = Modifier la tâche récurrente
+routine-field-kind = Type
+routine-field-every = Répéter tous les (jours)
+routine-every-hint = Un nombre entier de 1 à 365
+routine-add = Ajouter la tâche récurrente
+routine-empty-todo-title = Rien à faire
+routine-empty-todo-note = Tout est à jour pour l’instant.
+routine-empty-later-title = Rien pour plus tard
+routine-empty-later-note = Les tâches cochées attendent ici jusqu’à leur prochaine échéance.
+error-task-interval = Une tâche récurrente se répète tous les 1 à 365 jours.

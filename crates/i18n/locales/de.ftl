@@ -464,3 +464,57 @@ notes-empty-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
 notes-no-match-title = Keine Notiz passt
 notes-no-match-note = Versuche ein anderes Wort.
 notes-heading = Notizen
+
+## Wiederkehrende Aufgaben
+routine-kind-chore = Hausarbeit
+routine-kind-maintenance = Wartung
+routine-kind-plant = Pflanze
+routine-kind-pet = Haustier
+routine-filter-all = Alle
+routine-filter-chore = Hausarbeit
+routine-filter-maintenance = Wartung
+routine-filter-plant = Pflanzen
+routine-filter-pet = Haustiere
+routine-section-todo = Zu erledigen
+routine-section-later = Später
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Jeden Tag
+   *[other] Alle { $count } Tage
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } Tag überfällig
+   *[other] { $count } Tage überfällig
+}
+routine-due-today = Heute fällig
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] Morgen fällig
+   *[other] In { $count } Tagen fällig
+}
+# $date is a day, written for the locale.
+routine-checked = Zuletzt erledigt am { $date }
+routine-never = Noch nie erledigt
+# $title is the task's title.
+routine-check = Erledigt: { $title }
+routine-undo = Zurücknehmen: { $title }
+routine-edit = Bearbeiten: { $title }
+routine-delete = Löschen: { $title }
+routine-check-button = Erledigt
+routine-undo-button = Zurücknehmen
+routine-edit-button = Bearbeiten
+routine-delete-button = Löschen
+routine-save = Speichern
+routine-cancel = Abbrechen
+routine-add-heading = Neue wiederkehrende Aufgabe
+routine-edit-heading = Wiederkehrende Aufgabe bearbeiten
+routine-field-kind = Art
+routine-field-every = Wiederholen alle (Tage)
+routine-every-hint = Eine ganze Zahl von 1 bis 365
+routine-add = Wiederkehrende Aufgabe hinzufügen
+routine-empty-todo-title = Nichts zu tun
+routine-empty-todo-note = Hier ist vorerst alles erledigt.
+routine-empty-later-title = Nichts für später
+routine-empty-later-note = Abgehakte Aufgaben warten hier, bis sie wieder fällig sind.
+error-task-interval = Eine wiederkehrende Aufgabe wiederholt sich alle 1 bis 365 Tage.

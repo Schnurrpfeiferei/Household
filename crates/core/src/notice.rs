@@ -100,6 +100,7 @@ impl Notice {
                 ErrorCode::NoteTooLong => "error-task-note",
                 ErrorCode::NoteEmpty => "error-note-empty",
                 ErrorCode::NoteTextTooLong => "error-note-text",
+                ErrorCode::InvalidInterval => "error-task-interval",
                 ErrorCode::InvalidDueDay => "error-task-due",
                 ErrorCode::InvalidContactEmail => "error-contact-email",
                 ErrorCode::InvalidContactPhone => "error-contact-phone",
@@ -176,6 +177,7 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::ContactFieldTooLong => "error-contact-long",
         ErrorCode::NoteEmpty => "error-note-empty",
         ErrorCode::NoteTextTooLong => "error-note-text",
+        ErrorCode::InvalidInterval => "error-task-interval",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

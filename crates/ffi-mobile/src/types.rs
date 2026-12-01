@@ -228,6 +228,35 @@ pub enum HouseholdEvent {
     SetNoteSearch {
         query: String,
     },
+    /// Adds a recurring task to the current space. Works without a connection.
+    AddRoutine {
+        title: String,
+        note: Option<String>,
+        kind: crate::RepeatKind,
+        /// From 1 to 365.
+        every_days: u16,
+    },
+    /// `id` is a routine row's id. Checks it off for today.
+    CheckRoutine {
+        id: String,
+    },
+    UncheckRoutine {
+        id: String,
+    },
+    UpdateRoutine {
+        id: String,
+        title: String,
+        note: Option<String>,
+        kind: crate::RepeatKind,
+        every_days: u16,
+    },
+    /// Deletes a task of either sort.
+    DeleteTask {
+        id: String,
+    },
+    SetRoutineFilter {
+        kind: Option<crate::RepeatKind>,
+    },
     SetAppearance {
         appearance: Appearance,
     },
@@ -373,6 +402,36 @@ impl HouseholdEvent {
             Self::EditNote { id, title, text } => Event::EditNote { id, title, text },
             Self::DeleteNote { id } => Event::DeleteNote { id },
             Self::SetNoteSearch { query } => Event::SetNoteSearch { query },
+            Self::AddRoutine {
+                title,
+                note,
+                kind,
+                every_days,
+            } => Event::AddRoutine {
+                title,
+                note,
+                kind: kind.into(),
+                every_days,
+            },
+            Self::CheckRoutine { id } => Event::CheckRoutine { id },
+            Self::UncheckRoutine { id } => Event::UncheckRoutine { id },
+            Self::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind,
+                every_days,
+            } => Event::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind: kind.into(),
+                every_days,
+            },
+            Self::DeleteTask { id } => Event::DeleteTask { id },
+            Self::SetRoutineFilter { kind } => Event::SetRoutineFilter {
+                kind: kind.map(Into::into),
+            },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },

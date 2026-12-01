@@ -1,4 +1,5 @@
 use protocol::rest::RegistrationMode;
+use protocol::task::RepeatKind;
 use protocol::{ChannelId, UserId, Uuid};
 use serde::{Deserialize, Serialize};
 
@@ -202,6 +203,42 @@ pub enum Event {
     /// Show only notes with this word in the title or text; empty shows all.
     SetNoteSearch {
         query: String,
+    },
+    /// Add a recurring task to the current space. It is due at once, and
+    /// again `every_days` days after each check. Works without a connection.
+    AddRoutine {
+        title: String,
+        #[serde(default)]
+        note: Option<String>,
+        kind: RepeatKind,
+        /// From 1 to 365.
+        every_days: u16,
+    },
+    /// Check a recurring task off for today. `id` is a
+    /// [`RoutineRow::id`](crate::RoutineRow).
+    CheckRoutine {
+        id: String,
+    },
+    /// Take back the last check of a recurring task.
+    UncheckRoutine {
+        id: String,
+    },
+    /// Change a recurring task's text, kind and interval.
+    UpdateRoutine {
+        id: String,
+        title: String,
+        #[serde(default)]
+        note: Option<String>,
+        kind: RepeatKind,
+        every_days: u16,
+    },
+    /// Delete a task, recurring or not, for everyone who sees it.
+    DeleteTask {
+        id: String,
+    },
+    /// Limit the recurring tasks listed to one kind, or with `None` show all.
+    SetRoutineFilter {
+        kind: Option<RepeatKind>,
     },
     SetAppearance {
         appearance: Appearance,

@@ -2,7 +2,7 @@
 //! changes one at a time in order, fetches what changed elsewhere, and takes
 //! live changes in.
 
-use protocol::task::{self, SetTaskDone, Task, TaskSpace, TasksResponse};
+use protocol::task::{self, CheckTask, NewRepeat, SetTaskDone, Task, TaskSpace, TasksResponse};
 use protocol::{ErrorCode, UserId};
 
 use super::{Actor, Failure, Msg};
@@ -152,6 +152,60 @@ impl Actor {
         self.sync_tasks();
     }
 
+    /// Checks a recurring task off for today, or takes the last check back.
+    pub(super) async fn check_routine(&mut self, id: &str, checked: bool) {
+        let Some(target) = self.tasks.target(id) else {
+            return;
+        };
+        if !self.tasks.recurs(target) {
+            return;
+        }
+        if checked {
+            // The day on this device; without a usable clock nothing is guessed.
+            let Some(today) = self.device.today(self.deps.clock.now_ms()) else {
+                return;
+            };
+            self.tasks.check(target, today.to_string());
+        } else {
+            self.tasks.uncheck(target);
+        }
+        self.save_tasks().await;
+        self.sync_tasks();
+    }
+
+    pub(super) async fn update_routine(
+        &mut self,
+        id: &str,
+        title: &str,
+        note: Option<String>,
+        repeat: NewRepeat,
+    ) {
+        let Some(target) = self.tasks.target(id) else {
+            return;
+        };
+        if !self.tasks.recurs(target) {
+            return;
+        }
+        match self.tasks.update(target, title, note, Some(repeat)) {
+            Ok(()) => self.error = None,
+            Err(refusal) => {
+                self.error = Some(Notice::TaskNotMade(refusal.code()));
+                return;
+            }
+        }
+        self.save_tasks().await;
+        self.sync_tasks();
+    }
+
+    pub(super) async fn delete_task(&mut self, id: &str) {
+        let Some(target) = self.tasks.target(id) else {
+            return;
+        };
+        self.tasks.delete(target);
+        self.save_tasks().await;
+        self.sync_tasks();
+    }
+
     /// Starts whatever there is to do for the server: fetch what changed, and
     /// send the next queued change. Failures wait for the next tick.
     pub(super) fn sync_tasks(&mut self) {
@@ -180,6 +234,15 @@ impl Actor {
                 &task::task_path(task),
                 serde_json::to_string(&SetTaskDone { done }),
             ),
+            Request::Check { task, day } => self.post(
+                &task::check_path(task),
+                serde_json::to_string(&CheckTask { day }),
+                false,
+            ),
+            Request::Update { task, update } => {
+                self.put(&task::edit_path(task), serde_json::to_string(&update))
+            }
+            Request::Delete { task } => self.delete(&task::task_path(task)),
         };
         self.call(request, move |result| Msg::TaskSent { session, result });
     }

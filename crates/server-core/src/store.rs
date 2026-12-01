@@ -4,7 +4,7 @@ use protocol::household::{Household, HouseholdDetails};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
-use protocol::task::{CreateTask, Task, TasksResponse};
+use protocol::task::{CreateTask, Task, TasksResponse, UpdateTask};
 use protocol::{Channel, ChannelId, Sequenced, User, UserId, Uuid};
 
 /// Channels every new database starts with. `migrations/` seeds the same ones.
@@ -43,6 +43,9 @@ pub enum StoreError {
     /// when it is to be changed.
     #[error("not found")]
     NoSuchNote,
+    /// The task does not recur, or the request asks for it to.
+    #[error("the task does not recur")]
+    NotRecurring,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -304,6 +307,20 @@ pub trait Store: Send + Sync + 'static {
     /// task is already in changes nothing. [`StoreError::NoSuchTask`] for a
     /// task `user` cannot see.
     async fn set_task_done(&self, user: UserId, task: u64, done: bool) -> Result<TaskChange>;
+
+    /// Changes the text of a task, and the kind and interval of a recurring
+    /// one. [`StoreError::NotRecurring`] when `update` has a repeat and the
+    /// task does not recur.
+    async fn update_task(&self, user: UserId, task: u64, update: &UpdateTask)
+    -> Result<TaskChange>;
+
+    /// Checks a recurring task on `day`, or with `None` takes the last check
+    /// back. Checking the day it is already checked on changes nothing.
+    async fn check_task(&self, user: UserId, task: u64, day: Option<&str>) -> Result<TaskChange>;
+
+    /// Deletes a task. The task stays as a record with `deleted` set, so that
+    /// every device learns of it. Deleting a deleted task changes nothing.
+    async fn delete_task(&self, user: UserId, task: u64) -> Result<TaskChange>;
 
     /// The tasks `user` can see with a version above `since`, lowest version
     /// first, and the highest version assigned.

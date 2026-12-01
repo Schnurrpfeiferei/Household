@@ -2,6 +2,7 @@
 
 use i18n::Language;
 use protocol::rest::RegistrationMode;
+use protocol::task::RepeatKind;
 
 pub use crate::view::profile::{
     ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
@@ -329,6 +330,44 @@ pub struct TaskRow {
     pub toggle_label: String,
 }
 
+/// One recurring task, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutineRow {
+    /// What to send in the events about recurring tasks. Opaque, like
+    /// [`TaskRow::id`].
+    pub id: String,
+    pub title: String,
+    pub note: Option<String>,
+    pub kind: RepeatKind,
+    /// The kind in words.
+    pub kind_label: String,
+    /// Whole days between checks, to fill the edit form.
+    pub every_days: u16,
+    /// "Every 3 days".
+    pub every_text: String,
+    /// `YYYY-MM-DD`: the day it is due from.
+    pub due: Option<String>,
+    /// Due today or earlier: it belongs under "To do", not "Later".
+    pub due_now: bool,
+    /// How many days past its due day it is; 0 when not late.
+    pub late_days: u32,
+    /// "3 days late", "Due today" or "Due in 2 days".
+    pub status_text: String,
+    /// When it was last checked in words, or that it never was.
+    pub checked_text: String,
+    /// There is a check to take back.
+    pub can_undo: bool,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+    /// The name of the space it belongs to.
+    pub space: String,
+    /// The names of its controls, which say what they do and to what.
+    pub check_label: String,
+    pub undo_label: String,
+    pub edit_label: String,
+    pub delete_label: String,
+}
+
 /// A person a task can be given to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssigneeChoice {
@@ -355,6 +394,13 @@ pub struct TasksView {
     pub home: Vec<TaskRow>,
     /// Open tasks of every space due today or earlier.
     pub today: Vec<TaskRow>,
+    /// The recurring tasks of the current space and the kind chosen, due ones
+    /// first, overdue before the rest and then by due day.
+    pub routines: Vec<RoutineRow>,
+    /// The recurring tasks of every space that are due, overdue first.
+    pub routines_today: Vec<RoutineRow>,
+    /// The kind `routines` is limited to; `None` shows every kind.
+    pub routine_filter: Option<RepeatKind>,
     /// Who a new task in the current space can be given to. Empty in the
     /// personal space.
     pub assignees: Vec<AssigneeChoice>,

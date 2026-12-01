@@ -861,6 +861,9 @@ fn json_shape_matches_the_web_types() {
             "tasks": {
                 "home": [],
                 "today": [],
+                "routines": [],
+                "routines_today": [],
+                "routine_filter": null,
                 "assignees": [],
                 "sync": {"offline": false, "waiting": 0, "text": ""},
             },
@@ -1520,6 +1523,8 @@ fn task(id: u64, title: &str, due: Option<&str>, version: u64) -> Task {
         due: due.map(str::to_owned),
         assignee: None,
         done: false,
+        repeat: None,
+        deleted: false,
         version,
     }
 }
@@ -2240,4 +2245,175 @@ fn a_note_change_the_server_refuses_for_good_is_dropped_and_reported() {
     });
     assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
     assert!(h.view().error.is_some());
+}
+
+// ---- recurring tasks --------------------------------------------------------
+
+const HOUR: Duration = Duration::from_secs(3600);
+const DAY: Duration = Duration::from_secs(24 * 3600);
+
+fn add_routine(h: &mut Harness, title: &str, every_days: u16) {
+    h.dispatch(Event::AddRoutine {
+        title: title.into(),
+        note: None,
+        kind: app_core::RepeatKind::Plant,
+        every_days,
+    });
+}
+
+fn routine_titles(rows: &[app_core::RoutineRow]) -> Vec<&str> {
+    rows.iter()
+        .filter(|r| r.due_now)
+        .map(|r| r.title.as_str())
+        .collect()
+}
+
+#[test]
+fn a_new_recurring_task_is_due_at_once_and_a_check_hides_it_for_its_interval() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_routine(&mut h, "Ficus", 3);
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(routine_titles(&tasks.routines_today), ["Ficus"]);
+    assert_eq!(tasks.routines_today[0].late_days, 0);
+    // A plain list is not where it shows.
+    assert!(tasks.home.is_empty() && tasks.today.is_empty());
+
+    // Checked late in the evening on day 0: the hour makes no difference.
+    h.advance(23 * HOUR + Duration::from_secs(1800));
+    let id = tasks.routines_today[0].id.clone();
+    h.dispatch(Event::CheckRoutine { id });
+    let tasks = h.view().tasks.unwrap();
+    assert!(tasks.routines_today.is_empty());
+    assert!(!tasks.routines[0].due_now && tasks.routines[0].can_undo);
+    assert_eq!(tasks.routines[0].due.as_deref(), Some("1970-01-04"));
+
+    // Nobody sends an event: the day changing is enough to move the lists.
+    h.advance(DAY + HOUR);
+    assert!(h.view().tasks.unwrap().routines_today.is_empty());
+    // 23:30 on the third day after the check's day: still hidden.
+    h.advance(23 * HOUR);
+    assert!(h.view().tasks.unwrap().routines_today.is_empty());
+    // Past midnight, the fourth day, it is due again.
+    h.advance(HOUR);
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(routine_titles(&tasks.routines_today), ["Ficus"]);
+}
+
+#[test]
+fn a_recurring_task_that_is_late_says_by_how_many_days_and_comes_first() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    // The fake clock stands at 1 January 1970.
+    for (title, checked) in [
+        ("fresh", Some("1969-12-31")),
+        ("late", Some("1969-12-20")),
+        ("never", None),
+    ] {
+        let task = h.http.tasks.lock().unwrap().put_routine(title, 3, checked);
+        h.server_send(&server, ServerMsg::TaskChanged { task });
+    }
+    let tasks = h.view().tasks.unwrap();
+    // Due on 12-23, so nine days late; "never" is due today.
+    assert_eq!(routine_titles(&tasks.routines_today), ["late", "never"]);
+    assert_eq!(tasks.routines_today[0].late_days, 9);
+    assert!(tasks.routines_today[0].status_text.contains('9'));
+    assert_eq!(tasks.routines_today[1].late_days, 0);
+    // "Later" lists what is not due yet, after what is.
+    let all: Vec<&str> = tasks.routines.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(all, ["late", "never", "fresh"]);
+}
+
+#[test]
+fn a_check_works_offline_can_be_taken_back_and_reaches_the_server_once() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let task = h.http.tasks.lock().unwrap().put_routine("Cat", 2, None);
+    h.server_send(&server, ServerMsg::TaskChanged { task });
+    *h.http.unreachable.lock().unwrap() = true;
+    let id = h.view().tasks.unwrap().routines[0].id.clone();
+    h.dispatch(Event::CheckRoutine { id: id.clone() });
+    let row = h.view().tasks.unwrap().routines[0].clone();
+    assert!(!row.due_now && row.waiting);
+    h.dispatch(Event::UncheckRoutine { id: id.clone() });
+    let row = h.view().tasks.unwrap().routines[0].clone();
+    assert!(row.due_now && !row.can_undo);
+    h.dispatch(Event::CheckRoutine { id });
+    *h.http.unreachable.lock().unwrap() = false;
+    h.advance(Duration::from_secs(60));
+    let stored = h.http.tasks.lock().unwrap().list[0].clone();
+    assert_eq!(
+        stored.repeat.unwrap().checked.as_deref(),
+        Some("1970-01-01")
+    );
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+}
+
+#[test]
+fn a_change_of_the_clocks_does_not_move_a_due_day() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_routine(&mut h, "Filter", 30);
+    h.advance(12 * HOUR);
+    let id = h.view().tasks.unwrap().routines[0].id.clone();
+    h.dispatch(Event::CheckRoutine { id });
+    let before = h.view().tasks.unwrap().routines[0].due.clone();
+    // The device moves its offset by an hour, as at a change to summer time.
+    h.dispatch(Event::SetDeviceRegion {
+        locale: "de-DE".into(),
+        utc_offset_minutes: 120,
+    });
+    let after = h.view().tasks.unwrap().routines[0].due.clone();
+    assert_eq!(before, after);
+    assert_eq!(before.as_deref(), Some("1970-01-31"));
+}
+
+#[test]
+fn a_recurring_task_can_be_edited_and_deleted() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_routine(&mut h, "Ficus", 3);
+    let id = h.view().tasks.unwrap().routines[0].id.clone();
+    h.dispatch(Event::UpdateRoutine {
+        id: id.clone(),
+        title: " Fig ".into(),
+        note: Some("morning".into()),
+        kind: app_core::RepeatKind::Pet,
+        every_days: 7,
+    });
+    let row = h.view().tasks.unwrap().routines[0].clone();
+    assert_eq!((row.title.as_str(), row.every_days), ("Fig", 7));
+    assert_eq!(row.kind, app_core::RepeatKind::Pet);
+    // The filter shows one kind.
+    h.dispatch(Event::SetRoutineFilter {
+        kind: Some(app_core::RepeatKind::Plant),
+    });
+    assert!(h.view().tasks.unwrap().routines.is_empty());
+    h.dispatch(Event::SetRoutineFilter { kind: None });
+    // A bad interval changes nothing and says why.
+    h.dispatch(Event::UpdateRoutine {
+        id: id.clone(),
+        title: "Fig".into(),
+        note: None,
+        kind: app_core::RepeatKind::Pet,
+        every_days: 366,
+    });
+    assert!(h.view().error.is_some());
+    assert_eq!(h.view().tasks.unwrap().routines[0].every_days, 7);
+    h.dispatch(Event::DeleteTask { id });
+    assert!(h.view().tasks.unwrap().routines.is_empty());
+    h.advance(Duration::from_secs(60));
+    assert!(h.http.tasks.lock().unwrap().list[0].deleted);
+}
+
+#[test]
+fn bad_intervals_make_no_recurring_task() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for every_days in [0, 366] {
+        add_routine(&mut h, "x", every_days);
+        assert!(h.view().error.is_some(), "{every_days}");
+        assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+        h.dispatch(Event::DismissError);
+    }
 }

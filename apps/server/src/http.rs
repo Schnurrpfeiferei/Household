@@ -23,7 +23,9 @@ use protocol::rest::{
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest, ServerSettings,
 };
-use protocol::task::{self, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse};
+use protocol::task::{
+    self, CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
+};
 use protocol::{ApiError, ChannelId, ErrorCode, UserId};
 use server_core::{InviteProblem, ServiceError, StoreError};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -61,7 +63,9 @@ pub(crate) fn router(state: AppState) -> Router {
             put(update_contact).delete(delete_contact),
         )
         .route(task::TASKS_PATH, get(tasks).post(create_task))
-        .route("/api/tasks/{task}", put(set_task_done))
+        .route("/api/tasks/{task}", put(set_task_done).delete(delete_task))
+        .route("/api/tasks/{task}/edit", put(update_task))
+        .route("/api/tasks/{task}/check", post(check_task))
         .route(note::NOTES_PATH, get(notes).post(create_note))
         .route("/api/notes/{note}", put(update_note).delete(delete_note))
         .route(household::INVITE_ACCEPT_PATH, post(accept_household_invite))
@@ -164,6 +168,8 @@ impl IntoResponse for Failure {
             | ServiceError::NoteEmpty
             | ServiceError::NoteTextTooLong
             | ServiceError::InvalidDueDay
+            | ServiceError::InvalidInterval
+            | ServiceError::Store(StoreError::NotRecurring)
             | ServiceError::InvalidBirthday
             | ServiceError::BirthdayInFuture
             | ServiceError::InvalidSetting
@@ -711,4 +717,35 @@ async fn delete_note(
 ) -> Result<Json<Note>, Failure> {
     let id = ids(path)?;
     Ok(Json(state.chat.delete_note(&token, id).await?))
+}
+
+async fn update_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateTask>, JsonRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.update_task(&token, id, request).await?))
+}
+
+async fn check_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<CheckTask>, JsonRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.check_task(&token, id, request.day).await?))
+}
+
+async fn delete_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_task(&token, id).await?))
 }

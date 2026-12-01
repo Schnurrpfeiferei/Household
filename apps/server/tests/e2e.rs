@@ -1257,6 +1257,7 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
         note: None,
         due: None,
         assignee: None,
+        repeat: None,
     };
     let body = serde_json::to_string(&new).unwrap();
     // The reply is lost, so the device sends the same request again.
@@ -1338,6 +1339,90 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
     assert_eq!(
         post(&server, task::TASKS_PATH, None, &body).await.status,
         401
+    );
+
+    // A recurring task: checked, taken back, edited and deleted over HTTP, and
+    // each change is announced to the household.
+    let routine = serde_json::to_string(&CreateTask {
+        key: Uuid::new_v4(),
+        repeat: Some(task::NewRepeat {
+            kind: task::RepeatKind::Pet,
+            every_days: 2,
+        }),
+        assignee: None,
+        due: None,
+        ..serde_json::from_str(&body).unwrap()
+    })
+    .unwrap();
+    let made: Task = serde_json::from_str(
+        &post(&server, task::TASKS_PATH, Some(&ada), &routine)
+            .await
+            .body,
+    )
+    .unwrap();
+    // Bob has not yet read the tick of the plain task.
+    assert!(matches!(
+        read(&mut bob_socket).await,
+        ServerMsg::TaskChanged { .. }
+    ));
+    assert_eq!(
+        read(&mut bob_socket).await,
+        ServerMsg::TaskChanged { task: made.clone() }
+    );
+    let check = serde_json::to_string(&task::CheckTask {
+        day: Some("2026-03-02".into()),
+    })
+    .unwrap();
+    let checked = post(&server, &task::check_path(made.id), Some(&bob), &check).await;
+    assert_eq!(checked.status, 200);
+    let ServerMsg::TaskChanged { task: told } = read(&mut bob_socket).await else {
+        panic!("expected the check");
+    };
+    assert_eq!(told.repeat.unwrap().checked.as_deref(), Some("2026-03-02"));
+    let edit = serde_json::to_string(&task::UpdateTask {
+        title: "Cat".into(),
+        note: None,
+        repeat: None,
+    })
+    .unwrap();
+    let edit_path = task::edit_path(made.id);
+    assert_eq!(
+        call(&server, Method::Put, &edit_path, &eve, Some(edit.clone()))
+            .await
+            .status,
+        404
+    );
+    assert_eq!(
+        call(&server, Method::Put, &edit_path, &ada, Some(edit))
+            .await
+            .status,
+        200
+    );
+    let gone = call(
+        &server,
+        Method::Delete,
+        &task::task_path(made.id),
+        &bob,
+        None,
+    )
+    .await;
+    assert_eq!(gone.status, 200);
+    assert!(serde_json::from_str::<Task>(&gone.body).unwrap().deleted);
+    // An interval out of range is refused.
+    let bad = serde_json::to_string(&CreateTask {
+        key: Uuid::new_v4(),
+        repeat: Some(task::NewRepeat {
+            kind: task::RepeatKind::Pet,
+            every_days: 400,
+        }),
+        ..serde_json::from_str(&body).unwrap()
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, task::TASKS_PATH, Some(&ada), &bad)
+            .await
+            .status,
+        400
     );
     server.stop().await;
 }

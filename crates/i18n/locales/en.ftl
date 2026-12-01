@@ -478,3 +478,57 @@ notes-empty-note = Add the first one above. It works without a connection.
 notes-no-match-title = No note matches
 notes-no-match-note = Try another word.
 notes-heading = Notes
+
+## Recurring tasks
+routine-kind-chore = Chore
+routine-kind-maintenance = Maintenance
+routine-kind-plant = Plant
+routine-kind-pet = Pet
+routine-filter-all = All
+routine-filter-chore = Chores
+routine-filter-maintenance = Maintenance
+routine-filter-plant = Plants
+routine-filter-pet = Pets
+routine-section-todo = To do
+routine-section-later = Later
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Every day
+   *[other] Every { $count } days
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } day late
+   *[other] { $count } days late
+}
+routine-due-today = Due today
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] Due tomorrow
+   *[other] Due in { $count } days
+}
+# $date is a day, written for the locale.
+routine-checked = Last checked { $date }
+routine-never = Never checked
+# $title is the task's title.
+routine-check = Done: { $title }
+routine-undo = Take back: { $title }
+routine-edit = Edit: { $title }
+routine-delete = Delete: { $title }
+routine-check-button = Done
+routine-undo-button = Take back
+routine-edit-button = Edit
+routine-delete-button = Delete
+routine-save = Save
+routine-cancel = Cancel
+routine-add-heading = New recurring task
+routine-edit-heading = Edit recurring task
+routine-field-kind = Kind
+routine-field-every = Repeat every (days)
+routine-every-hint = A whole number from 1 to 365
+routine-add = Add recurring task
+routine-empty-todo-title = Nothing to do
+routine-empty-todo-note = Everything here is done for now.
+routine-empty-later-title = Nothing later
+routine-empty-later-note = Tasks you check off wait here until they are due again.
+error-task-interval = A recurring task repeats every 1 to 365 days.
