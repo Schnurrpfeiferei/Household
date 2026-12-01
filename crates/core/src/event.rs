@@ -240,6 +240,41 @@ pub enum Event {
     SetRoutineFilter {
         kind: Option<RepeatKind>,
     },
+    /// Add a calendar entry. `household` is the household it belongs to, or
+    /// `None` for a personal one; it cannot be changed later. Works without a
+    /// connection. An entry that cannot be made is reported in
+    /// [`ViewModel::error`](crate::ViewModel).
+    AddEntry {
+        #[serde(default)]
+        household: Option<u64>,
+        title: String,
+        /// A [`ColorChoice::id`](crate::ColorChoice).
+        color: String,
+        /// `YYYY-MM-DD`.
+        day: String,
+    },
+    /// Change an entry's title, colour and day. `id` is an
+    /// [`EntryRow::id`](crate::EntryRow).
+    EditEntry {
+        id: String,
+        title: String,
+        color: String,
+        day: String,
+    },
+    DeleteEntry {
+        id: String,
+    },
+    /// Show another month: `-1` the one before, `1` the next.
+    CalendarMonth {
+        delta: i32,
+    },
+    /// Show the current month and select today.
+    CalendarToday,
+    /// List a day's entries; selecting the selected day again puts it away.
+    /// `day` is a [`DayCell::day`](crate::DayCell).
+    SelectDay {
+        day: String,
+    },
     SetAppearance {
         appearance: Appearance,
     },

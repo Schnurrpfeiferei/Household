@@ -2,6 +2,7 @@ use std::str::FromStr;
 
 use async_trait::async_trait;
 use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
@@ -12,8 +13,8 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use crate::store::{
-    Account, ContactChange, Inserted, InviteProblem, NewMessage, NoteChange, Offer, Result, Store,
-    StoreError, TaskChange,
+    Account, ContactChange, EntryChange, Inserted, InviteProblem, NewMessage, NoteChange, Offer,
+    Result, Store, StoreError, TaskChange,
 };
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
@@ -356,6 +357,58 @@ async fn next_note_version(connection: &mut PgConnection) -> Result<i64> {
         .fetch_one(connection)
         .await?
         .try_get("head")?;
+    Ok(head)
+}
+
+/// The columns of a calendar entry, as `calendar_entries e` provides them.
+const ENTRY_COLUMNS: &str =
+    "e.id, e.owner_id, e.household_id, e.title, e.color, e.day, e.deleted, e.version";
+
+/// Entries that `$1` can see.
+const ENTRY_VISIBLE_TO: &str = "(e.household_id IS NULL AND e.owner_id = $1
+     OR e.household_id IN (SELECT household_id FROM household_members WHERE user_id = $1))";
+
+fn entry(row: &PgRow) -> std::result::Result<CalendarEntry, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(CalendarEntry {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        owner: UserId(from_db(row.try_get("owner_id")?)),
+        title: row.try_get("title")?,
+        color: row.try_get("color")?,
+        day: row.try_get("day")?,
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+async fn entry_audience(
+    connection: &mut PgConnection,
+    entry: &CalendarEntry,
+) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match entry.space {
+        TaskSpace::Personal => vec![to_db(entry.owner.0)],
+        TaskSpace::Household(id) => sqlx::query(
+            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
+        )
+        .bind(to_db(id))
+        .fetch_all(connection)
+        .await?
+        .iter()
+        .map(|row| row.try_get("user_id"))
+        .collect::<std::result::Result<_, _>>()?,
+    };
+    Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
+}
+
+/// Takes the next calendar version, holding the head row until the
+/// transaction ends, as for tasks.
+async fn next_entry_version(connection: &mut PgConnection) -> Result<i64> {
+    let head: i64 =
+        sqlx::query("UPDATE calendar_head SET head = head + 1 WHERE id = 1 RETURNING head")
+            .fetch_one(connection)
+            .await?
+            .try_get("head")?;
     Ok(head)
 }
 
@@ -1708,6 +1761,167 @@ impl Store for PostgresStore {
             .collect::<std::result::Result<_, _>>()?;
         Ok(NotesResponse {
             notes,
+            head: from_db(head),
+        })
+    }
+
+    async fn create_entry(&self, user: UserId, new: &CreateEntry) -> Result<EntryChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        let version = next_entry_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_keys k
+             JOIN calendar_entries e ON e.id = k.entry_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = entry(&row)?;
+            let audience = entry_audience(&mut tx, &found).await?;
+            return Ok(EntryChange {
+                entry: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO calendar_entries AS e (owner_id, household_id, title, color, day, version)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {ENTRY_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&new.title)
+        .bind(&new.color)
+        .bind(&new.day)
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = entry(&row)?;
+        sqlx::query("INSERT INTO calendar_keys (user_id, key, entry_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = entry_audience(&mut tx, &created).await?;
+        tx.commit().await?;
+        Ok(EntryChange {
+            entry: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    async fn update_entry(&self, user: UserId, id: u64, to: &UpdateEntry) -> Result<EntryChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_entry_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
+             WHERE e.id = $2 AND NOT e.deleted AND {ENTRY_VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchEntry)?;
+        let mut found = entry(&row)?;
+        let changed = (&found.title, &found.color, &found.day) != (&to.title, &to.color, &to.day);
+        if changed {
+            sqlx::query(
+                "UPDATE calendar_entries SET title = $2, color = $3, day = $4, version = $5
+                 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(&to.title)
+            .bind(&to.color)
+            .bind(&to.day)
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.title.clone_from(&to.title);
+            found.color.clone_from(&to.color);
+            found.day.clone_from(&to.day);
+            found.version = from_db(version);
+        }
+        let audience = entry_audience(&mut tx, &found).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(EntryChange {
+            entry: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn delete_entry(&self, user: UserId, id: u64) -> Result<EntryChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_entry_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e WHERE e.id = $2 AND {ENTRY_VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchEntry)?;
+        let mut found = entry(&row)?;
+        let changed = !found.deleted;
+        if changed {
+            // A tombstone keeps nothing of what the entry said.
+            sqlx::query(
+                "UPDATE calendar_entries SET deleted = true, title = '', version = $2
+                 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.deleted = true;
+            found.title.clear();
+            found.version = from_db(version);
+        }
+        let audience = entry_audience(&mut tx, &found).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(EntryChange {
+            entry: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn entries_since(&self, user: UserId, since: u64) -> Result<CalendarResponse> {
+        let mut tx = self.pool.begin().await?;
+        let head: i64 = sqlx::query("SELECT head FROM calendar_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
+             WHERE e.version > $2 AND e.version <= $3 AND {ENTRY_VISIBLE_TO} ORDER BY e.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
+        let entries = rows
+            .iter()
+            .map(entry)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(CalendarResponse {
+            entries,
             head: from_db(head),
         })
     }

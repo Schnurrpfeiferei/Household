@@ -56,6 +56,10 @@ pub(crate) enum Notice {
     NoteRefused(Reason),
     /// A note that was not saved, and why.
     NoteNotSaved(ErrorCode),
+    /// A change to a calendar entry that the server refused.
+    EntryRefused(Reason),
+    /// An entry that was not made or saved, and why.
+    EntryNotMade(ErrorCode),
     PasswordChanged,
     /// A change of password that was refused.
     PasswordRefused,
@@ -101,6 +105,7 @@ impl Notice {
                 ErrorCode::NoteEmpty => "error-note-empty",
                 ErrorCode::NoteTextTooLong => "error-note-text",
                 ErrorCode::InvalidInterval => "error-task-interval",
+                ErrorCode::InvalidColor => "error-entry-color",
                 ErrorCode::InvalidDueDay => "error-task-due",
                 ErrorCode::InvalidContactEmail => "error-contact-email",
                 ErrorCode::InvalidContactPhone => "error-contact-phone",
@@ -120,6 +125,12 @@ impl Notice {
                 ErrorCode::NoteEmpty => "error-note-empty",
                 ErrorCode::NoteTextTooLong => "error-note-text",
                 _ => "error-note-title",
+            }),
+            Self::EntryRefused(reason) => with_reason("error-entry-refused", reason),
+            Self::EntryNotMade(code) => texts.get(match code {
+                ErrorCode::InvalidColor => "error-entry-color",
+                ErrorCode::InvalidDueDay => "error-entry-day",
+                _ => "error-entry-title",
             }),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),
@@ -178,6 +189,7 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::NoteEmpty => "error-note-empty",
         ErrorCode::NoteTextTooLong => "error-note-text",
         ErrorCode::InvalidInterval => "error-task-interval",
+        ErrorCode::InvalidColor => "error-entry-color",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

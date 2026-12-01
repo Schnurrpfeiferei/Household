@@ -17,10 +17,10 @@ pub use memory::MemoryStore;
 pub use postgres::PostgresStore;
 pub use rate_limit::{RateLimit, RateLimiter};
 pub use service::{
-    ContactEvent, HouseholdService, NoteEvent, ServiceConfig, ServiceError, Subscription,
-    TaskEvent,
+    ContactEvent, EntryEvent, HouseholdService, NoteEvent, ServiceConfig, ServiceError,
+    Subscription, TaskEvent,
 };
 pub use store::{
-    Account, ContactChange, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, NoteChange,
-    Offer, Store, StoreError, TaskChange,
+    Account, ContactChange, DEFAULT_CHANNELS, EntryChange, Inserted, InviteProblem, NewMessage,
+    NoteChange, Offer, Store, StoreError, TaskChange,
 };

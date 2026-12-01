@@ -15,6 +15,7 @@ use platform::{
     SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
 };
 use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
@@ -124,6 +125,8 @@ pub struct FakeHttp {
     pub contacts: Mutex<FakeContacts>,
     /// The server's notes.
     pub notes: Mutex<FakeNotes>,
+    /// The server's calendar entries.
+    pub calendar: Mutex<FakeCalendar>,
     /// Every request fails to reach the server while set.
     pub unreachable: Mutex<bool>,
     /// The server takes requests, but the replies are lost while set.
@@ -222,6 +225,32 @@ impl FakeTasks {
     }
 }
 
+#[derive(Default)]
+pub struct FakeCalendar {
+    pub list: Vec<CalendarEntry>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeCalendar {
+    /// An entry made by someone else, in a household.
+    pub fn put(&mut self, owner: u64, title: &str, color: &str, day: &str) -> CalendarEntry {
+        self.head += 1;
+        let entry = CalendarEntry {
+            id: self.list.len() as u64 + 100,
+            space: TaskSpace::Household(7),
+            owner: UserId(owner),
+            title: title.into(),
+            color: color.into(),
+            day: day.into(),
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(entry.clone());
+        entry
+    }
+}
+
 pub fn household(id: u64, name: &str, role: Role) -> Household {
     Household {
         id,
@@ -267,6 +296,7 @@ impl Default for FakeHttp {
             tasks: Mutex::default(),
             contacts: Mutex::default(),
             notes: Mutex::default(),
+            calendar: Mutex::default(),
             unreachable: Mutex::default(),
             lose_replies: Mutex::default(),
         }
@@ -407,6 +437,8 @@ impl FakeHttp {
             return self.contacts_reply(request, path);
         } else if path.starts_with("/api/notes") {
             return self.notes_reply(request, path);
+        } else if path.starts_with("/api/calendar") {
+            return self.calendar_reply(request, path);
         } else if path.starts_with("/api/tasks") {
             return self.tasks_reply(request, path);
         } else if path == "/api/channels" {
@@ -582,6 +614,90 @@ impl FakeHttp {
                             .cloned()
                             .collect(),
                         head: notes.head,
+                    })
+                    .unwrap(),
+                }
+            }
+        }
+    }
+
+    /// The calendar endpoints, as the server answers them.
+    fn calendar_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut calendar = self.calendar.lock().unwrap();
+        let ok = |entry: &CalendarEntry| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(entry).unwrap(),
+        };
+        let not_found = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let id = || -> u64 { path.rsplit('/').next().unwrap().parse().unwrap() };
+        match request.method {
+            Method::Post => {
+                let new: CreateEntry = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = calendar.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(calendar.list.iter().find(|e| e.id == *id).unwrap());
+                }
+                calendar.head += 1;
+                let entry = CalendarEntry {
+                    id: calendar.list.len() as u64 + 100,
+                    space: new.space,
+                    owner: me().id,
+                    title: new.title,
+                    color: new.color,
+                    day: new.day,
+                    deleted: false,
+                    version: calendar.head,
+                };
+                calendar.list.push(entry.clone());
+                calendar.keys.push((new.key, entry.id));
+                ok(&entry)
+            }
+            Method::Put => {
+                let to: UpdateEntry = serde_json::from_str(body).unwrap();
+                calendar.head += 1;
+                let head = calendar.head;
+                match calendar.list.iter_mut().find(|e| e.id == id()) {
+                    Some(entry) => {
+                        entry.title = to.title;
+                        entry.color = to.color;
+                        entry.day = to.day;
+                        entry.version = head;
+                        ok(&entry.clone())
+                    }
+                    None => not_found(),
+                }
+            }
+            Method::Delete => {
+                calendar.head += 1;
+                let head = calendar.head;
+                match calendar.list.iter_mut().find(|e| e.id == id()) {
+                    Some(entry) => {
+                        entry.deleted = true;
+                        entry.title.clear();
+                        entry.version = head;
+                        ok(&entry.clone())
+                    }
+                    None => not_found(),
+                }
+            }
+            _ => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                let entries = calendar
+                    .list
+                    .iter()
+                    .filter(|e| e.version > since)
+                    .cloned()
+                    .collect();
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&CalendarResponse {
+                        entries,
+                        head: calendar.head,
                     })
                     .unwrap(),
                 }

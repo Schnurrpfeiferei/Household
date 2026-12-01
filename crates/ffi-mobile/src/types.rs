@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::{
-    ContactsView, JoinView, NotesView, OnboardingView, ProfileView, RegionSetting, SpacesView,
-    TasksView,
+    CalendarView, ContactsView, JoinView, NotesView, OnboardingView, ProfileView, RegionSetting,
+    SpacesView, TasksView,
 };
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -109,6 +109,8 @@ pub struct HouseholdSnapshot {
     pub contact_query: String,
     /// Present while somebody is signed in, with or without a connection.
     pub notes: Option<NotesView>,
+    /// Present while somebody is signed in, with or without a connection.
+    pub calendar: Option<CalendarView>,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
     /// The connection state in words.
@@ -256,6 +258,34 @@ pub enum HouseholdEvent {
     },
     SetRoutineFilter {
         kind: Option<crate::RepeatKind>,
+    },
+    /// Adds a calendar entry. `household` is `None` for a personal one.
+    AddEntry {
+        household: Option<u64>,
+        title: String,
+        /// A colour choice's id.
+        color: String,
+        /// `YYYY-MM-DD`.
+        day: String,
+    },
+    /// `id` is an entry row's id.
+    EditEntry {
+        id: String,
+        title: String,
+        color: String,
+        day: String,
+    },
+    DeleteEntry {
+        id: String,
+    },
+    /// `-1` the month before, `1` the next.
+    CalendarMonth {
+        delta: i32,
+    },
+    CalendarToday,
+    /// `day` is a day cell's `day`.
+    SelectDay {
+        day: String,
     },
     SetAppearance {
         appearance: Appearance,
@@ -432,6 +462,32 @@ impl HouseholdEvent {
             Self::SetRoutineFilter { kind } => Event::SetRoutineFilter {
                 kind: kind.map(Into::into),
             },
+            Self::AddEntry {
+                household,
+                title,
+                color,
+                day,
+            } => Event::AddEntry {
+                household,
+                title,
+                color,
+                day,
+            },
+            Self::EditEntry {
+                id,
+                title,
+                color,
+                day,
+            } => Event::EditEntry {
+                id,
+                title,
+                color,
+                day,
+            },
+            Self::DeleteEntry { id } => Event::DeleteEntry { id },
+            Self::CalendarMonth { delta } => Event::CalendarMonth { delta },
+            Self::CalendarToday => Event::CalendarToday,
+            Self::SelectDay { day } => Event::SelectDay { day },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
@@ -611,6 +667,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             contacts,
             contact_query,
             notes,
+            calendar,
             join,
             status,
             me,
@@ -641,6 +698,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             contacts: contacts.map(Into::into),
             contact_query,
             notes: notes.map(Into::into),
+            calendar: calendar.map(Into::into),
             join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),

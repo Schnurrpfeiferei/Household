@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{Household, HouseholdDetails};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
@@ -46,6 +47,9 @@ pub enum StoreError {
     /// The task does not recur, or the request asks for it to.
     #[error("the task does not recur")]
     NotRecurring,
+    /// Also for an entry the caller may not see, and a deleted one.
+    #[error("not found")]
+    NoSuchEntry,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -144,6 +148,17 @@ pub struct NoteChange {
     pub audience: Vec<UserId>,
     /// `false` when the request changed nothing: a create key used again, the
     /// same text again, or a note already deleted. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// A calendar entry as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryChange {
+    pub entry: CalendarEntry,
+    /// Everyone who can see the entry.
+    pub audience: Vec<UserId>,
+    /// `false` when nothing changed: a create key used again, an update that
+    /// matches, or a deletion of what is already deleted.
     pub changed: bool,
 }
 
@@ -370,6 +385,25 @@ pub trait Store: Send + Sync + 'static {
     /// The notes `user` can see with a version above `since`, deleted ones
     /// included, lowest version first, and the highest version assigned.
     async fn notes_since(&self, user: UserId, since: u64) -> Result<NotesResponse>;
+
+    /// Creates an entry for `user`; the same `key` again returns the first.
+    /// A household entry needs `user` to be a member
+    /// ([`StoreError::NoSuchHousehold`]).
+    async fn create_entry(&self, user: UserId, new: &CreateEntry) -> Result<EntryChange>;
+
+    /// Changes title, colour and day, for whoever can see the entry. The last
+    /// change to arrive wins. [`StoreError::NoSuchEntry`] for an entry `user`
+    /// cannot see, and for a deleted one.
+    async fn update_entry(&self, user: UserId, entry: u64, to: &UpdateEntry)
+    -> Result<EntryChange>;
+
+    /// Deletes an entry, for whoever can see it. Deleting it again changes
+    /// nothing.
+    async fn delete_entry(&self, user: UserId, entry: u64) -> Result<EntryChange>;
+
+    /// The entries `user` can see with a version above `since`, deleted ones
+    /// included, lowest version first, and the highest version assigned.
+    async fn entries_since(&self, user: UserId, since: u64) -> Result<CalendarResponse>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

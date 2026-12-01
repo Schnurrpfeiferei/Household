@@ -16,6 +16,7 @@ use gpui::{
 };
 
 use crate::contacts::ContactForms;
+use crate::calendar::EntryForms;
 use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;
@@ -105,6 +106,7 @@ pub struct HouseholdView {
     pub(crate) contact_forms: ContactForms,
     pub(crate) note_forms: NoteForms,
     _note_subscriptions: Vec<Subscription>,
+    pub(crate) entry_forms: EntryForms,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
@@ -190,6 +192,8 @@ impl HouseholdView {
             field("notes-field-title"),
             field("notes-field-text"),
         ]);
+        let entry_forms =
+            EntryForms::new(field("calendar-field-title"), field("calendar-field-day"));
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
         let mut contact_subscriptions: Vec<Subscription> = contact_forms
@@ -254,6 +258,16 @@ impl HouseholdView {
                 },
             )
         }));
+        for input in entry_forms.fields() {
+            task_subscriptions.push(cx.subscribe_in(
+                input,
+                window,
+                |this: &mut Self, _, event, window, cx| match event {
+                    InputEvent::Submitted => this.save_entry(window, cx),
+                    InputEvent::Changed => {}
+                },
+            ));
+        }
         let field_subscriptions = fields
             .all()
             .map(|field| {
@@ -323,6 +337,7 @@ impl HouseholdView {
             contact_forms,
             note_forms,
             _note_subscriptions: note_subscriptions,
+            entry_forms,
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
@@ -383,6 +398,8 @@ impl HouseholdView {
             (&self.task_forms.routine_title, "tasks-field-title"),
             (&self.task_forms.routine_note, "tasks-field-note"),
             (&self.task_forms.routine_every, "routine-field-every"),
+            (&self.entry_forms.title, "calendar-field-title"),
+            (&self.entry_forms.day, "calendar-field-day"),
         ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }

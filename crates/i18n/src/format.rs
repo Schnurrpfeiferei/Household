@@ -7,7 +7,7 @@ use fixed_decimal::{Decimal, FloatPrecision};
 use icu_calendar::types::DateDuration;
 use icu_calendar::{Date, Gregorian};
 use icu_datetime::FixedCalendarDateTimeFormatter;
-use icu_datetime::fieldsets::{D, E, MDE, YMD, YMDT};
+use icu_datetime::fieldsets::{D, E, MDE, YM, YMD, YMDT};
 use icu_datetime::input::{DateTime, Time};
 use icu_decimal::DecimalFormatter;
 use icu_locale_core::Locale;
@@ -58,6 +58,7 @@ pub(crate) struct Formats {
     weekday: Formatter<E>,
     day: Formatter<D>,
     day_name: Formatter<MDE>,
+    month: Formatter<YM>,
     dates: [Formatter<YMD>; 3],
     date_time: Formatter<YMDT>,
 }
@@ -83,6 +84,7 @@ impl Formats {
             day: FixedCalendarDateTimeFormatter::try_new(locale.clone().into(), D::short()).ok(),
             day_name: FixedCalendarDateTimeFormatter::try_new(locale.clone().into(), MDE::long())
                 .ok(),
+            month: FixedCalendarDateTimeFormatter::try_new(locale.clone().into(), YM::long()).ok(),
             dates: [date(YMD::short()), date(YMD::medium()), date(YMD::long())],
             date_time: FixedCalendarDateTimeFormatter::try_new(
                 locale.clone().into(),
@@ -239,4 +241,12 @@ pub(crate) fn week(formats: &Formats, first: CalendarDate) -> Vec<WeekDay> {
                 .unwrap_or_default(),
         })
         .collect()
+}
+
+/// The month and year of `date`, such as "December 2026".
+pub(crate) fn month(formats: &Formats, date: CalendarDate) -> String {
+    match (&formats.month, gregorian(date)) {
+        (Some(formatter), Some(value)) => formatter.format(&value).to_string(),
+        _ => format!("{:04}-{:02}", date.year, date.month),
+    }
 }

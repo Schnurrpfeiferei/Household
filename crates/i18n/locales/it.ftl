@@ -518,3 +518,46 @@ routine-empty-todo-note = Per ora qui è tutto a posto.
 routine-empty-later-title = Niente per dopo
 routine-empty-later-note = Le attività completate aspettano qui finché non tornano in scadenza.
 error-task-interval = Un’attività ricorrente si ripete ogni 1–365 giorni.
+
+## Calendario condiviso
+# $date è un giorno scritto per esteso, $count il numero di voci.
+calendar-day-label = { $count ->
+    [0] { $date }, nessuna voce
+    [one] { $date }, { $count } voce
+   *[other] { $date }, { $count } voci
+}
+calendar-color-recipes = Rosso
+calendar-color-cooking = Ambra
+calendar-color-money = Verde
+calendar-color-home = Viola
+error-entry-refused = Il server non ha accettato una modifica a una voce del calendario, che è stata scartata. { $reason }
+error-entry-title = Una voce ha bisogno di un titolo da 1 a 200 caratteri e di una casa di cui fai parte.
+error-entry-color = Scegli uno dei colori proposti.
+error-entry-day = Il giorno non è una data.
+calendar-heading = Calendario
+calendar-previous = Mese precedente
+calendar-next = Mese successivo
+calendar-go-today = Vai a oggi
+calendar-today = Oggi
+calendar-tomorrow = Domani
+calendar-add-heading = Nuova voce
+calendar-edit-heading = Modifica voce
+calendar-field-title = Titolo
+calendar-field-color = Colore
+calendar-field-day = Giorno
+calendar-field-space = Calendario
+calendar-space-fixed = Il calendario non potrà essere cambiato in seguito.
+calendar-add = Aggiungi voce
+calendar-save = Salva
+calendar-cancel = Annulla
+calendar-edit = Modifica
+calendar-delete = Elimina
+# $title è il titolo della voce.
+calendar-edit-label = Modifica «{ $title }»
+calendar-delete-label = Elimina «{ $title }»
+# $name è il nome utente di una persona.
+calendar-by = Di { $name }
+calendar-empty-day = Niente in questo giorno.
+calendar-empty-today = Niente oggi.
+calendar-empty-tomorrow = Niente domani.
+calendar-pick-day = Scegli un giorno per vedere le sue voci.

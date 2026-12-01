@@ -281,3 +281,33 @@ fn note_shapes() {
     .unwrap();
     assert_eq!(create.text, None);
 }
+
+#[test]
+fn calendar_shapes() {
+    use protocol::UserId;
+    use protocol::calendar::{CalendarEntry, EntrySpace};
+    let entry = CalendarEntry {
+        id: 1,
+        space: EntrySpace::Personal,
+        owner: UserId(4),
+        title: "Dentist".into(),
+        color: "money".into(),
+        day: "2026-12-24".into(),
+        deleted: false,
+        version: 2,
+    };
+    // A live entry carries no `deleted`; an older peer's entry reads as live.
+    let wire = serde_json::to_value(&entry).unwrap();
+    assert!(wire.get("deleted").is_none());
+    assert_eq!(
+        serde_json::from_value::<CalendarEntry>(wire).unwrap(),
+        entry
+    );
+    let gone = CalendarEntry {
+        deleted: true,
+        ..entry
+    };
+    let wire = serde_json::to_value(&gone).unwrap();
+    assert_eq!(wire["deleted"], json!(true));
+    assert_eq!(serde_json::from_value::<CalendarEntry>(wire).unwrap(), gone);
+}

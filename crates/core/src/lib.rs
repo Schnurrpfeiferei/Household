@@ -9,6 +9,7 @@ mod actor;
 mod admin;
 mod backoff;
 mod contacts;
+mod calendar;
 mod event;
 mod households;
 mod invite;
@@ -37,11 +38,12 @@ pub use protocol::rest::RegistrationMode;
 pub use protocol::task::RepeatKind;
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
-    AdminView, Appearance, AssigneeChoice, AvatarView, ChannelRow, ChoiceRow, ConfirmView,
-    ConnectionState, ContactRow, ContactsView, DeliveryStatus, Destination, HouseholdView,
-    InviteRow, InviteStep, InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow,
-    NoteRow, NotesView, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
-    RegionView, RoutineRow, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow,
+    AdminView, Appearance, AssigneeChoice, AvatarView, CalendarView, ChannelRow, ChoiceRow,
+    ColorChoice, ConfirmView, ConnectionState, ContactRow, ContactsView, DayCell, DayDetail,
+    DeliveryStatus, Destination, EntryRow, EntrySpaceChoice, HouseholdView, InviteRow, InviteStep,
+    InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow, NoteRow, NotesView,
+    OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView,
+    RoutineRow, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow,
     ValidityChoice, ViewModel,
 };
 

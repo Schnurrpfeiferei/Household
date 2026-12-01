@@ -518,3 +518,46 @@ routine-empty-todo-note = Hier ist vorerst alles erledigt.
 routine-empty-later-title = Nichts für später
 routine-empty-later-note = Abgehakte Aufgaben warten hier, bis sie wieder fällig sind.
 error-task-interval = Eine wiederkehrende Aufgabe wiederholt sich alle 1 bis 365 Tage.
+
+## Gemeinsamer Kalender
+# $date ist ein ausgeschriebener Tag, $count die Zahl der Einträge.
+calendar-day-label = { $count ->
+    [0] { $date }, keine Einträge
+    [one] { $date }, { $count } Eintrag
+   *[other] { $date }, { $count } Einträge
+}
+calendar-color-recipes = Rot
+calendar-color-cooking = Bernstein
+calendar-color-money = Grün
+calendar-color-home = Violett
+error-entry-refused = Der Server hat eine Änderung an einem Kalendereintrag nicht angenommen, sie wurde verworfen. { $reason }
+error-entry-title = Ein Eintrag braucht einen Titel mit 1 bis 200 Zeichen und einen Haushalt, dem du angehörst.
+error-entry-color = Wähle eine der angebotenen Farben.
+error-entry-day = Der Tag ist kein Datum.
+calendar-heading = Kalender
+calendar-previous = Vorheriger Monat
+calendar-next = Nächster Monat
+calendar-go-today = Zu heute springen
+calendar-today = Heute
+calendar-tomorrow = Morgen
+calendar-add-heading = Neuer Eintrag
+calendar-edit-heading = Eintrag bearbeiten
+calendar-field-title = Titel
+calendar-field-color = Farbe
+calendar-field-day = Tag
+calendar-field-space = Kalender
+calendar-space-fixed = Der Kalender lässt sich später nicht mehr ändern.
+calendar-add = Eintrag hinzufügen
+calendar-save = Speichern
+calendar-cancel = Abbrechen
+calendar-edit = Bearbeiten
+calendar-delete = Löschen
+# $title ist der Titel des Eintrags.
+calendar-edit-label = „{ $title }“ bearbeiten
+calendar-delete-label = „{ $title }“ löschen
+# $name ist der Handle einer Person.
+calendar-by = Von { $name }
+calendar-empty-day = An diesem Tag steht nichts an.
+calendar-empty-today = Heute steht nichts an.
+calendar-empty-tomorrow = Morgen steht nichts an.
+calendar-pick-day = Wähle einen Tag, um seine Einträge zu sehen.

@@ -544,6 +544,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     contacts(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
+    calendar(&chat, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -737,6 +738,168 @@ async fn contacts(chat: &HouseholdService, ada: &str) {
     ));
     // Repeating the create with its key does not bring it back.
     assert_eq!(chat.contacts(ada, 0).await.unwrap().head, gone.version);
+}
+
+fn new_entry(space: TaskSpace, title: &str) -> protocol::calendar::CreateEntry {
+    protocol::calendar::CreateEntry {
+        key: Uuid::new_v4(),
+        space,
+        title: title.into(),
+        color: "money".into(),
+        day: "2026-12-24".into(),
+    }
+}
+
+/// What every store does with calendar entries. Registration is open on entry.
+async fn calendar(chat: &HouseholdService, ada: &str) {
+    use protocol::calendar::UpdateEntry;
+    let join = async |name: &str| {
+        let email = format!("calendar-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Calendar Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.calendar(ada, 0).await.unwrap().head;
+
+    // The server assigns the id and trims the title; a repeated key changes nothing.
+    let first = new_entry(TaskSpace::Personal, "  Dentist ");
+    let made = chat.create_entry(ada, first.clone()).await.unwrap();
+    assert_eq!(
+        (made.title.as_str(), made.day.as_str()),
+        ("Dentist", "2026-12-24")
+    );
+    assert_eq!(made.owner, ada_id(chat, ada).await);
+    let again = chat.create_entry(ada, first.clone()).await.unwrap();
+    assert_eq!(again, made);
+    assert_eq!(
+        chat.calendar(ada, before).await.unwrap().entries,
+        std::slice::from_ref(&made)
+    );
+    let theirs = chat.create_entry(ev, first).await.unwrap();
+    assert_ne!(theirs.id, made.id, "keys are per account");
+
+    // Personal entries are the owner's alone, and others cannot tell they exist.
+    assert!(chat.calendar(bo, before).await.unwrap().entries.is_empty());
+    let change = UpdateEntry {
+        title: "Dentist at 9".into(),
+        color: "home".into(),
+        day: "2026-12-28".into(),
+    };
+    assert!(matches!(
+        chat.update_entry(bo, made.id, change.clone()).await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+    assert!(matches!(
+        chat.delete_entry(bo, made.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+    let changed = chat
+        .update_entry(ada, made.id, change.clone())
+        .await
+        .unwrap();
+    assert!(changed.version > made.version);
+    assert_eq!(
+        (changed.color.as_str(), changed.day.as_str()),
+        ("home", "2026-12-28")
+    );
+    let same = chat.update_entry(ada, made.id, change).await.unwrap();
+    assert_eq!(same.version, changed.version, "nothing changed");
+
+    // A household's members all see and change its entries; others do not.
+    let shared = chat
+        .create_entry(ada, new_entry(space, "Party"))
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.calendar(bo, before).await.unwrap().entries,
+        std::slice::from_ref(&shared)
+    );
+    assert!(
+        chat.calendar(ev, 0)
+            .await
+            .unwrap()
+            .entries
+            .iter()
+            .all(|e| e.id != shared.id)
+    );
+    let edit = UpdateEntry {
+        title: "Party!".into(),
+        color: "money".into(),
+        day: "2026-12-25".into(),
+    };
+    let by_bob = chat
+        .update_entry(bo, shared.id, edit.clone())
+        .await
+        .unwrap();
+    assert_eq!(by_bob.owner, shared.owner, "the maker stays the owner");
+    assert!(matches!(
+        chat.update_entry(ev, shared.id, edit).await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+    assert!(matches!(
+        chat.create_entry(ev, new_entry(space, "Sneak in")).await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves a tombstone that others learn of, and is repeatable.
+    let gone = chat.delete_entry(bo, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.title.is_empty() && gone.version > by_bob.version);
+    assert_eq!(chat.delete_entry(ada, shared.id).await.unwrap(), gone);
+    let seen = chat.calendar(ada, by_bob.version).await.unwrap().entries;
+    assert!(seen.iter().any(|e| e.id == shared.id && e.deleted));
+    assert!(matches!(
+        chat.update_entry(
+            ada,
+            shared.id,
+            UpdateEntry {
+                title: "x".into(),
+                color: "money".into(),
+                day: "2026-12-24".into(),
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+
+    // Bad input.
+    let long = "x".repeat(201);
+    for title in ["", "  ", long.as_str(), "a\nb"] {
+        assert!(matches!(
+            chat.create_entry(ada, new_entry(TaskSpace::Personal, title))
+                .await,
+            Err(ServiceError::InvalidName)
+        ));
+    }
+    let mut bad = new_entry(TaskSpace::Personal, "x");
+    bad.color = "pink".into();
+    assert!(matches!(
+        chat.create_entry(ada, bad).await,
+        Err(ServiceError::InvalidColor)
+    ));
+    for day in ["tomorrow", "2026-02-30", "+2026-01-02", "2026-1-2", ""] {
+        let mut bad = new_entry(TaskSpace::Personal, "x");
+        bad.day = day.into();
+        assert!(
+            matches!(
+                chat.create_entry(ada, bad).await,
+                Err(ServiceError::InvalidDueDay)
+            ),
+            "{day}"
+        );
+    }
+}
+
+async fn ada_id(chat: &HouseholdService, token: &str) -> protocol::UserId {
+    chat.authenticate(token).await.unwrap().id
 }
 
 fn new_task(space: TaskSpace, title: &str) -> CreateTask {

@@ -953,3 +953,102 @@ li:last-child > .routine {
   color: var(--on-inverse);
   border-color: var(--inverse);
 }
+
+/* ---------- calendar ---------- */
+.field select {
+  width: 100%;
+  min-height: var(--size-control);
+  padding: 0 var(--s4);
+  border: 1.5px solid var(--control);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.row {
+  display: flex;
+  gap: var(--s3);
+}
+.cal-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.cal-bar .text-item {
+  flex: 1;
+  text-align: center;
+}
+.cal-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.cal-grid th {
+  padding: var(--s1);
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.cal-grid td {
+  padding: 2px;
+}
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  width: 100%;
+  min-height: var(--size-control);
+  padding: var(--s1);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-small);
+  background: none;
+}
+.cal-day[data-in-month="false"] {
+  color: var(--ink-soft);
+}
+.cal-day[data-today="true"] .num {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.cal-day[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--sunken);
+}
+.cal-day .marks {
+  display: flex;
+  gap: 2px;
+  min-height: 8px;
+  align-items: center;
+}
+.cal-day .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.cal-day .more {
+  font-size: 11px;
+}
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.entries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.entries .swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dot);
+  flex: none;
+}
+.entries .what {
+  flex: 1;
+  min-width: 8rem;
+}

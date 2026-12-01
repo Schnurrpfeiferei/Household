@@ -4,6 +4,7 @@
 //! thread before touching UI state.
 
 mod contacts;
+mod calendar;
 mod households;
 mod mascot;
 mod notes;
@@ -20,6 +21,7 @@ use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
 pub use contacts::{ContactRow, ContactsView};
+pub use calendar::{CalendarView, ColorChoice, DayCell, DayDetail, EntryRow, EntrySpaceChoice};
 pub use households::{
     AvatarView, ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow,
     SpaceChoice, SpacesView, ValidityChoice,

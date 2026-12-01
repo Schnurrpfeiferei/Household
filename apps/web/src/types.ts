@@ -265,6 +265,44 @@ export interface NotesView {
   searching: boolean;
 }
 
+export interface EntryRow {
+  id: string;
+  title: string;
+  color: string;
+  color_name: string;
+  day: string;
+  day_text: string | null;
+  owner: string;
+  space: string;
+  waiting: boolean;
+}
+
+export interface DayCell {
+  day: string;
+  number: string;
+  in_month: boolean;
+  today: boolean;
+  selected: boolean;
+  markers: string[];
+  more: number;
+  label: string;
+}
+
+export interface CalendarView {
+  month: string;
+  month_title: string;
+  weekdays: string[];
+  cells: DayCell[];
+  on_today: boolean;
+  selected: { day: string; title: string; entries: EntryRow[] } | null;
+  today: EntryRow[];
+  tomorrow: EntryRow[];
+  colors: { id: string; name: string }[];
+  spaces: { household: number | null; name: string }[];
+  default_space: number | null;
+  sync: SyncView;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
@@ -277,6 +315,7 @@ export interface ViewModel {
   contacts: ContactsView | null;
   contact_query: string;
   notes: NotesView | null;
+  calendar: CalendarView | null;
   join: JoinView | null;
   appearance: Appearance;
   language: Language;
@@ -333,6 +372,12 @@ export type Event =
   | { type: "update_routine"; id: string; title: string; note: string | null; kind: RepeatKind; every_days: number }
   | { type: "delete_task"; id: string }
   | { type: "set_routine_filter"; kind: RepeatKind | null }
+  | { type: "add_entry"; household: number | null; title: string; color: string; day: string }
+  | { type: "edit_entry"; id: string; title: string; color: string; day: string }
+  | { type: "delete_entry"; id: string }
+  | { type: "calendar_month"; delta: number }
+  | { type: "calendar_today" }
+  | { type: "select_day"; day: string }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

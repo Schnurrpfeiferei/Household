@@ -62,6 +62,8 @@ pub enum ErrorCode {
     /// A recurring task needs an interval of 1 to 365 days, and has no due day
     /// or assignee; a task that does not recur has no interval.
     InvalidInterval,
+    /// An entry colour that is not one of the offered ones.
+    InvalidColor,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

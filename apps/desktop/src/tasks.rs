@@ -519,6 +519,7 @@ impl HouseholdView {
             ("tasks-empty-today-title", "tasks-empty-today-note"),
             cx,
         ));
+        screen.extend(self.calendar_today_card(cx));
         screen
     }
 
@@ -569,6 +570,7 @@ impl HouseholdView {
         screen.extend(self.contacts_section(cx));
         screen.extend(self.notes_section(cx));
         screen.extend(self.routine_section(&tasks, cx));
+        screen.extend(self.calendar_screen(cx));
         screen
     }
 

@@ -14,6 +14,7 @@ use platform::{
     UnboundedReceiver, UnboundedSender,
 };
 use protocol::contact::{Contact, ContactFields, ContactsResponse};
+use protocol::calendar::{CalendarEntry, CalendarResponse};
 use protocol::household::InvitePreview;
 use protocol::note::{Note, NotesResponse};
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
@@ -28,6 +29,7 @@ use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
 use crate::contacts::Contacts;
+use crate::calendar::{Calendar, Entered as EntryEntered};
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
@@ -43,6 +45,7 @@ use crate::{Config, Deps, Event, Observer, backoff};
 use protocol::task::NewRepeat;
 
 mod contacts;
+mod calendar;
 mod households;
 mod notes;
 mod tasks;
@@ -175,6 +178,14 @@ pub(crate) enum Msg {
         session: u64,
         result: Result<NotesResponse, Failure>,
     },
+    EntrySent {
+        session: u64,
+        result: Result<CalendarEntry, Failure>,
+    },
+    CalendarFetched {
+        session: u64,
+        result: Result<CalendarResponse, Failure>,
+    },
     Channels {
         session: u64,
         result: Result<ChannelsResponse, Failure>,
@@ -202,6 +213,7 @@ pub(crate) struct Actor {
     contacts: Contacts,
     contact_query: String,
     notes: Notes,
+    calendar: Calendar,
     token: Option<String>,
     status: ConnectionState,
     error: Option<Notice>,
@@ -257,6 +269,7 @@ impl Actor {
             contacts: Contacts::default(),
             contact_query: String::new(),
             notes: Notes::default(),
+            calendar: Calendar::default(),
             token: None,
             status: ConnectionState::LoggedOut,
             error: None,
@@ -390,6 +403,12 @@ impl Actor {
             Msg::NotesFetched { session, result } if session == self.session => {
                 self.notes_fetched(result).await;
             }
+            Msg::EntrySent { session, result } if session == self.session => {
+                self.entry_sent(result).await;
+            }
+            Msg::CalendarFetched { session, result } if session == self.session => {
+                self.calendar_fetched(result).await;
+            }
             Msg::Channels { session, result } if session == self.session => {
                 self.channels_loaded(result).await;
             }
@@ -452,6 +471,7 @@ impl Actor {
         vm.contacts = self.token.is_some().then(|| self.contacts_view(&texts));
         vm.contact_query = self.contact_query.clone();
         vm.notes = self.token.is_some().then(|| self.notes_view(&texts));
+        vm.calendar = self.token.is_some().then(|| self.calendar_view(&texts));
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
@@ -526,6 +546,7 @@ impl Actor {
                 self.sync_tasks();
                 self.sync_contacts();
                 self.sync_notes();
+                self.sync_calendar();
             }
             Event::Background => {
                 self.background = true;
@@ -651,6 +672,28 @@ impl Actor {
             Event::EditNote { id, title, text } => self.edit_note(&id, title, text).await,
             Event::DeleteNote { id } => self.delete_note(&id).await,
             Event::SetNoteSearch { query } => self.notes.search = query,
+            Event::AddEntry {
+                household,
+                title,
+                color,
+                day,
+            } => {
+                self.add_entry(household, EntryEntered { title, color, day })
+                    .await;
+            }
+            Event::EditEntry {
+                id,
+                title,
+                color,
+                day,
+            } => {
+                self.edit_entry(&id, EntryEntered { title, color, day })
+                    .await
+            }
+            Event::DeleteEntry { id } => self.delete_entry(&id).await,
+            Event::CalendarMonth { delta } => self.move_calendar_month(delta),
+            Event::CalendarToday => self.calendar_today(),
+            Event::SelectDay { day } => self.select_day(&day),
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,
             Event::SetDeviceRegion {
@@ -913,6 +956,7 @@ impl Actor {
         self.load_tasks().await;
         self.load_contacts().await;
         self.load_notes().await;
+        self.load_calendar().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
@@ -1306,6 +1350,7 @@ impl Actor {
         self.forget_tasks().await;
         self.forget_contacts().await;
         self.forget_notes().await;
+        self.forget_calendar().await;
         self.sign_out(None).await;
     }
 
@@ -1355,6 +1400,7 @@ impl Actor {
                 self.tasks_for(response.user.id);
                 self.contacts_for(response.user.id);
                 self.notes_for(response.user.id);
+                self.calendar_for(response.user.id);
                 self.chat.me = Some(response.user);
                 self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
@@ -1433,6 +1479,9 @@ impl Actor {
         self.notes.sending = false;
         self.notes.fetching = false;
         self.notes.unreachable = false;
+        self.calendar.sending = false;
+        self.calendar.fetching = false;
+        self.calendar.unreachable = false;
         // Keep counting epochs so no old history reply can ever match.
         let epoch = self.chat.epoch + 1;
         self.chat = Chat {
@@ -1861,6 +1910,7 @@ impl Actor {
         self.sync_tasks();
         self.sync_contacts();
         self.sync_notes();
+        self.sync_calendar();
         if !self.may_connect() || self.background {
             return;
         }
@@ -1909,6 +1959,8 @@ impl Actor {
                 self.contacts.fetch_due = true;
                 self.notes_for(user.id);
                 self.notes.fetch_due = true;
+                self.calendar_for(user.id);
+                self.calendar.fetch_due = true;
                 self.chat.ready(user, seq, resumed);
                 // It may have changed on another device.
                 self.profile.stale = true;
@@ -1927,10 +1979,12 @@ impl Actor {
                 self.sync_tasks();
                 self.sync_contacts();
                 self.sync_notes();
+                self.sync_calendar();
             }
             ServerMsg::TaskChanged { task } => self.task_changed(task).await,
             ServerMsg::ContactChanged { contact } => self.contact_changed(contact).await,
             ServerMsg::NoteChanged { note } => self.note_changed(note).await,
+            ServerMsg::EntryChanged { entry } => self.entry_changed(entry).await,
             ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
             ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
             ServerMsg::Error { code, nonce } => self.server_error(code, nonce).await,

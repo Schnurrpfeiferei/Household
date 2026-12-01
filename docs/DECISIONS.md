@@ -472,3 +472,28 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     20 second tick and on every return to the front, so "To do" and "Later" move
     within about 20 seconds of midnight with no extra timer. The kind filter is
     core state, not saved.
+
+## Shared calendar
+
+96. **Calendar entries follow the task design.** The server assigns ids, a create
+    key makes retries safe, versions come from a locked row (`calendar_head`) so
+    "after version N" misses nothing, and the last change to reach the server
+    wins. The wire types reuse `TaskSpace` as `EntrySpace`: a space is the same
+    thing for both. `ServerMsg::EntryChanged` and the new `InvalidColor` code are
+    additive, so the protocol version stays 2.
+97. **A deletion is a tombstone.** Other devices must learn of it, and "changed
+    since N" cannot say "gone" otherwise. The row stays with `deleted` set and
+    its title emptied, so nothing of what it said is kept. Deleting twice
+    changes nothing; changing a deleted entry is "not found".
+98. **A day is text, never a timestamp.** `YYYY-MM-DD` goes from the device to
+    Postgres (`TEXT`) and back unchanged, so no time zone can move an entry.
+    Only "today" and "tomorrow" depend on the device's own day.
+99. **Entry colours are the four area colours** (`recipes`, `cooking`, `money`,
+    `home`) rather than new tokens: the ticket allowed that when they are
+    enough, and each is named in words (Red, Amber, Green, Purple) next to the
+    title. The month sits on Home under the tasks, and Today and tomorrow on
+    Today, instead of a fifth destination. The space of an entry is chosen when
+    it is made, not taken from the space switcher alone (that is only the
+    default), and is not changeable afterwards. Editing an entry whose create
+    has not been sent changes the queued create; deleting one drops it.
+
