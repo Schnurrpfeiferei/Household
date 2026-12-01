@@ -402,16 +402,42 @@ li:last-child > .check {
   cursor: progress;
 }
 
-/* ---------- sign in and not found ---------- */
+/* An empty status line stays announced but takes no room. */
+#invites-state:empty,
+#copy-state:empty {
+  position: absolute;
+}
+/* Open invites, one per row. */
+.invites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
+.invites div {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+}
+.invites div span + span {
+  color: var(--ink-soft);
+}
+
+/* ---------- sign in, invite and not found ---------- */
 #login,
-#not-found {
+#not-found,
+#invite {
   display: grid;
   place-items: center;
   height: 100%;
   padding: var(--size-gutter);
 }
 #login-form,
-#not-found > .card {
+#not-found > .card,
+#invite > .card {
   width: 100%;
   max-width: 22rem;
 }
@@ -693,7 +719,8 @@ body:not([data-layout="phone"]) .actions .back {
   justify-content: center;
 }
 .wizard h1:focus-visible,
-#awaiting h1:focus-visible {
+#awaiting h1:focus-visible,
+#invite h1:focus-visible {
   outline: none;
 }
 .mascot-stage {

@@ -3,10 +3,12 @@
 // every request, so showing or hiding things here grants nothing.
 
 import type { Event, ViewModel } from "../types";
+import { drawInvites, setUpInvites } from "./invites";
 import { drawRegistration, setUpRegistration } from "./registration";
 
 export function setUpAdmin(send: (event: Event) => void) {
   setUpRegistration(send);
+  setUpInvites(send);
 }
 
 export function drawAdmin(vm: ViewModel) {
@@ -15,4 +17,5 @@ export function drawAdmin(vm: ViewModel) {
   }
   if (!vm.admin) return;
   drawRegistration(vm.admin);
+  drawInvites(vm.admin.invites);
 }

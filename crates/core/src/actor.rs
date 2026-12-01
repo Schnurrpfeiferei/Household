@@ -15,13 +15,15 @@ use platform::{
 };
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
-    self, ChangePasswordRequest, ChannelsResponse, HistoryResponse, LoginRequest, LoginResponse,
-    RegisterRequest, RegistrationMode, ServerSettings,
+    self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
+    CreatedInvite, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse, RegisterRequest,
+    RegistrationMode, ServerSettings,
 };
 use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, ServerMsg, Uuid, ws};
 use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
+use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
 use crate::notice::{Notice, Reason};
 use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
@@ -70,6 +72,26 @@ pub(crate) enum Msg {
     SettingsSaved {
         session: u64,
         result: Result<ServerSettings, Failure>,
+    },
+    InviteChecked {
+        token: String,
+        result: Result<(), Failure>,
+    },
+    InvitesLoaded {
+        session: u64,
+        /// [`Invites::writes`](crate::invite::Invites) when the request was
+        /// sent.
+        writes: u64,
+        result: Result<InvitesResponse, Failure>,
+    },
+    InviteCreated {
+        session: u64,
+        result: Result<CreatedInvite, Failure>,
+    },
+    InviteCancelled {
+        session: u64,
+        id: u64,
+        result: Result<(), Failure>,
     },
     Connected {
         generation: u64,
@@ -249,6 +271,20 @@ impl Actor {
             Msg::SettingsSaved { session, result } if session == self.session => {
                 self.settings_saved(result).await;
             }
+            Msg::InviteChecked { token, result } => self.invite_checked(&token, result),
+            Msg::InvitesLoaded {
+                session,
+                writes,
+                result,
+            } if session == self.session => self.invites_loaded(writes, result).await,
+            Msg::InviteCreated { session, result } if session == self.session => {
+                self.invite_created(result).await;
+            }
+            Msg::InviteCancelled {
+                session,
+                id,
+                result,
+            } if session == self.session => self.invite_cancelled(id, result).await,
             Msg::ProfileLoaded {
                 session,
                 writes,
@@ -299,7 +335,12 @@ impl Actor {
         let texts = Texts::new(language);
         let mut vm = ViewModel {
             connection: self.status.clone(),
-            admin: self.admin.view(),
+            admin: self.admin.view(&self.device, &texts),
+            invite: self
+                .navigation
+                .joining
+                .as_ref()
+                .map(|joining| joining.view(self.token.is_some(), &texts)),
             appearance: self.appearance,
             language,
             format_locale: self.profile.format_locale(&self.device),
@@ -392,8 +433,14 @@ impl Actor {
                 self.info = None;
             }
             Event::Navigate { to } => self.navigate(|navigation| navigation.go(to)),
-            Event::OpenAddress { path } => self.navigate(|navigation| navigation.open(&path)),
+            Event::OpenAddress { path } => {
+                self.navigate(|navigation| navigation.open(&path));
+                self.check_invite();
+            }
             Event::SetRegistration { registration } => self.set_registration(registration),
+            Event::CreateInvite { valid_days } => self.create_invite(valid_days),
+            Event::CancelInvite { id } => self.cancel_invite(id),
+            Event::DismissInviteLink => self.admin.invites.new_link = None,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,
             Event::SetDeviceRegion {
@@ -450,6 +497,9 @@ impl Actor {
             self.profile.problems = Problems::default();
             self.info = None;
         }
+        if !self.navigation.wants_admin() {
+            self.admin.invites.new_link = None;
+        }
         if !was_admin && self.navigation.wants_admin() {
             self.admin.forget_settings();
             self.ensure_data();
@@ -496,6 +546,126 @@ impl Actor {
                 self.rest_failed(Notice::SaveSettings, failure).await;
                 self.ensure_data();
             }
+        }
+    }
+
+    // ---- invites ------------------------------------------------------------
+
+    /// Asks whether the open invite link works. Nobody signed in needs to
+    /// know: the link is for a new account.
+    fn check_invite(&mut self) {
+        if self.token.is_some() {
+            return;
+        }
+        let Some(joining) = &mut self.navigation.joining else {
+            return;
+        };
+        joining.state = LinkState::Checking;
+        let token = joining.token.clone();
+        let body = serde_json::to_string(&CheckInviteRequest {
+            token: token.clone(),
+        });
+        let request = self.post(rest::INVITE_CHECK_PATH, body, false);
+        self.call(request, move |result| Msg::InviteChecked { token, result });
+    }
+
+    fn invite_checked(&mut self, token: &str, result: Result<(), Failure>) {
+        let Some(joining) = &mut self.navigation.joining else {
+            return;
+        };
+        if joining.token != token || joining.state != LinkState::Checking {
+            return;
+        }
+        joining.state = LinkState::Open;
+        if let Err(Failure::Other(reason)) = result {
+            match invite::refusal(reason) {
+                Some(code) => joining.state = LinkState::Refused(code),
+                // Registering will tell whether the link works.
+                None => self.error = Some(Notice::CheckInvite(reason)),
+            }
+        }
+    }
+
+    fn create_invite(&mut self, valid_days: u32) {
+        if self.admin.is_admin != Some(true) || self.admin.invites.creating {
+            return;
+        }
+        self.error = None;
+        self.admin.invites.new_link = None;
+        self.admin.invites.creating = true;
+        self.admin.invites.changing();
+        let session = self.session;
+        let body = serde_json::to_string(&CreateInviteRequest {
+            valid_days: Some(valid_days),
+        });
+        let request = self.post(rest::INVITES_PATH, body, true);
+        self.call(request, move |result| Msg::InviteCreated {
+            session,
+            result,
+        });
+    }
+
+    async fn invite_created(&mut self, result: Result<CreatedInvite, Failure>) {
+        self.admin.invites.creating = false;
+        match result {
+            Ok(created) => {
+                // A link for a page that was left is not kept around.
+                if self.navigation.wants_admin() {
+                    let link = format!("{INVITE_ADDRESS}#{}", created.token);
+                    self.admin.invites.new_link = Some(link);
+                }
+                if let Some(list) = &mut self.admin.invites.list {
+                    list.insert(0, created.invite);
+                }
+            }
+            // It may exist all the same; the list will show it.
+            Err(failure) => self.rest_failed(Notice::CreateInvite, failure).await,
+        }
+        self.ensure_data();
+    }
+
+    fn cancel_invite(&mut self, id: u64) {
+        if self.admin.is_admin != Some(true) || self.admin.invites.cancelling.is_some() {
+            return;
+        }
+        self.error = None;
+        self.admin.invites.cancelling = Some(id);
+        self.admin.invites.changing();
+        let session = self.session;
+        let request = self.delete(&rest::invite_path(id));
+        self.call(request, move |result| Msg::InviteCancelled {
+            session,
+            id,
+            result,
+        });
+    }
+
+    async fn invite_cancelled(&mut self, id: u64, result: Result<(), Failure>) {
+        self.admin.invites.cancelling = None;
+        match result {
+            Ok(()) => {
+                if let Some(list) = &mut self.admin.invites.list {
+                    list.retain(|invite| invite.id != id);
+                }
+                // The link on show may be the one that no longer works.
+                self.admin.invites.new_link = None;
+            }
+            Err(failure) => self.rest_failed(Notice::CancelInvite, failure).await,
+        }
+        self.ensure_data();
+    }
+
+    async fn invites_loaded(&mut self, writes: u64, result: Result<InvitesResponse, Failure>) {
+        self.admin.invites.loading = false;
+        match result {
+            Ok(response) if writes == self.admin.invites.writes => {
+                self.admin.invites.list = Some(response.invites);
+                self.admin.invites.fresh = true;
+            }
+            // A change sent meanwhile makes this answer too old to use.
+            Ok(_) => self.ensure_data(),
+            // The next tick or visit tries again.
+            Err(failure) => self.rest_failed(Notice::LoadInvites, failure).await,
         }
     }
 
@@ -792,10 +962,7 @@ impl Actor {
         self.profile.uploading = true;
         self.profile.writes += 1;
         let session = self.session;
-        let request = self.get(wire::PICTURE_PATH).map(|request| HttpRequest {
-            method: Method::Delete,
-            ..request
-        });
+        let request = self.delete(wire::PICTURE_PATH);
         self.call(request, move |result| Msg::PictureSaved {
             session,
             file: None,
@@ -873,7 +1040,12 @@ impl Actor {
 
         let session = self.session;
         let body = if path == rest::REGISTER_PATH {
-            serde_json::to_string(&RegisterRequest { email, password })
+            let joining = self.navigation.joining.as_ref();
+            serde_json::to_string(&RegisterRequest {
+                email,
+                password,
+                invite: joining.map(|joining| joining.token.clone()),
+            })
         } else {
             serde_json::to_string(&LoginRequest { email, password })
         };
@@ -950,12 +1122,21 @@ impl Actor {
                 if let Err(e) = self.deps.storage.set(EMAIL_KEY, &self.last_email).await {
                     tracing::warn!(error = %e, "could not save the email");
                 }
+                // Whatever link was open has done its part.
+                self.navigation.joining = None;
                 self.chat.me = Some(response.user);
                 self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
             }
             Err(failure) => {
                 self.status = ConnectionState::LoggedOut;
+                if let Failure::Other(reason) = &failure
+                    && let Some(code) = invite::refusal(*reason)
+                    && let Some(joining) = &mut self.navigation.joining
+                {
+                    joining.state = LinkState::Refused(code);
+                    return;
+                }
                 self.error = Some(match failure {
                     Failure::Unauthorized
                     | Failure::Other(Reason::Code(ErrorCode::InvalidCredentials)) => {
@@ -1015,6 +1196,7 @@ impl Actor {
         if let Err(e) = self.deps.keychain.remove(TOKEN_KEY).await {
             tracing::warn!(error = %e, "could not forget the session");
         }
+        self.check_invite();
     }
 
     async fn select(&mut self, channel: ChannelId) {
@@ -1141,6 +1323,13 @@ impl Actor {
         })
     }
 
+    fn delete(&self, path: &str) -> Result<HttpRequest, Failure> {
+        self.get(path).map(|request| HttpRequest {
+            method: Method::Delete,
+            ..request
+        })
+    }
+
     /// Fetches whatever the screen needs and does not have yet.
     fn ensure_data(&mut self) {
         if !self.ready {
@@ -1195,6 +1384,20 @@ impl Actor {
             let request = self.get(rest::SETTINGS_PATH);
             self.call(request, move |result| Msg::SettingsLoaded {
                 session,
+                result,
+            });
+        }
+        if self.navigation.wants_admin()
+            && self.admin.is_admin == Some(true)
+            && self.admin.invites.wants_list()
+        {
+            self.admin.invites.loading = true;
+            let session = self.session;
+            let writes = self.admin.invites.writes;
+            let request = self.get(rest::INVITES_PATH);
+            self.call(request, move |result| Msg::InvitesLoaded {
+                session,
+                writes,
                 result,
             });
         }

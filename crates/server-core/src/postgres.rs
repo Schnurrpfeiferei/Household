@@ -2,12 +2,12 @@ use std::str::FromStr;
 
 use async_trait::async_trait;
 use protocol::profile::{Profile, ProfileUpdate};
-use protocol::rest::RegistrationMode;
+use protocol::rest::{Invite, RegistrationMode};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, Row};
 
-use crate::store::{Account, Inserted, NewMessage, Result, Store, StoreError};
+use crate::store::{Account, Inserted, InviteProblem, NewMessage, Result, Store, StoreError};
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
 pub struct PostgresStore {
@@ -55,6 +55,39 @@ fn account(row: &PgRow) -> std::result::Result<Account, sqlx::Error> {
         },
         is_admin: row.try_get("is_admin")?,
     })
+}
+
+/// The columns of an [`Invite`], with times in Unix milliseconds.
+const INVITE: &str = "id,
+        (extract(epoch FROM created_at) * 1000)::bigint AS created_ms,
+        (extract(epoch FROM expires_at) * 1000)::bigint AS expires_ms";
+
+fn invite(row: &PgRow) -> std::result::Result<Invite, sqlx::Error> {
+    Ok(Invite {
+        id: from_db(row.try_get("id")?),
+        created_at_ms: from_db(row.try_get("created_ms")?),
+        expires_at_ms: from_db(row.try_get("expires_ms")?),
+    })
+}
+
+/// Reads the state of the invite with token hash `$1` at `$2` milliseconds.
+const INVITE_STATE: &str = "SELECT id, used_at IS NOT NULL AS used,
+        cancelled_at IS NOT NULL AS cancelled,
+        expires_at <= to_timestamp($2::double precision / 1000) AS expired
+ FROM invites WHERE token_hash = $1";
+
+/// The id of the invite in a row of [`INVITE_STATE`], if it works.
+fn working_invite(row: Option<PgRow>) -> Result<i64> {
+    let row = row.ok_or(InviteProblem::Unknown)?;
+    let problem = InviteProblem::of(
+        row.try_get("used")?,
+        row.try_get("cancelled")?,
+        row.try_get("expired")?,
+    );
+    match problem {
+        Some(problem) => Err(problem.into()),
+        None => Ok(row.try_get("id")?),
+    }
 }
 
 const PROFILE: &str = "SELECT u.handle, u.first_name, u.middle_name, u.surname,
@@ -136,7 +169,13 @@ impl PostgresStore {
 
 #[async_trait]
 impl Store for PostgresStore {
-    async fn register(&self, email: &str, password_hash: &str) -> Result<Account> {
+    async fn register(
+        &self,
+        email: &str,
+        password_hash: &str,
+        invite_hash: Option<&str>,
+        now_ms: u64,
+    ) -> Result<Account> {
         let mut tx = self.pool.begin().await?;
         // Serialises registrations, so the count below cannot go stale and two
         // first registrations cannot both become admin.
@@ -148,7 +187,21 @@ impl Store for PostgresStore {
                 .fetch_one(&mut *tx)
                 .await?
                 .try_get::<bool, _>("first")?;
-        if !first {
+        // The row lock holds off a cancellation until the account is stored.
+        let invite = match invite_hash {
+            Some(hash) => {
+                // The statement is made of constants only.
+                let query = format!("{INVITE_STATE} FOR UPDATE");
+                let row = sqlx::query(AssertSqlSafe(query))
+                    .bind(hash)
+                    .bind(now_ms as f64)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                Some(working_invite(row)?)
+            }
+            None => None,
+        };
+        if invite.is_none() && !first {
             let mode = sqlx::query("SELECT value FROM server_settings WHERE key = 'registration'")
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -176,6 +229,16 @@ impl Store for PostgresStore {
             }
             Err(e) => return Err(e.into()),
         };
+        if let Some(id) = invite {
+            sqlx::query(
+                "UPDATE invites SET used_at = to_timestamp($2::double precision / 1000)
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .bind(now_ms as f64)
+            .execute(&mut *tx)
+            .await?;
+        }
         tx.commit().await?;
         Ok(Account {
             user: User {
@@ -183,6 +246,82 @@ impl Store for PostgresStore {
                 name: String::new(),
             },
             is_admin: first,
+        })
+    }
+
+    async fn create_invite(
+        &self,
+        token_hash: &str,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Invite> {
+        // The statement is made of constants only.
+        let query = format!(
+            "INSERT INTO invites (token_hash, created_at, expires_at)
+             VALUES ($1, to_timestamp($2::double precision / 1000),
+                     to_timestamp($3::double precision / 1000))
+             RETURNING {INVITE}"
+        );
+        let row = sqlx::query(AssertSqlSafe(query))
+            .bind(token_hash)
+            .bind(created_at_ms as f64)
+            .bind(expires_at_ms as f64)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(invite(&row)?)
+    }
+
+    async fn open_invites(&self, now_ms: u64) -> Result<Vec<Invite>> {
+        // The statement is made of constants only.
+        let query = format!(
+            "SELECT {INVITE} FROM invites
+             WHERE used_at IS NULL AND cancelled_at IS NULL
+               AND expires_at > to_timestamp($1::double precision / 1000)
+             ORDER BY id DESC"
+        );
+        let rows = sqlx::query(AssertSqlSafe(query))
+            .bind(now_ms as f64)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(invite)
+            .collect::<std::result::Result<_, _>>()?)
+    }
+
+    async fn check_invite(&self, token_hash: &str, now_ms: u64) -> Result<()> {
+        let row = sqlx::query(INVITE_STATE)
+            .bind(token_hash)
+            .bind(now_ms as f64)
+            .fetch_optional(&self.pool)
+            .await?;
+        working_invite(row)?;
+        Ok(())
+    }
+
+    async fn cancel_invite(&self, id: u64, now_ms: u64) -> Result<()> {
+        // Waits for a registration that holds the row, and then sees it used.
+        let cancelled = sqlx::query(
+            "UPDATE invites SET cancelled_at =
+                 coalesce(cancelled_at, to_timestamp($2::double precision / 1000))
+             WHERE id = $1 AND used_at IS NULL",
+        )
+        .bind(to_db(id))
+        .bind(now_ms as f64)
+        .execute(&self.pool)
+        .await?;
+        if cancelled.rows_affected() > 0 {
+            return Ok(());
+        }
+        let exists = sqlx::query("SELECT 1 FROM invites WHERE id = $1")
+            .bind(to_db(id))
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some();
+        Err(if exists {
+            InviteProblem::Used.into()
+        } else {
+            StoreError::NoSuchInvite
         })
     }
 

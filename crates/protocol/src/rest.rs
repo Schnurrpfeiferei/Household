@@ -11,7 +11,23 @@ pub const LOGOUT_PATH: &str = "/api/logout";
 pub const PASSWORD_PATH: &str = "/api/password";
 /// Admin only. Everyone else gets the answer for a path that does not exist.
 pub const SETTINGS_PATH: &str = "/api/admin/settings";
+/// Admin only, like [`SETTINGS_PATH`]: lists and creates server invites.
+pub const INVITES_PATH: &str = "/api/admin/invites";
+/// Asks whether an invite link still works. Open to everyone who has the link.
+/// The token travels in the body, never in an address, so that it is not logged.
+pub const INVITE_CHECK_PATH: &str = "/api/invite";
 pub const CHANNELS_PATH: &str = "/api/channels";
+
+/// Days a new invite works for, unless the admin chooses otherwise.
+pub const DEFAULT_INVITE_DAYS: u32 = 7;
+
+/// The longest an invite may work for.
+pub const MAX_INVITE_DAYS: u32 = 365;
+
+/// Path of one invite, to cancel it. Admin only.
+pub fn invite_path(id: u64) -> String {
+    format!("{INVITES_PATH}/{id}")
+}
 
 /// Path of a channel's history page, including the query string.
 pub fn history_path(channel: ChannelId, before: Option<u64>, limit: u32) -> String {
@@ -44,6 +60,9 @@ pub struct LoginRequest {
 pub struct RegisterRequest {
     pub email: String,
     pub password: String,
+    /// The token of an invite link, which registering uses up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +83,40 @@ pub struct ChangePasswordRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerSettings {
     pub registration: RegistrationMode,
+}
+
+/// An invite that still works, as the admin sees it. It carries no token: the
+/// server keeps only a hash of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invite {
+    pub id: u64,
+    pub created_at_ms: u64,
+    pub expires_at_ms: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateInviteRequest {
+    /// From 1 to [`MAX_INVITE_DAYS`]; [`DEFAULT_INVITE_DAYS`] if absent.
+    #[serde(default)]
+    pub valid_days: Option<u32>,
+}
+
+/// The only reply that ever holds an invite's token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreatedInvite {
+    pub token: String,
+    pub invite: Invite,
+}
+
+/// The open invites, newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvitesResponse {
+    pub invites: Vec<Invite>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckInviteRequest {
+    pub token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

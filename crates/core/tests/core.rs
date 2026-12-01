@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_core::{
-    AdminView, Appearance, ConnectionState, DeliveryStatus, Destination, Event, Language, Observer,
-    OnboardingStep, RegionSetting, RegistrationMode, ViewModel,
+    Appearance, ConnectionState, DeliveryStatus, Destination, Event, InviteStep, Language,
+    Observer, OnboardingStep, RegionSetting, RegistrationMode, ViewModel,
 };
 use common::*;
 use platform::Method;
@@ -797,6 +797,22 @@ fn json_shape_matches_the_web_types() {
     );
     assert_eq!(profile["errors"]["handle"], serde_json::Value::Null);
     assert_eq!(profile["picture_revision"], 0);
+    let admin_invites = vm["admin"]["invites"].clone();
+    assert_eq!(
+        admin_invites,
+        serde_json::json!({
+            "list": null,
+            "loading": false,
+            "creating": false,
+            "cancelling": null,
+            "new_link": null,
+            "validity": [
+                {"days": 1, "label": "1 day", "is_default": false},
+                {"days": 7, "label": "7 days", "is_default": true},
+                {"days": 30, "label": "30 days", "is_default": false},
+            ],
+        })
+    );
     assert_eq!(
         vm,
         serde_json::json!({
@@ -804,7 +820,13 @@ fn json_shape_matches_the_web_types() {
             "destination": "today",
             "not_found": false,
             "address": "/",
-            "admin": {"registration": null, "loading": false, "saving": false},
+            "admin": {
+                "registration": null,
+                "loading": false,
+                "saving": false,
+                "invites": admin_invites,
+            },
+            "invite": null,
             "appearance": "system",
             "language": "en",
             "format_locale": "en-US",
@@ -862,6 +884,10 @@ fn json_shape_matches_the_web_types() {
             path: "/admin".into()
         }
     );
+    let event: Event = serde_json::from_str(r#"{"type":"create_invite","valid_days":7}"#).unwrap();
+    assert_eq!(event, Event::CreateInvite { valid_days: 7 });
+    let event: Event = serde_json::from_str(r#"{"type":"dismiss_invite_link"}"#).unwrap();
+    assert_eq!(event, Event::DismissInviteLink);
     let event: Event =
         serde_json::from_str(r#"{"type":"set_region","setting":"first_weekday","value":null}"#)
             .unwrap();
@@ -1025,14 +1051,8 @@ fn a_failed_change_shows_no_setting_until_the_server_says() {
         registration: RegistrationMode::Open,
     });
     assert!(h.view().error.is_some());
-    assert_eq!(
-        h.view().admin,
-        Some(AdminView {
-            registration: None,
-            loading: false,
-            saving: false,
-        })
-    );
+    let admin = h.view().admin.unwrap();
+    assert!(admin.registration.is_none() && !admin.loading && !admin.saving);
 
     *h.http.force_status.lock().unwrap() = None;
     h.advance(Duration::from_secs(10));
@@ -1066,4 +1086,149 @@ fn an_expired_session_at_the_admin_address_finds_nothing() {
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::LoggedOut);
     assert!(vm.not_found);
+}
+
+fn invite_step(h: &Harness) -> Option<InviteStep> {
+    h.view().invite.map(|invite| invite.step)
+}
+
+/// The bodies sent to `path`, oldest first.
+fn sent_to(h: &Harness, path: &str) -> Vec<String> {
+    let requests = h.http.requests.lock().unwrap();
+    requests
+        .iter()
+        .filter(|r| r.url.ends_with(path))
+        .filter_map(|r| r.json_body.clone())
+        .collect()
+}
+
+fn register() -> Event {
+    Event::Register {
+        email: "bob@example.org".into(),
+        password: "correct horse".into(),
+    }
+}
+
+#[test]
+fn an_invite_link_offers_registration_and_is_sent_with_it() {
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    open(&mut h, "/invite#secret-token");
+    let vm = h.view();
+    assert_eq!(invite_step(&h), Some(InviteStep::Register));
+    assert!(!vm.not_found);
+    assert_eq!(vm.address, "/invite", "the token is not repeated");
+    assert_eq!(sent_to(&h, "/api/invite"), [r#"{"token":"secret-token"}"#]);
+
+    h.dispatch(register());
+    assert!(sent_to(&h, "/api/register")[0].contains(r#""invite":"secret-token""#));
+    let vm = h.view();
+    assert!(vm.invite.is_none());
+    assert_eq!(vm.address, "/");
+}
+
+#[test]
+fn leaving_an_invite_link_forgets_it() {
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    open(&mut h, "/invite#secret-token");
+    h.dispatch(Event::Navigate {
+        to: Destination::Today,
+    });
+    assert!(h.view().invite.is_none());
+    h.dispatch(register());
+    assert!(!sent_to(&h, "/api/register")[0].contains("invite"));
+}
+
+#[test]
+fn a_link_that_does_not_work_says_why() {
+    let refuse = |h: &mut Harness, code: &str| {
+        *h.http.force_status.lock().unwrap() = Some(410);
+        *h.http.force_body.lock().unwrap() = format!(r#"{{"code":"{code}","message":""}}"#);
+    };
+    let mut notes = Vec::new();
+    for code in [
+        "invite_unknown",
+        "invite_used",
+        "invite_expired",
+        "invite_cancelled",
+    ] {
+        let mut h = Harness::new();
+        h.dispatch(Event::Init);
+        refuse(&mut h, code);
+        open(&mut h, "/invite#secret-token");
+        assert_eq!(invite_step(&h), Some(InviteStep::Refused));
+        let note = h.view().invite.unwrap().note;
+        assert!(!notes.contains(&note), "each reason reads differently");
+        notes.push(note);
+    }
+
+    // It may stop working between opening it and registering.
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    open(&mut h, "/invite#secret-token");
+    refuse(&mut h, "invite_used");
+    h.dispatch(register());
+    assert_eq!(invite_step(&h), Some(InviteStep::Refused));
+    assert_eq!(h.view().connection, ConnectionState::LoggedOut);
+
+    // Without an answer the form shows, and the server decides later.
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    *h.http.force_status.lock().unwrap() = Some(500);
+    open(&mut h, "/invite#secret-token");
+    assert_eq!(invite_step(&h), Some(InviteStep::Register));
+    assert!(h.view().error.is_some());
+}
+
+#[test]
+fn a_signed_in_person_must_sign_out_to_use_a_link() {
+    let mut h = restoring_at("/invite#secret-token");
+    assert_eq!(invite_step(&h), Some(InviteStep::SignedIn));
+    assert!(sent_to(&h, "/api/invite").is_empty());
+    h.dispatch(Event::Logout);
+    assert_eq!(invite_step(&h), Some(InviteStep::Register));
+    assert_eq!(sent_to(&h, "/api/invite").len(), 1);
+}
+
+#[test]
+fn the_admin_creates_and_cancels_invites() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    let invites = |h: &Harness| h.view().admin.unwrap().invites;
+    open(&mut h, "/admin");
+    assert_eq!(invites(&h).list, Some(Vec::new()));
+
+    h.dispatch(Event::CreateInvite { valid_days: 1 });
+    let shown = invites(&h);
+    assert_eq!(shown.new_link.as_deref(), Some("/invite#fresh"));
+    let rows = shown.list.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_ne!(rows[0].created, rows[0].expires);
+
+    // The link is gone once the page was left; the invite stays.
+    open(&mut h, "/");
+    open(&mut h, "/admin");
+    assert!(invites(&h).new_link.is_none());
+    assert_eq!(invites(&h).list.unwrap().len(), 1);
+
+    h.dispatch(Event::CancelInvite { id: rows[0].id });
+    let shown = invites(&h);
+    assert_eq!(shown.list, Some(Vec::new()));
+    assert!(shown.cancelling.is_none());
+}
+
+#[test]
+fn nobody_else_asks_for_invites() {
+    let mut h = restoring_at("/admin");
+    let server = h.accept();
+    h.server_send(&server, ready(false));
+    h.dispatch(Event::CreateInvite { valid_days: 7 });
+    h.dispatch(Event::CancelInvite { id: 1 });
+    let requests = h.http.requests.lock().unwrap();
+    assert!(
+        !requests
+            .iter()
+            .any(|r| r.url.contains("/api/admin/invites"))
+    );
 }

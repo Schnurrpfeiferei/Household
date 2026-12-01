@@ -47,6 +47,14 @@ error-load-settings = Impossibile caricare le impostazioni del server. { $reason
 error-save-settings = Impossibile salvare le impostazioni del server. { $reason }
 error-session-expired = La sessione è scaduta. Accedi di nuovo.
 error-registration-closed = Questo server accetta nuovi account solo su invito.
+error-load-invites = Impossibile caricare gli inviti. { $reason }
+error-create-invite = Impossibile creare l’invito. { $reason }
+error-cancel-invite = Impossibile annullare l’invito. { $reason }
+error-check-invite = Impossibile controllare il link di invito. { $reason }
+error-invite-unknown = Questo link di invito non è valido.
+error-invite-used = Questo link di invito è già stato usato.
+error-invite-expired = Questo link di invito è scaduto.
+error-invite-cancelled = Questo link di invito è stato annullato.
 error-email-taken = Questa e-mail è già registrata.
 error-invalid-email = Questo non è un indirizzo e-mail.
 error-weak-password = La password deve avere da 8 a 256 caratteri.
@@ -103,12 +111,45 @@ admin-registration-note = Chi può creare un account su questo server.
 admin-registration-open = Aperta
 admin-registration-open-note = Chiunque raggiunga questo server può creare un account.
 admin-registration-invite = Solo su invito
-admin-registration-invite-note = I nuovi account richiedono un link d’invito. Gli inviti non esistono ancora, quindi nessun nuovo utente può registrarsi.
+admin-registration-invite-note = I nuovi account richiedono un link di invito.
 admin-registration-now-open = Impostazione attuale: aperta.
 admin-registration-now-invite = Impostazione attuale: solo su invito.
 admin-registration-loading = Caricamento dell’impostazione attuale…
 admin-registration-saving = Salvataggio…
 admin-registration-unknown = L’impostazione attuale non è nota.
+admin-invites = Inviti
+admin-invites-note = Ogni link permette a una persona di creare un account, una sola volta. Invialo come preferisci.
+admin-invite-validity = Il link funziona per
+# $count is a whole number of days.
+admin-invite-days = { $count ->
+    [one] { $count } giorno
+   *[other] { $count } giorni
+}
+admin-invite-create = Crea link di invito
+admin-invite-creating = Creazione del link…
+admin-invite-new = Nuovo link di invito
+admin-invite-new-note = Copialo ora. Non potrà essere mostrato di nuovo.
+admin-invite-copy = Copia link
+admin-invite-copied = Link copiato.
+admin-invite-copy-failed = Impossibile copiare. Seleziona il link e copialo tu.
+admin-invites-open = Inviti aperti
+admin-invites-none = Non ci sono inviti aperti.
+admin-invites-loading = Caricamento degli inviti…
+admin-invites-unknown = Gli inviti aperti non sono noti.
+# $date is a formatted date and time.
+admin-invite-created = Creato: { $date }
+admin-invite-expires = Scade: { $date }
+admin-invite-cancel = Annulla invito
+admin-invite-cancel-label = Annulla invito creato: { $date }
+admin-invite-cancelling = Annullamento…
+
+## An invite link that was opened: only on the web
+
+invite-title = Invito
+invite-checking = Controllo del link di invito…
+invite-welcome = Hai ricevuto un invito. Crea il tuo account.
+invite-signed-in = Hai effettuato l’accesso. Un link di invito serve per un nuovo account: esci per usarlo.
+invite-ask-again = Chiedine uno nuovo a chi te l’ha inviato.
 
 not-found-title = Pagina non trovata
 not-found-note = A questo indirizzo non c’è nulla.

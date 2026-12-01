@@ -9,14 +9,151 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use protocol::{ChannelId, Uuid};
-use server_core::{HouseholdService, MemoryStore, ServiceConfig, ServiceError, Store, StoreError};
+use server_core::{
+    HouseholdService, InviteProblem, MemoryStore, ServiceConfig, ServiceError, Store, StoreError,
+};
+
+/// What every store does with invites, once `admin` has registered.
+async fn invites(chat: &HouseholdService, store: &Arc<dyn Store>, admin: &str) {
+    chat.update_settings(admin, closed_settings())
+        .await
+        .unwrap();
+    let join = async |name: &str, token: &str| {
+        let email = format!("{name}@example.org");
+        chat.register(&email, "correct horse", Some(token)).await
+    };
+    let refused = |result: Result<_, ServiceError>, expected: InviteProblem| match result {
+        Err(ServiceError::Store(StoreError::Invite(problem))) => assert_eq!(problem, expected),
+        other => panic!("expected {expected:?}, got {:?}", other.map(|_: ()| ())),
+    };
+    let open = async || chat.invites(admin).await.unwrap().invites;
+
+    let first = chat.create_invite(admin, None).await.unwrap();
+    let second = chat.create_invite(admin, Some(1)).await.unwrap();
+    assert!(first.invite.expires_at_ms > second.invite.expires_at_ms);
+    assert_eq!(open().await, [second.invite.clone(), first.invite.clone()]);
+    for days in [0, 366] {
+        assert!(matches!(
+            chat.create_invite(admin, Some(days)).await,
+            Err(ServiceError::InvalidSetting)
+        ));
+    }
+    chat.check_invite(&first.token).await.unwrap();
+    refused(chat.check_invite("made up").await, InviteProblem::Unknown);
+    refused(
+        join("eve", "made up").await.map(drop),
+        InviteProblem::Unknown,
+    );
+
+    // A registration that fails leaves the invite as it was.
+    assert!(matches!(
+        join("ada", &first.token).await,
+        Err(ServiceError::Store(StoreError::EmailTaken))
+    ));
+    let carol = join("carol", &first.token).await.unwrap();
+    assert!(!carol.is_admin);
+    refused(chat.check_invite(&first.token).await, InviteProblem::Used);
+    refused(
+        join("dan", &first.token).await.map(drop),
+        InviteProblem::Used,
+    );
+    assert_eq!(open().await, std::slice::from_ref(&second.invite));
+
+    // Only the admin creates, lists and cancels.
+    for token in [carol.token.as_str(), "nope"] {
+        assert!(matches!(
+            chat.create_invite(token, None).await,
+            Err(ServiceError::NotFound)
+        ));
+        assert!(matches!(
+            chat.invites(token).await,
+            Err(ServiceError::NotFound)
+        ));
+        assert!(matches!(
+            chat.cancel_invite(token, second.invite.id).await,
+            Err(ServiceError::NotFound)
+        ));
+    }
+
+    chat.cancel_invite(admin, second.invite.id).await.unwrap();
+    chat.cancel_invite(admin, second.invite.id).await.unwrap();
+    refused(
+        chat.cancel_invite(admin, first.invite.id).await,
+        InviteProblem::Used,
+    );
+    assert!(matches!(
+        chat.cancel_invite(admin, 9999).await,
+        Err(ServiceError::Store(StoreError::NoSuchInvite))
+    ));
+    refused(
+        join("dan", &second.token).await.map(drop),
+        InviteProblem::Cancelled,
+    );
+    assert!(open().await.is_empty());
+
+    // Expiry, at a moment the store is told.
+    let invite = store.create_invite("expiring", 1000, 2000).await.unwrap();
+    assert_eq!(store.open_invites(1999).await.unwrap(), [invite]);
+    assert!(store.open_invites(2000).await.unwrap().is_empty());
+    store.check_invite("expiring", 1999).await.unwrap();
+    let late = store
+        .register("late@example.org", "hash", Some("expiring"), 2000)
+        .await;
+    assert!(matches!(
+        late,
+        Err(StoreError::Invite(InviteProblem::Expired))
+    ));
+
+    // With open registration no link is needed, but one given still has to
+    // work, and is used up.
+    let spare = chat.create_invite(admin, None).await.unwrap();
+    let anyone = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(admin, anyone).await.unwrap();
+    refused(
+        join("dan", &second.token).await.map(drop),
+        InviteProblem::Cancelled,
+    );
+    chat.register("dan@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    assert_eq!(open().await, [spare.invite]);
+    join("erin", &spare.token).await.unwrap();
+    assert!(open().await.is_empty());
+
+    // However many use one link at once, it creates one account.
+    chat.update_settings(admin, closed_settings())
+        .await
+        .unwrap();
+    let shared = chat.create_invite(admin, None).await.unwrap().token;
+    let tries = (0..8).map(|i| {
+        let (chat, token) = (chat.clone(), shared.clone());
+        tokio::spawn(async move {
+            let email = format!("racer{i}@example.org");
+            chat.register(&email, "correct horse", Some(&token)).await
+        })
+    });
+    let results = futures_collect(tries).await;
+    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+    assert!(results.iter().all(|r| matches!(
+        r,
+        Ok(_) | Err(ServiceError::Store(StoreError::Invite(InviteProblem::Used)))
+    )));
+}
+
+fn closed_settings() -> ServerSettings {
+    ServerSettings {
+        registration: RegistrationMode::Invite,
+    }
+}
 
 async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     let chat = HouseholdService::new(store.clone(), config.clone())
         .await
         .unwrap();
     let ada = chat
-        .register(" Ada@Example.org ", "correct horse")
+        .register(" Ada@Example.org ", "correct horse", None)
         .await
         .unwrap();
     assert!(ada.is_admin, "the first account is the admin");
@@ -43,17 +180,18 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
         Err(ServiceError::InvalidCredentials)
     ));
     assert!(matches!(
-        chat.register("bad", "correct horse").await,
+        chat.register("bad", "correct horse", None).await,
         Err(ServiceError::InvalidEmail)
     ));
     assert!(matches!(
-        chat.register("b@example.org", "short").await,
+        chat.register("b@example.org", "short", None).await,
         Err(ServiceError::WeakPassword)
     ));
 
     // Registration follows the setting, which only the admin sees and changes.
     assert!(matches!(
-        chat.register("bob@example.org", "hunter2hunter2").await,
+        chat.register("bob@example.org", "hunter2hunter2", None)
+            .await,
         Err(ServiceError::Store(StoreError::RegistrationClosed))
     ));
     assert_eq!(
@@ -65,12 +203,13 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     };
     chat.update_settings(&ada.token, open).await.unwrap();
     let bob = chat
-        .register("bob@example.org", "hunter2hunter2")
+        .register("bob@example.org", "hunter2hunter2", None)
         .await
         .unwrap();
     assert!(!bob.is_admin);
     assert!(matches!(
-        chat.register("BOB@example.org", "hunter2hunter2").await,
+        chat.register("BOB@example.org", "hunter2hunter2", None)
+            .await,
         Err(ServiceError::Store(StoreError::EmailTaken))
     ));
     for token in [bob.token.as_str(), "nope"] {
@@ -192,6 +331,8 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
         .await
         .unwrap();
     assert_eq!(ada.user.name, "ada_l");
+
+    invites(&chat, &store, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -406,7 +547,7 @@ async fn sessions_expire() {
         .await
         .unwrap();
     let ada = chat
-        .register("ada@example.org", "correct horse")
+        .register("ada@example.org", "correct horse", None)
         .await
         .unwrap();
     assert!(chat.authenticate(&ada.token).await.is_ok());
@@ -425,7 +566,7 @@ async fn simultaneous_first_registrations_make_one_admin() {
     let tries = (0..8).map(|i| {
         let chat = chat.clone();
         tokio::spawn(async move {
-            chat.register(&format!("u{i}@example.org"), "correct horse")
+            chat.register(&format!("u{i}@example.org"), "correct horse", None)
                 .await
         })
     });

@@ -3,10 +3,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use protocol::profile::{Profile, ProfileUpdate};
-use protocol::rest::RegistrationMode;
+use protocol::rest::{Invite, RegistrationMode};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
-use crate::store::{Account, DEFAULT_CHANNELS, Inserted, NewMessage, Result, Store, StoreError};
+use crate::store::{
+    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Result, Store, StoreError,
+};
 
 /// Keeps everything in memory: for development and tests. Data is lost when
 /// the process exits.
@@ -20,10 +22,26 @@ struct State {
     /// Token hash to user and expiry in Unix milliseconds.
     sessions: HashMap<String, (UserId, u64)>,
     mode: RegistrationMode,
+    /// Index `i` holds the invite with id `i + 1`.
+    invites: Vec<StoredInvite>,
     channels: Vec<Channel>,
     /// Index `i` holds sequence number `i + 1`.
     messages: Vec<Message>,
     nonces: HashMap<(UserId, Uuid), usize>,
+}
+
+struct StoredInvite {
+    token_hash: String,
+    invite: Invite,
+    used: bool,
+    cancelled: bool,
+}
+
+impl StoredInvite {
+    fn problem(&self, now_ms: u64) -> Option<InviteProblem> {
+        let expired = self.invite.expires_at_ms <= now_ms;
+        InviteProblem::of(self.used, self.cancelled, expired)
+    }
 }
 
 struct Stored {
@@ -50,6 +68,20 @@ impl State {
         Sequenced {
             seq: index as u64 + 1,
             msg,
+        }
+    }
+
+    /// The position of the invite with this token, if it works.
+    fn working_invite(&self, token_hash: &str, now_ms: u64) -> Result<usize> {
+        let (index, invite) = self
+            .invites
+            .iter()
+            .enumerate()
+            .find(|(_, i)| i.token_hash == token_hash)
+            .ok_or(InviteProblem::Unknown)?;
+        match invite.problem(now_ms) {
+            Some(problem) => Err(problem.into()),
+            None => Ok(index),
         }
     }
 
@@ -95,10 +127,19 @@ impl MemoryStore {
 
 #[async_trait]
 impl Store for MemoryStore {
-    async fn register(&self, email: &str, password_hash: &str) -> Result<Account> {
+    async fn register(
+        &self,
+        email: &str,
+        password_hash: &str,
+        invite_hash: Option<&str>,
+        now_ms: u64,
+    ) -> Result<Account> {
         let mut state = self.lock();
         let first = state.accounts.is_empty();
-        if !first && state.mode != RegistrationMode::Open {
+        let invite = invite_hash
+            .map(|hash| state.working_invite(hash, now_ms))
+            .transpose()?;
+        if invite.is_none() && !first && state.mode != RegistrationMode::Open {
             return Err(StoreError::RegistrationClosed);
         }
         if state.accounts.iter().any(|a| a.email == email) {
@@ -120,7 +161,61 @@ impl Store for MemoryStore {
             picture: None,
             pictures: 0,
         });
+        if let Some(index) = invite {
+            state.invites[index].used = true;
+        }
         Ok(account)
+    }
+
+    async fn create_invite(
+        &self,
+        token_hash: &str,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Invite> {
+        let mut state = self.lock();
+        let invite = Invite {
+            id: state.invites.len() as u64 + 1,
+            created_at_ms,
+            expires_at_ms,
+        };
+        state.invites.push(StoredInvite {
+            token_hash: token_hash.to_owned(),
+            invite: invite.clone(),
+            used: false,
+            cancelled: false,
+        });
+        Ok(invite)
+    }
+
+    async fn open_invites(&self, now_ms: u64) -> Result<Vec<Invite>> {
+        let state = self.lock();
+        Ok(state
+            .invites
+            .iter()
+            .rev()
+            .filter(|i| i.problem(now_ms).is_none())
+            .map(|i| i.invite.clone())
+            .collect())
+    }
+
+    async fn check_invite(&self, token_hash: &str, now_ms: u64) -> Result<()> {
+        self.lock().working_invite(token_hash, now_ms)?;
+        Ok(())
+    }
+
+    async fn cancel_invite(&self, id: u64, _now_ms: u64) -> Result<()> {
+        let mut state = self.lock();
+        let invite = state
+            .invites
+            .iter_mut()
+            .find(|i| i.invite.id == id)
+            .ok_or(StoreError::NoSuchInvite)?;
+        if invite.used {
+            return Err(InviteProblem::Used.into());
+        }
+        invite.cancelled = true;
+        Ok(())
     }
 
     async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>> {

@@ -10,6 +10,7 @@
     <main id="login" hidden>
       <form id="login-form" class="card stack">
         <h1 class="text-title" data-i18n="app-name"></h1>
+        <p id="invite-welcome" class="text-note" role="status"></p>
         <label class="field">
           <span class="text-label" data-i18n="login-email"></span>
           <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required />
@@ -20,7 +21,7 @@
         </label>
         <p id="login-note" class="text-meta" hidden>
           <span data-i18n="login-password-hint"></span>
-          <span data-i18n="login-first-account"></span>
+          <span id="first-account" data-i18n="login-first-account"></span>
         </p>
         <button id="login-button" class="btn" type="submit"></button>
         <button id="login-switch" class="btn quiet" type="button"></button>
@@ -33,6 +34,15 @@
         <h1 class="text-title" id="not-found-heading" tabindex="-1" data-i18n="not-found-title"></h1>
         <p class="text-note" data-i18n="not-found-note"></p>
         <button type="button" class="btn" data-to="today" data-i18n="not-found-home"></button>
+      </div>
+    </main>
+
+    <main id="invite" hidden>
+      <div class="card stack">
+        <h1 class="text-title" id="invite-heading" tabindex="-1" data-i18n="invite-title"></h1>
+        <p id="invite-note" class="text-note" role="status"></p>
+        <button type="button" class="btn" data-to="today" data-i18n="not-found-home"></button>
+        <button id="invite-sign-out" type="button" class="btn quiet" data-sign-out data-i18n="settings-sign-out"></button>
       </div>
     </main>
 
@@ -298,6 +308,32 @@
               <button type="button" data-registration="invite"><span data-i18n="admin-registration-invite"></span><small data-i18n="admin-registration-invite-note"></small></button>
             </div>
             <p id="registration-state" class="text-meta" role="status"></p>
+          </div>
+          <div class="card stack">
+            <h2 class="text-label" data-i18n="admin-invites"></h2>
+            <p class="text-meta" data-i18n="admin-invites-note"></p>
+            <form id="invite-form" class="stack">
+              <label class="field">
+                <span class="text-label" data-i18n="admin-invite-validity"></span>
+                <select id="invite-days"></select>
+              </label>
+              <button id="invite-create" type="submit" class="btn"></button>
+            </form>
+            <div id="new-invite" class="stack" hidden>
+              <label class="field">
+                <span class="text-label" data-i18n="admin-invite-new"></span>
+                <input id="new-invite-link" readonly aria-describedby="new-invite-note" />
+              </label>
+              <p id="new-invite-note" class="text-meta" data-i18n="admin-invite-new-note"></p>
+              <div class="wrap">
+                <button id="copy-invite" type="button" class="btn outline small" data-i18n="admin-invite-copy"></button>
+                <button id="dismiss-invite" type="button" class="btn quiet small" data-i18n="action-dismiss"></button>
+              </div>
+              <p id="copy-state" class="text-meta" role="status"></p>
+            </div>
+            <h3 class="text-label" id="open-invites" tabindex="-1" data-i18n="admin-invites-open"></h3>
+            <p id="invites-state" class="text-meta" role="status"></p>
+            <ul id="invite-list" class="invites" aria-labelledby="open-invites"></ul>
           </div>
         </section>
 

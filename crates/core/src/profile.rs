@@ -121,6 +121,21 @@ impl Device {
     }
 
     /// The date on this device, if the clock gives a usable one.
+    /// A moment in words, as the device's clock shows it.
+    pub(crate) fn date_time(&self, ms: u64, texts: &Texts) -> Option<String> {
+        let moment = Timestamp::from_millisecond(i64::try_from(ms).ok()?).ok()?;
+        let offset = Offset::from_seconds(self.utc_offset_minutes.checked_mul(60)?).ok()?;
+        let local = offset.to_datetime(moment);
+        let date = CalendarDate {
+            year: i32::from(local.year()),
+            month: u8::try_from(local.month()).ok()?,
+            day: u8::try_from(local.day()).ok()?,
+        };
+        let hour = u8::try_from(local.hour()).ok()?;
+        let minute = u8::try_from(local.minute()).ok()?;
+        Some(texts.date_time(date, hour, minute))
+    }
+
     fn today(&self, now_ms: u64) -> Option<Date> {
         let now = Timestamp::from_millisecond(i64::try_from(now_ms).ok()?).ok()?;
         let offset = Offset::from_seconds(self.utc_offset_minutes.checked_mul(60)?).ok()?;

@@ -16,7 +16,7 @@ pub enum Event {
         password: String,
     },
     /// Create an account and sign in. The first account on a server is its
-    /// admin.
+    /// admin. While an invite link is open, registering uses it.
     Register {
         email: String,
         password: String,
@@ -64,8 +64,9 @@ pub enum Event {
     Navigate {
         to: Destination,
     },
-    /// Show what the path of an address names. For shells with addresses:
-    /// send after `Init` and whenever the address changes.
+    /// Show what the path of an address names, with its fragment if it has
+    /// one. For shells with addresses: send after `Init` and whenever the
+    /// address changes.
     OpenAddress {
         path: String,
     },
@@ -74,6 +75,17 @@ pub enum Event {
     SetRegistration {
         registration: RegistrationMode,
     },
+    /// Create an invite link. Ignored unless the account is the admin's.
+    CreateInvite {
+        valid_days: u32,
+    },
+    /// Stop an invite link from working. Ignored unless the account is the
+    /// admin's.
+    CancelInvite {
+        id: u64,
+    },
+    /// Put away the link just created.
+    DismissInviteLink,
     SetAppearance {
         appearance: Appearance,
     },

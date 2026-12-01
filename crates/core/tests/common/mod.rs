@@ -16,7 +16,8 @@ use platform::{
 };
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
-    ChannelsResponse, HistoryResponse, LoginResponse, RegistrationMode, ServerSettings,
+    ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
+    RegistrationMode, ServerSettings,
 };
 use protocol::{
     Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
@@ -100,6 +101,8 @@ pub struct FakeHttp {
     pub force_body: Mutex<String>,
     /// The server settings, as the admin endpoint holds them.
     pub settings: Mutex<ServerSettings>,
+    /// The open invites, as the admin endpoint lists them.
+    pub invites: Mutex<Vec<Invite>>,
     /// The signed-in account's profile; complete unless a test says otherwise.
     pub profile: Mutex<Profile>,
 }
@@ -122,6 +125,7 @@ impl Default for FakeHttp {
             settings: Mutex::new(ServerSettings {
                 registration: RegistrationMode::Invite,
             }),
+            invites: Mutex::default(),
             profile: Mutex::new(complete_profile()),
         }
     }
@@ -151,6 +155,32 @@ impl FakeHttp {
                 *settings = serde_json::from_str(body).unwrap();
             }
             serde_json::to_string(&*settings)
+        } else if path == "/api/invite" {
+            Ok(String::new())
+        } else if path.starts_with("/api/admin/invites") {
+            let mut invites = self.invites.lock().unwrap();
+            match request.method {
+                Method::Post => {
+                    let invite = Invite {
+                        id: invites.len() as u64 + 1,
+                        created_at_ms: 0,
+                        expires_at_ms: 86_400_000,
+                    };
+                    invites.insert(0, invite.clone());
+                    serde_json::to_string(&CreatedInvite {
+                        token: "fresh".into(),
+                        invite,
+                    })
+                }
+                Method::Delete => {
+                    let id: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
+                    invites.retain(|invite| invite.id != id);
+                    Ok(String::new())
+                }
+                _ => serde_json::to_string(&InvitesResponse {
+                    invites: invites.clone(),
+                }),
+            }
         } else if path == "/api/profile" {
             let mut profile = self.profile.lock().unwrap();
             if request.method == Method::Post {

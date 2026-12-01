@@ -72,7 +72,10 @@ impl TestServer {
     /// can create as many users as they need.
     pub async fn with(config: ServiceConfig) -> Self {
         let chat = HouseholdService::new(store().await, config).await.unwrap();
-        let admin = chat.register("admin@example.org", PASSWORD).await.unwrap();
+        let admin = chat
+            .register("admin@example.org", PASSWORD, None)
+            .await
+            .unwrap();
         let open = ServerSettings {
             registration: RegistrationMode::Open,
         };

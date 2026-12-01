@@ -122,6 +122,64 @@ pub struct AdminView {
     pub loading: bool,
     /// A change is on its way to the server.
     pub saving: bool,
+    pub invites: InvitesView,
+}
+
+/// The server invites of the admin page.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvitesView {
+    /// The open invites, newest first; `None` while the server has not said.
+    pub list: Option<Vec<InviteRow>>,
+    /// The list is being fetched.
+    pub loading: bool,
+    /// A new invite is being created.
+    pub creating: bool,
+    /// The invite being cancelled.
+    pub cancelling: Option<u64>,
+    /// The path and fragment of the link just created, to follow the web app's
+    /// own origin. Shown until dismissed or the page is left.
+    pub new_link: Option<String>,
+    /// How long a new link can work.
+    pub validity: Vec<ValidityChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteRow {
+    pub id: u64,
+    /// When it was created, in words.
+    pub created: String,
+    /// When it stops working, in words.
+    pub expires: String,
+    /// The name of its cancel button.
+    pub cancel_label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValidityChoice {
+    pub days: u32,
+    pub label: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InviteStep {
+    /// The server has not said yet whether the link works.
+    Checking,
+    /// Show the registration form.
+    Register,
+    /// Somebody is signed in, and the link is for a new account.
+    SignedIn,
+    /// The link does not work.
+    Refused,
+}
+
+/// An invite link that was opened.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteView {
+    pub step: InviteStep,
+    /// What to tell the person about the link.
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +194,9 @@ pub struct ViewModel {
     pub address: String,
     /// Present only for the admin.
     pub admin: Option<AdminView>,
+    /// Present while an invite link is open. Only shells with addresses open
+    /// one.
+    pub invite: Option<InviteView>,
     /// Saved on this device.
     pub appearance: Appearance,
     /// The language every text is in: the chosen one, or else the device's.

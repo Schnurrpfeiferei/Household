@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use protocol::profile::{Profile, ProfileUpdate};
-use protocol::rest::RegistrationMode;
+use protocol::rest::{Invite, RegistrationMode};
 use protocol::{Channel, ChannelId, Sequenced, User, UserId, Uuid};
 
 /// Channels every new database starts with. `migrations/` seeds the same ones.
@@ -16,11 +16,44 @@ pub enum StoreError {
     RegistrationClosed,
     #[error("that handle is taken")]
     HandleTaken,
+    #[error(transparent)]
+    Invite(#[from] InviteProblem),
+    #[error("no such invite")]
+    NoSuchInvite,
     #[error("storage backend: {0}")]
     Backend(String),
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Why an invite link does not work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum InviteProblem {
+    #[error("this invite link is not valid")]
+    Unknown,
+    #[error("this invite link was already used")]
+    Used,
+    #[error("this invite link has expired")]
+    Expired,
+    #[error("this invite link was cancelled")]
+    Cancelled,
+}
+
+impl InviteProblem {
+    /// What is wrong with an invite that exists. Being used outweighs being
+    /// cancelled, which outweighs having expired.
+    pub(crate) fn of(used: bool, cancelled: bool, expired: bool) -> Option<Self> {
+        if used {
+            Some(Self::Used)
+        } else if cancelled {
+            Some(Self::Cancelled)
+        } else if expired {
+            Some(Self::Expired)
+        } else {
+            None
+        }
+    }
+}
 
 /// A person who can sign in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,8 +83,38 @@ pub enum Inserted {
 pub trait Store: Send + Sync + 'static {
     /// Creates an account with a lower-case `email`. In one atomic step the
     /// first account becomes the admin and may always register; any later one
-    /// needs the registration setting to be `open`.
-    async fn register(&self, email: &str, password_hash: &str) -> Result<Account>;
+    /// needs an invite or the registration setting to be `open`.
+    ///
+    /// With `invite_hash` the invite must work at `now_ms`, whatever the
+    /// setting says, and is used up with the account. An invite creates one
+    /// account at most, however many registrations run at once, and stays
+    /// unused if registering fails.
+    async fn register(
+        &self,
+        email: &str,
+        password_hash: &str,
+        invite_hash: Option<&str>,
+        now_ms: u64,
+    ) -> Result<Account>;
+
+    /// Records an invite that works until `expires_at_ms`.
+    async fn create_invite(
+        &self,
+        token_hash: &str,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Invite>;
+
+    /// The invites that work at `now_ms`, newest first.
+    async fn open_invites(&self, now_ms: u64) -> Result<Vec<Invite>>;
+
+    /// Fails with [`StoreError::Invite`] if the invite does not work.
+    async fn check_invite(&self, token_hash: &str, now_ms: u64) -> Result<()>;
+
+    /// Stops an invite from working. Cancelling it again is not an error; one
+    /// that was used gives [`InviteProblem::Used`], an unknown one
+    /// [`StoreError::NoSuchInvite`].
+    async fn cancel_invite(&self, id: u64, now_ms: u64) -> Result<()>;
 
     /// The account and password hash for a lower-case email.
     async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>>;

@@ -47,6 +47,14 @@ error-load-settings = Impossible de charger les réglages du serveur. { $reason 
 error-save-settings = Impossible d’enregistrer les réglages du serveur. { $reason }
 error-session-expired = Ta session a expiré. Reconnecte-toi.
 error-registration-closed = Ce serveur n’accepte de nouveaux comptes que sur invitation.
+error-load-invites = Impossible de charger les invitations. { $reason }
+error-create-invite = Impossible de créer l’invitation. { $reason }
+error-cancel-invite = Impossible d’annuler l’invitation. { $reason }
+error-check-invite = Impossible de vérifier le lien d’invitation. { $reason }
+error-invite-unknown = Ce lien d’invitation n’est pas valide.
+error-invite-used = Ce lien d’invitation a déjà été utilisé.
+error-invite-expired = Ce lien d’invitation a expiré.
+error-invite-cancelled = Ce lien d’invitation a été annulé.
 error-email-taken = Cet e-mail est déjà enregistré.
 error-invalid-email = Ce n’est pas une adresse e-mail.
 error-weak-password = Le mot de passe doit comporter de 8 à 256 caractères.
@@ -103,12 +111,45 @@ admin-registration-note = Qui peut créer un compte sur ce serveur.
 admin-registration-open = Ouverte
 admin-registration-open-note = Toute personne qui peut joindre ce serveur peut créer un compte.
 admin-registration-invite = Sur invitation
-admin-registration-invite-note = Tout nouveau compte exige un lien d’invitation. Les invitations n’existent pas encore : personne de nouveau ne peut s’inscrire.
+admin-registration-invite-note = Les nouveaux comptes nécessitent un lien d’invitation.
 admin-registration-now-open = Réglage actuel : ouverte.
 admin-registration-now-invite = Réglage actuel : sur invitation.
 admin-registration-loading = Chargement du réglage actuel…
 admin-registration-saving = Enregistrement…
 admin-registration-unknown = Le réglage actuel n’est pas connu.
+admin-invites = Invitations
+admin-invites-note = Chaque lien permet à une personne de créer un compte, une seule fois. Envoyez-le comme vous voulez.
+admin-invite-validity = Le lien fonctionne pendant
+# $count is a whole number of days.
+admin-invite-days = { $count ->
+    [one] { $count } jour
+   *[other] { $count } jours
+}
+admin-invite-create = Créer un lien d’invitation
+admin-invite-creating = Création du lien…
+admin-invite-new = Nouveau lien d’invitation
+admin-invite-new-note = Copiez-le maintenant. Il ne pourra plus être affiché.
+admin-invite-copy = Copier le lien
+admin-invite-copied = Lien copié.
+admin-invite-copy-failed = Copie impossible. Sélectionnez le lien et copiez-le vous-même.
+admin-invites-open = Invitations ouvertes
+admin-invites-none = Aucune invitation ouverte.
+admin-invites-loading = Chargement des invitations…
+admin-invites-unknown = Les invitations ouvertes ne sont pas connues.
+# $date is a formatted date and time.
+admin-invite-created = Créée le { $date }
+admin-invite-expires = Expire le { $date }
+admin-invite-cancel = Annuler l’invitation
+admin-invite-cancel-label = Annuler l’invitation créée le { $date }
+admin-invite-cancelling = Annulation…
+
+## An invite link that was opened: only on the web
+
+invite-title = Invitation
+invite-checking = Vérification du lien d’invitation…
+invite-welcome = Vous êtes invité. Créez votre compte.
+invite-signed-in = Vous êtes connecté. Un lien d’invitation sert à créer un nouveau compte : déconnectez-vous pour l’utiliser.
+invite-ask-again = Demandez-en un nouveau à la personne qui vous l’a envoyé.
 
 not-found-title = Page introuvable
 not-found-note = Il n’y a rien à cette adresse.

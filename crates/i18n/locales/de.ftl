@@ -47,6 +47,14 @@ error-load-settings = Die Servereinstellungen konnten nicht geladen werden. { $r
 error-save-settings = Die Servereinstellungen konnten nicht gespeichert werden. { $reason }
 error-session-expired = Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.
 error-registration-closed = Dieser Server nimmt neue Konten nur mit einer Einladung an.
+error-load-invites = Die Einladungen konnten nicht geladen werden. { $reason }
+error-create-invite = Die Einladung konnte nicht erstellt werden. { $reason }
+error-cancel-invite = Die Einladung konnte nicht zurückgezogen werden. { $reason }
+error-check-invite = Der Einladungslink konnte nicht geprüft werden. { $reason }
+error-invite-unknown = Dieser Einladungslink ist ungültig.
+error-invite-used = Dieser Einladungslink wurde bereits verwendet.
+error-invite-expired = Dieser Einladungslink ist abgelaufen.
+error-invite-cancelled = Dieser Einladungslink wurde zurückgezogen.
 error-email-taken = Diese E-Mail-Adresse ist bereits registriert.
 error-invalid-email = Das ist keine E-Mail-Adresse.
 error-weak-password = Das Passwort braucht 8 bis 256 Zeichen.
@@ -103,12 +111,45 @@ admin-registration-note = Wer auf diesem Server ein Konto anlegen darf.
 admin-registration-open = Offen
 admin-registration-open-note = Alle, die diesen Server erreichen, können ein Konto anlegen.
 admin-registration-invite = Nur mit Einladung
-admin-registration-invite-note = Neue Konten brauchen einen Einladungslink. Einladungen gibt es noch nicht, deshalb kann sich niemand neu registrieren.
+admin-registration-invite-note = Neue Konten brauchen einen Einladungslink.
 admin-registration-now-open = Aktuelle Einstellung: offen.
 admin-registration-now-invite = Aktuelle Einstellung: nur mit Einladung.
 admin-registration-loading = Die aktuelle Einstellung wird geladen…
 admin-registration-saving = Wird gespeichert…
 admin-registration-unknown = Die aktuelle Einstellung ist nicht bekannt.
+admin-invites = Einladungen
+admin-invites-note = Mit jedem Link kann eine Person einmal ein Konto anlegen. Verschicke ihn, wie du möchtest.
+admin-invite-validity = Der Link gilt
+# $count is a whole number of days.
+admin-invite-days = { $count ->
+    [one] { $count } Tag
+   *[other] { $count } Tage
+}
+admin-invite-create = Einladungslink erstellen
+admin-invite-creating = Der Link wird erstellt…
+admin-invite-new = Neuer Einladungslink
+admin-invite-new-note = Kopiere ihn jetzt. Er kann nicht noch einmal angezeigt werden.
+admin-invite-copy = Link kopieren
+admin-invite-copied = Link kopiert.
+admin-invite-copy-failed = Kopieren nicht möglich. Markiere den Link und kopiere ihn selbst.
+admin-invites-open = Offene Einladungen
+admin-invites-none = Es gibt keine offenen Einladungen.
+admin-invites-loading = Die Einladungen werden geladen…
+admin-invites-unknown = Die offenen Einladungen sind nicht bekannt.
+# $date is a formatted date and time.
+admin-invite-created = Erstellt: { $date }
+admin-invite-expires = Läuft ab: { $date }
+admin-invite-cancel = Einladung zurückziehen
+admin-invite-cancel-label = Einladung zurückziehen, erstellt: { $date }
+admin-invite-cancelling = Wird zurückgezogen…
+
+## An invite link that was opened: only on the web
+
+invite-title = Einladung
+invite-checking = Der Einladungslink wird geprüft…
+invite-welcome = Du bist eingeladen. Lege dein Konto an.
+invite-signed-in = Du bist angemeldet. Ein Einladungslink ist für ein neues Konto: Melde dich ab, um ihn zu nutzen.
+invite-ask-again = Bitte die Person, die ihn geschickt hat, um einen neuen.
 
 not-found-title = Seite nicht gefunden
 not-found-note = Unter dieser Adresse gibt es nichts.

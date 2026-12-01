@@ -102,3 +102,24 @@ fn ready_says_whether_the_account_is_the_admin() {
         }
     ));
 }
+
+#[test]
+fn invite_shapes() {
+    use protocol::rest::{CreateInviteRequest, RegisterRequest};
+    // Clients without invites send neither field, and are understood.
+    let older = json!({"email": "a@b.c", "password": "pw"});
+    let request: RegisterRequest = serde_json::from_value(older.clone()).unwrap();
+    assert_eq!(request.invite, None);
+    assert_eq!(serde_json::to_value(&request).unwrap(), older);
+    let invited = RegisterRequest {
+        invite: Some("t".into()),
+        ..request
+    };
+    assert_eq!(serde_json::to_value(&invited).unwrap()["invite"], "t");
+    let request: CreateInviteRequest = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(request.valid_days, None);
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InviteExpired).unwrap(),
+        json!("invite_expired")
+    );
+}

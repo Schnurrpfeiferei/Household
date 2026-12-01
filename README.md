@@ -40,6 +40,15 @@ web app was used against the in-memory server in German, light and dark, at
 desktop and phone widths, partly by keyboard. The desktop and Android apps were
 not run, iOS was not built, and Postgres was not tried.
 
+Invite links (2026-12-01, Windows): `cargo xtask ci`, the wasm clippy check,
+`cargo xtask web` and `cargo xtask bindings` passed, and the store and
+end-to-end tests also ran against Postgres 16. The web app was used in German
+against a Postgres server, dark at desktop width and light at phone width,
+driven by script: creating, copying (the failure message only), cancelling,
+registering through a link and opening a used one. Keyboard-only use was not
+tried. Android was not rebuilt, iOS was not built, and the desktop app was not
+run.
+
 Profiles and the wizard (2026-12-01, Windows): `cargo xtask ci`, the wasm
 clippy check, `cargo xtask web`, `cargo xtask bindings` and
 `cargo xtask android` passed, and the store and end-to-end tests also ran
@@ -157,7 +166,18 @@ page. It needs a connection to the server.
 
 | Section | What it sets |
 | --- | --- |
-| Registration | Who may create an account: **Open** (anyone who can reach the server) or **Invite only** (the default). Changes apply to the next registration, without a restart. Invites are not built yet (#43), so invite only lets nobody new in. |
+| Registration | Who may create an account: **Open** (anyone who can reach the server) or **Invite only** (the default). Changes apply to the next registration, without a restart. |
+| Invites | Creates a link that makes one account and expires after 1, 7 (the default) or 30 days. The link is shown once, to copy and send by any channel; no email is sent. Open invites are listed with when they were created and when they expire, and can be cancelled. |
+
+### Invite links
+
+A link looks like `https://household.example/invite#<token>` and opens the
+registration form. A used, expired or cancelled link says why and creates
+nothing. With registration **Open** nobody needs a link, but open links keep
+working. Whoever is signed in is asked to sign out first. The server keeps only
+a hash of the token, and the token is not in the part of the address that
+browsers send to servers. Links are opened in the web app only; accounts made
+this way sign in on every app.
 
 A new section is a card in `apps/web/index.html` with its own file in
 `apps/web/src/admin`.
@@ -178,8 +198,10 @@ cargo run -p server
 | `RUST_LOG` | `info` | Log filter |
 
 Endpoints: `GET /health`, `POST /api/register`, `POST /api/login`,
-`POST /api/logout`, `POST /api/password`, `GET`/`PUT /api/admin/settings` (admin
-only, registration `open` or `invite`; anyone else gets 404), `GET /api/channels`,
+`POST /api/logout`, `POST /api/password`, `POST /api/invite` (whether an invite
+works), `GET`/`PUT /api/admin/settings` (registration `open` or `invite`),
+`GET`/`POST /api/admin/invites`, `DELETE /api/admin/invites/{id}` (the
+`/api/admin` routes are admin only; anyone else gets 404), `GET /api/channels`,
 `GET /api/channels/{id}/messages?before=&limit=`, WebSocket `/ws`. Ctrl-C or
 SIGTERM closes every WebSocket and drains before exit.
 
@@ -369,12 +391,13 @@ anything.
 
 ## Known limitations
 
-- No password reset by email, account deletion, invites (#43), channel
+- No password reset by email, account deletion, channel
   management or uploads other than the profile picture. Sessions last 30 days.
 - Sign-in, registration and password change were exercised through the core and
   the server tests. Of the four apps, only the web app was run against an account
   here (registration, sign-in and sign-out); the iOS shell was never built.
-- Only the web app has addresses, and only `/` and `/admin` name a page.
+- Only the web app has addresses, and only `/`, `/admin` and `/invite` name a
+  page. The other apps cannot open an invite link.
 - No app shows the connection status any more; errors are still reported.
 - Profile pictures are stored as uploaded, metadata included, and cut to a
   circle from their middle. The desktop app may show a photo unrotated.
