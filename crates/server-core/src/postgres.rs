@@ -4,12 +4,13 @@ use async_trait::async_trait;
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
+use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use crate::store::{
-    Account, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError,
+    Account, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError, TaskChange,
 };
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
@@ -145,6 +146,56 @@ async fn membership(connection: &mut PgConnection, user: UserId, id: i64) -> Res
         .await?
         .ok_or(StoreError::NoSuchHousehold)?;
     Ok(household(&row)?)
+}
+
+/// The columns of a task, as `tasks t` provides them.
+const TASK_COLUMNS: &str =
+    "t.id, t.household_id, t.title, t.note, t.due, t.assignee_id, t.done, t.version";
+
+/// Tasks that `$1` can see: their personal ones and those of their households.
+const VISIBLE_TO: &str = "(t.household_id IS NULL AND t.owner_id = $1
+     OR t.household_id IN (SELECT household_id FROM household_members WHERE user_id = $1))";
+
+fn task(row: &PgRow) -> std::result::Result<Task, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    let assignee: Option<i64> = row.try_get("assignee_id")?;
+    Ok(Task {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        title: row.try_get("title")?,
+        note: row.try_get("note")?,
+        due: row.try_get("due")?,
+        assignee: assignee.map(|id| UserId(from_db(id))),
+        done: row.try_get("done")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+/// Everyone who can see `task`.
+async fn audience(connection: &mut PgConnection, task: &Task, owner: i64) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match task.space {
+        TaskSpace::Personal => vec![owner],
+        TaskSpace::Household(id) => sqlx::query(
+            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
+        )
+        .bind(to_db(id))
+        .fetch_all(connection)
+        .await?
+        .iter()
+        .map(|row| row.try_get("user_id"))
+        .collect::<std::result::Result<_, _>>()?,
+    };
+    Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
+}
+
+/// Takes the next task version. Holds the head row until the transaction
+/// ends, which orders task changes by commit.
+async fn next_task_version(connection: &mut PgConnection) -> Result<i64> {
+    let head: i64 = sqlx::query("UPDATE task_head SET head = head + 1 WHERE id = 1 RETURNING head")
+        .fetch_one(connection)
+        .await?
+        .try_get("head")?;
+    Ok(head)
 }
 
 /// A household with its members.
@@ -927,6 +978,145 @@ impl Store for PostgresStore {
                 })
             })
             .collect()
+    }
+
+    async fn create_task(&self, user: UserId, new: &CreateTask) -> Result<TaskChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        // Locks the head first, so that creates with one key run one at a time
+        // and versions follow commit order.
+        let version = next_task_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {TASK_COLUMNS}, t.owner_id FROM task_keys k
+             JOIN tasks t ON t.id = k.task_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = task(&row)?;
+            let owner: i64 = row.try_get("owner_id")?;
+            let audience = audience(&mut tx, &found, owner).await?;
+            // Nothing changed, so the version taken is given back.
+            return Ok(TaskChange {
+                task: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => {
+                if new.assignee.is_some() {
+                    return Err(StoreError::InvalidAssignee);
+                }
+                None
+            }
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                if let Some(assignee) = new.assignee {
+                    let member = sqlx::query(
+                        "SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2",
+                    )
+                    .bind(to_db(id))
+                    .bind(to_db(assignee.0))
+                    .fetch_optional(&mut *tx)
+                    .await?;
+                    if member.is_none() {
+                        return Err(StoreError::InvalidAssignee);
+                    }
+                }
+                Some(to_db(id))
+            }
+        };
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO tasks AS t (owner_id, household_id, title, note, due, assignee_id, done, version)
+             VALUES ($1, $2, $3, $4, $5, $6, false, $7) RETURNING {TASK_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&new.title)
+        .bind(&new.note)
+        .bind(&new.due)
+        .bind(new.assignee.map(|a| to_db(a.0)))
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = task(&row)?;
+        sqlx::query("INSERT INTO task_keys (user_id, key, task_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = audience(&mut tx, &created, me).await?;
+        tx.commit().await?;
+        Ok(TaskChange {
+            task: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    async fn set_task_done(&self, user: UserId, task_id: u64, done: bool) -> Result<TaskChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_task_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {TASK_COLUMNS}, t.owner_id FROM tasks t WHERE t.id = $2 AND {VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(task_id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchTask)?;
+        let mut found = task(&row)?;
+        let owner: i64 = row.try_get("owner_id")?;
+        let changed = found.done != done;
+        if changed {
+            sqlx::query("UPDATE tasks SET done = $2, version = $3 WHERE id = $1")
+                .bind(to_db(task_id))
+                .bind(done)
+                .bind(version)
+                .execute(&mut *tx)
+                .await?;
+            found.done = done;
+            found.version = from_db(version);
+        }
+        let audience = audience(&mut tx, &found, owner).await?;
+        // Without a change the transaction is dropped, which gives the version
+        // back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(TaskChange {
+            task: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {
+        let mut tx = self.pool.begin().await?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {TASK_COLUMNS} FROM tasks t WHERE t.version > $2 AND {VISIBLE_TO}
+             ORDER BY t.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .fetch_all(&mut *tx)
+        .await?;
+        let head: i64 = sqlx::query("SELECT head FROM task_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let tasks = rows
+            .iter()
+            .map(task)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(TasksResponse {
+            tasks,
+            head: from_db(head),
+        })
     }
 
     async fn insert_message(&self, message: NewMessage) -> Result<Inserted> {

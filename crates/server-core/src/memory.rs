@@ -5,11 +5,12 @@ use async_trait::async_trait;
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
+use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
     Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result, Store,
-    StoreError,
+    StoreError, TaskChange,
 };
 
 /// Keeps everything in memory: for development and tests. Data is lost when
@@ -36,6 +37,16 @@ struct State {
     /// Index `i` holds sequence number `i + 1`.
     messages: Vec<Message>,
     nonces: HashMap<(UserId, Uuid), usize>,
+    /// Every task, in the order they were created; the id is the index plus 1.
+    tasks: Vec<StoredTask>,
+    task_keys: HashMap<(UserId, Uuid), usize>,
+    /// Highest task version assigned.
+    task_head: u64,
+}
+
+struct StoredTask {
+    owner: UserId,
+    task: Task,
 }
 
 struct StoredInvite {
@@ -107,6 +118,28 @@ impl State {
         match invite.problem(now_ms) {
             Some(problem) => Err(problem.into()),
             None => Ok(index),
+        }
+    }
+
+    /// Whether `user` can see the task at this index.
+    fn can_see_task(&self, user: UserId, index: usize) -> bool {
+        let stored = &self.tasks[index];
+        match stored.task.space {
+            TaskSpace::Personal => stored.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    /// Everyone who can see the task at this index.
+    fn task_audience(&self, index: usize) -> Vec<UserId> {
+        let stored = &self.tasks[index];
+        match stored.task.space {
+            TaskSpace::Personal => vec![stored.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
         }
     }
 
@@ -610,6 +643,92 @@ impl Store for MemoryStore {
         invite.used_by = Some(user);
         invite.invite.used = true;
         state.as_seen_by(user, household)
+    }
+
+    async fn create_task(&self, user: UserId, new: &CreateTask) -> Result<TaskChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.task_keys.get(&(user, new.key)) {
+            let audience = state.task_audience(index);
+            let task = state.tasks[index].task.clone();
+            return Ok(TaskChange {
+                task,
+                audience,
+                changed: false,
+            });
+        }
+        match new.space {
+            TaskSpace::Personal => {
+                if new.assignee.is_some() {
+                    return Err(StoreError::InvalidAssignee);
+                }
+            }
+            TaskSpace::Household(id) => {
+                let (household, _) = state.membership(user, id)?;
+                if let Some(assignee) = new.assignee
+                    && !household.members.iter().any(|(m, _)| *m == assignee)
+                {
+                    return Err(StoreError::InvalidAssignee);
+                }
+            }
+        }
+        state.task_head += 1;
+        let task = Task {
+            id: state.tasks.len() as u64 + 1,
+            space: new.space,
+            title: new.title.clone(),
+            note: new.note.clone(),
+            due: new.due.clone(),
+            assignee: new.assignee,
+            done: false,
+            version: state.task_head,
+        };
+        let index = state.tasks.len();
+        state.tasks.push(StoredTask {
+            owner: user,
+            task: task.clone(),
+        });
+        state.task_keys.insert((user, new.key), index);
+        Ok(TaskChange {
+            task,
+            audience: state.task_audience(index),
+            changed: true,
+        })
+    }
+
+    async fn set_task_done(&self, user: UserId, task: u64, done: bool) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = usize::try_from(task)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| state.tasks.get(i).is_some() && state.can_see_task(user, i))
+            .ok_or(StoreError::NoSuchTask)?;
+        let changed = state.tasks[index].task.done != done;
+        if changed {
+            state.task_head += 1;
+            let version = state.task_head;
+            let stored = &mut state.tasks[index].task;
+            stored.done = done;
+            stored.version = version;
+        }
+        Ok(TaskChange {
+            task: state.tasks[index].task.clone(),
+            audience: state.task_audience(index),
+            changed,
+        })
+    }
+
+    async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {
+        let state = self.lock();
+        let mut tasks: Vec<Task> = (0..state.tasks.len())
+            .filter(|&i| state.can_see_task(user, i))
+            .map(|i| state.tasks[i].task.clone())
+            .filter(|t| t.version > since)
+            .collect();
+        tasks.sort_by_key(|t| t.version);
+        Ok(TasksResponse {
+            tasks,
+            head: state.task_head,
+        })
     }
 
     async fn channels(&self) -> Result<Vec<Channel>> {

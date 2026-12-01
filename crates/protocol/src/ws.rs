@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::task::Task;
 use crate::{ChannelId, ErrorCode, Message, User};
 
 /// Path of the WebSocket endpoint.
@@ -60,6 +61,11 @@ pub enum ServerMsg {
         code: ErrorCode,
         /// Set when the error answers a specific `Send`.
         nonce: Option<Uuid>,
+    },
+    /// A task changed. Sent to everyone who can see it, including the client
+    /// whose change it was.
+    TaskChanged {
+        task: Task,
     },
     Pong,
 }

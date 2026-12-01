@@ -138,6 +138,7 @@ impl Connection {
             head,
             replay,
             mut live,
+            tasks: mut task_events,
         } = subscription;
 
         self.send(&ServerMsg::Ready {
@@ -170,6 +171,19 @@ impl Connection {
                     }
                     // Skipping events would corrupt the client's history.
                     // Disconnecting makes it resume from where it is.
+                    Err(RecvError::Lagged(_)) => {
+                        return Err(Close(close_code::AGAIN, "too slow, reconnect"));
+                    }
+                    Err(RecvError::Closed) => {
+                        return Err(Close(close_code::AWAY, "server shutting down"));
+                    }
+                },
+                event = task_events.recv() => match event {
+                    Ok(event) if event.audience.contains(&user.id) => {
+                        self.send(&ServerMsg::TaskChanged { task: event.task.clone() }).await?;
+                    }
+                    Ok(_) => {}
+                    // The client asks for what it missed after it reconnects.
                     Err(RecvError::Lagged(_)) => {
                         return Err(Close(close_code::AGAIN, "too slow, reconnect"));
                     }
