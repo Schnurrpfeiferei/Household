@@ -368,3 +368,24 @@ join-decline = Ablehnen
 join-open-app = In der App öffnen
 join-joining = Beitritt läuft…
 join-unchecked = Die Einladung konnte nicht geprüft werden. Öffne den Link erneut, um es noch einmal zu versuchen.
+
+## Aufgaben
+tasks-someone = Jemand
+# $title ist der Titel der Aufgabe.
+tasks-complete = „{ $title }“ als erledigt markieren
+tasks-reopen = „{ $title }“ als nicht erledigt markieren
+tasks-sync-offline = Du bist offline. Änderungen werden auf diesem Gerät gespeichert.
+# $count ist eine ganze Zahl von Änderungen.
+tasks-sync-offline-waiting = { $count ->
+    [one] Du bist offline. { $count } Änderung wird gesendet, sobald du wieder online bist.
+   *[other] Du bist offline. { $count } Änderungen werden gesendet, sobald du wieder online bist.
+}
+tasks-sync-waiting = { $count ->
+    [one] { $count } Änderung wird gesendet …
+   *[other] { $count } Änderungen werden gesendet …
+}
+error-task-refused = Der Server hat eine Änderung an einer Aufgabe nicht angenommen, sie wurde verworfen. { $reason }
+error-task-title = Eine Aufgabe braucht einen Titel mit 1 bis 200 Zeichen.
+error-task-note = Eine Notiz darf bis zu 2000 Zeichen haben.
+error-task-due = Der Fälligkeitstag ist kein Datum.
+error-task-assignee = Nur ein Mitglied des Haushalts kann eine Aufgabe bekommen, und eine persönliche Aufgabe hat niemanden, dem sie zugewiesen werden kann.

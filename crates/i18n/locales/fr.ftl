@@ -368,3 +368,24 @@ join-decline = Refuser
 join-open-app = Ouvrir dans l’application
 join-joining = Adhésion en cours…
 join-unchecked = L’invitation n’a pas pu être vérifiée. Rouvrez le lien pour réessayer.
+
+## Tâches
+tasks-someone = Quelqu’un
+# $title est le titre de la tâche.
+tasks-complete = Marquer « { $title } » comme faite
+tasks-reopen = Marquer « { $title } » comme non faite
+tasks-sync-offline = Vous êtes hors ligne. Les modifications sont enregistrées sur cet appareil.
+# $count est un nombre entier de modifications.
+tasks-sync-offline-waiting = { $count ->
+    [one] Vous êtes hors ligne. { $count } modification sera envoyée au retour de la connexion.
+   *[other] Vous êtes hors ligne. { $count } modifications seront envoyées au retour de la connexion.
+}
+tasks-sync-waiting = { $count ->
+    [one] Envoi de { $count } modification…
+   *[other] Envoi de { $count } modifications…
+}
+error-task-refused = Le serveur n’a pas accepté une modification d’une tâche, elle a été abandonnée. { $reason }
+error-task-title = Une tâche a besoin d’un titre de 1 à 200 caractères.
+error-task-note = Une note peut avoir jusqu’à 2000 caractères.
+error-task-due = L’échéance n’est pas une date.
+error-task-assignee = Seul un membre du foyer peut recevoir une tâche, et une tâche personnelle n’a personne à qui l’attribuer.

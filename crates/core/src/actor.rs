@@ -20,6 +20,7 @@ use protocol::rest::{
     CreatedInvite, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse, RegisterRequest,
     RegistrationMode, ServerSettings,
 };
+use protocol::task::{Task, TasksResponse};
 use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, ServerMsg, Uuid, ws};
 use serde::de::DeserializeOwned;
 
@@ -30,12 +31,14 @@ use crate::navigation::Navigation;
 use crate::notice::{Notice, Reason};
 use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
+use crate::tasks::{Entered as TaskEntered, Tasks};
 use crate::view::{
     Appearance, ConnectionState, Destination, OnboardingStep, RegionSetting, ViewModel,
 };
 use crate::{Config, Deps, Event, Observer, backoff};
 
 mod households;
+mod tasks;
 
 const TOKEN_KEY: &str = "session_token";
 const EMAIL_KEY: &str = "last_email";
@@ -141,6 +144,14 @@ pub(crate) enum Msg {
         file: Option<Vec<u8>>,
         result: Result<Profile, Failure>,
     },
+    TaskSent {
+        session: u64,
+        result: Result<Task, Failure>,
+    },
+    TasksFetched {
+        session: u64,
+        result: Result<TasksResponse, Failure>,
+    },
     Channels {
         session: u64,
         result: Result<ChannelsResponse, Failure>,
@@ -164,6 +175,7 @@ pub(crate) struct Actor {
     observers: Vec<Arc<dyn Observer>>,
 
     chat: Chat,
+    tasks: Tasks,
     token: Option<String>,
     status: ConnectionState,
     error: Option<Notice>,
@@ -215,6 +227,7 @@ impl Actor {
             published: ViewModel::default(),
             observers: Vec::new(),
             chat: Chat::default(),
+            tasks: Tasks::default(),
             token: None,
             status: ConnectionState::LoggedOut,
             error: None,
@@ -330,6 +343,12 @@ impl Actor {
                 file,
                 result,
             } if session == self.session => self.picture_saved(file, result).await,
+            Msg::TaskSent { session, result } if session == self.session => {
+                self.task_sent(result).await;
+            }
+            Msg::TasksFetched { session, result } if session == self.session => {
+                self.tasks_fetched(result).await;
+            }
             Msg::Channels { session, result } if session == self.session => {
                 self.channels_loaded(result).await;
             }
@@ -388,6 +407,7 @@ impl Actor {
             changing_password: self.changing_password,
             ..ViewModel::default()
         };
+        vm.tasks = self.token.is_some().then(|| self.tasks_view(&texts));
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
@@ -459,6 +479,7 @@ impl Actor {
                     self.status = ConnectionState::Connecting;
                     self.connect(Duration::ZERO);
                 }
+                self.sync_tasks();
             }
             Event::Background => {
                 self.background = true;
@@ -500,6 +521,21 @@ impl Actor {
             Event::CreateInvite { valid_days } => self.create_invite(valid_days),
             Event::CancelInvite { id } => self.cancel_invite(id),
             Event::DismissInviteLink => self.admin.invites.new_link = None,
+            Event::AddTask {
+                title,
+                note,
+                due,
+                assignee,
+            } => {
+                let entered = TaskEntered {
+                    title,
+                    note,
+                    due,
+                    assignee,
+                };
+                self.add_task(entered).await;
+            }
+            Event::SetTaskDone { id, done } => self.set_task_done(&id, done).await,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,
             Event::SetDeviceRegion {
@@ -759,6 +795,7 @@ impl Actor {
             self.preferred_channel = id.parse().ok().map(ChannelId);
         }
         self.restore_households().await;
+        self.load_tasks().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
@@ -1149,6 +1186,7 @@ impl Actor {
             self.call(request, |_: Result<(), Failure>| Msg::SignedOut);
         }
         self.forget_households().await;
+        self.forget_tasks().await;
         self.sign_out(None).await;
     }
 
@@ -1195,6 +1233,7 @@ impl Actor {
                 }
                 // Whatever link was open has done its part.
                 self.navigation.joining = None;
+                self.tasks_for(response.user.id);
                 self.chat.me = Some(response.user);
                 self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
@@ -1262,6 +1301,10 @@ impl Actor {
         }
         self.drop_connection();
         self.token = None;
+        // What is kept on the device stays, for the same person signing in
+        // again; replies to requests still on their way are dropped.
+        self.tasks.sending = false;
+        self.tasks.fetching = false;
         // Keep counting epochs so no old history reply can ever match.
         let epoch = self.chat.epoch + 1;
         self.chat = Chat {
@@ -1687,6 +1730,7 @@ impl Actor {
     }
 
     fn tick(&mut self) {
+        self.sync_tasks();
         if !self.may_connect() || self.background {
             return;
         }
@@ -1729,6 +1773,8 @@ impl Actor {
                 self.attempt = 0;
                 self.status = ConnectionState::Online;
                 self.error = None;
+                self.tasks_for(user.id);
+                self.tasks.fetch_due = true;
                 self.chat.ready(user, seq, resumed);
                 // It may have changed on another device.
                 self.profile.stale = true;
@@ -1744,7 +1790,9 @@ impl Actor {
                     self.transmit(nonce);
                 }
                 self.ensure_data();
+                self.sync_tasks();
             }
+            ServerMsg::TaskChanged { task } => self.task_changed(task).await,
             ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
             ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
             ServerMsg::Error { code, nonce } => self.server_error(code, nonce).await,

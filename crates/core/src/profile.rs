@@ -136,7 +136,7 @@ impl Device {
         Some(texts.date_time(date, hour, minute))
     }
 
-    fn today(&self, now_ms: u64) -> Option<Date> {
+    pub(crate) fn today(&self, now_ms: u64) -> Option<Date> {
         let now = Timestamp::from_millisecond(i64::try_from(now_ms).ok()?).ok()?;
         let offset = Offset::from_seconds(self.utc_offset_minutes.checked_mul(60)?).ok()?;
         Some(offset.to_datetime(now).date())

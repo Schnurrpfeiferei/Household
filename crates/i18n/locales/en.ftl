@@ -382,3 +382,24 @@ join-decline = Decline
 join-open-app = Open in the app
 join-joining = Joining…
 join-unchecked = The invite could not be checked. Open the link again to retry.
+
+## To-do tasks
+tasks-someone = Someone
+# $title is the task's title.
+tasks-complete = Mark “{ $title }” as done
+tasks-reopen = Mark “{ $title }” as not done
+tasks-sync-offline = You are offline. Changes are saved on this device.
+# $count is a whole number of changes.
+tasks-sync-offline-waiting = { $count ->
+    [one] You are offline. { $count } change will be sent when you are back online.
+   *[other] You are offline. { $count } changes will be sent when you are back online.
+}
+tasks-sync-waiting = { $count ->
+    [one] Sending { $count } change…
+   *[other] Sending { $count } changes…
+}
+error-task-refused = The server did not accept a change to a task, so it was dropped. { $reason }
+error-task-title = A task needs a title of 1 to 200 characters.
+error-task-note = A note can have up to 2000 characters.
+error-task-due = The due day is not a date.
+error-task-assignee = Only a member of the household can be given a task, and a personal task has no one to give it to.

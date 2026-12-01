@@ -44,6 +44,10 @@ pub(crate) enum Notice {
     SaveProfile(Reason),
     ProfileSaved,
     SessionExpired,
+    /// A change to a task that the server refused, so that it was dropped.
+    TaskRefused(Reason),
+    /// A task that was not made, and why.
+    TaskNotMade(ErrorCode),
     PasswordChanged,
     /// A change of password that was refused.
     PasswordRefused,
@@ -83,6 +87,13 @@ impl Notice {
             Self::SaveProfile(reason) => with_reason("error-save-profile", reason),
             Self::ProfileSaved => texts.get("info-profile-saved"),
             Self::SessionExpired => texts.get("error-session-expired"),
+            Self::TaskRefused(reason) => with_reason("error-task-refused", reason),
+            Self::TaskNotMade(code) => texts.get(match code {
+                ErrorCode::NoteTooLong => "error-task-note",
+                ErrorCode::InvalidDueDay => "error-task-due",
+                ErrorCode::InvalidAssignee => "error-task-assignee",
+                _ => "error-task-title",
+            }),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),
             Self::MessageLimit(max) => texts.format("error-message-limit", &[("max", max.into())]),
@@ -131,6 +142,9 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InvalidEmail => "error-invalid-email",
         ErrorCode::WeakPassword => "error-weak-password",
         ErrorCode::InvalidSetting => "error-bad-request",
+        ErrorCode::InvalidAssignee => "error-task-assignee",
+        ErrorCode::InvalidDueDay => "error-task-due",
+        ErrorCode::NoteTooLong => "error-task-note",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

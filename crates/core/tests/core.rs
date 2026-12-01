@@ -852,6 +852,12 @@ fn json_shape_matches_the_web_types() {
             "onboarding": null,
             "profile": profile,
             "status": "Online",
+            "tasks": {
+                "home": [],
+                "today": [],
+                "assignees": [],
+                "sync": {"offline": false, "waiting": 0, "text": ""},
+            },
             "me": {"id": 1, "name": "ada"},
             "last_email": "ada@example.org",
             "channels": [
@@ -1473,4 +1479,279 @@ fn nobody_else_asks_for_invites() {
             .iter()
             .any(|r| r.url.contains("/api/admin/invites"))
     );
+}
+
+// ---- tasks ------------------------------------------------------------------
+
+use protocol::task::{Task, TaskSpace};
+
+fn add(h: &mut Harness, title: &str) {
+    h.dispatch(Event::AddTask {
+        title: title.into(),
+        note: None,
+        due: None,
+        assignee: None,
+    });
+}
+
+fn titles(rows: &[app_core::TaskRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.title.as_str()).collect()
+}
+
+fn task(id: u64, title: &str, due: Option<&str>, version: u64) -> Task {
+    Task {
+        id,
+        space: TaskSpace::Personal,
+        title: title.into(),
+        note: None,
+        due: due.map(str::to_owned),
+        assignee: None,
+        done: false,
+        version,
+    }
+}
+
+#[test]
+fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add(&mut h, "  Buy milk ");
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(titles(&tasks.home), ["Buy milk"]);
+    assert!(tasks.sync.offline && tasks.sync.waiting == 1 && tasks.home[0].waiting);
+    h.dispatch(Event::SetTaskDone {
+        id: tasks.home[0].id.clone(),
+        done: true,
+    });
+    let tasks = h.view().tasks.unwrap();
+    assert!(tasks.home[0].done && tasks.sync.waiting == 2);
+    drop(h);
+
+    // The app starts again, still without a network: the task is there.
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    let tasks = h.view().tasks.unwrap();
+    assert!(tasks.home[0].done && tasks.sync.waiting == 2);
+
+    // Back online: both changes go to the server in order, as one task.
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.tasks.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 1);
+    assert!(stored[0].done && stored[0].title == "Buy milk");
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(tasks.sync.waiting, 0);
+    assert!(tasks.home.iter().all(|row| !row.waiting));
+    assert_eq!(tasks.home.len(), 1, "one row, not a local and a server one");
+}
+
+#[test]
+fn a_lost_reply_followed_by_a_retry_leaves_one_task() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    *h.http.lose_replies.lock().unwrap() = true;
+    add(&mut h, "Pay rent");
+    assert_eq!(h.http.tasks.lock().unwrap().list.len(), 1, "it arrived");
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 1, "but nobody knows");
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(h.http.tasks.lock().unwrap().list.len(), 1);
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!((tasks.sync.waiting, tasks.home.len()), (0, 1));
+}
+
+#[test]
+fn a_change_the_server_refuses_for_good_is_dropped_and_reported() {
+    let mut h = Harness::new();
+    h.http
+        .tasks
+        .lock()
+        .unwrap()
+        .put("Old", TaskSpace::Personal, None);
+    let server = h.online(0);
+    h.settle();
+    let row = h.view().tasks.unwrap().home[0].clone();
+    // Someone else's change removed it from the server's side.
+    h.http.tasks.lock().unwrap().list.clear();
+    h.dispatch(Event::SetTaskDone {
+        id: row.id,
+        done: true,
+    });
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+    assert!(h.view().error.is_some());
+    drop(server);
+}
+
+#[test]
+fn a_change_made_elsewhere_arrives_live_and_after_reconnecting() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    h.server_send(
+        &server,
+        ServerMsg::TaskChanged {
+            task: task(5, "Live", None, 3),
+        },
+    );
+    assert_eq!(titles(&h.view().tasks.unwrap().home), ["Live"]);
+    // An older version of the same task changes nothing.
+    h.server_send(
+        &server,
+        ServerMsg::TaskChanged {
+            task: Task {
+                done: true,
+                ..task(5, "Stale", None, 2)
+            },
+        },
+    );
+    assert_eq!(titles(&h.view().tasks.unwrap().home), ["Live"]);
+
+    // While disconnected a task is added on another device.
+    server.close();
+    h.settle();
+    h.http
+        .tasks
+        .lock()
+        .unwrap()
+        .put("Missed", TaskSpace::Personal, None);
+    h.advance(Duration::from_secs(2));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: true,
+            is_admin: true,
+        },
+    );
+    assert!(titles(&h.view().tasks.unwrap().home).contains(&"Missed"));
+}
+
+#[test]
+fn open_tasks_come_first_by_due_day_and_overdue_ones_are_marked() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    // The fake clock stands at 1 January 1970.
+    for (id, title, due, done) in [
+        (1, "no day", None, false),
+        (2, "tomorrow", Some("1970-01-02"), false),
+        (3, "late", Some("1969-12-30"), false),
+        (4, "today", Some("1970-01-01"), false),
+        (5, "finished", Some("1969-12-01"), true),
+    ] {
+        let task = Task {
+            done,
+            ..task(id, title, due, id)
+        };
+        h.server_send(&server, ServerMsg::TaskChanged { task });
+    }
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(
+        titles(&tasks.home),
+        ["late", "today", "tomorrow", "no day", "finished"]
+    );
+    let overdue: Vec<bool> = tasks.home.iter().map(|r| r.overdue).collect();
+    assert_eq!(
+        overdue,
+        [true, false, false, false, false],
+        "done is not overdue"
+    );
+    // Today has what is due today or earlier, and not what is done.
+    assert_eq!(titles(&tasks.today), ["late", "today"]);
+}
+
+#[test]
+fn ticking_a_task_on_today_changes_it_everywhere() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let late = h
+        .http
+        .tasks
+        .lock()
+        .unwrap()
+        .put("late", TaskSpace::Personal, Some("1969-12-30"));
+    h.server_send(&server, ServerMsg::TaskChanged { task: late });
+    let id = h.view().tasks.unwrap().today[0].id.clone();
+    h.dispatch(Event::SetTaskDone { id, done: true });
+    let tasks = h.view().tasks.unwrap();
+    assert!(tasks.today.is_empty() && tasks.home[0].done);
+    assert!(h.http.tasks.lock().unwrap().list[0].done);
+    assert_eq!(tasks.sync.waiting, 0);
+}
+
+#[test]
+fn only_household_members_can_be_given_a_task() {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Member));
+    let _server = h.online(0);
+    let assign = |h: &mut Harness, who: u64| {
+        h.dispatch(Event::AddTask {
+            title: "Cook".into(),
+            note: None,
+            due: None,
+            assignee: Some(UserId(who)),
+        });
+    };
+    // Personal tasks have no assignee.
+    assign(&mut h, 2);
+    assert!(h.view().error.is_some());
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+
+    h.dispatch(Event::SelectSpace { household: Some(7) });
+    assert_eq!(h.view().tasks.unwrap().assignees.len(), 2);
+    assign(&mut h, 9);
+    assert!(h.view().error.is_some());
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+    assign(&mut h, 2);
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(tasks.home[0].assignee.as_deref(), Some("@bo"));
+    assert_eq!(
+        h.http.tasks.lock().unwrap().list[0].assignee,
+        Some(UserId(2))
+    );
+}
+
+#[test]
+fn bad_input_makes_no_task() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for (title, due) in [
+        ("", None),
+        ("   ", None),
+        ("x", Some("soon")),
+        ("x", Some("2026-02-30")),
+    ] {
+        h.dispatch(Event::AddTask {
+            title: title.into(),
+            note: None,
+            due: due.map(str::to_owned),
+            assignee: None,
+        });
+        assert!(h.view().error.is_some(), "{title:?} {due:?}");
+        assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+        h.dispatch(Event::DismissError);
+    }
 }

@@ -1097,18 +1097,21 @@ impl Store for PostgresStore {
 
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {
         let mut tx = self.pool.begin().await?;
-        let rows = sqlx::query(AssertSqlSafe(format!(
-            "SELECT {TASK_COLUMNS} FROM tasks t WHERE t.version > $2 AND {VISIBLE_TO}
-             ORDER BY t.version"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(since))
-        .fetch_all(&mut *tx)
-        .await?;
+        // The head first, and only versions up to it: a change that commits
+        // between the two reads is then neither missed nor skipped past.
         let head: i64 = sqlx::query("SELECT head FROM task_head WHERE id = 1")
             .fetch_one(&mut *tx)
             .await?
             .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {TASK_COLUMNS} FROM tasks t
+             WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
         let tasks = rows
             .iter()
             .map(task)

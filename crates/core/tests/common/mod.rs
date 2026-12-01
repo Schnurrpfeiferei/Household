@@ -23,6 +23,7 @@ use protocol::rest::{
     ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
     RegistrationMode, ServerSettings,
 };
+use protocol::task::{CreateTask, SetTaskDone, Task, TaskSpace, TasksResponse};
 use protocol::{
     Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
 };
@@ -113,6 +114,38 @@ pub struct FakeHttp {
     pub households: Mutex<Vec<Household>>,
     /// The members of whichever household is read.
     pub members: Mutex<Vec<Member>>,
+    /// The server's tasks, and what it knows about create keys.
+    pub tasks: Mutex<FakeTasks>,
+    /// Every request fails to reach the server while set.
+    pub unreachable: Mutex<bool>,
+    /// The server takes requests, but the replies are lost while set.
+    pub lose_replies: Mutex<bool>,
+}
+
+#[derive(Default)]
+pub struct FakeTasks {
+    pub list: Vec<Task>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeTasks {
+    /// A change made by someone else.
+    pub fn put(&mut self, title: &str, space: TaskSpace, due: Option<&str>) -> Task {
+        self.head += 1;
+        let task = Task {
+            id: self.list.len() as u64 + 100,
+            space,
+            title: title.into(),
+            note: None,
+            due: due.map(str::to_owned),
+            assignee: None,
+            done: false,
+            version: self.head,
+        };
+        self.list.push(task.clone());
+        task
+    }
 }
 
 pub fn household(id: u64, name: &str, role: Role) -> Household {
@@ -157,6 +190,9 @@ impl Default for FakeHttp {
             profile: Mutex::new(complete_profile()),
             households: Mutex::default(),
             members: Mutex::default(),
+            tasks: Mutex::default(),
+            unreachable: Mutex::default(),
+            lose_replies: Mutex::default(),
         }
     }
 }
@@ -291,6 +327,8 @@ impl FakeHttp {
                     invites: Vec::new(),
                 })
             }
+        } else if path.starts_with("/api/tasks") {
+            return self.tasks_reply(request, path);
         } else if path == "/api/channels" {
             serde_json::to_string(&ChannelsResponse {
                 channels: vec![
@@ -310,6 +348,81 @@ impl FakeHttp {
         HttpResponse {
             status: 200,
             body: body.unwrap(),
+        }
+    }
+
+    /// The task endpoints, as the server answers them.
+    fn tasks_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut tasks = self.tasks.lock().unwrap();
+        let ok = |task: &Task| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(task).unwrap(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        match request.method {
+            Method::Post => {
+                let new: CreateTask = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = tasks.keys.iter().find(|(key, _)| *key == new.key) {
+                    let found = tasks.list.iter().find(|t| t.id == *id).unwrap();
+                    return ok(found);
+                }
+                if new.title.trim().is_empty() {
+                    return HttpResponse {
+                        status: 400,
+                        body: r#"{"code":"invalid_name","message":""}"#.into(),
+                    };
+                }
+                tasks.head += 1;
+                let task = Task {
+                    id: tasks.list.len() as u64 + 100,
+                    space: new.space,
+                    title: new.title,
+                    note: new.note,
+                    due: new.due,
+                    assignee: new.assignee,
+                    done: false,
+                    version: tasks.head,
+                };
+                tasks.list.push(task.clone());
+                tasks.keys.push((new.key, task.id));
+                ok(&task)
+            }
+            Method::Put => {
+                let id: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
+                let set: SetTaskDone = serde_json::from_str(body).unwrap();
+                tasks.head += 1;
+                let head = tasks.head;
+                match tasks.list.iter_mut().find(|t| t.id == id) {
+                    Some(task) => {
+                        task.done = set.done;
+                        task.version = head;
+                        ok(&task.clone())
+                    }
+                    None => HttpResponse {
+                        status: 404,
+                        body: r#"{"code":"not_found","message":""}"#.into(),
+                    },
+                }
+            }
+            _ => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                let list: Vec<Task> = tasks
+                    .list
+                    .iter()
+                    .filter(|t| t.version > since)
+                    .cloned()
+                    .collect();
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&TasksResponse {
+                        tasks: list,
+                        head: tasks.head,
+                    })
+                    .unwrap(),
+                }
+            }
         }
     }
 
@@ -345,9 +458,19 @@ impl FakeHttp {
 
 impl Http for FakeHttp {
     fn send(&self, request: HttpRequest) -> BoxFuture<'static, Result<HttpResponse>> {
+        if *self.unreachable.lock().unwrap() {
+            return Box::pin(async { Err(PlatformError::Network("unreachable".into())) });
+        }
         let response = self.reply(&request);
         self.requests.lock().unwrap().push(request);
-        Box::pin(async move { Ok(response) })
+        let lost = *self.lose_replies.lock().unwrap();
+        Box::pin(async move {
+            if lost {
+                Err(PlatformError::Network("reply lost".into()))
+            } else {
+                Ok(response)
+            }
+        })
     }
 }
 

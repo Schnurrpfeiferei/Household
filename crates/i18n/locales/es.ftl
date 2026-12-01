@@ -368,3 +368,24 @@ join-decline = Rechazar
 join-open-app = Abrir en la aplicación
 join-joining = Uniéndote…
 join-unchecked = No se pudo comprobar la invitación. Abre el enlace de nuevo para reintentarlo.
+
+## Tareas
+tasks-someone = Alguien
+# $title es el título de la tarea.
+tasks-complete = Marcar «{ $title }» como hecha
+tasks-reopen = Marcar «{ $title }» como no hecha
+tasks-sync-offline = Estás sin conexión. Los cambios se guardan en este dispositivo.
+# $count es un número entero de cambios.
+tasks-sync-offline-waiting = { $count ->
+    [one] Estás sin conexión. { $count } cambio se enviará cuando vuelvas a tener conexión.
+   *[other] Estás sin conexión. { $count } cambios se enviarán cuando vuelvas a tener conexión.
+}
+tasks-sync-waiting = { $count ->
+    [one] Enviando { $count } cambio…
+   *[other] Enviando { $count } cambios…
+}
+error-task-refused = El servidor no aceptó un cambio en una tarea, así que se descartó. { $reason }
+error-task-title = Una tarea necesita un título de 1 a 200 caracteres.
+error-task-note = Una nota puede tener hasta 2000 caracteres.
+error-task-due = El día de vencimiento no es una fecha.
+error-task-assignee = Solo un miembro del hogar puede recibir una tarea, y una tarea personal no tiene a quién asignarse.

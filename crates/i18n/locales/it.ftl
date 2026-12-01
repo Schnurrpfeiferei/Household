@@ -368,3 +368,24 @@ join-decline = Rifiuta
 join-open-app = Apri nell’app
 join-joining = Ingresso in corso…
 join-unchecked = Non è stato possibile controllare l’invito. Apri di nuovo il link per riprovare.
+
+## Attività
+tasks-someone = Qualcuno
+# $title è il titolo dell’attività.
+tasks-complete = Segna «{ $title }» come fatta
+tasks-reopen = Segna «{ $title }» come non fatta
+tasks-sync-offline = Sei offline. Le modifiche vengono salvate su questo dispositivo.
+# $count è un numero intero di modifiche.
+tasks-sync-offline-waiting = { $count ->
+    [one] Sei offline. { $count } modifica verrà inviata quando tornerai online.
+   *[other] Sei offline. { $count } modifiche verranno inviate quando tornerai online.
+}
+tasks-sync-waiting = { $count ->
+    [one] Invio di { $count } modifica…
+   *[other] Invio di { $count } modifiche…
+}
+error-task-refused = Il server non ha accettato una modifica a un’attività, che è stata scartata. { $reason }
+error-task-title = Un’attività ha bisogno di un titolo da 1 a 200 caratteri.
+error-task-note = Una nota può avere fino a 2000 caratteri.
+error-task-due = Il giorno di scadenza non è una data.
+error-task-assignee = Solo un membro della famiglia può ricevere un’attività, e un’attività personale non ha nessuno a cui assegnarla.
