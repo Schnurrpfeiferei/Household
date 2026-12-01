@@ -159,10 +159,15 @@ impl HouseholdView {
             field("tasks-field-title"),
             field("tasks-field-note"),
             field("tasks-field-due"),
+            [
+                field("tasks-field-title"),
+                field("tasks-field-note"),
+                field("routine-field-every"),
+            ],
         );
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
-        let task_subscriptions =
+        let mut task_subscriptions: Vec<Subscription> =
             task_forms
                 .fields()
                 .map(|input| {
@@ -173,6 +178,15 @@ impl HouseholdView {
                     })
                 })
                 .into();
+        task_subscriptions.extend(task_forms.routine_fields().map(|input| {
+            cx.subscribe_in(
+                input,
+                window,
+                |this: &mut Self, _, event, window, cx| match event {
+                    InputEvent::Submitted => this.submit_routine(window, cx),
+                },
+            )
+        }));
         let field_subscriptions = fields
             .all()
             .map(|field| {
@@ -281,6 +295,9 @@ impl HouseholdView {
             (&self.task_forms.title, "tasks-field-title"),
             (&self.task_forms.note, "tasks-field-note"),
             (&self.task_forms.due, "tasks-field-due"),
+            (&self.task_forms.routine_title, "tasks-field-title"),
+            (&self.task_forms.routine_note, "tasks-field-note"),
+            (&self.task_forms.routine_every, "routine-field-every"),
         ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }

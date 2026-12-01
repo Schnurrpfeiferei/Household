@@ -181,6 +181,30 @@ export interface TaskRow {
   toggle_label: string;
 }
 
+export type RepeatKind = "chore" | "maintenance" | "plant" | "pet";
+
+export interface RoutineRow {
+  id: string;
+  title: string;
+  note: string | null;
+  kind: RepeatKind;
+  kind_label: string;
+  every_days: number;
+  every_text: string;
+  due: string | null;
+  due_now: boolean;
+  late_days: number;
+  status_text: string;
+  checked_text: string;
+  can_undo: boolean;
+  waiting: boolean;
+  space: string;
+  check_label: string;
+  undo_label: string;
+  edit_label: string;
+  delete_label: string;
+}
+
 export interface AssigneeChoice {
   id: number;
   name: string;
@@ -195,6 +219,9 @@ export interface SyncView {
 export interface TasksView {
   home: TaskRow[];
   today: TaskRow[];
+  routines: RoutineRow[];
+  routines_today: RoutineRow[];
+  routine_filter: RepeatKind | null;
   assignees: AssigneeChoice[];
   sync: SyncView;
 }
@@ -250,6 +277,12 @@ export type Event =
   | { type: "navigate"; to: Destination }
   | { type: "add_task"; title: string; note: string | null; due: string | null; assignee: number | null }
   | { type: "set_task_done"; id: string; done: boolean }
+  | { type: "add_routine"; title: string; note: string | null; kind: RepeatKind; every_days: number }
+  | { type: "check_routine"; id: string }
+  | { type: "uncheck_routine"; id: string }
+  | { type: "update_routine"; id: string; title: string; note: string | null; kind: RepeatKind; every_days: number }
+  | { type: "delete_task"; id: string }
+  | { type: "set_routine_filter"; kind: RepeatKind | null }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

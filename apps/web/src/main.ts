@@ -112,7 +112,7 @@ async function main() {
     drawProfile(vm, () => app.picture());
     drawWizard(vm);
     drawSpaces(vm);
-    drawTasks(vm);
+    drawTasks(vm, send);
     drawJoin(vm.join);
     for (const line of [ui.awaitingError, ui.wizardError, ui.joinError]) {
       if (line.textContent !== (vm.error ?? "")) line.textContent = vm.error ?? "";

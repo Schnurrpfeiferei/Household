@@ -407,3 +407,57 @@ tasks-empty-home-title = Ancora nessuna attività qui
 tasks-empty-home-note = Aggiungi la prima qui sopra. Funziona anche senza connessione.
 tasks-empty-today-title = Niente in scadenza oggi
 tasks-empty-today-note = Qui compaiono le attività aperte in scadenza oggi o prima, di tutti i tuoi spazi.
+
+## Attività ricorrenti
+routine-kind-chore = Faccenda
+routine-kind-maintenance = Manutenzione
+routine-kind-plant = Pianta
+routine-kind-pet = Animale
+routine-filter-all = Tutte
+routine-filter-chore = Faccende
+routine-filter-maintenance = Manutenzione
+routine-filter-plant = Piante
+routine-filter-pet = Animali
+routine-section-todo = Da fare
+routine-section-later = Più tardi
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Ogni giorno
+   *[other] Ogni { $count } giorni
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } giorno di ritardo
+   *[other] { $count } giorni di ritardo
+}
+routine-due-today = Da fare oggi
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] Da fare domani
+   *[other] Da fare tra { $count } giorni
+}
+# $date is a day, written for the locale.
+routine-checked = Ultima volta: { $date }
+routine-never = Mai completata
+# $title is the task's title.
+routine-check = Fatto: { $title }
+routine-undo = Annulla: { $title }
+routine-edit = Modifica: { $title }
+routine-delete = Elimina: { $title }
+routine-check-button = Fatto
+routine-undo-button = Annulla
+routine-edit-button = Modifica
+routine-delete-button = Elimina
+routine-save = Salva
+routine-cancel = Annulla
+routine-add-heading = Nuova attività ricorrente
+routine-edit-heading = Modifica attività ricorrente
+routine-field-kind = Tipo
+routine-field-every = Ripeti ogni (giorni)
+routine-every-hint = Un numero intero da 1 a 365
+routine-add = Aggiungi attività ricorrente
+routine-empty-todo-title = Niente da fare
+routine-empty-todo-note = Per ora qui è tutto a posto.
+routine-empty-later-title = Niente per dopo
+routine-empty-later-note = Le attività completate aspettano qui finché non tornano in scadenza.
+error-task-interval = Un’attività ricorrente si ripete ogni 1–365 giorni.

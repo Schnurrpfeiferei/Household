@@ -36,6 +36,7 @@ use crate::view::{
     Appearance, ConnectionState, Destination, OnboardingStep, RegionSetting, ViewModel,
 };
 use crate::{Config, Deps, Event, Observer, backoff};
+use protocol::task::NewRepeat;
 
 mod households;
 mod tasks;
@@ -532,9 +533,39 @@ impl Actor {
                     note,
                     due,
                     assignee,
+                    repeat: None,
                 };
                 self.add_task(entered).await;
             }
+            Event::AddRoutine {
+                title,
+                note,
+                kind,
+                every_days,
+            } => {
+                let entered = TaskEntered {
+                    title,
+                    note,
+                    due: None,
+                    assignee: None,
+                    repeat: Some(NewRepeat { kind, every_days }),
+                };
+                self.add_task(entered).await;
+            }
+            Event::CheckRoutine { id } => self.check_routine(&id, true).await,
+            Event::UncheckRoutine { id } => self.check_routine(&id, false).await,
+            Event::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind,
+                every_days,
+            } => {
+                self.update_routine(&id, &title, note, NewRepeat { kind, every_days })
+                    .await;
+            }
+            Event::DeleteTask { id } => self.delete_task(&id).await,
+            Event::SetRoutineFilter { kind } => self.tasks.filter = kind,
             Event::SetTaskDone { id, done } => self.set_task_done(&id, done).await,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,

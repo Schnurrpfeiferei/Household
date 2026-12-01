@@ -292,6 +292,7 @@
         </section>
 
         <section data-screen="today" hidden>
+          <ul class="card stack" id="routines-today-list" aria-labelledby="heading"></ul>
           <ul class="card stack" id="today-list" aria-labelledby="heading"></ul>
           <div class="card flat stack" id="today-empty">
             <p class="text-item" data-i18n="tasks-empty-today-title"></p>
@@ -335,6 +336,44 @@
           <div class="card flat stack" id="home-empty">
             <p class="text-item" data-i18n="tasks-empty-home-title"></p>
             <p class="text-note" data-i18n="tasks-empty-home-note"></p>
+          </div>
+
+          <form id="routine-form" class="card stack" novalidate>
+            <h2 class="text-label" id="routine-form-heading" data-i18n="routine-add-heading"></h2>
+            <div class="field">
+              <label class="text-label" for="routine-title" data-i18n="tasks-field-title"></label>
+              <input id="routine-title" maxlength="200" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label class="text-label" for="routine-note" data-i18n-optional="tasks-field-note"></label>
+              <input id="routine-note" maxlength="2000" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="text-label" for="routine-kind" data-i18n="routine-field-kind"></label>
+              <select id="routine-kind"></select>
+            </div>
+            <div class="field">
+              <label class="text-label" for="routine-every" data-i18n="routine-field-every"></label>
+              <input id="routine-every" type="number" inputmode="numeric" min="1" max="365" step="1" value="7" required aria-describedby="routine-every-hint" />
+              <span class="text-meta" id="routine-every-hint" data-i18n="routine-every-hint"></span>
+            </div>
+            <div class="actions-row">
+              <button type="submit" class="btn" id="routine-submit" data-i18n="routine-add"></button>
+              <button type="button" class="btn outline" id="routine-cancel" data-i18n="routine-cancel" hidden></button>
+            </div>
+          </form>
+          <div class="chips" id="routine-filter" role="group" data-i18n-label="routine-field-kind"></div>
+          <h2 class="text-label" data-i18n="routine-section-todo"></h2>
+          <ul class="card stack" id="routine-todo-list"></ul>
+          <div class="card flat stack" id="routine-todo-empty">
+            <p class="text-item" data-i18n="routine-empty-todo-title"></p>
+            <p class="text-note" data-i18n="routine-empty-todo-note"></p>
+          </div>
+          <h2 class="text-label" data-i18n="routine-section-later"></h2>
+          <ul class="card stack" id="routine-later-list"></ul>
+          <div class="card flat stack" id="routine-later-empty">
+            <p class="text-item" data-i18n="routine-empty-later-title"></p>
+            <p class="text-note" data-i18n="routine-empty-later-note"></p>
           </div>
         </section>
 

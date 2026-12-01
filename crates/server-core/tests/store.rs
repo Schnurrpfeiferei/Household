@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use protocol::household::{Household, Role};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
-use protocol::task::{CreateTask, TaskSpace};
+use protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
 use protocol::{ChannelId, ErrorCode, Uuid};
 use server_core::{
     HouseholdService, InviteProblem, MemoryStore, ServiceConfig, ServiceError, Store, StoreError,
@@ -539,6 +539,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     invites(&chat, &store, &ada.token).await;
     households(&chat, &store, &ada.token).await;
     tasks(&chat, &ada.token).await;
+    routines(&chat, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -572,6 +573,177 @@ fn new_task(space: TaskSpace, title: &str) -> CreateTask {
         note: None,
         due: None,
         assignee: None,
+        repeat: None,
+    }
+}
+
+fn new_routine(space: TaskSpace, title: &str, every_days: u16) -> CreateTask {
+    CreateTask {
+        repeat: Some(NewRepeat {
+            kind: RepeatKind::Plant,
+            every_days,
+        }),
+        ..new_task(space, title)
+    }
+}
+
+/// What every store does with recurring tasks. Registration is open on entry.
+async fn routines(chat: &HouseholdService, ada: &str) {
+    let bob = chat
+        .register("routines-bob@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    let eve = chat
+        .register("routines-eve@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Routine Road").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+
+    // Never checked until somebody checks it.
+    let made = chat
+        .create_task(ada, new_routine(space, "Ficus", 3))
+        .await
+        .unwrap();
+    let repeat = made.repeat.clone().unwrap();
+    assert_eq!((repeat.every_days, repeat.checked), (3, None));
+
+    // One check is for the whole household, and a repeat of it changes nothing.
+    let checked = chat
+        .check_task(bo, made.id, Some("2026-03-02".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        checked.repeat.as_ref().unwrap().checked.as_deref(),
+        Some("2026-03-02")
+    );
+    assert!(checked.version > made.version);
+    assert_eq!(
+        chat.check_task(ada, made.id, Some("2026-03-02".into()))
+            .await
+            .unwrap(),
+        checked
+    );
+
+    // Taking back returns to the check before; the next check remembers this one.
+    chat.check_task(ada, made.id, Some("2026-03-05".into()))
+        .await
+        .unwrap();
+    let back = chat.check_task(ada, made.id, None).await.unwrap();
+    assert_eq!(
+        back.repeat.as_ref().unwrap().checked.as_deref(),
+        Some("2026-03-02")
+    );
+    let back = chat.check_task(ada, made.id, None).await.unwrap();
+    assert_eq!(back.repeat.as_ref().unwrap().checked, None);
+    assert_eq!(chat.check_task(ada, made.id, None).await.unwrap(), back);
+
+    // Editing keeps the checks; a task that does not recur has no interval.
+    chat.check_task(ada, made.id, Some("2026-03-02".into()))
+        .await
+        .unwrap();
+    let edited = chat
+        .update_task(
+            bo,
+            made.id,
+            UpdateTask {
+                title: " Fig ".into(),
+                note: Some("morning".into()),
+                repeat: Some(NewRepeat {
+                    kind: RepeatKind::Chore,
+                    every_days: 365,
+                }),
+            },
+        )
+        .await
+        .unwrap();
+    let repeat = edited.repeat.unwrap();
+    assert_eq!(edited.title, "Fig");
+    assert_eq!(
+        (repeat.kind, repeat.every_days, repeat.checked.as_deref()),
+        (RepeatKind::Chore, 365, Some("2026-03-02"))
+    );
+    let plain = chat
+        .create_task(ada, new_task(TaskSpace::Personal, "Pay rent"))
+        .await
+        .unwrap();
+    let as_routine = UpdateTask {
+        title: "Pay rent".into(),
+        note: None,
+        repeat: Some(NewRepeat {
+            kind: RepeatKind::Pet,
+            every_days: 2,
+        }),
+    };
+    assert!(matches!(
+        chat.update_task(ada, plain.id, as_routine).await,
+        Err(ServiceError::Store(StoreError::NotRecurring))
+    ));
+    assert!(matches!(
+        chat.check_task(ada, plain.id, Some("2026-03-02".into()))
+            .await,
+        Err(ServiceError::Store(StoreError::NotRecurring))
+    ));
+
+    // Someone outside the household cannot tell the task exists.
+    assert!(matches!(
+        chat.check_task(ev, made.id, Some("2026-03-02".into()))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+    assert!(matches!(
+        chat.delete_task(ev, made.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+
+    // Deleting is told to everyone who sees it, and then it is gone.
+    let deleted = chat.delete_task(bo, made.id).await.unwrap();
+    assert!(deleted.deleted && deleted.version > edited.version);
+    assert_eq!(chat.delete_task(ada, made.id).await.unwrap(), deleted);
+    assert!(
+        chat.tasks(ada, edited.version)
+            .await
+            .unwrap()
+            .tasks
+            .iter()
+            .any(|t| t.id == made.id && t.deleted)
+    );
+    assert!(matches!(
+        chat.check_task(ada, made.id, Some("2026-03-09".into()))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+
+    // Bad input.
+    for every in [0, 366] {
+        assert!(matches!(
+            chat.create_task(ada, new_routine(space, "x", every)).await,
+            Err(ServiceError::InvalidInterval)
+        ));
+    }
+    let mut bad = new_routine(space, "x", 1);
+    bad.due = Some("2026-03-02".into());
+    assert!(matches!(
+        chat.create_task(ada, bad).await,
+        Err(ServiceError::InvalidInterval)
+    ));
+    let other = chat
+        .create_task(ada, new_routine(space, "Cat", 1))
+        .await
+        .unwrap();
+    for day in ["today", "2026-02-30", "+2026-03-02"] {
+        assert!(matches!(
+            chat.check_task(ada, other.id, Some(day.into())).await,
+            Err(ServiceError::InvalidDueDay)
+        ));
     }
 }
 

@@ -90,6 +90,7 @@ impl Notice {
             Self::TaskRefused(reason) => with_reason("error-task-refused", reason),
             Self::TaskNotMade(code) => texts.get(match code {
                 ErrorCode::NoteTooLong => "error-task-note",
+                ErrorCode::InvalidInterval => "error-task-interval",
                 ErrorCode::InvalidDueDay => "error-task-due",
                 ErrorCode::InvalidAssignee => "error-task-assignee",
                 _ => "error-task-title",
@@ -145,6 +146,7 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InvalidAssignee => "error-task-assignee",
         ErrorCode::InvalidDueDay => "error-task-due",
         ErrorCode::NoteTooLong => "error-task-note",
+        ErrorCode::InvalidInterval => "error-task-interval",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

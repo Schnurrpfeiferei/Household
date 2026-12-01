@@ -92,6 +92,8 @@ pub enum ServiceError {
     NoteTooLong,
     #[error("that is not a day")]
     InvalidDueDay,
+    #[error("a recurring task repeats every 1 to 365 days, and has no due day or assignee")]
+    InvalidInterval,
     #[error("the message is empty")]
     EmptyMessage,
     #[error("the message is longer than {MAX_MESSAGE_CHARS} characters")]
@@ -125,6 +127,9 @@ impl ServiceError {
             Self::Store(StoreError::InvalidAssignee) => ErrorCode::InvalidAssignee,
             Self::NoteTooLong => ErrorCode::NoteTooLong,
             Self::InvalidDueDay => ErrorCode::InvalidDueDay,
+            Self::InvalidInterval | Self::Store(StoreError::NotRecurring) => {
+                ErrorCode::InvalidInterval
+            }
             Self::Store(StoreError::Invite(problem)) => match problem {
                 InviteProblem::Unknown => ErrorCode::InviteUnknown,
                 InviteProblem::Used => ErrorCode::InviteUsed,

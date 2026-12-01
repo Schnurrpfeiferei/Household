@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
-use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
+use protocol::task::{CreateTask, Repeat, RepeatKind, Task, TaskSpace, TasksResponse, UpdateTask};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
@@ -149,8 +149,8 @@ async fn membership(connection: &mut PgConnection, user: UserId, id: i64) -> Res
 }
 
 /// The columns of a task, as `tasks t` provides them.
-const TASK_COLUMNS: &str =
-    "t.id, t.household_id, t.title, t.note, t.due, t.assignee_id, t.done, t.version";
+const TASK_COLUMNS: &str = "t.id, t.household_id, t.title, t.note, t.due, t.assignee_id, t.done, t.version, \
+     t.repeat_kind, t.repeat_every, t.repeat_checked, t.repeat_previous, t.deleted";
 
 /// Tasks that `$1` can see: their personal ones and those of their households.
 const VISIBLE_TO: &str = "(t.household_id IS NULL AND t.owner_id = $1
@@ -167,8 +167,62 @@ fn task(row: &PgRow) -> std::result::Result<Task, sqlx::Error> {
         due: row.try_get("due")?,
         assignee: assignee.map(|id| UserId(from_db(id))),
         done: row.try_get("done")?,
+        repeat: repeat(row)?,
+        deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
     })
+}
+
+fn kind_name(kind: RepeatKind) -> &'static str {
+    match kind {
+        RepeatKind::Chore => "chore",
+        RepeatKind::Maintenance => "maintenance",
+        RepeatKind::Plant => "plant",
+        RepeatKind::Pet => "pet",
+    }
+}
+
+fn repeat(row: &PgRow) -> std::result::Result<Option<Repeat>, sqlx::Error> {
+    let kind: Option<String> = row.try_get("repeat_kind")?;
+    let every: Option<i32> = row.try_get("repeat_every")?;
+    let (Some(kind), Some(every)) = (kind, every) else {
+        return Ok(None);
+    };
+    let kind = match kind.as_str() {
+        "chore" => RepeatKind::Chore,
+        "maintenance" => RepeatKind::Maintenance,
+        "plant" => RepeatKind::Plant,
+        "pet" => RepeatKind::Pet,
+        other => {
+            return Err(sqlx::Error::Decode(
+                format!("unknown task kind {other}").into(),
+            ));
+        }
+    };
+    Ok(Some(Repeat {
+        kind,
+        every_days: u16::try_from(every).map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+        checked: row.try_get("repeat_checked")?,
+        previous: row.try_get("repeat_previous")?,
+    }))
+}
+
+/// Locks and reads a task `user` can see, with the version to give it if it
+/// changes. A deleted one is returned too; callers decide.
+async fn visible_task(
+    connection: &mut PgConnection,
+    user: UserId,
+    task_id: u64,
+) -> Result<(Task, i64)> {
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT {TASK_COLUMNS}, t.owner_id FROM tasks t WHERE t.id = $2 AND {VISIBLE_TO} FOR UPDATE OF t"
+    )))
+    .bind(to_db(user.0))
+    .bind(to_db(task_id))
+    .fetch_optional(connection)
+    .await?
+    .ok_or(StoreError::NoSuchTask)?;
+    Ok((task(&row)?, row.try_get("owner_id")?))
 }
 
 /// Everyone who can see `task`.
@@ -274,6 +328,53 @@ fn all(rows: &[PgRow]) -> Result<Vec<Sequenced>> {
 }
 
 impl PostgresStore {
+    /// Reads a task the caller can see, lets `change` alter it, and stores it
+    /// with the next version if it differs.
+    async fn rewrite_task(
+        &self,
+        user: UserId,
+        task_id: u64,
+        change: impl FnOnce(&mut Task) -> Result<()>,
+    ) -> Result<TaskChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_task_version(&mut tx).await?;
+        let (before, owner) = visible_task(&mut tx, user, task_id).await?;
+        let mut found = before.clone();
+        change(&mut found)?;
+        let changed = found != before;
+        if changed {
+            let repeat = found.repeat.as_ref();
+            sqlx::query(
+                "UPDATE tasks SET title = $2, note = $3, repeat_kind = $4, repeat_every = $5,
+                    repeat_checked = $6, repeat_previous = $7, deleted = $8, version = $9
+                 WHERE id = $1",
+            )
+            .bind(to_db(task_id))
+            .bind(&found.title)
+            .bind(&found.note)
+            .bind(repeat.map(|r| kind_name(r.kind)))
+            .bind(repeat.map(|r| i32::from(r.every_days)))
+            .bind(repeat.and_then(|r| r.checked.as_deref()))
+            .bind(repeat.and_then(|r| r.previous.as_deref()))
+            .bind(found.deleted)
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.version = from_db(version);
+        }
+        let audience = audience(&mut tx, &found, owner).await?;
+        // Without a change the transaction is dropped, which gives the version
+        // back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(TaskChange {
+            task: found,
+            audience,
+            changed,
+        })
+    }
+
     /// Connects and applies pending migrations.
     pub async fn connect(url: &str) -> Result<Self> {
         Self::with_options(PgConnectOptions::from_str(url)?).await
@@ -1030,8 +1131,9 @@ impl Store for PostgresStore {
             }
         };
         let row = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO tasks AS t (owner_id, household_id, title, note, due, assignee_id, done, version)
-             VALUES ($1, $2, $3, $4, $5, $6, false, $7) RETURNING {TASK_COLUMNS}"
+            "INSERT INTO tasks AS t (owner_id, household_id, title, note, due, assignee_id, done, version,
+                                     repeat_kind, repeat_every)
+             VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9) RETURNING {TASK_COLUMNS}"
         )))
         .bind(me)
         .bind(household)
@@ -1040,6 +1142,8 @@ impl Store for PostgresStore {
         .bind(&new.due)
         .bind(new.assignee.map(|a| to_db(a.0)))
         .bind(version)
+        .bind(new.repeat.map(|r| kind_name(r.kind)))
+        .bind(new.repeat.map(|r| i32::from(r.every_days)))
         .fetch_one(&mut *tx)
         .await?;
         let created = task(&row)?;
@@ -1093,6 +1197,62 @@ impl Store for PostgresStore {
             audience,
             changed,
         })
+    }
+
+    async fn update_task(
+        &self,
+        user: UserId,
+        task_id: u64,
+        update: &UpdateTask,
+    ) -> Result<TaskChange> {
+        self.rewrite_task(user, task_id, |found| {
+            if found.deleted {
+                return Err(StoreError::NoSuchTask);
+            }
+            if update.repeat.is_some() && found.repeat.is_none() {
+                return Err(StoreError::NotRecurring);
+            }
+            found.title = update.title.clone();
+            found.note = update.note.clone();
+            if let (Some(new), Some(repeat)) = (update.repeat, found.repeat.as_mut()) {
+                repeat.kind = new.kind;
+                repeat.every_days = new.every_days;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn check_task(
+        &self,
+        user: UserId,
+        task_id: u64,
+        day: Option<&str>,
+    ) -> Result<TaskChange> {
+        self.rewrite_task(user, task_id, |found| {
+            if found.deleted {
+                return Err(StoreError::NoSuchTask);
+            }
+            let repeat = found.repeat.as_mut().ok_or(StoreError::NotRecurring)?;
+            match day {
+                Some(day) if repeat.checked.as_deref() != Some(day) => {
+                    repeat.previous = repeat.checked.take();
+                    repeat.checked = Some(day.to_owned());
+                }
+                Some(_) => {}
+                None => repeat.checked = repeat.previous.take(),
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn delete_task(&self, user: UserId, task_id: u64) -> Result<TaskChange> {
+        self.rewrite_task(user, task_id, |found| {
+            found.deleted = true;
+            Ok(())
+        })
+        .await
     }
 
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {

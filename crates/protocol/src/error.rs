@@ -49,6 +49,9 @@ pub enum ErrorCode {
     InvalidDueDay,
     /// A task note that is too long.
     NoteTooLong,
+    /// A recurring task needs an interval of 1 to 365 days, and has no due day
+    /// or assignee; a task that does not recur has no interval.
+    InvalidInterval,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

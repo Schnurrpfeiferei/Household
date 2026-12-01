@@ -407,3 +407,57 @@ tasks-empty-home-title = Aún no hay tareas aquí
 tasks-empty-home-note = Añade la primera arriba. Funciona sin conexión.
 tasks-empty-today-title = Nada vence hoy
 tasks-empty-today-note = Aquí aparecen las tareas abiertas que vencen hoy o antes, de todos tus espacios.
+
+## Tareas recurrentes
+routine-kind-chore = Tarea doméstica
+routine-kind-maintenance = Mantenimiento
+routine-kind-plant = Planta
+routine-kind-pet = Mascota
+routine-filter-all = Todas
+routine-filter-chore = Tareas domésticas
+routine-filter-maintenance = Mantenimiento
+routine-filter-plant = Plantas
+routine-filter-pet = Mascotas
+routine-section-todo = Por hacer
+routine-section-later = Más tarde
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Cada día
+   *[other] Cada { $count } días
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } día de retraso
+   *[other] { $count } días de retraso
+}
+routine-due-today = Para hoy
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] Para mañana
+   *[other] Para dentro de { $count } días
+}
+# $date is a day, written for the locale.
+routine-checked = Última vez: { $date }
+routine-never = Nunca marcada
+# $title is the task's title.
+routine-check = Hecho: { $title }
+routine-undo = Deshacer: { $title }
+routine-edit = Editar: { $title }
+routine-delete = Eliminar: { $title }
+routine-check-button = Hecho
+routine-undo-button = Deshacer
+routine-edit-button = Editar
+routine-delete-button = Eliminar
+routine-save = Guardar
+routine-cancel = Cancelar
+routine-add-heading = Nueva tarea recurrente
+routine-edit-heading = Editar tarea recurrente
+routine-field-kind = Tipo
+routine-field-every = Repetir cada (días)
+routine-every-hint = Un número entero del 1 al 365
+routine-add = Añadir tarea recurrente
+routine-empty-todo-title = Nada por hacer
+routine-empty-todo-note = Todo está al día por ahora.
+routine-empty-later-title = Nada para más tarde
+routine-empty-later-note = Las tareas marcadas esperan aquí hasta que vuelvan a tocar.
+error-task-interval = Una tarea recurrente se repite cada 1 a 365 días.

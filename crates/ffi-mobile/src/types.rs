@@ -179,6 +179,35 @@ pub enum HouseholdEvent {
         id: String,
         done: bool,
     },
+    /// Adds a recurring task to the current space. Works without a connection.
+    AddRoutine {
+        title: String,
+        note: Option<String>,
+        kind: crate::RepeatKind,
+        /// From 1 to 365.
+        every_days: u16,
+    },
+    /// `id` is a routine row's id. Checks it off for today.
+    CheckRoutine {
+        id: String,
+    },
+    UncheckRoutine {
+        id: String,
+    },
+    UpdateRoutine {
+        id: String,
+        title: String,
+        note: Option<String>,
+        kind: crate::RepeatKind,
+        every_days: u16,
+    },
+    /// Deletes a task of either sort.
+    DeleteTask {
+        id: String,
+    },
+    SetRoutineFilter {
+        kind: Option<crate::RepeatKind>,
+    },
     SetAppearance {
         appearance: Appearance,
     },
@@ -290,6 +319,36 @@ impl HouseholdEvent {
                 assignee: assignee.map(app_core::UserId),
             },
             Self::SetTaskDone { id, done } => Event::SetTaskDone { id, done },
+            Self::AddRoutine {
+                title,
+                note,
+                kind,
+                every_days,
+            } => Event::AddRoutine {
+                title,
+                note,
+                kind: kind.into(),
+                every_days,
+            },
+            Self::CheckRoutine { id } => Event::CheckRoutine { id },
+            Self::UncheckRoutine { id } => Event::UncheckRoutine { id },
+            Self::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind,
+                every_days,
+            } => Event::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind: kind.into(),
+                every_days,
+            },
+            Self::DeleteTask { id } => Event::DeleteTask { id },
+            Self::SetRoutineFilter { kind } => Event::SetRoutineFilter {
+                kind: kind.map(Into::into),
+            },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
