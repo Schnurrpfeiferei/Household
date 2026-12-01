@@ -3,8 +3,11 @@
 //! Observer callbacks arrive on a core thread. Shells must hop to their UI
 //! thread before touching UI state.
 
+mod contacts;
+mod calendar;
 mod households;
 mod mascot;
+mod notes;
 mod profile;
 mod tasks;
 mod texts;
@@ -17,6 +20,8 @@ use app_core::{App, Config, Deps, Observer, ViewModel};
 use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
+pub use contacts::{ContactRow, ContactsView};
+pub use calendar::{CalendarView, ColorChoice, DayCell, DayDetail, EntryRow, EntrySpaceChoice};
 pub use households::{
     AvatarView, ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow,
     SpaceChoice, SpacesView, ValidityChoice,
@@ -25,11 +30,12 @@ pub use mascot::{
     MascotMove, MascotPaint, MascotSegment, MascotShape, mascot_duration_ms, mascot_frame,
     mascot_view_box,
 };
+pub use notes::{NoteRow, NotesView};
 pub use profile::{
     ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
     RegionView, SettingView,
 };
-pub use tasks::{AssigneeChoice, SyncView, TaskRow, TasksView};
+pub use tasks::{AssigneeChoice, RepeatKind, RoutineRow, SyncView, TaskRow, TasksView};
 pub use texts::{
     CalendarDate, DateLength, TextArg, TextValue, Texts, WeekDay, all_languages, language_name,
 };

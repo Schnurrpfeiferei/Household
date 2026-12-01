@@ -6,8 +6,8 @@ shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
 **Early days:** people can form [households](#households) and keep a shared
-to-do list that works [offline](#to-do-tasks), on the web and desktop apps (the
-Android and iOS apps do not show it yet). Every app has the Kiesel design,
+to-do list, [contact list](#contacts), [notes](#notes) and [calendar](#shared-calendar) that work [offline](#to-do-tasks), on
+the web and desktop apps (the Android and iOS apps do not show them yet). Every app has the Kiesel design,
 sign-in, the four areas (Today, Kitchen, Money, Home), a light or dark
 appearance, and English,
 German, Spanish, French and Italian ([translations](docs/TRANSLATIONS.md)). The
@@ -32,7 +32,67 @@ offline and how many changes wait, and they are sent in order when it is back.
 The server assigns every task's id; a retry after a lost reply creates nothing
 twice. Changes made on another device arrive live. See decisions 89 to 95.
 
+## Contacts
+
+Home also keeps contacts: a name (required), role, phone, email and note, which
+can be added, edited and deleted, and searched across all fields. A contact with
+a phone number has a Call action and one with an email address a Write action,
+which open the system's phone or mail app; an empty field has no action. An email
+address that cannot be one is refused with a message. Contacts belong to the
+current space (personal or household), follow the space switcher and work
+offline like tasks. See decisions 96 to 99.
+
+## Notes
+
+Home also lists the current space's plain-text notes, newest first. A note has
+an optional title and optional text, at least one of them; the first line of
+the text stands in for a missing title. People search in titles and text, edit
+and delete. Notes follow the space switcher, work without a connection like the
+tasks (they share the offline notice) and arrive live on other devices. A
+deleted note stays on the server as a row without text so that other devices
+hear of it. The web has a multi-line text field; the desktop field has one line.
+See decisions 96 to 100.
+
+### Recurring tasks
+
+Home also holds recurring chores, maintenance, plants and pets: a name, a kind
+and an interval of 1 to 365 days, filtered by kind, with "To do" and "Later"
+lists. Checking one stores the day, not the time; it is due again from midnight
+on that day plus the interval, and one never checked is due at once. A check
+can be taken back, and a task edited or deleted. Today lists the due ones from
+every space, overdue first with the number of days late. The lists move at
+midnight and when the app returns to the front, and everything works offline.
+Web and desktop only so far: the Android and iOS apps have the bindings but no
+task screens. See decisions 96 to 98.
+
+## Shared calendar
+
+Entries have a title, a colour (one of the four area colours, always named in
+words too) and a day. An entry is personal or belongs to a household, chosen
+when it is made and not changeable later; every member sees and changes a
+household's entries, and each entry names who made it. Home shows a month
+starting on Monday with up to three markers a day, arrows, "Go to today" and,
+for the tapped day, its entries with edit and delete; Today lists today's and
+tomorrow's entries. Like tasks, entries are kept on the device, changed
+offline and synced in order, and a deletion reaches other devices as a
+tombstone. A day is the text `YYYY-MM-DD`, never converted, so an entry stays
+on the same date in every time zone. See decisions 96 to 99.
+
+**Not done:** the Android and iOS apps have no calendar screens yet (their
+bindings in `ffi-mobile` are in place, as for tasks); times of day, repeating
+entries, reminders and calendar sync are out of scope.
+
 ## Status
+
+Shared calendar (2026-12-01, Linux x86-64 in a container): `cargo xtask ci`
+passed up to its test step, where the desktop test binary could not link
+(`libxkbcommon` is missing here); `cargo test --workspace --exclude desktop`
+passed, as did the store and end-to-end tests against Postgres 16, the wasm
+clippy check and `cargo xtask web`. The web app was used in a browser against
+the in-memory server: adding entries, the month grid, markers, the day list
+and Today. The desktop calendar compiled and passed clippy but was not run.
+`cargo xtask bindings` and `cargo xtask android` did not run, and iOS was not
+built.
 
 Checked in this repository on Windows 11 (x86-64, MSVC), Rust 1.100.1, on
 2026-11-30.

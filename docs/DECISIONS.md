@@ -390,3 +390,110 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     A task due before today and not done is marked overdue in words as well as
     colour. A household's tasks can go to one of its members; a personal task
     has none. An assignee who later leaves still shows, as "Someone".
+
+## Contacts
+
+96. **Contacts reuse the task design**: server-assigned ids with a per-account
+    create `key`, a version per change from a locked head row (`contact_head`),
+    `GET /api/contacts?since=N`, live `ServerMsg::ContactChanged`, and a device
+    copy with a queue of changes under the storage key `contacts`. Same spaces
+    (`TaskSpace`), same offline rules as decisions 89 to 94. Additive, so the
+    protocol version stays 2.
+97. **A deletion is a tombstone.** `DELETE /api/contacts/{id}` blanks every
+    field and sets `deleted`, keeping the row and a new version, so that a device
+    that was offline learns of it from the same "since" list. The text is gone
+    from the server. Editing a deleted contact answers 404, deleting it again is
+    a no-op, and an edit replaces every field (last change wins).
+98. **The contact rules live once, in `protocol::contact`**, as `ContactFields::tidy`
+    (trim, empty text is no value, name 1 to 200 characters, role and phone up to
+    200, note up to 2000, phone is digits with an optional leading `+` and
+    `space - . / ( )`, email has one `@`, a dotted domain and no white space).
+    The core and the server both call it, so unlike tasks (decision 90) the checks
+    cannot drift. It is pure and needs nothing but `std`, so `protocol` keeps its
+    dependencies. The email check is the one sign-in uses.
+99. **Call and write are links built in the core.** A row carries `call_link`
+    (`tel:` with digits and `+`) and `email_link` (`mailto:`), set only for a
+    filled field; shells hand them to the system (`<a href>`, `cx.open_url`).
+    Search is case-insensitive over every field, and a phone number is also found
+    by its digits however it is written. Contacts have no screen of their own yet:
+    they sit under the tasks on Home. A form is emptied only once the core's
+    `saved` counter moved, so a refused email keeps what was typed. Android and
+    iOS: the view models and events exist in `ffi-mobile`, but their screens are
+    not built (as for tasks).
+96. **Notes sync like tasks, with deletes kept as tombstones.** Same design as
+    89 to 94: the server assigns ids, a create carries a key, versions come from
+    a locked row (`note_head`), `GET /api/notes?since=N` and
+    `ServerMsg::NoteChanged` carry changes, and the device keeps notes and its
+    queue as JSON under the key `notes`. Unlike tasks, notes can be edited and
+    deleted. A delete turns the row into a tombstone (`deleted`, no title, no
+    text, a new version) instead of removing it, so a device that was offline
+    learns of it from the next fetch; it is never shown. Editing replaces both
+    title and text and the last change to reach the server wins; editing a
+    deleted note is answered like a note that does not exist, and the device
+    drops that change with a message. Notes and tasks share the offline notice
+    and its count of waiting changes.
+97. **A note is newest first by the time its device made it.** The device sends
+    `created` (milliseconds) with the create, because a note made offline would
+    otherwise be dated by when it was synced. A device with a wrong clock
+    therefore misplaces its own notes; editing never moves a note. Ties go by
+    creation order.
+98. **A note needs a title or text; the first line stands in for a missing
+    title.** Both are trimmed, white space alone is nothing, and if neither is
+    left the note is not saved (`note_empty`). The core makes the heading (the
+    title, or the first line of the text, which is then not repeated in the
+    snippet), so shells do not.
+99. **Search runs in the core on the device,** over title and text, ignoring
+    case, among the notes the device has, so it works offline. The search text
+    is part of the core's state and not kept across runs.
+100. **Notes ship on web and desktop first.** The mobile bindings (`ffi-mobile`)
+    carry notes, but the Android and iOS shells do not draw them yet, as with
+    tasks (see the README). The ticket asks for all four; they could not be
+    built and looked at here. The desktop text field has one line, so a note's
+    text is written on one line there; the web has a multi-line field.
+96. **A recurring task is a task with a `repeat`**, not a second kind of record.
+    It reuses ids, create keys, versions, the offline queue and live changes.
+    `Repeat` holds a kind (chore, maintenance, plant, pet), an interval of 1 to
+    365 whole days, and the calendar day it was last checked (`YYYY-MM-DD`, no
+    time). It is never `done`, has no due day or assignee of its own, and is due
+    on the checked day plus the interval; one never checked is due at once. Days
+    are civil dates counted on the device's own day, so a change of clocks moves
+    no due day. `previous` keeps the check before the last, so that taking a
+    check back is the same on every device. A check is one change for the whole
+    household and the last to arrive wins; checking the same day twice changes
+    nothing.
+97. **Deleting leaves a record.** `Task::deleted` is set and the row stays, so
+    that a device that was offline learns of it from the next list of changes;
+    clients drop it. Nothing purges these records yet. Editing and deleting are
+    open to anyone who can see the task, as ticking is. Both are additive, so
+    the protocol version stays 2. The edit goes to `PUT /api/tasks/{id}/edit`
+    because the platform's HTTP trait has no PATCH.
+98. **Lists follow the clock, not events.** The view model is computed from the
+    device's day each time it is published, and the actor publishes after the
+    20 second tick and on every return to the front, so "To do" and "Later" move
+    within about 20 seconds of midnight with no extra timer. The kind filter is
+    core state, not saved.
+
+## Shared calendar
+
+96. **Calendar entries follow the task design.** The server assigns ids, a create
+    key makes retries safe, versions come from a locked row (`calendar_head`) so
+    "after version N" misses nothing, and the last change to reach the server
+    wins. The wire types reuse `TaskSpace` as `EntrySpace`: a space is the same
+    thing for both. `ServerMsg::EntryChanged` and the new `InvalidColor` code are
+    additive, so the protocol version stays 2.
+97. **A deletion is a tombstone.** Other devices must learn of it, and "changed
+    since N" cannot say "gone" otherwise. The row stays with `deleted` set and
+    its title emptied, so nothing of what it said is kept. Deleting twice
+    changes nothing; changing a deleted entry is "not found".
+98. **A day is text, never a timestamp.** `YYYY-MM-DD` goes from the device to
+    Postgres (`TEXT`) and back unchanged, so no time zone can move an entry.
+    Only "today" and "tomorrow" depend on the device's own day.
+99. **Entry colours are the four area colours** (`recipes`, `cooking`, `money`,
+    `home`) rather than new tokens: the ticket allowed that when they are
+    enough, and each is named in words (Red, Amber, Green, Purple) next to the
+    title. The month sits on Home under the tasks, and Today and tomorrow on
+    Today, instead of a fifth destination. The space of an entry is chosen when
+    it is made, not taken from the space switcher alone (that is only the
+    default), and is not changeable afterwards. Editing an entry whose create
+    has not been sent changes the queued create; deleting one drops it.
+

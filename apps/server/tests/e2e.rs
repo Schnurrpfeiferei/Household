@@ -1257,6 +1257,7 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
         note: None,
         due: None,
         assignee: None,
+        repeat: None,
     };
     let body = serde_json::to_string(&new).unwrap();
     // The reply is lost, so the device sends the same request again.
@@ -1339,5 +1340,313 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
         post(&server, task::TASKS_PATH, None, &body).await.status,
         401
     );
+
+    // A recurring task: checked, taken back, edited and deleted over HTTP, and
+    // each change is announced to the household.
+    let routine = serde_json::to_string(&CreateTask {
+        key: Uuid::new_v4(),
+        repeat: Some(task::NewRepeat {
+            kind: task::RepeatKind::Pet,
+            every_days: 2,
+        }),
+        assignee: None,
+        due: None,
+        ..serde_json::from_str(&body).unwrap()
+    })
+    .unwrap();
+    let made: Task = serde_json::from_str(
+        &post(&server, task::TASKS_PATH, Some(&ada), &routine)
+            .await
+            .body,
+    )
+    .unwrap();
+    // Bob has not yet read the tick of the plain task.
+    assert!(matches!(
+        read(&mut bob_socket).await,
+        ServerMsg::TaskChanged { .. }
+    ));
+    assert_eq!(
+        read(&mut bob_socket).await,
+        ServerMsg::TaskChanged { task: made.clone() }
+    );
+    let check = serde_json::to_string(&task::CheckTask {
+        day: Some("2026-03-02".into()),
+    })
+    .unwrap();
+    let checked = post(&server, &task::check_path(made.id), Some(&bob), &check).await;
+    assert_eq!(checked.status, 200);
+    let ServerMsg::TaskChanged { task: told } = read(&mut bob_socket).await else {
+        panic!("expected the check");
+    };
+    assert_eq!(told.repeat.unwrap().checked.as_deref(), Some("2026-03-02"));
+    let edit = serde_json::to_string(&task::UpdateTask {
+        title: "Cat".into(),
+        note: None,
+        repeat: None,
+    })
+    .unwrap();
+    let edit_path = task::edit_path(made.id);
+    assert_eq!(
+        call(&server, Method::Put, &edit_path, &eve, Some(edit.clone()))
+            .await
+            .status,
+        404
+    );
+    assert_eq!(
+        call(&server, Method::Put, &edit_path, &ada, Some(edit))
+            .await
+            .status,
+        200
+    );
+    let gone = call(
+        &server,
+        Method::Delete,
+        &task::task_path(made.id),
+        &bob,
+        None,
+    )
+    .await;
+    assert_eq!(gone.status, 200);
+    assert!(serde_json::from_str::<Task>(&gone.body).unwrap().deleted);
+    // An interval out of range is refused.
+    let bad = serde_json::to_string(&CreateTask {
+        key: Uuid::new_v4(),
+        repeat: Some(task::NewRepeat {
+            kind: task::RepeatKind::Pet,
+            every_days: 400,
+        }),
+        ..serde_json::from_str(&body).unwrap()
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, task::TASKS_PATH, Some(&ada), &bad)
+            .await
+            .status,
+        400
+    );
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn contacts_arrive_live_refuse_bad_email_and_hide_from_outsiders() {
+    use protocol::contact::{
+        self, Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact,
+    };
+    use protocol::task::TaskSpace;
+    let server = TestServer::start().await;
+    let ada = login(&server, "ada").await;
+    let bob = login(&server, "bob").await;
+    let eve = login(&server, "eve").await;
+    let body = serde_json::to_string(&household::CreateHouseholdRequest {
+        name: "Maple".into(),
+    })
+    .unwrap();
+    let home: Household = serde_json::from_str(
+        &post(&server, household::HOUSEHOLDS_PATH, Some(&ada), &body)
+            .await
+            .body,
+    )
+    .unwrap();
+    let invite: CreatedInvite = serde_json::from_str(
+        &post(&server, &household::invites_path(home.id), Some(&ada), "{}")
+            .await
+            .body,
+    )
+    .unwrap();
+    let accept = serde_json::to_string(&HouseholdInviteRequest {
+        token: invite.token,
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, household::INVITE_ACCEPT_PATH, Some(&bob), &accept)
+            .await
+            .status,
+        200
+    );
+    let mut sockets = Vec::new();
+    for token in [&bob, &eve] {
+        let mut socket = open(&server).await;
+        write(&mut socket, hello(token, PROTOCOL_VERSION)).await;
+        assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
+        sockets.push(socket);
+    }
+    let mut eve_socket = sockets.pop().unwrap();
+    let mut bob_socket = sockets.pop().unwrap();
+
+    let fields = ContactFields {
+        name: "Dr. Weiss".into(),
+        phone: Some("+49 30 1234".into()),
+        ..ContactFields::default()
+    };
+    let new = CreateContact {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Household(home.id),
+        fields: fields.clone(),
+    };
+    let body = serde_json::to_string(&new).unwrap();
+    // The reply is lost, so the device sends the same request again.
+    let first = post(&server, contact::CONTACTS_PATH, Some(&ada), &body).await;
+    let retry = post(&server, contact::CONTACTS_PATH, Some(&ada), &body).await;
+    assert_eq!((first.status, retry.status), (200, 200));
+    let made: Contact = serde_json::from_str(&first.body).unwrap();
+    assert_eq!(serde_json::from_str::<Contact>(&retry.body).unwrap(), made);
+    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
+        panic!("expected the contact");
+    };
+    assert_eq!(contact, made);
+    // Exactly one announcement, and none to someone outside the household.
+    let ping = r#"{"type":"ping"}"#.to_owned();
+    write(&mut bob_socket, ping.clone()).await;
+    assert_eq!(read(&mut bob_socket).await, ServerMsg::Pong);
+    write(&mut eve_socket, ping).await;
+    assert_eq!(read(&mut eve_socket).await, ServerMsg::Pong);
+
+    // An invalid email is refused with its own code, and changes nothing.
+    let path = contact::contact_path(made.id);
+    let mut bad = fields.clone();
+    bad.email = Some("not-an-email".into());
+    let refused = call(
+        &server,
+        Method::Put,
+        &path,
+        &bob,
+        Some(serde_json::to_string(&UpdateContact { fields: bad }).unwrap()),
+    )
+    .await;
+    assert_eq!(refused.status, 400);
+    assert_eq!(
+        serde_json::from_str::<protocol::ApiError>(&refused.body)
+            .unwrap()
+            .code,
+        ErrorCode::InvalidContactEmail
+    );
+
+    // Bob edits it; Ada's list from her last version shows it.
+    let mut good = fields.clone();
+    good.email = Some("weiss@praxis.example".into());
+    let edit = serde_json::to_string(&UpdateContact { fields: good }).unwrap();
+    assert_eq!(
+        call(&server, Method::Put, &path, &bob, Some(edit.clone()))
+            .await
+            .status,
+        200
+    );
+    let list = call(
+        &server,
+        Method::Get,
+        &contact::contacts_since_path(made.version),
+        &ada,
+        None,
+    )
+    .await;
+    let list: ContactsResponse = serde_json::from_str(&list.body).unwrap();
+    assert_eq!(list.contacts.len(), 1);
+    assert_eq!(
+        list.contacts[0].fields.email.as_deref(),
+        Some("weiss@praxis.example")
+    );
+
+    // Eve cannot tell the contact exists.
+    for method in [Method::Put, Method::Delete] {
+        let body = (method == Method::Put).then(|| edit.clone());
+        assert_eq!(call(&server, method, &path, &eve, body).await.status, 404);
+    }
+    let theirs = call(&server, Method::Get, contact::CONTACTS_PATH, &eve, None).await;
+    assert!(
+        serde_json::from_str::<ContactsResponse>(&theirs.body)
+            .unwrap()
+            .contacts
+            .is_empty()
+    );
+    let outside = serde_json::to_string(&CreateContact {
+        key: Uuid::new_v4(),
+        ..new
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, contact::CONTACTS_PATH, Some(&eve), &outside)
+            .await
+            .status,
+        404
+    );
+
+    // Deleting is announced and leaves an empty record.
+    let deleted = call(&server, Method::Delete, &path, &ada, None).await;
+    assert_eq!(deleted.status, 200);
+    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
+        panic!("expected the edit");
+    };
+    assert!(!contact.deleted);
+    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
+        panic!("expected the deletion");
+    };
+    assert!(contact.deleted && contact.fields == ContactFields::default());
+    assert_eq!(
+        post(&server, contact::CONTACTS_PATH, None, &body)
+            .await
+            .status,
+        401
+    );
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notes_arrive_live_and_deleting_tells_other_devices() {
+    use protocol::note::{self, CreateNote, Note, NotesResponse, UpdateNote};
+    use protocol::task::TaskSpace;
+    let server = TestServer::start().await;
+    let ada = login(&server, "ada").await;
+    let mut socket = open(&server).await;
+    write(&mut socket, hello(&ada, PROTOCOL_VERSION)).await;
+    assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
+
+    let new = CreateNote {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Personal,
+        created: 5,
+        title: None,
+        text: Some("Wi-Fi: kiesel".into()),
+    };
+    let body = serde_json::to_string(&new).unwrap();
+    let made = post(&server, note::NOTES_PATH, Some(&ada), &body).await;
+    assert_eq!(made.status, 200);
+    let made: Note = serde_json::from_str(&made.body).unwrap();
+    let ServerMsg::NoteChanged { note } = read(&mut socket).await else {
+        panic!("expected the note");
+    };
+    assert_eq!(note, made);
+
+    // Nothing to save is refused with its own code.
+    let empty = serde_json::to_string(&UpdateNote {
+        title: Some(" ".into()),
+        text: None,
+    })
+    .unwrap();
+    let path = note::note_path(made.id);
+    let refused = call(&server, Method::Put, &path, &ada, Some(empty)).await;
+    assert_eq!(refused.status, 400);
+    assert_eq!(
+        serde_json::from_str::<protocol::ApiError>(&refused.body)
+            .unwrap()
+            .code,
+        ErrorCode::NoteEmpty
+    );
+
+    let deleted = call(&server, Method::Delete, &path, &ada, None).await;
+    assert_eq!(deleted.status, 200);
+    let ServerMsg::NoteChanged { note } = read(&mut socket).await else {
+        panic!("expected the deletion");
+    };
+    assert!(note.deleted && note.text.is_none());
+    let list = call(
+        &server,
+        Method::Get,
+        &note::notes_since_path(made.version),
+        &ada,
+        None,
+    )
+    .await;
+    let list: NotesResponse = serde_json::from_str(&list.body).unwrap();
+    assert_eq!(list.notes, [note]);
     server.stop().await;
 }

@@ -2,6 +2,7 @@
 
 use i18n::Language;
 use protocol::rest::RegistrationMode;
+use protocol::task::RepeatKind;
 
 pub use crate::view::profile::{
     ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
@@ -329,6 +330,44 @@ pub struct TaskRow {
     pub toggle_label: String,
 }
 
+/// One recurring task, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutineRow {
+    /// What to send in the events about recurring tasks. Opaque, like
+    /// [`TaskRow::id`].
+    pub id: String,
+    pub title: String,
+    pub note: Option<String>,
+    pub kind: RepeatKind,
+    /// The kind in words.
+    pub kind_label: String,
+    /// Whole days between checks, to fill the edit form.
+    pub every_days: u16,
+    /// "Every 3 days".
+    pub every_text: String,
+    /// `YYYY-MM-DD`: the day it is due from.
+    pub due: Option<String>,
+    /// Due today or earlier: it belongs under "To do", not "Later".
+    pub due_now: bool,
+    /// How many days past its due day it is; 0 when not late.
+    pub late_days: u32,
+    /// "3 days late", "Due today" or "Due in 2 days".
+    pub status_text: String,
+    /// When it was last checked in words, or that it never was.
+    pub checked_text: String,
+    /// There is a check to take back.
+    pub can_undo: bool,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+    /// The name of the space it belongs to.
+    pub space: String,
+    /// The names of its controls, which say what they do and to what.
+    pub check_label: String,
+    pub undo_label: String,
+    pub edit_label: String,
+    pub delete_label: String,
+}
+
 /// A person a task can be given to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssigneeChoice {
@@ -355,9 +394,179 @@ pub struct TasksView {
     pub home: Vec<TaskRow>,
     /// Open tasks of every space due today or earlier.
     pub today: Vec<TaskRow>,
+    /// The recurring tasks of the current space and the kind chosen, due ones
+    /// first, overdue before the rest and then by due day.
+    pub routines: Vec<RoutineRow>,
+    /// The recurring tasks of every space that are due, overdue first.
+    pub routines_today: Vec<RoutineRow>,
+    /// The kind `routines` is limited to; `None` shows every kind.
+    pub routine_filter: Option<RepeatKind>,
     /// Who a new task in the current space can be given to. Empty in the
     /// personal space.
     pub assignees: Vec<AssigneeChoice>,
+    pub sync: SyncView,
+}
+
+/// One contact, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactRow {
+    /// What to send in [`EditContact`](crate::Event::EditContact) and
+    /// [`DeleteContact`](crate::Event::DeleteContact). Opaque, and stable while
+    /// the row exists.
+    pub id: String,
+    pub name: String,
+    pub role: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub note: Option<String>,
+    /// A `tel:` address for the system to open; only with a phone number.
+    pub call_link: Option<String>,
+    /// A `mailto:` address for the system to open; only with an email address.
+    pub email_link: Option<String>,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+    /// The names of the call, write, edit and delete controls, which say whom
+    /// they are for.
+    pub call_label: String,
+    pub email_label: String,
+    pub edit_label: String,
+    pub delete_label: String,
+}
+
+/// What the contact screen shows. Present while somebody is signed in, and
+/// also without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactsView {
+    /// The current space's contacts that match the search, by name.
+    pub rows: Vec<ContactRow>,
+    /// How many contacts the current space has, whatever the search.
+    pub total: u32,
+    /// Counts the adds and edits the core accepted, so that a form can tell
+    /// that what was typed was saved and can be emptied, and not refused.
+    pub saved: u32,
+    pub sync: SyncView,
+}
+
+/// One note, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteRow {
+    /// What to send in the note events. Opaque, and stable while the row
+    /// exists: a note made offline keeps working after the server has given it
+    /// its own id.
+    pub id: String,
+    /// What the person wrote as a title, to fill an edit form.
+    pub title: Option<String>,
+    /// The whole text, to fill an edit form.
+    pub text: Option<String>,
+    /// The title, or the first line of the text when there is no title.
+    pub heading: String,
+    /// The start of the text after the heading; `None` when nothing follows.
+    pub snippet: Option<String>,
+    /// When it was made, in words, in the language and locale in use.
+    pub created_text: String,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+}
+
+/// What the note screens show. Present while somebody is signed in, and also
+/// without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotesView {
+    /// The notes of the current space that match the search, newest first.
+    pub rows: Vec<NoteRow>,
+    /// What is being searched for.
+    pub search: String,
+    /// A search is active, so an empty list means "no match".
+    pub searching: bool,
+}
+
+/// One calendar entry, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntryRow {
+    /// What [`Event::EditEntry`](crate::Event) and `DeleteEntry` take. Opaque
+    /// and stable while the row exists.
+    pub id: String,
+    pub title: String,
+    /// The name of a design token, one of [`ColorChoice::id`].
+    pub color: String,
+    /// The colour in words, so that colour is never the only sign.
+    pub color_name: String,
+    /// `YYYY-MM-DD`.
+    pub day: String,
+    pub day_text: Option<String>,
+    /// Who made it, as a handle.
+    pub owner: String,
+    /// The name of the space it belongs to.
+    pub space: String,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+}
+
+/// A colour an entry may have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ColorChoice {
+    /// A design token name.
+    pub id: String,
+    pub name: String,
+}
+
+/// Where a new entry can go.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EntrySpaceChoice {
+    /// The household's id; `None` for the personal calendar.
+    pub household: Option<u64>,
+    pub name: String,
+}
+
+/// One day of the month grid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayCell {
+    /// `YYYY-MM-DD`, to send in [`Event::SelectDay`](crate::Event).
+    pub day: String,
+    /// The day of the month.
+    pub number: String,
+    /// In the month on show; the others only fill the weeks.
+    pub in_month: bool,
+    pub today: bool,
+    pub selected: bool,
+    /// Colours of up to three entries, as design token names.
+    pub markers: Vec<String>,
+    /// Entries beyond the markers.
+    pub more: u32,
+    /// The date and the number of entries in words.
+    pub label: String,
+}
+
+/// The entries of the selected day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DayDetail {
+    pub day: String,
+    /// The date in words.
+    pub title: String,
+    pub entries: Vec<EntryRow>,
+}
+
+/// What the calendar screens show. Present while somebody is signed in, and
+/// also without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarView {
+    /// `YYYY-MM` of the month on show.
+    pub month: String,
+    pub month_title: String,
+    /// Seven short names, Monday first.
+    pub weekdays: Vec<String>,
+    /// Whole weeks starting on Monday.
+    pub cells: Vec<DayCell>,
+    /// The month on show is the current one.
+    pub on_today: bool,
+    pub selected: Option<DayDetail>,
+    pub today: Vec<EntryRow>,
+    pub tomorrow: Vec<EntryRow>,
+    pub colors: Vec<ColorChoice>,
+    /// Where a new entry can go: the personal calendar and each household.
+    pub spaces: Vec<EntrySpaceChoice>,
+    /// The space a new entry starts in: the current one.
+    pub default_space: Option<u64>,
     pub sync: SyncView,
 }
 
@@ -380,6 +589,14 @@ pub struct ViewModel {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in.
+    pub contacts: Option<ContactsView>,
+    /// The search the contact list is filtered by.
+    pub contact_query: String,
+    /// Present while somebody is signed in.
+    pub notes: Option<NotesView>,
+    /// Present while somebody is signed in.
+    pub calendar: Option<CalendarView>,
     /// A household invite waiting for an answer. While present it is shown
     /// instead of the app, with the sign-in form when nobody is signed in.
     pub join: Option<JoinView>,

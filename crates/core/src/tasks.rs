@@ -12,14 +12,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use i18n::{CalendarDate, DateLength, Texts, Value};
+use jiff::Span;
 use jiff::civil::Date;
 use protocol::task::{
-    CreateTask, MAX_TASK_NOTE_CHARS, MAX_TASK_TITLE_CHARS, Task, TaskSpace, TasksResponse,
+    CreateTask, MAX_TASK_NOTE_CHARS, MAX_TASK_TITLE_CHARS, NewRepeat, Repeat, RepeatKind, Task,
+    TaskSpace, TasksResponse, UpdateTask,
 };
 use protocol::{ErrorCode, UserId, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::view::{AssigneeChoice, SyncView, TaskRow, TasksView};
+use crate::view::{AssigneeChoice, RoutineRow, SyncView, TaskRow, TasksView};
 
 /// Where this device keeps its copy.
 pub(crate) const STORAGE_KEY: &str = "tasks";
@@ -36,7 +38,22 @@ pub(crate) enum Target {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Change {
     Create(CreateTask),
-    SetDone { target: Target, done: bool },
+    SetDone {
+        target: Target,
+        done: bool,
+    },
+    /// Checks a recurring task on a day, or with `None` takes the check back.
+    Check {
+        target: Target,
+        day: Option<String>,
+    },
+    Update {
+        target: Target,
+        update: UpdateTask,
+    },
+    Delete {
+        target: Target,
+    },
 }
 
 /// What to send next.
@@ -44,6 +61,9 @@ pub(crate) enum Change {
 pub(crate) enum Request {
     Create(CreateTask),
     SetDone { task: u64, done: bool },
+    Check { task: u64, day: Option<String> },
+    Update { task: u64, update: UpdateTask },
+    Delete { task: u64 },
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -70,6 +90,9 @@ pub(crate) struct Tasks {
     /// A fetch is wanted: after connecting, and after a household was joined.
     #[serde(skip)]
     pub fetch_due: bool,
+    /// Which kind of recurring task the list shows; `None` shows all.
+    #[serde(skip)]
+    pub filter: Option<RepeatKind>,
 }
 
 /// A task as the screens see it: the server's with the queue applied.
@@ -81,6 +104,8 @@ struct Item {
     due: Option<String>,
     assignee: Option<UserId>,
     done: bool,
+    repeat: Option<Repeat>,
+    deleted: bool,
     /// A change to it has not reached the server.
     waiting: bool,
     /// Creation order, for ties.
@@ -94,6 +119,7 @@ pub(crate) enum Refusal {
     Note,
     Due,
     Assignee,
+    Interval,
 }
 
 impl Refusal {
@@ -103,6 +129,7 @@ impl Refusal {
             Self::Note => ErrorCode::NoteTooLong,
             Self::Due => ErrorCode::InvalidDueDay,
             Self::Assignee => ErrorCode::InvalidAssignee,
+            Self::Interval => ErrorCode::InvalidInterval,
         }
     }
 }
@@ -113,6 +140,26 @@ pub(crate) struct Entered {
     pub note: Option<String>,
     pub due: Option<String>,
     pub assignee: Option<UserId>,
+    /// Makes it a recurring task.
+    pub repeat: Option<NewRepeat>,
+}
+
+/// Checks and tidies a title and a note.
+fn tidy(title: &str, note: Option<String>) -> Result<(String, Option<String>), Refusal> {
+    let title = title.trim().to_owned();
+    if !(1..=MAX_TASK_TITLE_CHARS).contains(&title.chars().count())
+        || title.chars().any(char::is_control)
+    {
+        return Err(Refusal::Title);
+    }
+    let note = note.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+    if note
+        .as_ref()
+        .is_some_and(|n| n.chars().count() > MAX_TASK_NOTE_CHARS)
+    {
+        return Err(Refusal::Note);
+    }
+    Ok((title, note))
 }
 
 /// Whether `text` is a calendar day written `YYYY-MM-DD`.
@@ -146,22 +193,7 @@ impl Tasks {
         entered: Entered,
         members: &[UserId],
     ) -> Result<(), Refusal> {
-        let title = entered.title.trim().to_owned();
-        if !(1..=MAX_TASK_TITLE_CHARS).contains(&title.chars().count())
-            || title.chars().any(char::is_control)
-        {
-            return Err(Refusal::Title);
-        }
-        let note = entered
-            .note
-            .map(|n| n.trim().to_owned())
-            .filter(|n| !n.is_empty());
-        if note
-            .as_ref()
-            .is_some_and(|n| n.chars().count() > MAX_TASK_NOTE_CHARS)
-        {
-            return Err(Refusal::Note);
-        }
+        let (title, note) = tidy(&entered.title, entered.note)?;
         let due = entered.due.filter(|d| !d.trim().is_empty());
         if due.as_ref().is_some_and(|d| !is_day(d)) {
             return Err(Refusal::Due);
@@ -174,6 +206,13 @@ impl Tasks {
         {
             return Err(Refusal::Assignee);
         }
+        // A recurring task is due by its interval and is nobody's in particular.
+        if entered
+            .repeat
+            .is_some_and(|r| !r.is_valid() || due.is_some() || entered.assignee.is_some())
+        {
+            return Err(Refusal::Interval);
+        }
         self.queue.push(Change::Create(CreateTask {
             key: Uuid::new_v4(),
             space,
@@ -181,8 +220,62 @@ impl Tasks {
             note,
             due,
             assignee: entered.assignee,
+            repeat: entered.repeat,
         }));
         Ok(())
+    }
+
+    /// Queues checking a recurring task on `day`.
+    pub fn check(&mut self, target: Target, day: String) {
+        let target = self.resolve(target);
+        self.queue.push(Change::Check {
+            target,
+            day: Some(day),
+        });
+    }
+
+    /// Queues taking back the last check of a recurring task.
+    pub fn uncheck(&mut self, target: Target) {
+        let target = self.resolve(target);
+        self.queue.push(Change::Check { target, day: None });
+    }
+
+    /// Checks and queues new text, and for a recurring task a new kind and
+    /// interval.
+    pub fn update(
+        &mut self,
+        target: Target,
+        title: &str,
+        note: Option<String>,
+        repeat: Option<NewRepeat>,
+    ) -> Result<(), Refusal> {
+        let (title, note) = tidy(title, note)?;
+        if repeat.is_some_and(|r| !r.is_valid()) {
+            return Err(Refusal::Interval);
+        }
+        let target = self.resolve(target);
+        self.queue.push(Change::Update {
+            target,
+            update: UpdateTask {
+                title,
+                note,
+                repeat,
+            },
+        });
+        Ok(())
+    }
+
+    /// Queues deleting a task.
+    pub fn delete(&mut self, target: Target) {
+        let target = self.resolve(target);
+        self.queue.push(Change::Delete { target });
+    }
+
+    /// Whether the task a row stands for recurs.
+    pub fn recurs(&self, target: Target) -> bool {
+        self.items()
+            .iter()
+            .any(|i| i.target == target && i.repeat.is_some())
     }
 
     /// The task a row stands for, by the id its row carried, if it is still
@@ -215,17 +308,42 @@ impl Tasks {
     /// task that was never created, because the server refused it, is dropped.
     pub fn next_request(&mut self) -> Option<Request> {
         loop {
-            let request = match self.queue.first()? {
-                Change::Create(create) => Request::Create(create.clone()),
-                Change::SetDone { target, done } => match self.resolve(*target) {
-                    Target::Server(task) => Request::SetDone { task, done: *done },
-                    Target::Local(_) => {
-                        self.queue.remove(0);
-                        continue;
-                    }
-                },
+            let (target, request) = match self.queue.first()? {
+                Change::Create(create) => return Some(Request::Create(create.clone())),
+                Change::SetDone { target, done } => (
+                    *target,
+                    Request::SetDone {
+                        task: 0,
+                        done: *done,
+                    },
+                ),
+                Change::Check { target, day } => (
+                    *target,
+                    Request::Check {
+                        task: 0,
+                        day: day.clone(),
+                    },
+                ),
+                Change::Update { target, update } => (
+                    *target,
+                    Request::Update {
+                        task: 0,
+                        update: update.clone(),
+                    },
+                ),
+                Change::Delete { target } => (*target, Request::Delete { task: 0 }),
             };
-            return Some(request);
+            let Target::Server(id) = self.resolve(target) else {
+                self.queue.remove(0);
+                continue;
+            };
+            return Some(match request {
+                Request::SetDone { done, .. } => Request::SetDone { task: id, done },
+                Request::Check { day, .. } => Request::Check { task: id, day },
+                Request::Update { update, .. } => Request::Update { task: id, update },
+                Request::Delete { .. } => Request::Delete { task: id },
+                create @ Request::Create(_) => create,
+            });
         }
     }
 
@@ -277,7 +395,7 @@ impl Tasks {
         self.server.retain(|_, t| !gone(&t.space));
         self.queue.retain(|change| match change {
             Change::Create(create) => !gone(&create.space),
-            Change::SetDone { .. } => true,
+            _ => true,
         });
         if now.iter().any(|h| !self.households.contains(h)) {
             self.since = 0;
@@ -298,6 +416,8 @@ impl Tasks {
                 due: t.due.clone(),
                 assignee: t.assignee,
                 done: t.done,
+                repeat: t.repeat.clone(),
+                deleted: t.deleted,
                 waiting: false,
                 order: t.id,
             })
@@ -315,9 +435,51 @@ impl Tasks {
                         due: create.due.clone(),
                         assignee: create.assignee,
                         done: false,
+                        repeat: create.repeat.map(|r| Repeat {
+                            kind: r.kind,
+                            every_days: r.every_days,
+                            checked: None,
+                            previous: None,
+                        }),
+                        deleted: false,
                         waiting: true,
                         order: local,
                     });
+                }
+                Change::Check { target, day } => {
+                    let target = self.resolve(*target);
+                    let found = items.iter_mut().find(|i| i.target == target);
+                    if let Some((item, repeat)) =
+                        found.and_then(|i| i.repeat.as_mut().map(|r| (&mut i.waiting, r)))
+                    {
+                        match day {
+                            Some(day) if repeat.checked.as_deref() != Some(day) => {
+                                repeat.previous = repeat.checked.take();
+                                repeat.checked = Some(day.clone());
+                            }
+                            Some(_) => {}
+                            None => repeat.checked = repeat.previous.take(),
+                        }
+                        *item = true;
+                    }
+                }
+                Change::Update { target, update } => {
+                    let target = self.resolve(*target);
+                    if let Some(item) = items.iter_mut().find(|i| i.target == target) {
+                        item.title.clone_from(&update.title);
+                        item.note.clone_from(&update.note);
+                        if let (Some(new), Some(repeat)) = (update.repeat, item.repeat.as_mut()) {
+                            repeat.kind = new.kind;
+                            repeat.every_days = new.every_days;
+                        }
+                        item.waiting = true;
+                    }
+                }
+                Change::Delete { target } => {
+                    let target = self.resolve(*target);
+                    if let Some(item) = items.iter_mut().find(|i| i.target == target) {
+                        item.deleted = true;
+                    }
                 }
                 Change::SetDone { target, done } => {
                     let target = self.resolve(*target);
@@ -328,6 +490,7 @@ impl Tasks {
                 }
             }
         }
+        items.retain(|i| !i.deleted);
         items
     }
 
@@ -344,7 +507,10 @@ impl Tasks {
     ) -> TasksView {
         let items = self.items();
         let row = |item: &Item| row(item, today, texts, names);
-        let mut home: Vec<&Item> = items.iter().filter(|i| i.space == space).collect();
+        let mut home: Vec<&Item> = items
+            .iter()
+            .filter(|i| i.space == space && i.repeat.is_none())
+            .collect();
         // Open ones first, by due day with the undated last, then in the order
         // they were made.
         home.sort_by(|a, b| {
@@ -359,6 +525,7 @@ impl Tasks {
             .iter()
             .filter(|i| {
                 !i.done
+                    && i.repeat.is_none()
                     && today.is_some_and(|today| {
                         i.due
                             .as_deref()
@@ -368,12 +535,138 @@ impl Tasks {
             })
             .collect();
         due_now.sort_by(|a, b| (&a.due, a.order).cmp(&(&b.due, b.order)));
+        let routine = |item: &Item| routine_row(item, today, texts, names);
+        let mut routines: Vec<(&Item, Routine)> = items
+            .iter()
+            .filter_map(|i| Some((i, Routine::of(i, today)?)))
+            .collect();
+        // Overdue first, then what is due soonest.
+        routines.sort_by(|(a, x), (b, y)| {
+            (!x.due_now, x.due, a.order).cmp(&(!y.due_now, y.due, b.order))
+        });
+        let current = routines
+            .iter()
+            .filter(|(i, r)| i.space == space && self.filter.is_none_or(|f| f == r.kind));
+        let everywhere = routines.iter().filter(|(_, r)| r.due_now);
         TasksView {
             home: home.into_iter().map(row).collect(),
             today: due_now.into_iter().map(row).collect(),
+            routines: current.map(|(i, _)| routine(i)).collect(),
+            routines_today: everywhere.map(|(i, _)| routine(i)).collect(),
+            routine_filter: self.filter,
             assignees,
             sync,
         }
+    }
+}
+
+/// When a recurring task is due.
+struct Routine {
+    kind: RepeatKind,
+    /// The day it is due from: the day it was last checked plus its interval,
+    /// or today if it never was.
+    due: Option<Date>,
+    due_now: bool,
+    /// Days past the due day.
+    late_days: u32,
+}
+
+impl Routine {
+    /// `None` for a task that does not recur.
+    fn of(item: &Item, today: Option<Date>) -> Option<Self> {
+        let repeat = item.repeat.as_ref()?;
+        let due = match repeat.checked.as_deref() {
+            Some(checked) => checked.parse::<Date>().ok().and_then(|d| {
+                d.checked_add(Span::new().days(i64::from(repeat.every_days)))
+                    .ok()
+            }),
+            // Never checked: due at once.
+            None => today,
+        };
+        let late_days = due
+            .zip(today)
+            .map(|(due, today)| u32::try_from((today - due).get_days()).unwrap_or(0))
+            .unwrap_or(0);
+        // A day nobody can read counts as due, so that nothing is hidden.
+        let due_now = due.zip(today).is_none_or(|(due, today)| due <= today);
+        Some(Self {
+            kind: repeat.kind,
+            due,
+            due_now,
+            late_days,
+        })
+    }
+}
+
+fn calendar_date(d: Date) -> Option<CalendarDate> {
+    Some(CalendarDate {
+        year: i32::from(d.year()),
+        month: u8::try_from(d.month()).ok()?,
+        day: u8::try_from(d.day()).ok()?,
+    })
+}
+
+fn routine_row(item: &Item, today: Option<Date>, texts: &Texts, names: &Names) -> RoutineRow {
+    let (Some(repeat), Some(routine)) = (item.repeat.as_ref(), Routine::of(item, today)) else {
+        unreachable!("only recurring tasks are drawn as such");
+    };
+    let count = |n: u32| [("count", Value::from(n))];
+    let status = if routine.late_days > 0 {
+        texts.format("routine-late", &count(routine.late_days))
+    } else if routine.due_now {
+        texts.get("routine-due-today")
+    } else {
+        let days = routine
+            .due
+            .zip(today)
+            .map_or(0, |(due, today)| (due - today).get_days());
+        texts.format("routine-in", &count(u32::try_from(days).unwrap_or(0)))
+    };
+    let checked = repeat
+        .checked
+        .as_deref()
+        .and_then(|c| c.parse::<Date>().ok());
+    let checked_text = match checked.and_then(calendar_date) {
+        Some(date) => texts.format(
+            "routine-checked",
+            &[("date", Value::Text(texts.date(date, DateLength::Medium)))],
+        ),
+        None => texts.get("routine-never"),
+    };
+    let title = Value::Text(item.title.clone());
+    let named = |key: &str| texts.format(key, &[("title", title.clone())]);
+    RoutineRow {
+        id: target_id(item.target),
+        title: item.title.clone(),
+        note: item.note.clone(),
+        kind: repeat.kind,
+        kind_label: texts.get(kind_key(repeat.kind)),
+        every_days: repeat.every_days,
+        every_text: texts.format("routine-every", &count(u32::from(repeat.every_days))),
+        due: routine.due.map(|d| d.to_string()),
+        due_now: routine.due_now,
+        late_days: routine.late_days,
+        status_text: status,
+        checked_text,
+        can_undo: repeat.checked.is_some(),
+        waiting: item.waiting,
+        space: match item.space {
+            TaskSpace::Personal => names.personal.clone(),
+            TaskSpace::Household(id) => (names.households)(id).unwrap_or_default(),
+        },
+        check_label: named("routine-check"),
+        undo_label: named("routine-undo"),
+        edit_label: named("routine-edit"),
+        delete_label: named("routine-delete"),
+    }
+}
+
+fn kind_key(kind: RepeatKind) -> &'static str {
+    match kind {
+        RepeatKind::Chore => "routine-kind-chore",
+        RepeatKind::Maintenance => "routine-kind-maintenance",
+        RepeatKind::Plant => "routine-kind-plant",
+        RepeatKind::Pet => "routine-kind-pet",
     }
 }
 

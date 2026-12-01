@@ -181,6 +181,30 @@ export interface TaskRow {
   toggle_label: string;
 }
 
+export type RepeatKind = "chore" | "maintenance" | "plant" | "pet";
+
+export interface RoutineRow {
+  id: string;
+  title: string;
+  note: string | null;
+  kind: RepeatKind;
+  kind_label: string;
+  every_days: number;
+  every_text: string;
+  due: string | null;
+  due_now: boolean;
+  late_days: number;
+  status_text: string;
+  checked_text: string;
+  can_undo: boolean;
+  waiting: boolean;
+  space: string;
+  check_label: string;
+  undo_label: string;
+  edit_label: string;
+  delete_label: string;
+}
+
 export interface AssigneeChoice {
   id: number;
   name: string;
@@ -195,7 +219,87 @@ export interface SyncView {
 export interface TasksView {
   home: TaskRow[];
   today: TaskRow[];
+  routines: RoutineRow[];
+  routines_today: RoutineRow[];
+  routine_filter: RepeatKind | null;
   assignees: AssigneeChoice[];
+  sync: SyncView;
+}
+
+export interface ContactRow {
+  id: string;
+  name: string;
+  role: string | null;
+  phone: string | null;
+  email: string | null;
+  note: string | null;
+  call_link: string | null;
+  email_link: string | null;
+  waiting: boolean;
+  call_label: string;
+  email_label: string;
+  edit_label: string;
+  delete_label: string;
+}
+
+export interface ContactsView {
+  rows: ContactRow[];
+  total: number;
+  saved: number;
+  sync: SyncView;
+}
+
+export interface NoteRow {
+  id: string;
+  title: string | null;
+  text: string | null;
+  heading: string;
+  snippet: string | null;
+  created_text: string;
+  waiting: boolean;
+}
+
+export interface NotesView {
+  rows: NoteRow[];
+  search: string;
+  searching: boolean;
+}
+
+export interface EntryRow {
+  id: string;
+  title: string;
+  color: string;
+  color_name: string;
+  day: string;
+  day_text: string | null;
+  owner: string;
+  space: string;
+  waiting: boolean;
+}
+
+export interface DayCell {
+  day: string;
+  number: string;
+  in_month: boolean;
+  today: boolean;
+  selected: boolean;
+  markers: string[];
+  more: number;
+  label: string;
+}
+
+export interface CalendarView {
+  month: string;
+  month_title: string;
+  weekdays: string[];
+  cells: DayCell[];
+  on_today: boolean;
+  selected: { day: string; title: string; entries: EntryRow[] } | null;
+  today: EntryRow[];
+  tomorrow: EntryRow[];
+  colors: { id: string; name: string }[];
+  spaces: { household: number | null; name: string }[];
+  default_space: number | null;
   sync: SyncView;
 }
 
@@ -208,6 +312,10 @@ export interface ViewModel {
   invite: InviteView | null;
   spaces: SpacesView | null;
   tasks: TasksView | null;
+  contacts: ContactsView | null;
+  contact_query: string;
+  notes: NotesView | null;
+  calendar: CalendarView | null;
   join: JoinView | null;
   appearance: Appearance;
   language: Language;
@@ -250,6 +358,26 @@ export type Event =
   | { type: "navigate"; to: Destination }
   | { type: "add_task"; title: string; note: string | null; due: string | null; assignee: number | null }
   | { type: "set_task_done"; id: string; done: boolean }
+  | { type: "add_contact"; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }
+  | { type: "edit_contact"; id: string; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }
+  | { type: "delete_contact"; id: string }
+  | { type: "set_contact_search"; query: string }
+  | { type: "add_note"; title: string | null; text: string | null }
+  | { type: "edit_note"; id: string; title: string | null; text: string | null }
+  | { type: "delete_note"; id: string }
+  | { type: "set_note_search"; query: string }
+  | { type: "add_routine"; title: string; note: string | null; kind: RepeatKind; every_days: number }
+  | { type: "check_routine"; id: string }
+  | { type: "uncheck_routine"; id: string }
+  | { type: "update_routine"; id: string; title: string; note: string | null; kind: RepeatKind; every_days: number }
+  | { type: "delete_task"; id: string }
+  | { type: "set_routine_filter"; kind: RepeatKind | null }
+  | { type: "add_entry"; household: number | null; title: string; color: string; day: string }
+  | { type: "edit_entry"; id: string; title: string; color: string; day: string }
+  | { type: "delete_entry"; id: string }
+  | { type: "calendar_month"; delta: number }
+  | { type: "calendar_today" }
+  | { type: "select_day"; day: string }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

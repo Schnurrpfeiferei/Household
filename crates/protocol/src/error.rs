@@ -49,6 +49,21 @@ pub enum ErrorCode {
     InvalidDueDay,
     /// A task note that is too long.
     NoteTooLong,
+    /// An email address of a contact that cannot be one.
+    InvalidContactEmail,
+    /// A phone number of a contact that cannot be one.
+    InvalidContactPhone,
+    /// A role, phone number or note of a contact that is too long.
+    ContactFieldTooLong,
+    /// A note with neither a title nor text.
+    NoteEmpty,
+    /// A note text that is too long.
+    NoteTextTooLong,
+    /// A recurring task needs an interval of 1 to 365 days, and has no due day
+    /// or assignee; a task that does not recur has no interval.
+    InvalidInterval,
+    /// An entry colour that is not one of the offered ones.
+    InvalidColor,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

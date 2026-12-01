@@ -9,11 +9,14 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod contacts;
+mod calendar;
 mod gallery;
 mod households;
 mod keychain;
 mod mascot;
 mod motion;
+mod notes;
 mod options;
 mod profile;
 mod tasks;

@@ -9,17 +9,26 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use protocol::contact::{
+    self, Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact,
+};
+use protocol::calendar::{
+    self, CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
+};
 use protocol::household::{
     self, CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
 };
+use protocol::note::{self, CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use protocol::profile::{self, MAX_PICTURE_BYTES, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest, ServerSettings,
 };
-use protocol::task::{self, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse};
+use protocol::task::{
+    self, CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
+};
 use protocol::{ApiError, ChannelId, ErrorCode, UserId};
 use server_core::{InviteProblem, ServiceError, StoreError};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -51,8 +60,25 @@ pub(crate) fn router(state: AppState) -> Router {
             household::HOUSEHOLDS_PATH,
             get(households).post(create_household),
         )
+        .route(contact::CONTACTS_PATH, get(contacts).post(create_contact))
+        .route(
+            "/api/contacts/{contact}",
+            put(update_contact).delete(delete_contact),
+        )
         .route(task::TASKS_PATH, get(tasks).post(create_task))
-        .route("/api/tasks/{task}", put(set_task_done))
+        .route("/api/tasks/{task}", put(set_task_done).delete(delete_task))
+        .route("/api/tasks/{task}/edit", put(update_task))
+        .route("/api/tasks/{task}/check", post(check_task))
+        .route(note::NOTES_PATH, get(notes).post(create_note))
+        .route("/api/notes/{note}", put(update_note).delete(delete_note))
+        .route(
+            calendar::CALENDAR_PATH,
+            get(calendar_entries).post(create_entry),
+        )
+        .route(
+            "/api/calendar/{entry}",
+            put(update_entry).delete(delete_entry),
+        )
         .route(household::INVITE_ACCEPT_PATH, post(accept_household_invite))
         .route("/api/households/{household}", get(read_household))
         .route(
@@ -146,7 +172,16 @@ impl IntoResponse for Failure {
             | ServiceError::InvalidHandle
             | ServiceError::InvalidName
             | ServiceError::NoteTooLong
+            | ServiceError::InvalidContactName
+            | ServiceError::InvalidContactEmail
+            | ServiceError::InvalidContactPhone
+            | ServiceError::ContactFieldTooLong
+            | ServiceError::NoteEmpty
+            | ServiceError::NoteTextTooLong
             | ServiceError::InvalidDueDay
+            | ServiceError::InvalidInterval
+            | ServiceError::Store(StoreError::NotRecurring)
+            | ServiceError::InvalidColor
             | ServiceError::InvalidBirthday
             | ServiceError::BirthdayInFuture
             | ServiceError::InvalidSetting
@@ -166,6 +201,9 @@ impl IntoResponse for Failure {
                 | StoreError::NoSuchHousehold
                 | StoreError::NoSuchMember
                 | StoreError::NoSuchTask
+                | StoreError::NoSuchContact
+                | StoreError::NoSuchNote
+                | StoreError::NoSuchEntry
                 | StoreError::Invite(InviteProblem::Unknown),
             ) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
@@ -611,4 +649,154 @@ async fn set_task_done(
     Ok(Json(
         state.chat.set_task_done(&token, id, request.done).await?,
     ))
+}
+
+async fn contacts(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    query: Result<Query<ContactsQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<ContactsResponse>, Failure> {
+    let Query(ContactsQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(state.chat.contacts(&token, since).await?))
+}
+
+async fn create_contact(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateContact>, JsonRejection>,
+) -> Result<Json<Contact>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.create_contact(&token, request).await?))
+}
+
+async fn update_contact(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateContact>, JsonRejection>,
+) -> Result<Json<Contact>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state
+            .chat
+            .update_contact(&token, id, request.fields)
+            .await?,
+    ))
+}
+
+async fn delete_contact(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Contact>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_contact(&token, id).await?))
+}
+
+async fn notes(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    query: Result<Query<NotesQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<NotesResponse>, Failure> {
+    let Query(NotesQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(state.chat.notes(&token, since).await?))
+}
+
+async fn create_note(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateNote>, JsonRejection>,
+) -> Result<Json<Note>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.create_note(&token, request).await?))
+}
+
+async fn update_note(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateNote>, JsonRejection>,
+) -> Result<Json<Note>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.update_note(&token, id, request).await?))
+}
+
+async fn delete_note(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Note>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_note(&token, id).await?))
+}
+
+async fn update_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateTask>, JsonRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.update_task(&token, id, request).await?))
+}
+
+async fn check_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<CheckTask>, JsonRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.check_task(&token, id, request.day).await?))
+}
+
+async fn delete_task(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Task>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_task(&token, id).await?))
+}
+
+async fn calendar_entries(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    query: Result<Query<CalendarQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<CalendarResponse>, Failure> {
+    let Query(CalendarQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(state.chat.calendar(&token, since).await?))
+}
+
+async fn create_entry(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateEntry>, JsonRejection>,
+) -> Result<Json<CalendarEntry>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.create_entry(&token, request).await?))
+}
+
+async fn update_entry(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateEntry>, JsonRejection>,
+) -> Result<Json<CalendarEntry>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.update_entry(&token, id, request).await?))
+}
+
+async fn delete_entry(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<CalendarEntry>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_entry(&token, id).await?))
 }

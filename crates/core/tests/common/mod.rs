@@ -14,16 +14,21 @@ use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Socket,
     SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
 };
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
 };
+use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
     RegistrationMode, ServerSettings,
 };
-use protocol::task::{CreateTask, SetTaskDone, Task, TaskSpace, TasksResponse};
+use protocol::task::{
+    CheckTask, CreateTask, Repeat, SetTaskDone, Task, TaskSpace, TasksResponse, UpdateTask,
+};
 use protocol::{
     Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
 };
@@ -116,10 +121,67 @@ pub struct FakeHttp {
     pub members: Mutex<Vec<Member>>,
     /// The server's tasks, and what it knows about create keys.
     pub tasks: Mutex<FakeTasks>,
+    /// The server's contacts.
+    pub contacts: Mutex<FakeContacts>,
+    /// The server's notes.
+    pub notes: Mutex<FakeNotes>,
+    /// The server's calendar entries.
+    pub calendar: Mutex<FakeCalendar>,
     /// Every request fails to reach the server while set.
     pub unreachable: Mutex<bool>,
     /// The server takes requests, but the replies are lost while set.
     pub lose_replies: Mutex<bool>,
+}
+
+#[derive(Default)]
+pub struct FakeContacts {
+    pub list: Vec<Contact>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeContacts {
+    /// A change made by someone else.
+    pub fn put(&mut self, name: &str, space: TaskSpace) -> Contact {
+        self.head += 1;
+        let contact = Contact {
+            id: self.list.len() as u64 + 100,
+            space,
+            fields: ContactFields {
+                name: name.into(),
+                ..ContactFields::default()
+            },
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(contact.clone());
+        contact
+    }
+}
+
+#[derive(Default)]
+pub struct FakeNotes {
+    pub list: Vec<Note>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeNotes {
+    /// A change made by someone else.
+    pub fn put(&mut self, title: Option<&str>, text: Option<&str>, created: u64) -> Note {
+        self.head += 1;
+        let note = Note {
+            id: self.list.len() as u64 + 100,
+            space: TaskSpace::Personal,
+            title: title.map(str::to_owned),
+            text: text.map(str::to_owned),
+            created,
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(note.clone());
+        note
+    }
 }
 
 #[derive(Default)]
@@ -141,10 +203,51 @@ impl FakeTasks {
             due: due.map(str::to_owned),
             assignee: None,
             done: false,
+            repeat: None,
+            deleted: false,
             version: self.head,
         };
         self.list.push(task.clone());
         task
+    }
+
+    /// A recurring task made by someone else, last checked on `checked`.
+    pub fn put_routine(&mut self, title: &str, every_days: u16, checked: Option<&str>) -> Task {
+        let mut task = self.put(title, TaskSpace::Personal, None);
+        task.repeat = Some(Repeat {
+            kind: protocol::task::RepeatKind::Plant,
+            every_days,
+            checked: checked.map(str::to_owned),
+            previous: None,
+        });
+        *self.list.last_mut().unwrap() = task.clone();
+        task
+    }
+}
+
+#[derive(Default)]
+pub struct FakeCalendar {
+    pub list: Vec<CalendarEntry>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeCalendar {
+    /// An entry made by someone else, in a household.
+    pub fn put(&mut self, owner: u64, title: &str, color: &str, day: &str) -> CalendarEntry {
+        self.head += 1;
+        let entry = CalendarEntry {
+            id: self.list.len() as u64 + 100,
+            space: TaskSpace::Household(7),
+            owner: UserId(owner),
+            title: title.into(),
+            color: color.into(),
+            day: day.into(),
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(entry.clone());
+        entry
     }
 }
 
@@ -191,6 +294,9 @@ impl Default for FakeHttp {
             households: Mutex::default(),
             members: Mutex::default(),
             tasks: Mutex::default(),
+            contacts: Mutex::default(),
+            notes: Mutex::default(),
+            calendar: Mutex::default(),
             unreachable: Mutex::default(),
             lose_replies: Mutex::default(),
         }
@@ -327,6 +433,12 @@ impl FakeHttp {
                     invites: Vec::new(),
                 })
             }
+        } else if path.starts_with("/api/contacts") {
+            return self.contacts_reply(request, path);
+        } else if path.starts_with("/api/notes") {
+            return self.notes_reply(request, path);
+        } else if path.starts_with("/api/calendar") {
+            return self.calendar_reply(request, path);
         } else if path.starts_with("/api/tasks") {
             return self.tasks_reply(request, path);
         } else if path == "/api/channels" {
@@ -351,6 +463,248 @@ impl FakeHttp {
         }
     }
 
+    /// The contact endpoints, as the server answers them.
+    fn contacts_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut contacts = self.contacts.lock().unwrap();
+        let ok = |contact: &Contact| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(contact).unwrap(),
+        };
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let id = path
+            .rsplit('/')
+            .next()
+            .and_then(|id| id.parse::<u64>().ok());
+        match request.method {
+            Method::Post => {
+                let new: CreateContact = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = contacts.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(contacts.list.iter().find(|c| c.id == *id).unwrap());
+                }
+                contacts.head += 1;
+                let contact = Contact {
+                    id: contacts.list.len() as u64 + 100,
+                    space: new.space,
+                    fields: new.fields,
+                    deleted: false,
+                    version: contacts.head,
+                };
+                contacts.list.push(contact.clone());
+                contacts.keys.push((new.key, contact.id));
+                ok(&contact)
+            }
+            Method::Put => {
+                let update: UpdateContact = serde_json::from_str(body).unwrap();
+                contacts.head += 1;
+                let head = contacts.head;
+                match contacts
+                    .list
+                    .iter_mut()
+                    .find(|c| Some(c.id) == id && !c.deleted)
+                {
+                    Some(contact) => {
+                        contact.fields = update.fields;
+                        contact.version = head;
+                        ok(&contact.clone())
+                    }
+                    None => missing(),
+                }
+            }
+            Method::Delete => {
+                contacts.head += 1;
+                let head = contacts.head;
+                match contacts.list.iter_mut().find(|c| Some(c.id) == id) {
+                    Some(contact) => {
+                        contact.fields = ContactFields::default();
+                        contact.deleted = true;
+                        contact.version = head;
+                        ok(&contact.clone())
+                    }
+                    None => missing(),
+                }
+            }
+            Method::Get => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                let list: Vec<Contact> = contacts
+                    .list
+                    .iter()
+                    .filter(|c| c.version > since)
+                    .cloned()
+                    .collect();
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&ContactsResponse {
+                        contacts: list,
+                        head: contacts.head,
+                    })
+                    .unwrap(),
+                }
+            }
+        }
+    }
+
+    /// The note endpoints, as the server answers them.
+    fn notes_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut notes = self.notes.lock().unwrap();
+        let ok = |note: &Note| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(note).unwrap(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        match request.method {
+            Method::Post => {
+                let new: CreateNote = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = notes.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(notes.list.iter().find(|n| n.id == *id).unwrap());
+                }
+                notes.head += 1;
+                let note = Note {
+                    id: notes.list.len() as u64 + 100,
+                    space: new.space,
+                    title: new.title,
+                    text: new.text,
+                    created: new.created,
+                    deleted: false,
+                    version: notes.head,
+                };
+                notes.list.push(note.clone());
+                notes.keys.push((new.key, note.id));
+                ok(&note)
+            }
+            Method::Put | Method::Delete => {
+                let id: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
+                notes.head += 1;
+                let head = notes.head;
+                let Some(note) = notes.list.iter_mut().find(|n| n.id == id && !n.deleted) else {
+                    return missing();
+                };
+                if request.method == Method::Delete {
+                    note.title = None;
+                    note.text = None;
+                    note.deleted = true;
+                } else {
+                    let to: UpdateNote = serde_json::from_str(body).unwrap();
+                    note.title = to.title;
+                    note.text = to.text;
+                }
+                note.version = head;
+                ok(&note.clone())
+            }
+            _ => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&NotesResponse {
+                        notes: notes
+                            .list
+                            .iter()
+                            .filter(|n| n.version > since)
+                            .cloned()
+                            .collect(),
+                        head: notes.head,
+                    })
+                    .unwrap(),
+                }
+            }
+        }
+    }
+
+    /// The calendar endpoints, as the server answers them.
+    fn calendar_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut calendar = self.calendar.lock().unwrap();
+        let ok = |entry: &CalendarEntry| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(entry).unwrap(),
+        };
+        let not_found = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let id = || -> u64 { path.rsplit('/').next().unwrap().parse().unwrap() };
+        match request.method {
+            Method::Post => {
+                let new: CreateEntry = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = calendar.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(calendar.list.iter().find(|e| e.id == *id).unwrap());
+                }
+                calendar.head += 1;
+                let entry = CalendarEntry {
+                    id: calendar.list.len() as u64 + 100,
+                    space: new.space,
+                    owner: me().id,
+                    title: new.title,
+                    color: new.color,
+                    day: new.day,
+                    deleted: false,
+                    version: calendar.head,
+                };
+                calendar.list.push(entry.clone());
+                calendar.keys.push((new.key, entry.id));
+                ok(&entry)
+            }
+            Method::Put => {
+                let to: UpdateEntry = serde_json::from_str(body).unwrap();
+                calendar.head += 1;
+                let head = calendar.head;
+                match calendar.list.iter_mut().find(|e| e.id == id()) {
+                    Some(entry) => {
+                        entry.title = to.title;
+                        entry.color = to.color;
+                        entry.day = to.day;
+                        entry.version = head;
+                        ok(&entry.clone())
+                    }
+                    None => not_found(),
+                }
+            }
+            Method::Delete => {
+                calendar.head += 1;
+                let head = calendar.head;
+                match calendar.list.iter_mut().find(|e| e.id == id()) {
+                    Some(entry) => {
+                        entry.deleted = true;
+                        entry.title.clear();
+                        entry.version = head;
+                        ok(&entry.clone())
+                    }
+                    None => not_found(),
+                }
+            }
+            _ => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                let entries = calendar
+                    .list
+                    .iter()
+                    .filter(|e| e.version > since)
+                    .cloned()
+                    .collect();
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&CalendarResponse {
+                        entries,
+                        head: calendar.head,
+                    })
+                    .unwrap(),
+                }
+            }
+        }
+    }
+
     /// The task endpoints, as the server answers them.
     fn tasks_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
         let mut tasks = self.tasks.lock().unwrap();
@@ -359,6 +713,51 @@ impl FakeHttp {
             body: serde_json::to_string(task).unwrap(),
         };
         let body = request.json_body.as_deref().unwrap_or_default();
+        let id: Option<u64> = path
+            .strip_prefix("/api/tasks/")
+            .and_then(|rest| rest.split('/').next())
+            .and_then(|id| id.parse().ok());
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        // Changes to one task: check, edit, delete.
+        if let Some(id) = id
+            && request.method != Method::Get
+            && (path.ends_with("/check")
+                || path.ends_with("/edit")
+                || request.method == Method::Delete)
+        {
+            tasks.head += 1;
+            let head = tasks.head;
+            let Some(task) = tasks.list.iter_mut().find(|t| t.id == id) else {
+                return missing();
+            };
+            if path.ends_with("/check") {
+                let check: CheckTask = serde_json::from_str(body).unwrap();
+                let repeat = task.repeat.as_mut().unwrap();
+                match check.day {
+                    Some(day) if repeat.checked.as_deref() != Some(day.as_str()) => {
+                        repeat.previous = repeat.checked.take();
+                        repeat.checked = Some(day);
+                    }
+                    Some(_) => {}
+                    None => repeat.checked = repeat.previous.take(),
+                }
+            } else if path.ends_with("/edit") {
+                let update: UpdateTask = serde_json::from_str(body).unwrap();
+                task.title = update.title;
+                task.note = update.note;
+                if let (Some(new), Some(repeat)) = (update.repeat, task.repeat.as_mut()) {
+                    repeat.kind = new.kind;
+                    repeat.every_days = new.every_days;
+                }
+            } else {
+                task.deleted = true;
+            }
+            task.version = head;
+            return ok(&task.clone());
+        }
         match request.method {
             Method::Post => {
                 let new: CreateTask = serde_json::from_str(body).unwrap();
@@ -381,6 +780,13 @@ impl FakeHttp {
                     due: new.due,
                     assignee: new.assignee,
                     done: false,
+                    repeat: new.repeat.map(|r| Repeat {
+                        kind: r.kind,
+                        every_days: r.every_days,
+                        checked: None,
+                        previous: None,
+                    }),
+                    deleted: false,
                     version: tasks.head,
                 };
                 tasks.list.push(task.clone());

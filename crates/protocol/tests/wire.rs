@@ -163,6 +163,8 @@ fn task_shapes() {
         due: Some("2026-12-24".into()),
         assignee: None,
         done: false,
+        repeat: None,
+        deleted: false,
         version: 9,
     };
     let wire = serde_json::to_value(&task).unwrap();
@@ -172,6 +174,21 @@ fn task_shapes() {
                "due": "2026-12-24", "done": false, "version": 9})
     );
     assert_eq!(serde_json::from_value::<Task>(wire).unwrap(), task);
+    // A recurring task names its kind in words and leaves out what is empty;
+    // a task from before recurring tasks existed still reads.
+    let recurring = Task {
+        repeat: Some(protocol::task::Repeat {
+            kind: protocol::task::RepeatKind::Plant,
+            every_days: 3,
+            checked: Some("2026-03-02".into()),
+            previous: None,
+        }),
+        ..task.clone()
+    };
+    assert_eq!(
+        serde_json::to_value(&recurring).unwrap()["repeat"],
+        json!({"kind": "plant", "every_days": 3, "checked": "2026-03-02"})
+    );
     assert_eq!(
         serde_json::to_value(TaskSpace::Personal).unwrap(),
         json!({"kind": "personal"})
@@ -196,4 +213,101 @@ fn task_shapes() {
         serde_json::to_value(ErrorCode::InvalidAssignee).unwrap(),
         json!("invalid_assignee")
     );
+}
+
+#[test]
+fn contact_shapes() {
+    use protocol::contact::{Contact, ContactFields, CreateContact, call_link, email_link};
+    use protocol::task::TaskSpace;
+    // The fields sit beside the id, empty ones are left out, and a deleted
+    // contact says so.
+    let contact = Contact {
+        id: 4,
+        space: TaskSpace::Personal,
+        fields: ContactFields {
+            name: "Dr. Weiss".into(),
+            phone: Some("+49 30 1234".into()),
+            ..ContactFields::default()
+        },
+        deleted: false,
+        version: 2,
+    };
+    let wire = serde_json::to_value(&contact).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 4, "space": {"kind": "personal"}, "name": "Dr. Weiss",
+               "phone": "+49 30 1234", "deleted": false, "version": 2})
+    );
+    assert_eq!(serde_json::from_value::<Contact>(wire).unwrap(), contact);
+    // A create with only a name is understood.
+    let key = "8d0c8f0e-6a58-4f4c-a0a6-0a1b2c3d4e5f";
+    let create: CreateContact =
+        serde_json::from_value(json!({"key": key, "space": {"kind": "personal"}, "name": "x"}))
+            .unwrap();
+    assert_eq!(create.fields.phone, None);
+    assert_eq!(call_link("+49 (30) 12-34"), "tel:+493012".to_owned() + "34");
+    assert_eq!(email_link("a&b@example.org"), "mailto:a%26b@example.org");
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InvalidContactEmail).unwrap(),
+        json!("invalid_contact_email")
+    );
+}
+
+#[test]
+fn note_shapes() {
+    use protocol::note::{CreateNote, Note};
+    use protocol::task::TaskSpace;
+    // Empty fields and a false `deleted` are left out.
+    let note = Note {
+        id: 2,
+        space: TaskSpace::Personal,
+        title: None,
+        text: Some("Wi-Fi: kiesel".into()),
+        created: 1_700_000_000_000,
+        deleted: false,
+        version: 4,
+    };
+    let wire = serde_json::to_value(&note).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 2, "space": {"kind": "personal"}, "text": "Wi-Fi: kiesel",
+               "created": 1_700_000_000_000u64, "version": 4})
+    );
+    assert_eq!(serde_json::from_value::<Note>(wire).unwrap(), note);
+    let key = "8d0c8f0e-6a58-4f4c-a0a6-0a1b2c3d4e5f";
+    let create: CreateNote = serde_json::from_value(
+        json!({"key": key, "space": {"kind": "personal"}, "created": 5, "title": "x"}),
+    )
+    .unwrap();
+    assert_eq!(create.text, None);
+}
+
+#[test]
+fn calendar_shapes() {
+    use protocol::UserId;
+    use protocol::calendar::{CalendarEntry, EntrySpace};
+    let entry = CalendarEntry {
+        id: 1,
+        space: EntrySpace::Personal,
+        owner: UserId(4),
+        title: "Dentist".into(),
+        color: "money".into(),
+        day: "2026-12-24".into(),
+        deleted: false,
+        version: 2,
+    };
+    // A live entry carries no `deleted`; an older peer's entry reads as live.
+    let wire = serde_json::to_value(&entry).unwrap();
+    assert!(wire.get("deleted").is_none());
+    assert_eq!(
+        serde_json::from_value::<CalendarEntry>(wire).unwrap(),
+        entry
+    );
+    let gone = CalendarEntry {
+        deleted: true,
+        ..entry
+    };
+    let wire = serde_json::to_value(&gone).unwrap();
+    assert_eq!(wire["deleted"], json!(true));
+    assert_eq!(serde_json::from_value::<CalendarEntry>(wire).unwrap(), gone);
 }

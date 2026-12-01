@@ -13,7 +13,10 @@ use platform::{
     Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
     UnboundedReceiver, UnboundedSender,
 };
+use protocol::contact::{Contact, ContactFields, ContactsResponse};
+use protocol::calendar::{CalendarEntry, CalendarResponse};
 use protocol::household::InvitePreview;
+use protocol::note::{Note, NotesResponse};
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
@@ -25,9 +28,12 @@ use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, Ser
 use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
+use crate::contacts::Contacts;
+use crate::calendar::{Calendar, Entered as EntryEntered};
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
+use crate::notes::Notes;
 use crate::notice::{Notice, Reason};
 use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
@@ -36,8 +42,12 @@ use crate::view::{
     Appearance, ConnectionState, Destination, OnboardingStep, RegionSetting, ViewModel,
 };
 use crate::{Config, Deps, Event, Observer, backoff};
+use protocol::task::NewRepeat;
 
+mod contacts;
+mod calendar;
 mod households;
+mod notes;
 mod tasks;
 
 const TOKEN_KEY: &str = "session_token";
@@ -148,9 +158,33 @@ pub(crate) enum Msg {
         session: u64,
         result: Result<Task, Failure>,
     },
+    ContactSent {
+        session: u64,
+        result: Result<Contact, Failure>,
+    },
+    ContactsFetched {
+        session: u64,
+        result: Result<ContactsResponse, Failure>,
+    },
     TasksFetched {
         session: u64,
         result: Result<TasksResponse, Failure>,
+    },
+    NoteSent {
+        session: u64,
+        result: Result<Note, Failure>,
+    },
+    NotesFetched {
+        session: u64,
+        result: Result<NotesResponse, Failure>,
+    },
+    EntrySent {
+        session: u64,
+        result: Result<CalendarEntry, Failure>,
+    },
+    CalendarFetched {
+        session: u64,
+        result: Result<CalendarResponse, Failure>,
     },
     Channels {
         session: u64,
@@ -176,6 +210,10 @@ pub(crate) struct Actor {
 
     chat: Chat,
     tasks: Tasks,
+    contacts: Contacts,
+    contact_query: String,
+    notes: Notes,
+    calendar: Calendar,
     token: Option<String>,
     status: ConnectionState,
     error: Option<Notice>,
@@ -228,6 +266,10 @@ impl Actor {
             observers: Vec::new(),
             chat: Chat::default(),
             tasks: Tasks::default(),
+            contacts: Contacts::default(),
+            contact_query: String::new(),
+            notes: Notes::default(),
+            calendar: Calendar::default(),
             token: None,
             status: ConnectionState::LoggedOut,
             error: None,
@@ -346,8 +388,26 @@ impl Actor {
             Msg::TaskSent { session, result } if session == self.session => {
                 self.task_sent(result).await;
             }
+            Msg::ContactSent { session, result } if session == self.session => {
+                self.contact_sent(result).await;
+            }
+            Msg::ContactsFetched { session, result } if session == self.session => {
+                self.contacts_fetched(result).await;
+            }
             Msg::TasksFetched { session, result } if session == self.session => {
                 self.tasks_fetched(result).await;
+            }
+            Msg::NoteSent { session, result } if session == self.session => {
+                self.note_sent(result).await;
+            }
+            Msg::NotesFetched { session, result } if session == self.session => {
+                self.notes_fetched(result).await;
+            }
+            Msg::EntrySent { session, result } if session == self.session => {
+                self.entry_sent(result).await;
+            }
+            Msg::CalendarFetched { session, result } if session == self.session => {
+                self.calendar_fetched(result).await;
             }
             Msg::Channels { session, result } if session == self.session => {
                 self.channels_loaded(result).await;
@@ -408,6 +468,10 @@ impl Actor {
             ..ViewModel::default()
         };
         vm.tasks = self.token.is_some().then(|| self.tasks_view(&texts));
+        vm.contacts = self.token.is_some().then(|| self.contacts_view(&texts));
+        vm.contact_query = self.contact_query.clone();
+        vm.notes = self.token.is_some().then(|| self.notes_view(&texts));
+        vm.calendar = self.token.is_some().then(|| self.calendar_view(&texts));
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
@@ -480,6 +544,9 @@ impl Actor {
                     self.connect(Duration::ZERO);
                 }
                 self.sync_tasks();
+                self.sync_contacts();
+                self.sync_notes();
+                self.sync_calendar();
             }
             Event::Background => {
                 self.background = true;
@@ -532,10 +599,101 @@ impl Actor {
                     note,
                     due,
                     assignee,
+                    repeat: None,
                 };
                 self.add_task(entered).await;
             }
+            Event::AddRoutine {
+                title,
+                note,
+                kind,
+                every_days,
+            } => {
+                let entered = TaskEntered {
+                    title,
+                    note,
+                    due: None,
+                    assignee: None,
+                    repeat: Some(NewRepeat { kind, every_days }),
+                };
+                self.add_task(entered).await;
+            }
+            Event::CheckRoutine { id } => self.check_routine(&id, true).await,
+            Event::UncheckRoutine { id } => self.check_routine(&id, false).await,
+            Event::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind,
+                every_days,
+            } => {
+                self.update_routine(&id, &title, note, NewRepeat { kind, every_days })
+                    .await;
+            }
+            Event::DeleteTask { id } => self.delete_task(&id).await,
+            Event::SetRoutineFilter { kind } => self.tasks.filter = kind,
             Event::SetTaskDone { id, done } => self.set_task_done(&id, done).await,
+            Event::AddContact {
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => {
+                let fields = ContactFields {
+                    name,
+                    role,
+                    phone,
+                    email,
+                    note,
+                };
+                self.add_contact(fields).await;
+            }
+            Event::EditContact {
+                id,
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => {
+                let fields = ContactFields {
+                    name,
+                    role,
+                    phone,
+                    email,
+                    note,
+                };
+                self.edit_contact(&id, fields).await;
+            }
+            Event::DeleteContact { id } => self.delete_contact(&id).await,
+            Event::SetContactSearch { query } => self.contact_query = query,
+            Event::AddNote { title, text } => self.add_note(title, text).await,
+            Event::EditNote { id, title, text } => self.edit_note(&id, title, text).await,
+            Event::DeleteNote { id } => self.delete_note(&id).await,
+            Event::SetNoteSearch { query } => self.notes.search = query,
+            Event::AddEntry {
+                household,
+                title,
+                color,
+                day,
+            } => {
+                self.add_entry(household, EntryEntered { title, color, day })
+                    .await;
+            }
+            Event::EditEntry {
+                id,
+                title,
+                color,
+                day,
+            } => {
+                self.edit_entry(&id, EntryEntered { title, color, day })
+                    .await
+            }
+            Event::DeleteEntry { id } => self.delete_entry(&id).await,
+            Event::CalendarMonth { delta } => self.move_calendar_month(delta),
+            Event::CalendarToday => self.calendar_today(),
+            Event::SelectDay { day } => self.select_day(&day),
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,
             Event::SetDeviceRegion {
@@ -796,6 +954,9 @@ impl Actor {
         }
         self.restore_households().await;
         self.load_tasks().await;
+        self.load_contacts().await;
+        self.load_notes().await;
+        self.load_calendar().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
@@ -1187,6 +1348,9 @@ impl Actor {
         }
         self.forget_households().await;
         self.forget_tasks().await;
+        self.forget_contacts().await;
+        self.forget_notes().await;
+        self.forget_calendar().await;
         self.sign_out(None).await;
     }
 
@@ -1234,6 +1398,9 @@ impl Actor {
                 // Whatever link was open has done its part.
                 self.navigation.joining = None;
                 self.tasks_for(response.user.id);
+                self.contacts_for(response.user.id);
+                self.notes_for(response.user.id);
+                self.calendar_for(response.user.id);
                 self.chat.me = Some(response.user);
                 self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
@@ -1306,6 +1473,15 @@ impl Actor {
         self.tasks.sending = false;
         self.tasks.fetching = false;
         self.tasks.unreachable = false;
+        self.contacts.sending = false;
+        self.contacts.fetching = false;
+        self.contacts.unreachable = false;
+        self.notes.sending = false;
+        self.notes.fetching = false;
+        self.notes.unreachable = false;
+        self.calendar.sending = false;
+        self.calendar.fetching = false;
+        self.calendar.unreachable = false;
         // Keep counting epochs so no old history reply can ever match.
         let epoch = self.chat.epoch + 1;
         self.chat = Chat {
@@ -1732,6 +1908,9 @@ impl Actor {
 
     fn tick(&mut self) {
         self.sync_tasks();
+        self.sync_contacts();
+        self.sync_notes();
+        self.sync_calendar();
         if !self.may_connect() || self.background {
             return;
         }
@@ -1776,6 +1955,12 @@ impl Actor {
                 self.error = None;
                 self.tasks_for(user.id);
                 self.tasks.fetch_due = true;
+                self.contacts_for(user.id);
+                self.contacts.fetch_due = true;
+                self.notes_for(user.id);
+                self.notes.fetch_due = true;
+                self.calendar_for(user.id);
+                self.calendar.fetch_due = true;
                 self.chat.ready(user, seq, resumed);
                 // It may have changed on another device.
                 self.profile.stale = true;
@@ -1792,8 +1977,14 @@ impl Actor {
                 }
                 self.ensure_data();
                 self.sync_tasks();
+                self.sync_contacts();
+                self.sync_notes();
+                self.sync_calendar();
             }
             ServerMsg::TaskChanged { task } => self.task_changed(task).await,
+            ServerMsg::ContactChanged { contact } => self.contact_changed(contact).await,
+            ServerMsg::NoteChanged { note } => self.note_changed(note).await,
+            ServerMsg::EntryChanged { entry } => self.entry_changed(entry).await,
             ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
             ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
             ServerMsg::Error { code, nonce } => self.server_error(code, nonce).await,

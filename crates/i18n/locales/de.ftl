@@ -407,3 +407,157 @@ tasks-empty-home-title = Hier gibt es noch keine Aufgaben
 tasks-empty-home-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
 tasks-empty-today-title = Heute ist nichts fällig
 tasks-empty-today-note = Offene Aufgaben, die heute oder früher fällig sind, erscheinen hier aus allen deinen Bereichen.
+
+## Kontakte
+contacts-heading = Kontakte
+contacts-search = Kontakte durchsuchen
+contacts-add-heading = Neuer Kontakt
+contacts-edit-heading = Kontakt bearbeiten
+contacts-field-name = Name
+contacts-field-role = Rolle
+contacts-field-phone = Telefon
+contacts-field-email = E-Mail
+contacts-field-note = Notiz
+contacts-add = Kontakt hinzufügen
+contacts-save = Speichern
+contacts-cancel = Abbrechen
+contacts-edit = Bearbeiten
+contacts-delete = Löschen
+contacts-call-short = Anrufen
+contacts-write-short = E-Mail
+# $name ist der Name des Kontakts.
+contacts-call = Anrufen: { $name }
+contacts-write = E-Mail an { $name }
+contacts-edit-named = Bearbeiten: { $name }
+contacts-delete-named = Löschen: { $name }
+contacts-empty-title = Hier gibt es noch keine Kontakte
+contacts-empty-note = Füge oben die Nummern von Ärzten, Schulen und Handwerkern hinzu. Das geht auch ohne Verbindung.
+contacts-no-match-title = Kein Kontakt gefunden
+contacts-no-match-note = Zu deiner Suche passt nichts.
+error-contact-refused = Der Server hat eine Änderung an einem Kontakt nicht angenommen, sie wurde verworfen. { $reason }
+error-contact-name = Ein Kontakt braucht einen Namen mit 1 bis 200 Zeichen.
+error-contact-email = Das ist keine E-Mail-Adresse. Schreibe sie so: name@example.org.
+error-contact-phone = Das ist keine Telefonnummer. Nutze Ziffern, gern mit einem + am Anfang.
+error-contact-long = Rolle und Telefonnummer dürfen bis zu 200 Zeichen haben, die Notiz bis zu 2000.
+
+## Notizen
+error-note-refused = Der Server hat eine Änderung an einer Notiz nicht angenommen, sie wurde verworfen. { $reason }
+error-note-empty = Eine Notiz braucht einen Titel oder etwas Text.
+error-note-title = Der Titel einer Notiz darf bis zu 200 Zeichen haben.
+error-note-text = Eine Notiz darf bis zu 20000 Zeichen haben.
+notes-add-heading = Neue Notiz
+notes-field-title = Titel
+notes-field-text = Text
+notes-add = Notiz hinzufügen
+notes-save = Speichern
+notes-cancel = Abbrechen
+notes-edit = Bearbeiten
+notes-delete = Löschen
+# $heading is the note's title or first line.
+notes-edit-label = Notiz „{ $heading }“ bearbeiten
+# $heading is the note's title or first line.
+notes-delete-label = Notiz „{ $heading }“ löschen
+notes-search = Notizen durchsuchen
+notes-waiting = Noch nicht gesendet
+notes-empty-title = Hier gibt es noch keine Notizen
+notes-empty-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
+notes-no-match-title = Keine Notiz passt
+notes-no-match-note = Versuche ein anderes Wort.
+notes-heading = Notizen
+
+## Wiederkehrende Aufgaben
+routine-kind-chore = Hausarbeit
+routine-kind-maintenance = Wartung
+routine-kind-plant = Pflanze
+routine-kind-pet = Haustier
+routine-filter-all = Alle
+routine-filter-chore = Hausarbeit
+routine-filter-maintenance = Wartung
+routine-filter-plant = Pflanzen
+routine-filter-pet = Haustiere
+routine-section-todo = Zu erledigen
+routine-section-later = Später
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Jeden Tag
+   *[other] Alle { $count } Tage
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } Tag überfällig
+   *[other] { $count } Tage überfällig
+}
+routine-due-today = Heute fällig
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] Morgen fällig
+   *[other] In { $count } Tagen fällig
+}
+# $date is a day, written for the locale.
+routine-checked = Zuletzt erledigt am { $date }
+routine-never = Noch nie erledigt
+# $title is the task's title.
+routine-check = Erledigt: { $title }
+routine-undo = Zurücknehmen: { $title }
+routine-edit = Bearbeiten: { $title }
+routine-delete = Löschen: { $title }
+routine-check-button = Erledigt
+routine-undo-button = Zurücknehmen
+routine-edit-button = Bearbeiten
+routine-delete-button = Löschen
+routine-save = Speichern
+routine-cancel = Abbrechen
+routine-add-heading = Neue wiederkehrende Aufgabe
+routine-edit-heading = Wiederkehrende Aufgabe bearbeiten
+routine-field-kind = Art
+routine-field-every = Wiederholen alle (Tage)
+routine-every-hint = Eine ganze Zahl von 1 bis 365
+routine-add = Wiederkehrende Aufgabe hinzufügen
+routine-empty-todo-title = Nichts zu tun
+routine-empty-todo-note = Hier ist vorerst alles erledigt.
+routine-empty-later-title = Nichts für später
+routine-empty-later-note = Abgehakte Aufgaben warten hier, bis sie wieder fällig sind.
+error-task-interval = Eine wiederkehrende Aufgabe wiederholt sich alle 1 bis 365 Tage.
+
+## Gemeinsamer Kalender
+# $date ist ein ausgeschriebener Tag, $count die Zahl der Einträge.
+calendar-day-label = { $count ->
+    [0] { $date }, keine Einträge
+    [one] { $date }, { $count } Eintrag
+   *[other] { $date }, { $count } Einträge
+}
+calendar-color-recipes = Rot
+calendar-color-cooking = Bernstein
+calendar-color-money = Grün
+calendar-color-home = Violett
+error-entry-refused = Der Server hat eine Änderung an einem Kalendereintrag nicht angenommen, sie wurde verworfen. { $reason }
+error-entry-title = Ein Eintrag braucht einen Titel mit 1 bis 200 Zeichen und einen Haushalt, dem du angehörst.
+error-entry-color = Wähle eine der angebotenen Farben.
+error-entry-day = Der Tag ist kein Datum.
+calendar-heading = Kalender
+calendar-previous = Vorheriger Monat
+calendar-next = Nächster Monat
+calendar-go-today = Zu heute springen
+calendar-today = Heute
+calendar-tomorrow = Morgen
+calendar-add-heading = Neuer Eintrag
+calendar-edit-heading = Eintrag bearbeiten
+calendar-field-title = Titel
+calendar-field-color = Farbe
+calendar-field-day = Tag
+calendar-field-space = Kalender
+calendar-space-fixed = Der Kalender lässt sich später nicht mehr ändern.
+calendar-add = Eintrag hinzufügen
+calendar-save = Speichern
+calendar-cancel = Abbrechen
+calendar-edit = Bearbeiten
+calendar-delete = Löschen
+# $title ist der Titel des Eintrags.
+calendar-edit-label = „{ $title }“ bearbeiten
+calendar-delete-label = „{ $title }“ löschen
+# $name ist der Handle einer Person.
+calendar-by = Von { $name }
+calendar-empty-day = An diesem Tag steht nichts an.
+calendar-empty-today = Heute steht nichts an.
+calendar-empty-tomorrow = Morgen steht nichts an.
+calendar-pick-day = Wähle einen Tag, um seine Einträge zu sehen.

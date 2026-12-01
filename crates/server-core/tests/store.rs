@@ -6,10 +6,12 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
+use protocol::contact::{ContactFields, CreateContact};
 use protocol::household::{Household, Role};
+use protocol::note::{CreateNote, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
-use protocol::task::{CreateTask, TaskSpace};
+use protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
 use protocol::{ChannelId, ErrorCode, Uuid};
 use server_core::{
     HouseholdService, InviteProblem, MemoryStore, ServiceConfig, ServiceError, Store, StoreError,
@@ -539,6 +541,10 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     invites(&chat, &store, &ada.token).await;
     households(&chat, &store, &ada.token).await;
     tasks(&chat, &ada.token).await;
+    contacts(&chat, &ada.token).await;
+    notes(&chat, &ada.token).await;
+    routines(&chat, &ada.token).await;
+    calendar(&chat, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -564,6 +570,338 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     assert_eq!(restarted.authenticate(&ada.token).await.unwrap(), ada.user);
 }
 
+fn new_contact(space: TaskSpace, name: &str) -> CreateContact {
+    CreateContact {
+        key: Uuid::new_v4(),
+        space,
+        fields: ContactFields {
+            name: name.into(),
+            ..ContactFields::default()
+        },
+    }
+}
+
+/// What every store does with contacts. Registration is open on entry.
+async fn contacts(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("contacts-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Contacts Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.contacts(ada, 0).await.unwrap().head;
+
+    // The server assigns the id and tidies the text; a repeated key changes nothing.
+    let mut first = new_contact(TaskSpace::Personal, "  Dr. Weiss ");
+    first.fields.phone = Some(" +49 30 1234 ".into());
+    first.fields.note = Some("   ".into());
+    let made = chat.create_contact(ada, first.clone()).await.unwrap();
+    assert_eq!(made.fields.name, "Dr. Weiss");
+    assert_eq!(made.fields.phone.as_deref(), Some("+49 30 1234"));
+    assert_eq!(made.fields.note, None);
+    assert!(made.version > before && !made.deleted);
+    assert_eq!(chat.create_contact(ada, first.clone()).await.unwrap(), made);
+    assert_eq!(
+        chat.contacts(ada, before).await.unwrap().contacts,
+        std::slice::from_ref(&made)
+    );
+    // The same key from someone else is a contact of their own.
+    let theirs = chat.create_contact(ev, first).await.unwrap();
+    assert_ne!(theirs.id, made.id);
+
+    // Personal contacts are the owner's alone, and nobody else can tell they exist.
+    assert!(chat.contacts(bo, before).await.unwrap().contacts.is_empty());
+    let fields = ContactFields {
+        name: "Mine".into(),
+        ..ContactFields::default()
+    };
+    for token in [bo, ev] {
+        assert!(matches!(
+            chat.update_contact(token, made.id, fields.clone()).await,
+            Err(ServiceError::Store(StoreError::NoSuchContact))
+        ));
+        assert!(matches!(
+            chat.delete_contact(token, made.id).await,
+            Err(ServiceError::Store(StoreError::NoSuchContact))
+        ));
+    }
+
+    // Editing replaces every field; the same fields again change nothing.
+    let mut edited = fields.clone();
+    edited.email = Some("weiss@praxis.example".into());
+    let updated = chat
+        .update_contact(ada, made.id, edited.clone())
+        .await
+        .unwrap();
+    assert_eq!(updated.fields, edited);
+    assert!(updated.version > made.version);
+    assert_eq!(
+        chat.update_contact(ada, made.id, edited).await.unwrap(),
+        updated
+    );
+
+    // A refused email changes nothing.
+    for email in ["nope", "a@b", "a b@example.org"] {
+        let mut bad = fields.clone();
+        bad.email = Some(email.into());
+        assert!(matches!(
+            chat.update_contact(ada, made.id, bad.clone()).await,
+            Err(ServiceError::InvalidContactEmail)
+        ));
+        assert!(matches!(
+            chat.create_contact(
+                ada,
+                CreateContact {
+                    key: Uuid::new_v4(),
+                    space: TaskSpace::Personal,
+                    fields: bad
+                }
+            )
+            .await,
+            Err(ServiceError::InvalidContactEmail)
+        ));
+    }
+    let mut bad = fields.clone();
+    bad.phone = Some("call me".into());
+    assert!(matches!(
+        chat.update_contact(ada, made.id, bad).await,
+        Err(ServiceError::InvalidContactPhone)
+    ));
+    for name in ["", "  ", "a\nb"] {
+        assert!(matches!(
+            chat.create_contact(ada, new_contact(TaskSpace::Personal, name))
+                .await,
+            Err(ServiceError::InvalidContactName)
+        ));
+    }
+    assert_eq!(
+        chat.contacts(ada, updated.version).await.unwrap().contacts,
+        []
+    );
+
+    // A household's members all see and change its contacts; others do not.
+    let shared = chat
+        .create_contact(ada, new_contact(space, "Plumber"))
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.contacts(bo, before).await.unwrap().contacts,
+        std::slice::from_ref(&shared)
+    );
+    assert!(
+        chat.contacts(ev, 0)
+            .await
+            .unwrap()
+            .contacts
+            .iter()
+            .all(|c| c.id != shared.id)
+    );
+    let renamed = chat
+        .update_contact(
+            bo,
+            shared.id,
+            ContactFields {
+                name: "Plumber Ltd".into(),
+                ..ContactFields::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed.fields.name, "Plumber Ltd");
+    assert!(matches!(
+        chat.create_contact(ev, new_contact(space, "Sneak in"))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves an empty record that devices learn of, once.
+    let gone = chat.delete_contact(ada, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.fields == ContactFields::default());
+    assert!(gone.version > renamed.version);
+    assert_eq!(chat.delete_contact(bo, shared.id).await.unwrap(), gone);
+    assert_eq!(
+        chat.contacts(bo, renamed.version).await.unwrap().contacts,
+        std::slice::from_ref(&gone)
+    );
+    assert!(matches!(
+        chat.update_contact(ada, shared.id, fields).await,
+        Err(ServiceError::Store(StoreError::NoSuchContact))
+    ));
+    // Repeating the create with its key does not bring it back.
+    assert_eq!(chat.contacts(ada, 0).await.unwrap().head, gone.version);
+}
+
+fn new_entry(space: TaskSpace, title: &str) -> protocol::calendar::CreateEntry {
+    protocol::calendar::CreateEntry {
+        key: Uuid::new_v4(),
+        space,
+        title: title.into(),
+        color: "money".into(),
+        day: "2026-12-24".into(),
+    }
+}
+
+/// What every store does with calendar entries. Registration is open on entry.
+async fn calendar(chat: &HouseholdService, ada: &str) {
+    use protocol::calendar::UpdateEntry;
+    let join = async |name: &str| {
+        let email = format!("calendar-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Calendar Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.calendar(ada, 0).await.unwrap().head;
+
+    // The server assigns the id and trims the title; a repeated key changes nothing.
+    let first = new_entry(TaskSpace::Personal, "  Dentist ");
+    let made = chat.create_entry(ada, first.clone()).await.unwrap();
+    assert_eq!(
+        (made.title.as_str(), made.day.as_str()),
+        ("Dentist", "2026-12-24")
+    );
+    assert_eq!(made.owner, ada_id(chat, ada).await);
+    let again = chat.create_entry(ada, first.clone()).await.unwrap();
+    assert_eq!(again, made);
+    assert_eq!(
+        chat.calendar(ada, before).await.unwrap().entries,
+        std::slice::from_ref(&made)
+    );
+    let theirs = chat.create_entry(ev, first).await.unwrap();
+    assert_ne!(theirs.id, made.id, "keys are per account");
+
+    // Personal entries are the owner's alone, and others cannot tell they exist.
+    assert!(chat.calendar(bo, before).await.unwrap().entries.is_empty());
+    let change = UpdateEntry {
+        title: "Dentist at 9".into(),
+        color: "home".into(),
+        day: "2026-12-28".into(),
+    };
+    assert!(matches!(
+        chat.update_entry(bo, made.id, change.clone()).await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+    assert!(matches!(
+        chat.delete_entry(bo, made.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+    let changed = chat
+        .update_entry(ada, made.id, change.clone())
+        .await
+        .unwrap();
+    assert!(changed.version > made.version);
+    assert_eq!(
+        (changed.color.as_str(), changed.day.as_str()),
+        ("home", "2026-12-28")
+    );
+    let same = chat.update_entry(ada, made.id, change).await.unwrap();
+    assert_eq!(same.version, changed.version, "nothing changed");
+
+    // A household's members all see and change its entries; others do not.
+    let shared = chat
+        .create_entry(ada, new_entry(space, "Party"))
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.calendar(bo, before).await.unwrap().entries,
+        std::slice::from_ref(&shared)
+    );
+    assert!(
+        chat.calendar(ev, 0)
+            .await
+            .unwrap()
+            .entries
+            .iter()
+            .all(|e| e.id != shared.id)
+    );
+    let edit = UpdateEntry {
+        title: "Party!".into(),
+        color: "money".into(),
+        day: "2026-12-25".into(),
+    };
+    let by_bob = chat
+        .update_entry(bo, shared.id, edit.clone())
+        .await
+        .unwrap();
+    assert_eq!(by_bob.owner, shared.owner, "the maker stays the owner");
+    assert!(matches!(
+        chat.update_entry(ev, shared.id, edit).await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+    assert!(matches!(
+        chat.create_entry(ev, new_entry(space, "Sneak in")).await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves a tombstone that others learn of, and is repeatable.
+    let gone = chat.delete_entry(bo, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.title.is_empty() && gone.version > by_bob.version);
+    assert_eq!(chat.delete_entry(ada, shared.id).await.unwrap(), gone);
+    let seen = chat.calendar(ada, by_bob.version).await.unwrap().entries;
+    assert!(seen.iter().any(|e| e.id == shared.id && e.deleted));
+    assert!(matches!(
+        chat.update_entry(
+            ada,
+            shared.id,
+            UpdateEntry {
+                title: "x".into(),
+                color: "money".into(),
+                day: "2026-12-24".into(),
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchEntry))
+    ));
+
+    // Bad input.
+    let long = "x".repeat(201);
+    for title in ["", "  ", long.as_str(), "a\nb"] {
+        assert!(matches!(
+            chat.create_entry(ada, new_entry(TaskSpace::Personal, title))
+                .await,
+            Err(ServiceError::InvalidName)
+        ));
+    }
+    let mut bad = new_entry(TaskSpace::Personal, "x");
+    bad.color = "pink".into();
+    assert!(matches!(
+        chat.create_entry(ada, bad).await,
+        Err(ServiceError::InvalidColor)
+    ));
+    for day in ["tomorrow", "2026-02-30", "+2026-01-02", "2026-1-2", ""] {
+        let mut bad = new_entry(TaskSpace::Personal, "x");
+        bad.day = day.into();
+        assert!(
+            matches!(
+                chat.create_entry(ada, bad).await,
+                Err(ServiceError::InvalidDueDay)
+            ),
+            "{day}"
+        );
+    }
+}
+
+async fn ada_id(chat: &HouseholdService, token: &str) -> protocol::UserId {
+    chat.authenticate(token).await.unwrap().id
+}
+
 fn new_task(space: TaskSpace, title: &str) -> CreateTask {
     CreateTask {
         key: Uuid::new_v4(),
@@ -572,6 +910,177 @@ fn new_task(space: TaskSpace, title: &str) -> CreateTask {
         note: None,
         due: None,
         assignee: None,
+        repeat: None,
+    }
+}
+
+fn new_routine(space: TaskSpace, title: &str, every_days: u16) -> CreateTask {
+    CreateTask {
+        repeat: Some(NewRepeat {
+            kind: RepeatKind::Plant,
+            every_days,
+        }),
+        ..new_task(space, title)
+    }
+}
+
+/// What every store does with recurring tasks. Registration is open on entry.
+async fn routines(chat: &HouseholdService, ada: &str) {
+    let bob = chat
+        .register("routines-bob@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    let eve = chat
+        .register("routines-eve@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Routine Road").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+
+    // Never checked until somebody checks it.
+    let made = chat
+        .create_task(ada, new_routine(space, "Ficus", 3))
+        .await
+        .unwrap();
+    let repeat = made.repeat.clone().unwrap();
+    assert_eq!((repeat.every_days, repeat.checked), (3, None));
+
+    // One check is for the whole household, and a repeat of it changes nothing.
+    let checked = chat
+        .check_task(bo, made.id, Some("2026-03-02".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        checked.repeat.as_ref().unwrap().checked.as_deref(),
+        Some("2026-03-02")
+    );
+    assert!(checked.version > made.version);
+    assert_eq!(
+        chat.check_task(ada, made.id, Some("2026-03-02".into()))
+            .await
+            .unwrap(),
+        checked
+    );
+
+    // Taking back returns to the check before; the next check remembers this one.
+    chat.check_task(ada, made.id, Some("2026-03-05".into()))
+        .await
+        .unwrap();
+    let back = chat.check_task(ada, made.id, None).await.unwrap();
+    assert_eq!(
+        back.repeat.as_ref().unwrap().checked.as_deref(),
+        Some("2026-03-02")
+    );
+    let back = chat.check_task(ada, made.id, None).await.unwrap();
+    assert_eq!(back.repeat.as_ref().unwrap().checked, None);
+    assert_eq!(chat.check_task(ada, made.id, None).await.unwrap(), back);
+
+    // Editing keeps the checks; a task that does not recur has no interval.
+    chat.check_task(ada, made.id, Some("2026-03-02".into()))
+        .await
+        .unwrap();
+    let edited = chat
+        .update_task(
+            bo,
+            made.id,
+            UpdateTask {
+                title: " Fig ".into(),
+                note: Some("morning".into()),
+                repeat: Some(NewRepeat {
+                    kind: RepeatKind::Chore,
+                    every_days: 365,
+                }),
+            },
+        )
+        .await
+        .unwrap();
+    let repeat = edited.repeat.unwrap();
+    assert_eq!(edited.title, "Fig");
+    assert_eq!(
+        (repeat.kind, repeat.every_days, repeat.checked.as_deref()),
+        (RepeatKind::Chore, 365, Some("2026-03-02"))
+    );
+    let plain = chat
+        .create_task(ada, new_task(TaskSpace::Personal, "Pay rent"))
+        .await
+        .unwrap();
+    let as_routine = UpdateTask {
+        title: "Pay rent".into(),
+        note: None,
+        repeat: Some(NewRepeat {
+            kind: RepeatKind::Pet,
+            every_days: 2,
+        }),
+    };
+    assert!(matches!(
+        chat.update_task(ada, plain.id, as_routine).await,
+        Err(ServiceError::Store(StoreError::NotRecurring))
+    ));
+    assert!(matches!(
+        chat.check_task(ada, plain.id, Some("2026-03-02".into()))
+            .await,
+        Err(ServiceError::Store(StoreError::NotRecurring))
+    ));
+
+    // Someone outside the household cannot tell the task exists.
+    assert!(matches!(
+        chat.check_task(ev, made.id, Some("2026-03-02".into()))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+    assert!(matches!(
+        chat.delete_task(ev, made.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+
+    // Deleting is told to everyone who sees it, and then it is gone.
+    let deleted = chat.delete_task(bo, made.id).await.unwrap();
+    assert!(deleted.deleted && deleted.version > edited.version);
+    assert_eq!(chat.delete_task(ada, made.id).await.unwrap(), deleted);
+    assert!(
+        chat.tasks(ada, edited.version)
+            .await
+            .unwrap()
+            .tasks
+            .iter()
+            .any(|t| t.id == made.id && t.deleted)
+    );
+    assert!(matches!(
+        chat.check_task(ada, made.id, Some("2026-03-09".into()))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchTask))
+    ));
+
+    // Bad input.
+    for every in [0, 366] {
+        assert!(matches!(
+            chat.create_task(ada, new_routine(space, "x", every)).await,
+            Err(ServiceError::InvalidInterval)
+        ));
+    }
+    let mut bad = new_routine(space, "x", 1);
+    bad.due = Some("2026-03-02".into());
+    assert!(matches!(
+        chat.create_task(ada, bad).await,
+        Err(ServiceError::InvalidInterval)
+    ));
+    let other = chat
+        .create_task(ada, new_routine(space, "Cat", 1))
+        .await
+        .unwrap();
+    for day in ["today", "2026-02-30", "+2026-03-02"] {
+        assert!(matches!(
+            chat.check_task(ada, other.id, Some(day.into())).await,
+            Err(ServiceError::InvalidDueDay)
+        ));
     }
 }
 
@@ -955,4 +1464,154 @@ async fn futures_collect<T>(handles: impl Iterator<Item = tokio::task::JoinHandl
         out.push(handle.await.unwrap());
     }
     out
+}
+
+fn new_note(space: TaskSpace, title: Option<&str>, text: Option<&str>) -> CreateNote {
+    CreateNote {
+        key: Uuid::new_v4(),
+        space,
+        created: 1_000,
+        title: title.map(Into::into),
+        text: text.map(Into::into),
+    }
+}
+
+/// What every store does with notes. Registration is open on entry.
+async fn notes(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("notes-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Notes Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.notes(ada, 0).await.unwrap().head;
+
+    // The server assigns the id; a repeated key changes nothing; text is
+    // tidied, and a text of white space is no text.
+    let first = new_note(TaskSpace::Personal, Some(" Wi-Fi "), Some("  "));
+    let made = chat.create_note(ada, first.clone()).await.unwrap();
+    assert_eq!(
+        (made.title.as_deref(), made.text.as_deref()),
+        (Some("Wi-Fi"), None)
+    );
+    assert!(made.version > before);
+    assert_eq!(chat.create_note(ada, first.clone()).await.unwrap(), made);
+    assert_eq!(
+        chat.notes(ada, before).await.unwrap().notes,
+        std::slice::from_ref(&made)
+    );
+    // The same key from someone else is a note of their own.
+    assert_ne!(chat.create_note(ev, first).await.unwrap().id, made.id);
+
+    // A personal note is its owner's alone, and others cannot tell it exists.
+    assert!(chat.notes(bo, before).await.unwrap().notes.is_empty());
+    let edit = UpdateNote {
+        title: None,
+        text: Some("x".into()),
+    };
+    for token in [bo, ev] {
+        assert!(matches!(
+            chat.update_note(token, made.id, edit.clone()).await,
+            Err(ServiceError::Store(StoreError::NoSuchNote))
+        ));
+        assert!(matches!(
+            chat.delete_note(token, made.id).await,
+            Err(ServiceError::Store(StoreError::NoSuchNote))
+        ));
+    }
+
+    // Editing replaces both fields; the same edit again changes nothing.
+    let edited = chat.update_note(ada, made.id, edit.clone()).await.unwrap();
+    assert_eq!(
+        (edited.title.as_deref(), edited.text.as_deref()),
+        (None, Some("x"))
+    );
+    assert!(edited.version > made.version);
+    assert_eq!(chat.update_note(ada, made.id, edit).await.unwrap(), edited);
+
+    // A household's members all see and change its notes; others do not.
+    let shared = chat
+        .create_note(ada, new_note(space, None, Some("Packing list")))
+        .await
+        .unwrap();
+    assert_eq!(chat.notes(bo, before).await.unwrap().notes.len(), 1);
+    let theirs = UpdateNote {
+        title: Some("Trip".into()),
+        text: shared.text.clone(),
+    };
+    assert_eq!(
+        chat.update_note(bo, shared.id, theirs)
+            .await
+            .unwrap()
+            .title
+            .as_deref(),
+        Some("Trip")
+    );
+    assert!(matches!(
+        chat.create_note(ev, new_note(space, None, Some("Sneak in")))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves a tombstone without text that devices can fetch; it is
+    // idempotent, and the note cannot be edited afterwards.
+    let gone = chat.delete_note(bo, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.title.is_none() && gone.text.is_none());
+    assert_eq!(chat.delete_note(ada, shared.id).await.unwrap(), gone);
+    let seen = chat.notes(ada, gone.version - 1).await.unwrap();
+    assert_eq!(seen.notes, std::slice::from_ref(&gone));
+    assert!(matches!(
+        chat.update_note(
+            ada,
+            shared.id,
+            UpdateNote {
+                title: Some("again".into()),
+                text: None
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchNote))
+    ));
+
+    // Bad input: nothing to save, and too much.
+    for (title, text) in [(None, None), (Some("  "), Some("\n"))] {
+        assert!(matches!(
+            chat.create_note(ada, new_note(TaskSpace::Personal, title, text))
+                .await,
+            Err(ServiceError::NoteEmpty)
+        ));
+    }
+    assert!(matches!(
+        chat.update_note(
+            ada,
+            made.id,
+            UpdateNote {
+                title: None,
+                text: None
+            }
+        )
+        .await,
+        Err(ServiceError::NoteEmpty)
+    ));
+    let long = "x".repeat(201);
+    assert!(matches!(
+        chat.create_note(ada, new_note(TaskSpace::Personal, Some(&long), None))
+            .await,
+        Err(ServiceError::InvalidName)
+    ));
+    let long = "x".repeat(20_001);
+    assert!(matches!(
+        chat.create_note(ada, new_note(TaskSpace::Personal, None, Some(&long)))
+            .await,
+        Err(ServiceError::NoteTextTooLong)
+    ));
 }

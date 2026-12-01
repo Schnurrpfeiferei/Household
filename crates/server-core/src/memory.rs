@@ -2,15 +2,18 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
+use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
-use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
+use protocol::task::{CreateTask, Repeat, Task, TaskSpace, TasksResponse, UpdateTask};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
-    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result, Store,
-    StoreError, TaskChange,
+    Account, ContactChange, DEFAULT_CHANNELS, EntryChange, Inserted, InviteProblem, NewMessage,
+    NoteChange, Offer, Result, Store, StoreError, TaskChange,
 };
 
 /// Keeps everything in memory: for development and tests. Data is lost when
@@ -42,6 +45,29 @@ struct State {
     task_keys: HashMap<(UserId, Uuid), usize>,
     /// Highest task version assigned.
     task_head: u64,
+    /// Every contact, in the order they were created; the id is the index plus 1.
+    contacts: Vec<StoredContact>,
+    contact_keys: HashMap<(UserId, Uuid), usize>,
+    contact_head: u64,
+    /// Every note, in the order they were created; the id is the index plus 1.
+    notes: Vec<StoredNote>,
+    note_keys: HashMap<(UserId, Uuid), usize>,
+    /// Highest note version assigned.
+    note_head: u64,
+    /// Every calendar entry; the id is the index plus 1.
+    entries: Vec<CalendarEntry>,
+    entry_keys: HashMap<(UserId, Uuid), usize>,
+    entry_head: u64,
+}
+
+struct StoredContact {
+    owner: UserId,
+    contact: Contact,
+}
+
+struct StoredNote {
+    owner: UserId,
+    note: Note,
 }
 
 struct StoredTask {
@@ -130,6 +156,43 @@ impl State {
         }
     }
 
+    /// The index of a task `user` can see.
+    fn visible_task(&self, user: UserId, task: u64) -> Result<usize> {
+        usize::try_from(task)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| self.tasks.get(i).is_some() && self.can_see_task(user, i))
+            .ok_or(StoreError::NoSuchTask)
+    }
+
+    /// Like [`Self::visible_task`], and a deleted task is not there.
+    fn live_task(&self, user: UserId, task: u64) -> Result<usize> {
+        let index = self.visible_task(user, task)?;
+        if self.tasks[index].task.deleted {
+            return Err(StoreError::NoSuchTask);
+        }
+        Ok(index)
+    }
+
+    /// Stores `next` in place of the task at `index` if it differs, with the
+    /// next version.
+    fn replace_task(&mut self, index: usize, mut next: Task) -> TaskChange {
+        let changed = Task {
+            version: self.tasks[index].task.version,
+            ..next.clone()
+        } != self.tasks[index].task;
+        if changed {
+            self.task_head += 1;
+            next.version = self.task_head;
+            self.tasks[index].task = next;
+        }
+        TaskChange {
+            task: self.tasks[index].task.clone(),
+            audience: self.task_audience(index),
+            changed,
+        }
+    }
+
     /// Everyone who can see the task at this index.
     fn task_audience(&self, index: usize) -> Vec<UserId> {
         let stored = &self.tasks[index];
@@ -140,6 +203,119 @@ impl State {
                 .get(&id)
                 .map(|h| h.members.iter().map(|(m, _)| *m).collect())
                 .unwrap_or_default(),
+        }
+    }
+
+    fn can_see_contact(&self, user: UserId, index: usize) -> bool {
+        let stored = &self.contacts[index];
+        match stored.contact.space {
+            TaskSpace::Personal => stored.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    fn contact_audience(&self, index: usize) -> Vec<UserId> {
+        let stored = &self.contacts[index];
+        match stored.contact.space {
+            TaskSpace::Personal => vec![stored.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The index of a contact `user` can see.
+    fn visible_contact(&self, user: UserId, id: u64) -> Result<usize> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| self.contacts.get(i).is_some() && self.can_see_contact(user, i))
+            .ok_or(StoreError::NoSuchContact)
+    }
+
+    fn contact_change(&self, index: usize, changed: bool) -> ContactChange {
+        ContactChange {
+            contact: self.contacts[index].contact.clone(),
+            audience: self.contact_audience(index),
+            changed,
+        }
+    }
+
+    fn can_see_note(&self, user: UserId, index: usize) -> bool {
+        let stored = &self.notes[index];
+        match stored.note.space {
+            TaskSpace::Personal => stored.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    fn note_audience(&self, index: usize) -> Vec<UserId> {
+        let stored = &self.notes[index];
+        match stored.note.space {
+            TaskSpace::Personal => vec![stored.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The index of a note `user` can see.
+    fn visible_note(&self, user: UserId, id: u64) -> Result<usize> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| self.notes.get(i).is_some() && self.can_see_note(user, i))
+            .ok_or(StoreError::NoSuchNote)
+    }
+
+    fn note_change(&self, index: usize, changed: bool) -> NoteChange {
+        NoteChange {
+            note: self.notes[index].note.clone(),
+            audience: self.note_audience(index),
+            changed,
+        }
+    }
+
+    fn can_see_entry(&self, user: UserId, index: usize) -> bool {
+        let entry = &self.entries[index];
+        match entry.space {
+            TaskSpace::Personal => entry.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    fn entry_audience(&self, index: usize) -> Vec<UserId> {
+        let entry = &self.entries[index];
+        match entry.space {
+            TaskSpace::Personal => vec![entry.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The index of a live entry `user` can see.
+    fn visible_entry(&self, user: UserId, id: u64) -> Result<usize> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| {
+                self.entries.get(i).is_some_and(|e| !e.deleted) && self.can_see_entry(user, i)
+            })
+            .ok_or(StoreError::NoSuchEntry)
+    }
+
+    fn entry_change(&self, index: usize, changed: bool) -> EntryChange {
+        EntryChange {
+            entry: self.entries[index].clone(),
+            audience: self.entry_audience(index),
+            changed,
         }
     }
 
@@ -680,6 +856,13 @@ impl Store for MemoryStore {
             due: new.due.clone(),
             assignee: new.assignee,
             done: false,
+            repeat: new.repeat.map(|r| Repeat {
+                kind: r.kind,
+                every_days: r.every_days,
+                checked: None,
+                previous: None,
+            }),
+            deleted: false,
             version: state.task_head,
         };
         let index = state.tasks.len();
@@ -717,6 +900,53 @@ impl Store for MemoryStore {
         })
     }
 
+    async fn update_task(
+        &self,
+        user: UserId,
+        task: u64,
+        update: &UpdateTask,
+    ) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = state.live_task(user, task)?;
+        if update.repeat.is_some() && state.tasks[index].task.repeat.is_none() {
+            return Err(StoreError::NotRecurring);
+        }
+        let mut next = state.tasks[index].task.clone();
+        next.title = update.title.clone();
+        next.note = update.note.clone();
+        if let (Some(new), Some(repeat)) = (update.repeat, next.repeat.as_mut()) {
+            repeat.kind = new.kind;
+            repeat.every_days = new.every_days;
+        }
+        Ok(state.replace_task(index, next))
+    }
+
+    async fn check_task(&self, user: UserId, task: u64, day: Option<&str>) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = state.live_task(user, task)?;
+        let mut next = state.tasks[index].task.clone();
+        let repeat = next.repeat.as_mut().ok_or(StoreError::NotRecurring)?;
+        match day {
+            Some(day) if repeat.checked.as_deref() != Some(day) => {
+                repeat.previous = repeat.checked.take();
+                repeat.checked = Some(day.to_owned());
+            }
+            Some(_) => {}
+            None => {
+                repeat.checked = repeat.previous.take();
+            }
+        }
+        Ok(state.replace_task(index, next))
+    }
+
+    async fn delete_task(&self, user: UserId, task: u64) -> Result<TaskChange> {
+        let mut state = self.lock();
+        let index = state.visible_task(user, task)?;
+        let mut next = state.tasks[index].task.clone();
+        next.deleted = true;
+        Ok(state.replace_task(index, next))
+    }
+
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {
         let state = self.lock();
         let mut tasks: Vec<Task> = (0..state.tasks.len())
@@ -728,6 +958,236 @@ impl Store for MemoryStore {
         Ok(TasksResponse {
             tasks,
             head: state.task_head,
+        })
+    }
+
+    async fn create_contact(&self, user: UserId, new: &CreateContact) -> Result<ContactChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.contact_keys.get(&(user, new.key)) {
+            return Ok(state.contact_change(index, false));
+        }
+        if let TaskSpace::Household(id) = new.space {
+            state.membership(user, id)?;
+        }
+        state.contact_head += 1;
+        let index = state.contacts.len();
+        let contact = Contact {
+            id: index as u64 + 1,
+            space: new.space,
+            fields: new.fields.clone(),
+            deleted: false,
+            version: state.contact_head,
+        };
+        state.contacts.push(StoredContact {
+            owner: user,
+            contact,
+        });
+        state.contact_keys.insert((user, new.key), index);
+        Ok(state.contact_change(index, true))
+    }
+
+    async fn update_contact(
+        &self,
+        user: UserId,
+        contact: u64,
+        fields: &ContactFields,
+    ) -> Result<ContactChange> {
+        let mut state = self.lock();
+        let index = state.visible_contact(user, contact)?;
+        if state.contacts[index].contact.deleted {
+            return Err(StoreError::NoSuchContact);
+        }
+        let changed = state.contacts[index].contact.fields != *fields;
+        if changed {
+            state.contact_head += 1;
+            let version = state.contact_head;
+            let stored = &mut state.contacts[index].contact;
+            stored.fields = fields.clone();
+            stored.version = version;
+        }
+        Ok(state.contact_change(index, changed))
+    }
+
+    async fn delete_contact(&self, user: UserId, contact: u64) -> Result<ContactChange> {
+        let mut state = self.lock();
+        let index = state.visible_contact(user, contact)?;
+        let changed = !state.contacts[index].contact.deleted;
+        if changed {
+            state.contact_head += 1;
+            let version = state.contact_head;
+            let stored = &mut state.contacts[index].contact;
+            stored.fields = ContactFields::default();
+            stored.deleted = true;
+            stored.version = version;
+        }
+        Ok(state.contact_change(index, changed))
+    }
+
+    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
+        let state = self.lock();
+        let mut contacts: Vec<Contact> = (0..state.contacts.len())
+            .filter(|&i| state.can_see_contact(user, i))
+            .map(|i| state.contacts[i].contact.clone())
+            .filter(|c| c.version > since)
+            .collect();
+        contacts.sort_by_key(|c| c.version);
+        Ok(ContactsResponse {
+            contacts,
+            head: state.contact_head,
+        })
+    }
+
+    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.note_keys.get(&(user, new.key)) {
+            return Ok(state.note_change(index, false));
+        }
+        if let TaskSpace::Household(id) = new.space {
+            state.membership(user, id)?;
+        }
+        state.note_head += 1;
+        let index = state.notes.len();
+        let note = Note {
+            id: index as u64 + 1,
+            space: new.space,
+            title: new.title.clone(),
+            text: new.text.clone(),
+            created: new.created,
+            deleted: false,
+            version: state.note_head,
+        };
+        state.notes.push(StoredNote { owner: user, note });
+        state.note_keys.insert((user, new.key), index);
+        Ok(state.note_change(index, true))
+    }
+
+    async fn update_note(&self, user: UserId, note: u64, to: &UpdateNote) -> Result<NoteChange> {
+        let mut state = self.lock();
+        let index = state.visible_note(user, note)?;
+        let current = &state.notes[index].note;
+        if current.deleted {
+            return Err(StoreError::NoSuchNote);
+        }
+        let changed = current.title != to.title || current.text != to.text;
+        if changed {
+            state.note_head += 1;
+            let version = state.note_head;
+            let stored = &mut state.notes[index].note;
+            stored.title = to.title.clone();
+            stored.text = to.text.clone();
+            stored.version = version;
+        }
+        Ok(state.note_change(index, changed))
+    }
+
+    async fn delete_note(&self, user: UserId, note: u64) -> Result<NoteChange> {
+        let mut state = self.lock();
+        let index = state.visible_note(user, note)?;
+        let changed = !state.notes[index].note.deleted;
+        if changed {
+            state.note_head += 1;
+            let version = state.note_head;
+            let stored = &mut state.notes[index].note;
+            stored.title = None;
+            stored.text = None;
+            stored.deleted = true;
+            stored.version = version;
+        }
+        Ok(state.note_change(index, changed))
+    }
+
+    async fn notes_since(&self, user: UserId, since: u64) -> Result<NotesResponse> {
+        let state = self.lock();
+        let mut notes: Vec<Note> = (0..state.notes.len())
+            .filter(|&i| state.can_see_note(user, i))
+            .map(|i| state.notes[i].note.clone())
+            .filter(|n| n.version > since)
+            .collect();
+        notes.sort_by_key(|n| n.version);
+        Ok(NotesResponse {
+            notes,
+            head: state.note_head,
+        })
+    }
+
+    async fn create_entry(&self, user: UserId, new: &CreateEntry) -> Result<EntryChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.entry_keys.get(&(user, new.key)) {
+            return Ok(state.entry_change(index, false));
+        }
+        if let TaskSpace::Household(id) = new.space {
+            state.membership(user, id)?;
+        }
+        state.entry_head += 1;
+        let index = state.entries.len();
+        let entry = CalendarEntry {
+            id: index as u64 + 1,
+            space: new.space,
+            owner: user,
+            title: new.title.clone(),
+            color: new.color.clone(),
+            day: new.day.clone(),
+            deleted: false,
+            version: state.entry_head,
+        };
+        state.entries.push(entry);
+        state.entry_keys.insert((user, new.key), index);
+        Ok(state.entry_change(index, true))
+    }
+
+    async fn update_entry(
+        &self,
+        user: UserId,
+        entry: u64,
+        to: &UpdateEntry,
+    ) -> Result<EntryChange> {
+        let mut state = self.lock();
+        let index = state.visible_entry(user, entry)?;
+        let found = &state.entries[index];
+        let changed = (&found.title, &found.color, &found.day) != (&to.title, &to.color, &to.day);
+        if changed {
+            state.entry_head += 1;
+            let version = state.entry_head;
+            let found = &mut state.entries[index];
+            found.title.clone_from(&to.title);
+            found.color.clone_from(&to.color);
+            found.day.clone_from(&to.day);
+            found.version = version;
+        }
+        Ok(state.entry_change(index, changed))
+    }
+
+    async fn delete_entry(&self, user: UserId, entry: u64) -> Result<EntryChange> {
+        let mut state = self.lock();
+        let index = usize::try_from(entry)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| state.entries.get(i).is_some() && state.can_see_entry(user, i))
+            .ok_or(StoreError::NoSuchEntry)?;
+        let changed = !state.entries[index].deleted;
+        if changed {
+            state.entry_head += 1;
+            let version = state.entry_head;
+            let found = &mut state.entries[index];
+            found.deleted = true;
+            // A tombstone keeps nothing of what the entry said.
+            found.title.clear();
+            found.version = version;
+        }
+        Ok(state.entry_change(index, changed))
+    }
+
+    async fn entries_since(&self, user: UserId, since: u64) -> Result<CalendarResponse> {
+        let state = self.lock();
+        let mut entries: Vec<CalendarEntry> = (0..state.entries.len())
+            .filter(|&i| state.can_see_entry(user, i))
+            .map(|i| state.entries[i].clone())
+            .filter(|e| e.version > since)
+            .collect();
+        entries.sort_by_key(|e| e.version);
+        Ok(CalendarResponse {
+            entries,
+            head: state.entry_head,
         })
     }
 

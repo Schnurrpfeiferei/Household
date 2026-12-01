@@ -8,7 +8,10 @@ use app_core as core;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::{JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView};
+use crate::{
+    CalendarView, ContactsView, JoinView, NotesView, OnboardingView, ProfileView, RegionSetting,
+    SpacesView, TasksView,
+};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Connection {
@@ -100,6 +103,14 @@ pub struct HouseholdSnapshot {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in, with or without a connection.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in, with or without a connection.
+    pub contacts: Option<ContactsView>,
+    /// The search the contact list is filtered by.
+    pub contact_query: String,
+    /// Present while somebody is signed in, with or without a connection.
+    pub notes: Option<NotesView>,
+    /// Present while somebody is signed in, with or without a connection.
+    pub calendar: Option<CalendarView>,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
     /// The connection state in words.
@@ -178,6 +189,103 @@ pub enum HouseholdEvent {
     SetTaskDone {
         id: String,
         done: bool,
+    },
+    /// Adds a contact to the current space. Works without a connection.
+    AddContact {
+        name: String,
+        role: Option<String>,
+        phone: Option<String>,
+        email: Option<String>,
+        note: Option<String>,
+    },
+    /// Replaces every field of a contact; `id` is a contact row's id.
+    EditContact {
+        id: String,
+        name: String,
+        role: Option<String>,
+        phone: Option<String>,
+        email: Option<String>,
+        note: Option<String>,
+    },
+    DeleteContact {
+        id: String,
+    },
+    SetContactSearch {
+        query: String,
+    },
+    /// Adds a note to the current space. Works without a connection.
+    AddNote {
+        title: Option<String>,
+        text: Option<String>,
+    },
+    /// `id` is a note row's id.
+    EditNote {
+        id: String,
+        title: Option<String>,
+        text: Option<String>,
+    },
+    DeleteNote {
+        id: String,
+    },
+    SetNoteSearch {
+        query: String,
+    },
+    /// Adds a recurring task to the current space. Works without a connection.
+    AddRoutine {
+        title: String,
+        note: Option<String>,
+        kind: crate::RepeatKind,
+        /// From 1 to 365.
+        every_days: u16,
+    },
+    /// `id` is a routine row's id. Checks it off for today.
+    CheckRoutine {
+        id: String,
+    },
+    UncheckRoutine {
+        id: String,
+    },
+    UpdateRoutine {
+        id: String,
+        title: String,
+        note: Option<String>,
+        kind: crate::RepeatKind,
+        every_days: u16,
+    },
+    /// Deletes a task of either sort.
+    DeleteTask {
+        id: String,
+    },
+    SetRoutineFilter {
+        kind: Option<crate::RepeatKind>,
+    },
+    /// Adds a calendar entry. `household` is `None` for a personal one.
+    AddEntry {
+        household: Option<u64>,
+        title: String,
+        /// A colour choice's id.
+        color: String,
+        /// `YYYY-MM-DD`.
+        day: String,
+    },
+    /// `id` is an entry row's id.
+    EditEntry {
+        id: String,
+        title: String,
+        color: String,
+        day: String,
+    },
+    DeleteEntry {
+        id: String,
+    },
+    /// `-1` the month before, `1` the next.
+    CalendarMonth {
+        delta: i32,
+    },
+    CalendarToday,
+    /// `day` is a day cell's `day`.
+    SelectDay {
+        day: String,
     },
     SetAppearance {
         appearance: Appearance,
@@ -290,6 +398,96 @@ impl HouseholdEvent {
                 assignee: assignee.map(app_core::UserId),
             },
             Self::SetTaskDone { id, done } => Event::SetTaskDone { id, done },
+            Self::AddContact {
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => Event::AddContact {
+                name,
+                role,
+                phone,
+                email,
+                note,
+            },
+            Self::EditContact {
+                id,
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => Event::EditContact {
+                id,
+                name,
+                role,
+                phone,
+                email,
+                note,
+            },
+            Self::DeleteContact { id } => Event::DeleteContact { id },
+            Self::SetContactSearch { query } => Event::SetContactSearch { query },
+            Self::AddNote { title, text } => Event::AddNote { title, text },
+            Self::EditNote { id, title, text } => Event::EditNote { id, title, text },
+            Self::DeleteNote { id } => Event::DeleteNote { id },
+            Self::SetNoteSearch { query } => Event::SetNoteSearch { query },
+            Self::AddRoutine {
+                title,
+                note,
+                kind,
+                every_days,
+            } => Event::AddRoutine {
+                title,
+                note,
+                kind: kind.into(),
+                every_days,
+            },
+            Self::CheckRoutine { id } => Event::CheckRoutine { id },
+            Self::UncheckRoutine { id } => Event::UncheckRoutine { id },
+            Self::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind,
+                every_days,
+            } => Event::UpdateRoutine {
+                id,
+                title,
+                note,
+                kind: kind.into(),
+                every_days,
+            },
+            Self::DeleteTask { id } => Event::DeleteTask { id },
+            Self::SetRoutineFilter { kind } => Event::SetRoutineFilter {
+                kind: kind.map(Into::into),
+            },
+            Self::AddEntry {
+                household,
+                title,
+                color,
+                day,
+            } => Event::AddEntry {
+                household,
+                title,
+                color,
+                day,
+            },
+            Self::EditEntry {
+                id,
+                title,
+                color,
+                day,
+            } => Event::EditEntry {
+                id,
+                title,
+                color,
+                day,
+            },
+            Self::DeleteEntry { id } => Event::DeleteEntry { id },
+            Self::CalendarMonth { delta } => Event::CalendarMonth { delta },
+            Self::CalendarToday => Event::CalendarToday,
+            Self::SelectDay { day } => Event::SelectDay { day },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
@@ -466,6 +664,10 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             profile,
             spaces,
             tasks,
+            contacts,
+            contact_query,
+            notes,
+            calendar,
             join,
             status,
             me,
@@ -493,6 +695,10 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             profile: profile.map(Into::into),
             spaces: spaces.map(Into::into),
             tasks: tasks.map(Into::into),
+            contacts: contacts.map(Into::into),
+            contact_query,
+            notes: notes.map(Into::into),
+            calendar: calendar.map(Into::into),
             join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),

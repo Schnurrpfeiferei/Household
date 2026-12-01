@@ -8,11 +8,14 @@
 mod actor;
 mod admin;
 mod backoff;
+mod contacts;
+mod calendar;
 mod event;
 mod households;
 mod invite;
 mod mascot;
 mod navigation;
+mod notes;
 mod notice;
 mod profile;
 mod state;
@@ -32,13 +35,16 @@ pub use i18n::{CalendarDate, DateLength, Language, Texts, Value, WeekDay};
 pub use mascot::{MASCOT_VIEW, MascotMove, MascotShape, Paint, PathSegment, mascot_frame};
 pub use protocol::profile::picture_type;
 pub use protocol::rest::RegistrationMode;
+pub use protocol::task::RepeatKind;
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
-    AdminView, Appearance, AssigneeChoice, AvatarView, ChannelRow, ChoiceRow, ConfirmView,
-    ConnectionState, DeliveryStatus, Destination, HouseholdView, InviteRow, InviteStep, InviteView,
-    InvitesView, JoinStep, JoinView, MemberRow, MessageRow, OnboardingStep, OnboardingView,
-    ProfileErrors, ProfileView, RegionSetting, RegionView, SettingView, SpaceChoice, SpacesView,
-    SyncView, TaskRow, TasksView, UserRow, ValidityChoice, ViewModel,
+    AdminView, Appearance, AssigneeChoice, AvatarView, CalendarView, ChannelRow, ChoiceRow,
+    ColorChoice, ConfirmView, ConnectionState, ContactRow, ContactsView, DayCell, DayDetail,
+    DeliveryStatus, Destination, EntryRow, EntrySpaceChoice, HouseholdView, InviteRow, InviteStep,
+    InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow, NoteRow, NotesView,
+    OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView,
+    RoutineRow, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow,
+    ValidityChoice, ViewModel,
 };
 
 use actor::{Actor, Msg};

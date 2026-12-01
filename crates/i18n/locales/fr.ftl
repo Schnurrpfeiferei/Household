@@ -407,3 +407,157 @@ tasks-empty-home-title = Aucune tâche ici pour l’instant
 tasks-empty-home-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexion.
 tasks-empty-today-title = Rien à faire aujourd’hui
 tasks-empty-today-note = Les tâches ouvertes dues aujourd’hui ou avant, de tous vos espaces, apparaissent ici.
+
+## Contacts
+contacts-heading = Contacts
+contacts-search = Rechercher des contacts
+contacts-add-heading = Nouveau contact
+contacts-edit-heading = Modifier le contact
+contacts-field-name = Nom
+contacts-field-role = Fonction
+contacts-field-phone = Téléphone
+contacts-field-email = E-mail
+contacts-field-note = Note
+contacts-add = Ajouter le contact
+contacts-save = Enregistrer
+contacts-cancel = Annuler
+contacts-edit = Modifier
+contacts-delete = Supprimer
+contacts-call-short = Appeler
+contacts-write-short = E-mail
+# $name est le nom du contact.
+contacts-call = Appeler { $name }
+contacts-write = E-mail à { $name }
+contacts-edit-named = Modifier { $name }
+contacts-delete-named = Supprimer { $name }
+contacts-empty-title = Aucun contact pour l’instant
+contacts-empty-note = Ajoutez ci-dessus les numéros des médecins, des écoles et des artisans. Cela fonctionne sans connexion.
+contacts-no-match-title = Aucun contact trouvé
+contacts-no-match-note = Rien ne correspond à votre recherche.
+error-contact-refused = Le serveur n’a pas accepté une modification d’un contact, elle a été abandonnée. { $reason }
+error-contact-name = Un contact a besoin d’un nom de 1 à 200 caractères.
+error-contact-email = Ce n’est pas une adresse e-mail. Écrivez-la ainsi : nom@example.org.
+error-contact-phone = Ce n’est pas un numéro de téléphone. Utilisez des chiffres, avec un + au début si vous voulez.
+error-contact-long = La fonction et le téléphone peuvent avoir jusqu’à 200 caractères, la note jusqu’à 2000.
+
+## Notes
+error-note-refused = Le serveur n’a pas accepté une modification d’une note, elle a donc été abandonnée. { $reason }
+error-note-empty = Une note a besoin d’un titre ou d’un peu de texte.
+error-note-title = Le titre d’une note peut compter jusqu’à 200 caractères.
+error-note-text = Une note peut compter jusqu’à 20000 caractères.
+notes-add-heading = Nouvelle note
+notes-field-title = Titre
+notes-field-text = Texte
+notes-add = Ajouter la note
+notes-save = Enregistrer
+notes-cancel = Annuler
+notes-edit = Modifier
+notes-delete = Supprimer
+# $heading is the note's title or first line.
+notes-edit-label = Modifier la note « { $heading } »
+# $heading is the note's title or first line.
+notes-delete-label = Supprimer la note « { $heading } »
+notes-search = Rechercher des notes
+notes-waiting = Pas encore envoyée
+notes-empty-title = Aucune note ici pour l’instant
+notes-empty-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexion.
+notes-no-match-title = Aucune note ne correspond
+notes-no-match-note = Essayez un autre mot.
+notes-heading = Notes
+
+## Tâches récurrentes
+routine-kind-chore = Corvée
+routine-kind-maintenance = Entretien
+routine-kind-plant = Plante
+routine-kind-pet = Animal
+routine-filter-all = Toutes
+routine-filter-chore = Corvées
+routine-filter-maintenance = Entretien
+routine-filter-plant = Plantes
+routine-filter-pet = Animaux
+routine-section-todo = À faire
+routine-section-later = Plus tard
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Tous les jours
+   *[other] Tous les { $count } jours
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } jour de retard
+   *[other] { $count } jours de retard
+}
+routine-due-today = À faire aujourd’hui
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] À faire demain
+   *[other] À faire dans { $count } jours
+}
+# $date is a day, written for the locale.
+routine-checked = Dernière fois : { $date }
+routine-never = Jamais cochée
+# $title is the task's title.
+routine-check = Fait: { $title }
+routine-undo = Annuler: { $title }
+routine-edit = Modifier: { $title }
+routine-delete = Supprimer: { $title }
+routine-check-button = Fait
+routine-undo-button = Annuler
+routine-edit-button = Modifier
+routine-delete-button = Supprimer
+routine-save = Enregistrer
+routine-cancel = Annuler
+routine-add-heading = Nouvelle tâche récurrente
+routine-edit-heading = Modifier la tâche récurrente
+routine-field-kind = Type
+routine-field-every = Répéter tous les (jours)
+routine-every-hint = Un nombre entier de 1 à 365
+routine-add = Ajouter la tâche récurrente
+routine-empty-todo-title = Rien à faire
+routine-empty-todo-note = Tout est à jour pour l’instant.
+routine-empty-later-title = Rien pour plus tard
+routine-empty-later-note = Les tâches cochées attendent ici jusqu’à leur prochaine échéance.
+error-task-interval = Une tâche récurrente se répète tous les 1 à 365 jours.
+
+## Calendrier partagé
+# $date est un jour écrit en toutes lettres, $count le nombre d'entrées.
+calendar-day-label = { $count ->
+    [0] { $date }, aucune entrée
+    [one] { $date }, { $count } entrée
+   *[other] { $date }, { $count } entrées
+}
+calendar-color-recipes = Rouge
+calendar-color-cooking = Ambre
+calendar-color-money = Vert
+calendar-color-home = Violet
+error-entry-refused = Le serveur n’a pas accepté une modification d’une entrée du calendrier, elle a été abandonnée. { $reason }
+error-entry-title = Une entrée a besoin d’un titre de 1 à 200 caractères et d’un foyer dont vous faites partie.
+error-entry-color = Choisissez l’une des couleurs proposées.
+error-entry-day = Le jour n’est pas une date.
+calendar-heading = Calendrier
+calendar-previous = Mois précédent
+calendar-next = Mois suivant
+calendar-go-today = Aller à aujourd’hui
+calendar-today = Aujourd’hui
+calendar-tomorrow = Demain
+calendar-add-heading = Nouvelle entrée
+calendar-edit-heading = Modifier l’entrée
+calendar-field-title = Titre
+calendar-field-color = Couleur
+calendar-field-day = Jour
+calendar-field-space = Calendrier
+calendar-space-fixed = Le calendrier ne pourra plus être changé ensuite.
+calendar-add = Ajouter l’entrée
+calendar-save = Enregistrer
+calendar-cancel = Annuler
+calendar-edit = Modifier
+calendar-delete = Supprimer
+# $title est le titre de l'entrée.
+calendar-edit-label = Modifier « { $title } »
+calendar-delete-label = Supprimer « { $title } »
+# $name est le pseudo d'une personne.
+calendar-by = Par { $name }
+calendar-empty-day = Rien ce jour-là.
+calendar-empty-today = Rien aujourd’hui.
+calendar-empty-tomorrow = Rien demain.
+calendar-pick-day = Choisissez un jour pour voir ses entrées.

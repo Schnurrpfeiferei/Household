@@ -1,4 +1,5 @@
 use protocol::rest::RegistrationMode;
+use protocol::task::RepeatKind;
 use protocol::{ChannelId, UserId, Uuid};
 use serde::{Deserialize, Serialize};
 
@@ -142,6 +143,137 @@ pub enum Event {
     SetTaskDone {
         id: String,
         done: bool,
+    },
+    /// Add a contact to the current space. Works without a connection. A
+    /// contact that cannot be saved is reported in
+    /// [`ViewModel::error`](crate::ViewModel); an empty field is no value.
+    AddContact {
+        name: String,
+        #[serde(default)]
+        role: Option<String>,
+        #[serde(default)]
+        phone: Option<String>,
+        #[serde(default)]
+        email: Option<String>,
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Replace every field of a contact. `id` is a
+    /// [`ContactRow::id`](crate::ContactRow).
+    EditContact {
+        id: String,
+        name: String,
+        #[serde(default)]
+        role: Option<String>,
+        #[serde(default)]
+        phone: Option<String>,
+        #[serde(default)]
+        email: Option<String>,
+        #[serde(default)]
+        note: Option<String>,
+    },
+    DeleteContact {
+        id: String,
+    },
+    /// Filter the contact list; empty shows every contact.
+    SetContactSearch {
+        query: String,
+    },
+    /// Add a note to the current space. Works without a connection. A note
+    /// with neither title nor text is not saved and is reported in
+    /// [`ViewModel::error`](crate::ViewModel).
+    AddNote {
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    /// Replace the title and text of a note. `id` is a
+    /// [`NoteRow::id`](crate::NoteRow).
+    EditNote {
+        id: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
+    DeleteNote {
+        id: String,
+    },
+    /// Show only notes with this word in the title or text; empty shows all.
+    SetNoteSearch {
+        query: String,
+    },
+    /// Add a recurring task to the current space. It is due at once, and
+    /// again `every_days` days after each check. Works without a connection.
+    AddRoutine {
+        title: String,
+        #[serde(default)]
+        note: Option<String>,
+        kind: RepeatKind,
+        /// From 1 to 365.
+        every_days: u16,
+    },
+    /// Check a recurring task off for today. `id` is a
+    /// [`RoutineRow::id`](crate::RoutineRow).
+    CheckRoutine {
+        id: String,
+    },
+    /// Take back the last check of a recurring task.
+    UncheckRoutine {
+        id: String,
+    },
+    /// Change a recurring task's text, kind and interval.
+    UpdateRoutine {
+        id: String,
+        title: String,
+        #[serde(default)]
+        note: Option<String>,
+        kind: RepeatKind,
+        every_days: u16,
+    },
+    /// Delete a task, recurring or not, for everyone who sees it.
+    DeleteTask {
+        id: String,
+    },
+    /// Limit the recurring tasks listed to one kind, or with `None` show all.
+    SetRoutineFilter {
+        kind: Option<RepeatKind>,
+    },
+    /// Add a calendar entry. `household` is the household it belongs to, or
+    /// `None` for a personal one; it cannot be changed later. Works without a
+    /// connection. An entry that cannot be made is reported in
+    /// [`ViewModel::error`](crate::ViewModel).
+    AddEntry {
+        #[serde(default)]
+        household: Option<u64>,
+        title: String,
+        /// A [`ColorChoice::id`](crate::ColorChoice).
+        color: String,
+        /// `YYYY-MM-DD`.
+        day: String,
+    },
+    /// Change an entry's title, colour and day. `id` is an
+    /// [`EntryRow::id`](crate::EntryRow).
+    EditEntry {
+        id: String,
+        title: String,
+        color: String,
+        day: String,
+    },
+    DeleteEntry {
+        id: String,
+    },
+    /// Show another month: `-1` the one before, `1` the next.
+    CalendarMonth {
+        delta: i32,
+    },
+    /// Show the current month and select today.
+    CalendarToday,
+    /// List a day's entries; selecting the selected day again puts it away.
+    /// `day` is a [`DayCell::day`](crate::DayCell).
+    SelectDay {
+        day: String,
     },
     SetAppearance {
         appearance: Appearance,

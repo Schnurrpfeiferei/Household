@@ -1,16 +1,20 @@
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
+use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
+use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
-use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
+use protocol::task::{CreateTask, Repeat, RepeatKind, Task, TaskSpace, TasksResponse, UpdateTask};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use crate::store::{
-    Account, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError, TaskChange,
+    Account, ContactChange, EntryChange, Inserted, InviteProblem, NewMessage, NoteChange, Offer,
+    Result, Store, StoreError, TaskChange,
 };
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
@@ -149,8 +153,8 @@ async fn membership(connection: &mut PgConnection, user: UserId, id: i64) -> Res
 }
 
 /// The columns of a task, as `tasks t` provides them.
-const TASK_COLUMNS: &str =
-    "t.id, t.household_id, t.title, t.note, t.due, t.assignee_id, t.done, t.version";
+const TASK_COLUMNS: &str = "t.id, t.household_id, t.title, t.note, t.due, t.assignee_id, t.done, t.version, \
+     t.repeat_kind, t.repeat_every, t.repeat_checked, t.repeat_previous, t.deleted";
 
 /// Tasks that `$1` can see: their personal ones and those of their households.
 const VISIBLE_TO: &str = "(t.household_id IS NULL AND t.owner_id = $1
@@ -167,13 +171,71 @@ fn task(row: &PgRow) -> std::result::Result<Task, sqlx::Error> {
         due: row.try_get("due")?,
         assignee: assignee.map(|id| UserId(from_db(id))),
         done: row.try_get("done")?,
+        repeat: repeat(row)?,
+        deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
     })
 }
 
-/// Everyone who can see `task`.
-async fn audience(connection: &mut PgConnection, task: &Task, owner: i64) -> Result<Vec<UserId>> {
-    let ids: Vec<i64> = match task.space {
+fn kind_name(kind: RepeatKind) -> &'static str {
+    match kind {
+        RepeatKind::Chore => "chore",
+        RepeatKind::Maintenance => "maintenance",
+        RepeatKind::Plant => "plant",
+        RepeatKind::Pet => "pet",
+    }
+}
+
+fn repeat(row: &PgRow) -> std::result::Result<Option<Repeat>, sqlx::Error> {
+    let kind: Option<String> = row.try_get("repeat_kind")?;
+    let every: Option<i32> = row.try_get("repeat_every")?;
+    let (Some(kind), Some(every)) = (kind, every) else {
+        return Ok(None);
+    };
+    let kind = match kind.as_str() {
+        "chore" => RepeatKind::Chore,
+        "maintenance" => RepeatKind::Maintenance,
+        "plant" => RepeatKind::Plant,
+        "pet" => RepeatKind::Pet,
+        other => {
+            return Err(sqlx::Error::Decode(
+                format!("unknown task kind {other}").into(),
+            ));
+        }
+    };
+    Ok(Some(Repeat {
+        kind,
+        every_days: u16::try_from(every).map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
+        checked: row.try_get("repeat_checked")?,
+        previous: row.try_get("repeat_previous")?,
+    }))
+}
+
+/// Locks and reads a task `user` can see, with the version to give it if it
+/// changes. A deleted one is returned too; callers decide.
+async fn visible_task(
+    connection: &mut PgConnection,
+    user: UserId,
+    task_id: u64,
+) -> Result<(Task, i64)> {
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT {TASK_COLUMNS}, t.owner_id FROM tasks t WHERE t.id = $2 AND {VISIBLE_TO} FOR UPDATE OF t"
+    )))
+    .bind(to_db(user.0))
+    .bind(to_db(task_id))
+    .fetch_optional(connection)
+    .await?
+    .ok_or(StoreError::NoSuchTask)?;
+    Ok((task(&row)?, row.try_get("owner_id")?))
+}
+
+/// Everyone who can see something of `owner` in `space`.
+async fn audience(
+    connection: &mut PgConnection,
+    space: TaskSpace,
+    owner: i64,
+) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match space {
         TaskSpace::Personal => vec![owner],
         TaskSpace::Household(id) => sqlx::query(
             "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
@@ -195,6 +257,158 @@ async fn next_task_version(connection: &mut PgConnection) -> Result<i64> {
         .fetch_one(connection)
         .await?
         .try_get("head")?;
+    Ok(head)
+}
+
+/// The columns of a contact, as `contacts t` provides them.
+const CONTACT_COLUMNS: &str =
+    "t.id, t.household_id, t.name, t.role, t.phone, t.email, t.note, t.deleted, t.version";
+
+fn contact(row: &PgRow) -> std::result::Result<Contact, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(Contact {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        fields: ContactFields {
+            name: row.try_get("name")?,
+            role: row.try_get("role")?,
+            phone: row.try_get("phone")?,
+            email: row.try_get("email")?,
+            note: row.try_get("note")?,
+        },
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+/// Everyone who can see `contact`.
+async fn contact_audience(
+    connection: &mut PgConnection,
+    contact: &Contact,
+    owner: i64,
+) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match contact.space {
+        TaskSpace::Personal => vec![owner],
+        TaskSpace::Household(id) => sqlx::query(
+            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
+        )
+        .bind(to_db(id))
+        .fetch_all(connection)
+        .await?
+        .iter()
+        .map(|row| row.try_get("user_id"))
+        .collect::<std::result::Result<_, _>>()?,
+    };
+    Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
+}
+
+/// Takes the next contact version, holding the head row until the transaction
+/// ends; see [`next_task_version`].
+async fn next_contact_version(connection: &mut PgConnection) -> Result<i64> {
+    let head: i64 =
+        sqlx::query("UPDATE contact_head SET head = head + 1 WHERE id = 1 RETURNING head")
+            .fetch_one(connection)
+            .await?
+            .try_get("head")?;
+    Ok(head)
+}
+
+/// A contact `user` can see, with its owner.
+async fn visible_contact(
+    connection: &mut PgConnection,
+    user: UserId,
+    id: u64,
+) -> Result<(Contact, i64)> {
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contacts t WHERE t.id = $2 AND {VISIBLE_TO}"
+    )))
+    .bind(to_db(user.0))
+    .bind(to_db(id))
+    .fetch_optional(connection)
+    .await?
+    .ok_or(StoreError::NoSuchContact)?;
+    Ok((contact(&row)?, row.try_get("owner_id")?))
+}
+
+/// The columns of a note, as `notes t` provides them.
+const NOTE_COLUMNS: &str = "t.id, t.household_id, t.title, t.body, t.created, t.deleted, t.version";
+
+/// Notes that `$1` can see: their personal ones and those of their households.
+const NOTE_VISIBLE_TO: &str = "(t.household_id IS NULL AND t.owner_id = $1
+     OR t.household_id IN (SELECT household_id FROM household_members WHERE user_id = $1))";
+
+fn note(row: &PgRow) -> std::result::Result<Note, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(Note {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        title: row.try_get("title")?,
+        text: row.try_get("body")?,
+        created: from_db(row.try_get("created")?),
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+/// Takes the next note version. Holds the head row until the transaction
+/// ends, which orders note changes by commit.
+async fn next_note_version(connection: &mut PgConnection) -> Result<i64> {
+    let head: i64 = sqlx::query("UPDATE note_head SET head = head + 1 WHERE id = 1 RETURNING head")
+        .fetch_one(connection)
+        .await?
+        .try_get("head")?;
+    Ok(head)
+}
+
+/// The columns of a calendar entry, as `calendar_entries e` provides them.
+const ENTRY_COLUMNS: &str =
+    "e.id, e.owner_id, e.household_id, e.title, e.color, e.day, e.deleted, e.version";
+
+/// Entries that `$1` can see.
+const ENTRY_VISIBLE_TO: &str = "(e.household_id IS NULL AND e.owner_id = $1
+     OR e.household_id IN (SELECT household_id FROM household_members WHERE user_id = $1))";
+
+fn entry(row: &PgRow) -> std::result::Result<CalendarEntry, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(CalendarEntry {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        owner: UserId(from_db(row.try_get("owner_id")?)),
+        title: row.try_get("title")?,
+        color: row.try_get("color")?,
+        day: row.try_get("day")?,
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+async fn entry_audience(
+    connection: &mut PgConnection,
+    entry: &CalendarEntry,
+) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match entry.space {
+        TaskSpace::Personal => vec![to_db(entry.owner.0)],
+        TaskSpace::Household(id) => sqlx::query(
+            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
+        )
+        .bind(to_db(id))
+        .fetch_all(connection)
+        .await?
+        .iter()
+        .map(|row| row.try_get("user_id"))
+        .collect::<std::result::Result<_, _>>()?,
+    };
+    Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
+}
+
+/// Takes the next calendar version, holding the head row until the
+/// transaction ends, as for tasks.
+async fn next_entry_version(connection: &mut PgConnection) -> Result<i64> {
+    let head: i64 =
+        sqlx::query("UPDATE calendar_head SET head = head + 1 WHERE id = 1 RETURNING head")
+            .fetch_one(connection)
+            .await?
+            .try_get("head")?;
     Ok(head)
 }
 
@@ -274,6 +488,53 @@ fn all(rows: &[PgRow]) -> Result<Vec<Sequenced>> {
 }
 
 impl PostgresStore {
+    /// Reads a task the caller can see, lets `change` alter it, and stores it
+    /// with the next version if it differs.
+    async fn rewrite_task(
+        &self,
+        user: UserId,
+        task_id: u64,
+        change: impl FnOnce(&mut Task) -> Result<()>,
+    ) -> Result<TaskChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_task_version(&mut tx).await?;
+        let (before, owner) = visible_task(&mut tx, user, task_id).await?;
+        let mut found = before.clone();
+        change(&mut found)?;
+        let changed = found != before;
+        if changed {
+            let repeat = found.repeat.as_ref();
+            sqlx::query(
+                "UPDATE tasks SET title = $2, note = $3, repeat_kind = $4, repeat_every = $5,
+                    repeat_checked = $6, repeat_previous = $7, deleted = $8, version = $9
+                 WHERE id = $1",
+            )
+            .bind(to_db(task_id))
+            .bind(&found.title)
+            .bind(&found.note)
+            .bind(repeat.map(|r| kind_name(r.kind)))
+            .bind(repeat.map(|r| i32::from(r.every_days)))
+            .bind(repeat.and_then(|r| r.checked.as_deref()))
+            .bind(repeat.and_then(|r| r.previous.as_deref()))
+            .bind(found.deleted)
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.version = from_db(version);
+        }
+        let audience = audience(&mut tx, found.space, owner).await?;
+        // Without a change the transaction is dropped, which gives the version
+        // back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(TaskChange {
+            task: found,
+            audience,
+            changed,
+        })
+    }
+
     /// Connects and applies pending migrations.
     pub async fn connect(url: &str) -> Result<Self> {
         Self::with_options(PgConnectOptions::from_str(url)?).await
@@ -997,7 +1258,7 @@ impl Store for PostgresStore {
         if let Some(row) = existing {
             let found = task(&row)?;
             let owner: i64 = row.try_get("owner_id")?;
-            let audience = audience(&mut tx, &found, owner).await?;
+            let audience = audience(&mut tx, found.space, owner).await?;
             // Nothing changed, so the version taken is given back.
             return Ok(TaskChange {
                 task: found,
@@ -1030,8 +1291,9 @@ impl Store for PostgresStore {
             }
         };
         let row = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO tasks AS t (owner_id, household_id, title, note, due, assignee_id, done, version)
-             VALUES ($1, $2, $3, $4, $5, $6, false, $7) RETURNING {TASK_COLUMNS}"
+            "INSERT INTO tasks AS t (owner_id, household_id, title, note, due, assignee_id, done, version,
+                                     repeat_kind, repeat_every)
+             VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8, $9) RETURNING {TASK_COLUMNS}"
         )))
         .bind(me)
         .bind(household)
@@ -1040,6 +1302,8 @@ impl Store for PostgresStore {
         .bind(&new.due)
         .bind(new.assignee.map(|a| to_db(a.0)))
         .bind(version)
+        .bind(new.repeat.map(|r| kind_name(r.kind)))
+        .bind(new.repeat.map(|r| i32::from(r.every_days)))
         .fetch_one(&mut *tx)
         .await?;
         let created = task(&row)?;
@@ -1049,7 +1313,7 @@ impl Store for PostgresStore {
             .bind(to_db(created.id))
             .execute(&mut *tx)
             .await?;
-        let audience = audience(&mut tx, &created, me).await?;
+        let audience = audience(&mut tx, created.space, me).await?;
         tx.commit().await?;
         Ok(TaskChange {
             task: created,
@@ -1082,7 +1346,7 @@ impl Store for PostgresStore {
             found.done = done;
             found.version = from_db(version);
         }
-        let audience = audience(&mut tx, &found, owner).await?;
+        let audience = audience(&mut tx, found.space, owner).await?;
         // Without a change the transaction is dropped, which gives the version
         // back.
         if changed {
@@ -1093,6 +1357,62 @@ impl Store for PostgresStore {
             audience,
             changed,
         })
+    }
+
+    async fn update_task(
+        &self,
+        user: UserId,
+        task_id: u64,
+        update: &UpdateTask,
+    ) -> Result<TaskChange> {
+        self.rewrite_task(user, task_id, |found| {
+            if found.deleted {
+                return Err(StoreError::NoSuchTask);
+            }
+            if update.repeat.is_some() && found.repeat.is_none() {
+                return Err(StoreError::NotRecurring);
+            }
+            found.title = update.title.clone();
+            found.note = update.note.clone();
+            if let (Some(new), Some(repeat)) = (update.repeat, found.repeat.as_mut()) {
+                repeat.kind = new.kind;
+                repeat.every_days = new.every_days;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn check_task(
+        &self,
+        user: UserId,
+        task_id: u64,
+        day: Option<&str>,
+    ) -> Result<TaskChange> {
+        self.rewrite_task(user, task_id, |found| {
+            if found.deleted {
+                return Err(StoreError::NoSuchTask);
+            }
+            let repeat = found.repeat.as_mut().ok_or(StoreError::NotRecurring)?;
+            match day {
+                Some(day) if repeat.checked.as_deref() != Some(day) => {
+                    repeat.previous = repeat.checked.take();
+                    repeat.checked = Some(day.to_owned());
+                }
+                Some(_) => {}
+                None => repeat.checked = repeat.previous.take(),
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn delete_task(&self, user: UserId, task_id: u64) -> Result<TaskChange> {
+        self.rewrite_task(user, task_id, |found| {
+            found.deleted = true;
+            Ok(())
+        })
+        .await
     }
 
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse> {
@@ -1118,6 +1438,490 @@ impl Store for PostgresStore {
             .collect::<std::result::Result<_, _>>()?;
         Ok(TasksResponse {
             tasks,
+            head: from_db(head),
+        })
+    }
+
+    async fn create_contact(&self, user: UserId, new: &CreateContact) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        // Locks the head first, as for tasks.
+        let version = next_contact_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contact_keys k
+             JOIN contacts t ON t.id = k.contact_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = contact(&row)?;
+            let owner: i64 = row.try_get("owner_id")?;
+            let audience = contact_audience(&mut tx, &found, owner).await?;
+            return Ok(ContactChange {
+                contact: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let f = &new.fields;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO contacts AS t (owner_id, household_id, name, role, phone, email, note, version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {CONTACT_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&f.name)
+        .bind(&f.role)
+        .bind(&f.phone)
+        .bind(&f.email)
+        .bind(&f.note)
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = contact(&row)?;
+        sqlx::query("INSERT INTO contact_keys (user_id, key, contact_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = contact_audience(&mut tx, &created, me).await?;
+        tx.commit().await?;
+        Ok(ContactChange {
+            contact: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    async fn update_contact(
+        &self,
+        user: UserId,
+        id: u64,
+        fields: &ContactFields,
+    ) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_contact_version(&mut tx).await?;
+        let (mut found, owner) = visible_contact(&mut tx, user, id).await?;
+        if found.deleted {
+            return Err(StoreError::NoSuchContact);
+        }
+        let changed = found.fields != *fields;
+        if changed {
+            sqlx::query(
+                "UPDATE contacts SET name = $2, role = $3, phone = $4, email = $5, note = $6,
+                 version = $7 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(&fields.name)
+            .bind(&fields.role)
+            .bind(&fields.phone)
+            .bind(&fields.email)
+            .bind(&fields.note)
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.fields = fields.clone();
+            found.version = from_db(version);
+        }
+        let audience = contact_audience(&mut tx, &found, owner).await?;
+        // Without a change the transaction is dropped, which gives the version back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ContactChange {
+            contact: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn delete_contact(&self, user: UserId, id: u64) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_contact_version(&mut tx).await?;
+        let (mut found, owner) = visible_contact(&mut tx, user, id).await?;
+        let changed = !found.deleted;
+        if changed {
+            sqlx::query(
+                "UPDATE contacts SET name = '', role = NULL, phone = NULL, email = NULL,
+                 note = NULL, deleted = true, version = $2 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.fields = ContactFields::default();
+            found.deleted = true;
+            found.version = from_db(version);
+        }
+        let audience = contact_audience(&mut tx, &found, owner).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ContactChange {
+            contact: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
+        let mut tx = self.pool.begin().await?;
+        let head: i64 = sqlx::query("SELECT head FROM contact_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {CONTACT_COLUMNS} FROM contacts t
+             WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
+        let contacts = rows
+            .iter()
+            .map(contact)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(ContactsResponse {
+            contacts,
+            head: from_db(head),
+        })
+    }
+
+    async fn create_note(&self, user: UserId, new: &CreateNote) -> Result<NoteChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        // Locks the head first, so that creates with one key run one at a time
+        // and versions follow commit order.
+        let version = next_note_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {NOTE_COLUMNS}, t.owner_id FROM note_keys k
+             JOIN notes t ON t.id = k.note_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = note(&row)?;
+            let owner: i64 = row.try_get("owner_id")?;
+            let audience = audience(&mut tx, found.space, owner).await?;
+            return Ok(NoteChange {
+                note: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO notes AS t (owner_id, household_id, title, body, created, version)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {NOTE_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&new.title)
+        .bind(&new.text)
+        .bind(to_db(new.created))
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = note(&row)?;
+        sqlx::query("INSERT INTO note_keys (user_id, key, note_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = audience(&mut tx, created.space, me).await?;
+        tx.commit().await?;
+        Ok(NoteChange {
+            note: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    async fn update_note(&self, user: UserId, id: u64, to: &UpdateNote) -> Result<NoteChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_note_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {NOTE_COLUMNS}, t.owner_id FROM notes t WHERE t.id = $2 AND {NOTE_VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchNote)?;
+        let mut found = note(&row)?;
+        if found.deleted {
+            return Err(StoreError::NoSuchNote);
+        }
+        let owner: i64 = row.try_get("owner_id")?;
+        let changed = found.title != to.title || found.text != to.text;
+        if changed {
+            sqlx::query("UPDATE notes SET title = $2, body = $3, version = $4 WHERE id = $1")
+                .bind(to_db(id))
+                .bind(&to.title)
+                .bind(&to.text)
+                .bind(version)
+                .execute(&mut *tx)
+                .await?;
+            found.title = to.title.clone();
+            found.text = to.text.clone();
+            found.version = from_db(version);
+        }
+        let audience = audience(&mut tx, found.space, owner).await?;
+        // Without a change the transaction is dropped, which gives the version
+        // back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(NoteChange {
+            note: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn delete_note(&self, user: UserId, id: u64) -> Result<NoteChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_note_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {NOTE_COLUMNS}, t.owner_id FROM notes t WHERE t.id = $2 AND {NOTE_VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchNote)?;
+        let mut found = note(&row)?;
+        let owner: i64 = row.try_get("owner_id")?;
+        let changed = !found.deleted;
+        if changed {
+            sqlx::query(
+                "UPDATE notes SET title = NULL, body = NULL, deleted = true, version = $2
+                 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.title = None;
+            found.text = None;
+            found.deleted = true;
+            found.version = from_db(version);
+        }
+        let audience = audience(&mut tx, found.space, owner).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(NoteChange {
+            note: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn notes_since(&self, user: UserId, since: u64) -> Result<NotesResponse> {
+        let mut tx = self.pool.begin().await?;
+        // The head first, and only versions up to it, as for tasks.
+        let head: i64 = sqlx::query("SELECT head FROM note_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {NOTE_COLUMNS} FROM notes t
+             WHERE t.version > $2 AND t.version <= $3 AND {NOTE_VISIBLE_TO} ORDER BY t.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
+        let notes = rows
+            .iter()
+            .map(note)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(NotesResponse {
+            notes,
+            head: from_db(head),
+        })
+    }
+
+    async fn create_entry(&self, user: UserId, new: &CreateEntry) -> Result<EntryChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        let version = next_entry_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_keys k
+             JOIN calendar_entries e ON e.id = k.entry_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = entry(&row)?;
+            let audience = entry_audience(&mut tx, &found).await?;
+            return Ok(EntryChange {
+                entry: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO calendar_entries AS e (owner_id, household_id, title, color, day, version)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING {ENTRY_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&new.title)
+        .bind(&new.color)
+        .bind(&new.day)
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = entry(&row)?;
+        sqlx::query("INSERT INTO calendar_keys (user_id, key, entry_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = entry_audience(&mut tx, &created).await?;
+        tx.commit().await?;
+        Ok(EntryChange {
+            entry: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    async fn update_entry(&self, user: UserId, id: u64, to: &UpdateEntry) -> Result<EntryChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_entry_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
+             WHERE e.id = $2 AND NOT e.deleted AND {ENTRY_VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchEntry)?;
+        let mut found = entry(&row)?;
+        let changed = (&found.title, &found.color, &found.day) != (&to.title, &to.color, &to.day);
+        if changed {
+            sqlx::query(
+                "UPDATE calendar_entries SET title = $2, color = $3, day = $4, version = $5
+                 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(&to.title)
+            .bind(&to.color)
+            .bind(&to.day)
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.title.clone_from(&to.title);
+            found.color.clone_from(&to.color);
+            found.day.clone_from(&to.day);
+            found.version = from_db(version);
+        }
+        let audience = entry_audience(&mut tx, &found).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(EntryChange {
+            entry: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn delete_entry(&self, user: UserId, id: u64) -> Result<EntryChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_entry_version(&mut tx).await?;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e WHERE e.id = $2 AND {ENTRY_VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(StoreError::NoSuchEntry)?;
+        let mut found = entry(&row)?;
+        let changed = !found.deleted;
+        if changed {
+            // A tombstone keeps nothing of what the entry said.
+            sqlx::query(
+                "UPDATE calendar_entries SET deleted = true, title = '', version = $2
+                 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.deleted = true;
+            found.title.clear();
+            found.version = from_db(version);
+        }
+        let audience = entry_audience(&mut tx, &found).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(EntryChange {
+            entry: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn entries_since(&self, user: UserId, since: u64) -> Result<CalendarResponse> {
+        let mut tx = self.pool.begin().await?;
+        let head: i64 = sqlx::query("SELECT head FROM calendar_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
+             WHERE e.version > $2 AND e.version <= $3 AND {ENTRY_VISIBLE_TO} ORDER BY e.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
+        let entries = rows
+            .iter()
+            .map(entry)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(CalendarResponse {
+            entries,
             head: from_db(head),
         })
     }

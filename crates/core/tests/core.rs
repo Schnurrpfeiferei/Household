@@ -12,6 +12,7 @@ use app_core::{
 use common::*;
 use platform::Method;
 use platform::memory::MemoryStore;
+use protocol::contact::{Contact, ContactFields};
 use protocol::household::{Member, Role};
 use protocol::profile::Profile;
 use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
@@ -814,9 +815,44 @@ fn json_shape_matches_the_web_types() {
             ],
         })
     );
+    // The month grid is long too; its keys are what the shells read.
+    let calendar = vm["calendar"].clone();
+    let mut keys: Vec<&str> = calendar
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "cells",
+            "colors",
+            "default_space",
+            "month",
+            "month_title",
+            "on_today",
+            "selected",
+            "spaces",
+            "sync",
+            "today",
+            "tomorrow",
+            "weekdays"
+        ]
+    );
+    let cell = calendar["cells"][0].as_object().unwrap();
+    assert!(
+        [
+            "day", "number", "in_month", "today", "selected", "markers", "more", "label"
+        ]
+        .iter()
+        .all(|key| cell.contains_key(*key))
+    );
     assert_eq!(
         vm,
         serde_json::json!({
+            "calendar": calendar,
             "connection": {"kind": "online"},
             "destination": "today",
             "not_found": false,
@@ -852,12 +888,27 @@ fn json_shape_matches_the_web_types() {
             "onboarding": null,
             "profile": profile,
             "status": "Online",
+            "notes": {
+                "rows": [],
+                "search": "",
+                "searching": false,
+            },
             "tasks": {
                 "home": [],
                 "today": [],
+                "routines": [],
+                "routines_today": [],
+                "routine_filter": null,
                 "assignees": [],
                 "sync": {"offline": false, "waiting": 0, "text": ""},
             },
+            "contacts": {
+                "rows": [],
+                "total": 0,
+                "saved": 0,
+                "sync": {"offline": false, "waiting": 0, "text": ""},
+            },
+            "contact_query": "",
             "me": {"id": 1, "name": "ada"},
             "last_email": "ada@example.org",
             "channels": [
@@ -1507,6 +1558,8 @@ fn task(id: u64, title: &str, due: Option<&str>, version: u64) -> Task {
         due: due.map(str::to_owned),
         assignee: None,
         done: false,
+        repeat: None,
+        deleted: false,
         version,
     }
 }
@@ -1754,4 +1807,948 @@ fn bad_input_makes_no_task() {
         assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
         h.dispatch(Event::DismissError);
     }
+}
+
+fn add_contact(h: &mut Harness, name: &str, phone: Option<&str>, email: Option<&str>) {
+    h.dispatch(Event::AddContact {
+        name: name.into(),
+        role: None,
+        phone: phone.map(str::to_owned),
+        email: email.map(str::to_owned),
+        note: None,
+    });
+}
+
+fn names(rows: &[app_core::ContactRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.name.as_str()).collect()
+}
+
+#[test]
+fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add_contact(&mut h, " Dr. Weiss ", Some("+49 30 1234"), None);
+    add_contact(&mut h, "Plumber", None, Some("pipes@example.org"));
+    add_contact(&mut h, "Old school", None, None);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(
+        names(&contacts.rows),
+        ["Dr. Weiss", "Old school", "Plumber"]
+    );
+    assert!(contacts.sync.offline && contacts.sync.waiting == 3);
+    let doctor = contacts.rows[0].clone();
+    h.dispatch(Event::EditContact {
+        id: doctor.id,
+        name: "Dr. Weiss".into(),
+        role: Some("Dentist".into()),
+        phone: Some("+49 30 1234".into()),
+        email: None,
+        note: None,
+    });
+    h.dispatch(Event::DeleteContact {
+        id: contacts.rows[1].id.clone(),
+    });
+    drop(h);
+
+    // The app starts again, still without a network: the changes are there.
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(names(&contacts.rows), ["Dr. Weiss", "Plumber"]);
+    assert_eq!(contacts.rows[0].role.as_deref(), Some("Dentist"));
+    assert_eq!(contacts.sync.waiting, 5);
+
+    // Back online: everything reaches the server, once.
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.contacts.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 3);
+    assert_eq!(stored.iter().filter(|c| c.deleted).count(), 1);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(contacts.sync.waiting, 0);
+    assert_eq!(names(&contacts.rows), ["Dr. Weiss", "Plumber"]);
+    assert!(contacts.rows.iter().all(|row| !row.waiting));
+}
+
+#[test]
+fn calling_and_writing_are_offered_only_for_filled_fields() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_contact(
+        &mut h,
+        "Both",
+        Some("+49 (30) 12-34"),
+        Some("a@example.org"),
+    );
+    add_contact(&mut h, "Phone only", Some("0301234"), None);
+    add_contact(&mut h, "Nothing", None, None);
+    let rows = h.view().contacts.unwrap().rows;
+    let by_name = |name: &str| rows.iter().find(|r| r.name == name).unwrap().clone();
+    let both = by_name("Both");
+    assert_eq!(
+        both.call_link.as_deref(),
+        Some("tel:+493012-34".replace('-', "").as_str())
+    );
+    assert_eq!(both.email_link.as_deref(), Some("mailto:a@example.org"));
+    assert!(by_name("Phone only").email_link.is_none());
+    let nothing = by_name("Nothing");
+    assert!(nothing.call_link.is_none() && nothing.email_link.is_none());
+    assert!(both.call_label.starts_with("Call") && both.call_label.contains("Both"));
+}
+
+#[test]
+fn an_invalid_email_is_refused_with_a_message_and_nothing_is_queued() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for email in [
+        "nope",
+        "a@b",
+        "a b@example.org",
+        "@example.org",
+        "a@@example.org",
+    ] {
+        add_contact(&mut h, "Ann", None, Some(email));
+        assert!(h.view().error.is_some(), "{email:?}");
+        assert_eq!(h.view().contacts.unwrap().sync.waiting, 0, "{email:?}");
+        h.dispatch(Event::DismissError);
+    }
+    // The same goes for the other fields, and editing a contact.
+    add_contact(&mut h, "  ", None, None);
+    assert!(h.view().error.is_some());
+    h.dispatch(Event::DismissError);
+    add_contact(&mut h, "Ann", Some("call me"), None);
+    assert!(h.view().error.is_some());
+    h.dispatch(Event::DismissError);
+    add_contact(&mut h, "Ann", None, Some("ann@example.org"));
+    assert!(h.view().error.is_none());
+    let row = h.view().contacts.unwrap().rows[0].clone();
+    h.dispatch(Event::EditContact {
+        id: row.id,
+        name: "Ann".into(),
+        role: None,
+        phone: None,
+        email: Some("broken".into()),
+        note: None,
+    });
+    assert!(h.view().error.is_some());
+    assert_eq!(
+        h.view().contacts.unwrap().rows[0].email.as_deref(),
+        Some("ann@example.org")
+    );
+}
+
+#[test]
+fn the_saved_counter_tells_a_form_that_it_was_accepted() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    let before = h.view().contacts.unwrap().saved;
+    add_contact(&mut h, "Ann", None, Some("nope"));
+    assert_eq!(h.view().contacts.unwrap().saved, before);
+    add_contact(&mut h, "Ann", None, None);
+    assert_ne!(h.view().contacts.unwrap().saved, before);
+}
+
+#[test]
+fn search_looks_in_every_field_and_keeps_the_total() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    h.dispatch(Event::AddContact {
+        name: "Dr. Weiss".into(),
+        role: Some("Dentist".into()),
+        phone: Some("+49 30 1234".into()),
+        email: Some("weiss@praxis.example".into()),
+        note: Some("Closed on Fridays".into()),
+    });
+    add_contact(&mut h, "Plumber", None, None);
+    let search = |h: &mut Harness, query: &str| {
+        h.dispatch(Event::SetContactSearch {
+            query: query.into(),
+        });
+        let view = h.view();
+        let contacts = view.contacts.unwrap();
+        (names(&contacts.rows).join(","), contacts.total)
+    };
+    assert_eq!(search(&mut h, "dentist"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "PRAXIS"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "fridays"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "plum"), ("Plumber".into(), 2));
+    // A number is found however it is written.
+    assert_eq!(search(&mut h, "3012"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "nothing like it"), (String::new(), 2));
+    assert_eq!(search(&mut h, "  "), ("Dr. Weiss,Plumber".into(), 2));
+}
+
+#[test]
+fn contacts_follow_the_space_switcher() {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Owner));
+    h.http
+        .contacts
+        .lock()
+        .unwrap()
+        .put("Shared", TaskSpace::Household(7));
+    h.http
+        .contacts
+        .lock()
+        .unwrap()
+        .put("Mine", TaskSpace::Personal);
+    let _server = h.online(0);
+    h.settle();
+    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Mine"]);
+    h.dispatch(Event::SelectSpace { household: Some(7) });
+    h.settle();
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(names(&contacts.rows), ["Shared"]);
+    add_contact(&mut h, "New here", None, None);
+    let stored = h.http.contacts.lock().unwrap().list.clone();
+    assert!(
+        stored
+            .iter()
+            .any(|c| c.fields.name == "New here" && c.space == TaskSpace::Household(7))
+    );
+}
+
+#[test]
+fn a_contact_changed_or_deleted_elsewhere_arrives_live() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let live = |version, name: &str, deleted| Contact {
+        id: 5,
+        space: TaskSpace::Personal,
+        fields: ContactFields {
+            name: name.into(),
+            ..ContactFields::default()
+        },
+        deleted,
+        version,
+    };
+    h.server_send(
+        &server,
+        ServerMsg::ContactChanged {
+            contact: live(3, "Live", false),
+        },
+    );
+    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Live"]);
+    // An older version changes nothing; a newer deletion removes it.
+    h.server_send(
+        &server,
+        ServerMsg::ContactChanged {
+            contact: live(2, "Stale", false),
+        },
+    );
+    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Live"]);
+    h.server_send(
+        &server,
+        ServerMsg::ContactChanged {
+            contact: live(4, "", true),
+        },
+    );
+    assert!(h.view().contacts.unwrap().rows.is_empty());
+}
+
+#[test]
+fn a_lost_reply_followed_by_a_retry_leaves_one_contact() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    *h.http.lose_replies.lock().unwrap() = true;
+    add_contact(&mut h, "Ann", None, None);
+    assert_eq!(h.http.contacts.lock().unwrap().list.len(), 1);
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(h.http.contacts.lock().unwrap().list.len(), 1);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!((contacts.sync.waiting, contacts.rows.len()), (0, 1));
+}
+
+// ---- notes ------------------------------------------------------------------
+
+use protocol::note::Note;
+
+fn add_note(h: &mut Harness, title: Option<&str>, text: Option<&str>) {
+    h.dispatch(Event::AddNote {
+        title: title.map(Into::into),
+        text: text.map(Into::into),
+    });
+}
+
+fn headings(h: &Harness) -> Vec<String> {
+    h.view()
+        .notes
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|r| r.heading)
+        .collect()
+}
+
+#[test]
+fn a_note_needs_a_title_or_text_and_is_listed_newest_first_with_a_stand_in_title() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_note(&mut h, Some("  "), None);
+    assert!(h.view().error.is_some(), "nothing to save is reported");
+    assert!(headings(&h).is_empty());
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+
+    add_note(
+        &mut h,
+        None,
+        Some("Wi-Fi hint\nthe password is on the fridge"),
+    );
+    h.advance(Duration::from_secs(60));
+    add_note(&mut h, Some("Packing"), Some("towel"));
+    let rows = h.view().notes.unwrap().rows;
+    // Newest first; the first line stands in for a missing title and is not
+    // repeated below it.
+    assert_eq!(rows[0].heading, "Packing");
+    assert_eq!(rows[0].snippet.as_deref(), Some("towel"));
+    assert_eq!(rows[1].heading, "Wi-Fi hint");
+    assert_eq!(
+        rows[1].snippet.as_deref(),
+        Some("the password is on the fridge")
+    );
+    assert!(rows[1].title.is_none());
+}
+
+#[test]
+fn searching_finds_a_word_from_the_body_or_title() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_note(&mut h, Some("Trip"), Some("pack the Sunscreen"));
+    add_note(&mut h, Some("Wi-Fi"), Some("kiesel"));
+    h.dispatch(Event::SetNoteSearch {
+        query: "sunscreen".into(),
+    });
+    assert_eq!(headings(&h), ["Trip"]);
+    h.dispatch(Event::SetNoteSearch {
+        query: "wi-fi".into(),
+    });
+    assert_eq!(headings(&h), ["Wi-Fi"]);
+    h.dispatch(Event::SetNoteSearch {
+        query: "nothing like it".into(),
+    });
+    let view = h.view().notes.unwrap();
+    assert!(view.rows.is_empty() && view.searching);
+    h.dispatch(Event::SetNoteSearch { query: "".into() });
+    assert_eq!(headings(&h).len(), 2);
+}
+
+#[test]
+fn notes_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add_note(&mut h, Some("Keep"), Some("first"));
+    add_note(&mut h, Some("Drop"), None);
+    let rows = h.view().notes.unwrap().rows;
+    h.dispatch(Event::EditNote {
+        id: rows[1].id.clone(),
+        title: Some("Keep".into()),
+        text: Some("second".into()),
+    });
+    h.dispatch(Event::DeleteNote {
+        id: rows[0].id.clone(),
+    });
+    let view = h.view();
+    let (notes, sync) = (view.notes.unwrap(), view.tasks.unwrap().sync);
+    assert_eq!(notes.rows.len(), 1);
+    assert_eq!(notes.rows[0].text.as_deref(), Some("second"));
+    assert!(sync.offline && sync.waiting == 4 && notes.rows[0].waiting);
+    drop(h);
+
+    // The app starts again, still without a network: the note is there.
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    assert_eq!(h.view().notes.unwrap().rows.len(), 1);
+
+    // Back online: the changes go to the server in order.
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.notes.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 2);
+    assert!(!stored[0].deleted && stored[0].text.as_deref() == Some("second"));
+    assert!(stored[1].deleted && stored[1].text.is_none());
+    let view = h.view();
+    let notes = view.notes.unwrap();
+    assert_eq!(view.tasks.unwrap().sync.waiting, 0);
+    assert_eq!(notes.rows.len(), 1, "one row, not a local and a server one");
+    assert!(!notes.rows[0].waiting);
+}
+
+#[test]
+fn a_lost_reply_followed_by_a_retry_leaves_one_note() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    *h.http.lose_replies.lock().unwrap() = true;
+    add_note(&mut h, Some("Once"), None);
+    assert_eq!(h.http.notes.lock().unwrap().list.len(), 1, "it arrived");
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(h.http.notes.lock().unwrap().list.len(), 1);
+    let view = h.view();
+    assert_eq!(
+        (
+            view.tasks.unwrap().sync.waiting,
+            view.notes.unwrap().rows.len()
+        ),
+        (0, 1)
+    );
+}
+
+#[test]
+fn a_note_changed_or_deleted_elsewhere_arrives_live_and_when_fetched() {
+    let mut h = Harness::new();
+    let note = h.http.notes.lock().unwrap().put(Some("Old"), None, 10);
+    let server = h.online(0);
+    h.settle();
+    assert_eq!(headings(&h), ["Old"]);
+    let live = Note {
+        id: 7,
+        title: Some("Live".into()),
+        created: 20,
+        version: 50,
+        ..note.clone()
+    };
+    h.server_send(&server, ServerMsg::NoteChanged { note: live });
+    assert_eq!(headings(&h), ["Live", "Old"]);
+    // A deletion elsewhere removes it; an older copy does not bring it back.
+    let gone = Note {
+        title: None,
+        deleted: true,
+        version: 60,
+        ..note.clone()
+    };
+    h.server_send(&server, ServerMsg::NoteChanged { note: gone });
+    h.server_send(&server, ServerMsg::NoteChanged { note });
+    assert_eq!(headings(&h), ["Live"]);
+}
+
+#[test]
+fn a_note_change_the_server_refuses_for_good_is_dropped_and_reported() {
+    let mut h = Harness::new();
+    h.http.notes.lock().unwrap().put(Some("Old"), None, 1);
+    let _server = h.online(0);
+    h.settle();
+    let row = h.view().notes.unwrap().rows[0].clone();
+    // Someone else deleted it on the server's side.
+    h.http.notes.lock().unwrap().list.clear();
+    h.dispatch(Event::EditNote {
+        id: row.id,
+        title: Some("New".into()),
+        text: None,
+    });
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+    assert!(h.view().error.is_some());
+}
+
+// ---- recurring tasks --------------------------------------------------------
+
+const HOUR: Duration = Duration::from_secs(3600);
+const DAY: Duration = Duration::from_secs(24 * 3600);
+
+fn add_routine(h: &mut Harness, title: &str, every_days: u16) {
+    h.dispatch(Event::AddRoutine {
+        title: title.into(),
+        note: None,
+        kind: app_core::RepeatKind::Plant,
+        every_days,
+    });
+}
+
+fn routine_titles(rows: &[app_core::RoutineRow]) -> Vec<&str> {
+    rows.iter()
+        .filter(|r| r.due_now)
+        .map(|r| r.title.as_str())
+        .collect()
+}
+
+#[test]
+fn a_new_recurring_task_is_due_at_once_and_a_check_hides_it_for_its_interval() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_routine(&mut h, "Ficus", 3);
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(routine_titles(&tasks.routines_today), ["Ficus"]);
+    assert_eq!(tasks.routines_today[0].late_days, 0);
+    // A plain list is not where it shows.
+    assert!(tasks.home.is_empty() && tasks.today.is_empty());
+
+    // Checked late in the evening on day 0: the hour makes no difference.
+    h.advance(23 * HOUR + Duration::from_secs(1800));
+    let id = tasks.routines_today[0].id.clone();
+    h.dispatch(Event::CheckRoutine { id });
+    let tasks = h.view().tasks.unwrap();
+    assert!(tasks.routines_today.is_empty());
+    assert!(!tasks.routines[0].due_now && tasks.routines[0].can_undo);
+    assert_eq!(tasks.routines[0].due.as_deref(), Some("1970-01-04"));
+
+    // Nobody sends an event: the day changing is enough to move the lists.
+    h.advance(DAY + HOUR);
+    assert!(h.view().tasks.unwrap().routines_today.is_empty());
+    // 23:30 on the third day after the check's day: still hidden.
+    h.advance(23 * HOUR);
+    assert!(h.view().tasks.unwrap().routines_today.is_empty());
+    // Past midnight, the fourth day, it is due again.
+    h.advance(HOUR);
+    let tasks = h.view().tasks.unwrap();
+    assert_eq!(routine_titles(&tasks.routines_today), ["Ficus"]);
+}
+
+#[test]
+fn a_recurring_task_that_is_late_says_by_how_many_days_and_comes_first() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    // The fake clock stands at 1 January 1970.
+    for (title, checked) in [
+        ("fresh", Some("1969-12-31")),
+        ("late", Some("1969-12-20")),
+        ("never", None),
+    ] {
+        let task = h.http.tasks.lock().unwrap().put_routine(title, 3, checked);
+        h.server_send(&server, ServerMsg::TaskChanged { task });
+    }
+    let tasks = h.view().tasks.unwrap();
+    // Due on 12-23, so nine days late; "never" is due today.
+    assert_eq!(routine_titles(&tasks.routines_today), ["late", "never"]);
+    assert_eq!(tasks.routines_today[0].late_days, 9);
+    assert!(tasks.routines_today[0].status_text.contains('9'));
+    assert_eq!(tasks.routines_today[1].late_days, 0);
+    // "Later" lists what is not due yet, after what is.
+    let all: Vec<&str> = tasks.routines.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(all, ["late", "never", "fresh"]);
+}
+
+#[test]
+fn a_check_works_offline_can_be_taken_back_and_reaches_the_server_once() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let task = h.http.tasks.lock().unwrap().put_routine("Cat", 2, None);
+    h.server_send(&server, ServerMsg::TaskChanged { task });
+    *h.http.unreachable.lock().unwrap() = true;
+    let id = h.view().tasks.unwrap().routines[0].id.clone();
+    h.dispatch(Event::CheckRoutine { id: id.clone() });
+    let row = h.view().tasks.unwrap().routines[0].clone();
+    assert!(!row.due_now && row.waiting);
+    h.dispatch(Event::UncheckRoutine { id: id.clone() });
+    let row = h.view().tasks.unwrap().routines[0].clone();
+    assert!(row.due_now && !row.can_undo);
+    h.dispatch(Event::CheckRoutine { id });
+    *h.http.unreachable.lock().unwrap() = false;
+    h.advance(Duration::from_secs(60));
+    let stored = h.http.tasks.lock().unwrap().list[0].clone();
+    assert_eq!(
+        stored.repeat.unwrap().checked.as_deref(),
+        Some("1970-01-01")
+    );
+    assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+}
+
+#[test]
+fn a_change_of_the_clocks_does_not_move_a_due_day() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_routine(&mut h, "Filter", 30);
+    h.advance(12 * HOUR);
+    let id = h.view().tasks.unwrap().routines[0].id.clone();
+    h.dispatch(Event::CheckRoutine { id });
+    let before = h.view().tasks.unwrap().routines[0].due.clone();
+    // The device moves its offset by an hour, as at a change to summer time.
+    h.dispatch(Event::SetDeviceRegion {
+        locale: "de-DE".into(),
+        utc_offset_minutes: 120,
+    });
+    let after = h.view().tasks.unwrap().routines[0].due.clone();
+    assert_eq!(before, after);
+    assert_eq!(before.as_deref(), Some("1970-01-31"));
+}
+
+#[test]
+fn a_recurring_task_can_be_edited_and_deleted() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_routine(&mut h, "Ficus", 3);
+    let id = h.view().tasks.unwrap().routines[0].id.clone();
+    h.dispatch(Event::UpdateRoutine {
+        id: id.clone(),
+        title: " Fig ".into(),
+        note: Some("morning".into()),
+        kind: app_core::RepeatKind::Pet,
+        every_days: 7,
+    });
+    let row = h.view().tasks.unwrap().routines[0].clone();
+    assert_eq!((row.title.as_str(), row.every_days), ("Fig", 7));
+    assert_eq!(row.kind, app_core::RepeatKind::Pet);
+    // The filter shows one kind.
+    h.dispatch(Event::SetRoutineFilter {
+        kind: Some(app_core::RepeatKind::Plant),
+    });
+    assert!(h.view().tasks.unwrap().routines.is_empty());
+    h.dispatch(Event::SetRoutineFilter { kind: None });
+    // A bad interval changes nothing and says why.
+    h.dispatch(Event::UpdateRoutine {
+        id: id.clone(),
+        title: "Fig".into(),
+        note: None,
+        kind: app_core::RepeatKind::Pet,
+        every_days: 366,
+    });
+    assert!(h.view().error.is_some());
+    assert_eq!(h.view().tasks.unwrap().routines[0].every_days, 7);
+    h.dispatch(Event::DeleteTask { id });
+    assert!(h.view().tasks.unwrap().routines.is_empty());
+    h.advance(Duration::from_secs(60));
+    assert!(h.http.tasks.lock().unwrap().list[0].deleted);
+}
+
+#[test]
+fn bad_intervals_make_no_recurring_task() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for every_days in [0, 366] {
+        add_routine(&mut h, "x", every_days);
+        assert!(h.view().error.is_some(), "{every_days}");
+        assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
+        h.dispatch(Event::DismissError);
+    }
+}
+
+// ---- calendar ---------------------------------------------------------------
+
+fn add_entry(h: &mut Harness, household: Option<u64>, title: &str, day: &str) {
+    h.dispatch(Event::AddEntry {
+        household,
+        title: title.into(),
+        color: "money".into(),
+        day: day.into(),
+    });
+}
+
+fn entry_titles(rows: &[app_core::EntryRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.title.as_str()).collect()
+}
+
+#[test]
+fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add_entry(&mut h, None, " Dentist ", "1970-01-05");
+    add_entry(&mut h, None, "Birthday", "1970-01-06");
+    let view = h.view().calendar.unwrap();
+    assert!(view.sync.offline && view.sync.waiting == 2);
+    let day = |view: &app_core::CalendarView, day: &str| {
+        view.cells.iter().find(|c| c.day == day).cloned().unwrap()
+    };
+    assert_eq!(day(&view, "1970-01-05").markers, ["money"]);
+
+    // Changing one that was not sent yet changes what is sent; deleting the
+    // other sends nothing.
+    h.dispatch(Event::SelectDay {
+        day: "1970-01-05".into(),
+    });
+    let row = h.view().calendar.unwrap().selected.unwrap().entries[0].clone();
+    assert_eq!(row.title, "Dentist");
+    h.dispatch(Event::EditEntry {
+        id: row.id.clone(),
+        title: "Dentist at 9".into(),
+        color: "home".into(),
+        day: "1970-01-07".into(),
+    });
+    let view = h.view().calendar.unwrap();
+    assert_eq!(
+        view.sync.waiting, 2,
+        "an edit of an unsent entry is no change"
+    );
+    assert!(day(&view, "1970-01-05").markers.is_empty());
+    assert_eq!(day(&view, "1970-01-07").markers, ["home"]);
+    h.dispatch(Event::SelectDay {
+        day: "1970-01-06".into(),
+    });
+    let birthday = h.view().calendar.unwrap().selected.unwrap().entries[0]
+        .id
+        .clone();
+    h.dispatch(Event::DeleteEntry { id: birthday });
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 1);
+    drop(h);
+
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 1);
+
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.calendar.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(
+        (
+            stored[0].title.as_str(),
+            stored[0].day.as_str(),
+            stored[0].color.as_str()
+        ),
+        ("Dentist at 9", "1970-01-07", "home")
+    );
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.sync.waiting, 0);
+    assert_eq!(view.cells.iter().map(|c| c.markers.len()).sum::<usize>(), 1);
+}
+
+#[test]
+fn changing_and_deleting_a_sent_entry_goes_to_the_server() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_entry(&mut h, None, "Dentist", "1970-01-05");
+    h.dispatch(Event::SelectDay {
+        day: "1970-01-05".into(),
+    });
+    let row = h.view().calendar.unwrap().selected.unwrap().entries[0].clone();
+    assert!(!row.waiting);
+    h.dispatch(Event::EditEntry {
+        id: row.id.clone(),
+        title: "Dentist".into(),
+        color: "money".into(),
+        day: "1970-01-08".into(),
+    });
+    assert_eq!(h.http.calendar.lock().unwrap().list[0].day, "1970-01-08");
+    h.dispatch(Event::DeleteEntry { id: row.id });
+    assert!(h.http.calendar.lock().unwrap().list[0].deleted);
+    let view = h.view().calendar.unwrap();
+    assert!(view.cells.iter().all(|c| c.markers.is_empty()));
+}
+
+#[test]
+fn the_month_starts_on_monday_marks_three_entries_and_moves() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    // The fake clock stands on Thursday 1 January 1970.
+    for title in ["a", "b", "c", "d", "e"] {
+        add_entry(&mut h, None, title, "1970-01-12");
+    }
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.weekdays.len(), 7);
+    assert_eq!(view.cells.len() % 7, 0);
+    assert_eq!(view.cells[0].day, "1969-12-29", "a Monday, before the 1st");
+    assert!(!view.cells[0].in_month && view.cells[3].in_month);
+    assert!(view.cells[3].today && view.on_today);
+    let busy = view.cells.iter().find(|c| c.day == "1970-01-12").unwrap();
+    assert_eq!((busy.markers.len(), busy.more), (3, 2));
+    assert!(busy.label.contains('5'), "the label says how many");
+
+    h.dispatch(Event::CalendarMonth { delta: 1 });
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.month, "1970-02");
+    assert!(!view.on_today);
+    h.dispatch(Event::CalendarMonth { delta: -2 });
+    assert_eq!(h.view().calendar.unwrap().month, "1969-12");
+    h.dispatch(Event::CalendarToday);
+    let view = h.view().calendar.unwrap();
+    assert_eq!(view.month, "1970-01");
+    assert_eq!(view.selected.unwrap().day, "1970-01-01");
+}
+
+#[test]
+fn tapping_a_day_lists_its_entries_and_tapping_it_again_puts_it_away() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_entry(&mut h, None, "Dentist", "1970-01-05");
+    let tap = |h: &mut Harness| {
+        h.dispatch(Event::SelectDay {
+            day: "1970-01-05".into(),
+        });
+        h.view().calendar.unwrap().selected
+    };
+    let detail = tap(&mut h).unwrap();
+    assert_eq!(entry_titles(&detail.entries), ["Dentist"]);
+    assert!(tap(&mut h).is_none());
+    // Nothing that is not a day selects anything.
+    h.dispatch(Event::SelectDay { day: "soon".into() });
+    assert!(h.view().calendar.unwrap().selected.is_none());
+}
+
+#[test]
+fn personal_and_household_entries_show_together_and_name_their_owner() {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Member));
+    let server = h.online(0);
+    h.settle();
+    add_entry(&mut h, None, "Mine", "1970-01-01");
+    add_entry(&mut h, Some(7), "Shared", "1970-01-01");
+    let theirs = h
+        .http
+        .calendar
+        .lock()
+        .unwrap()
+        .put(2, "Bo's party", "cooking", "1970-01-02");
+    h.server_send(&server, ServerMsg::EntryChanged { entry: theirs });
+
+    let view = h.view().calendar.unwrap();
+    assert_eq!(entry_titles(&view.today), ["Mine", "Shared"]);
+    assert_eq!(entry_titles(&view.tomorrow), ["Bo's party"]);
+    assert_eq!(view.today[0].owner, "@ada");
+    assert_eq!(view.today[0].space, "Personal");
+    assert_eq!(view.today[1].space, "Maple Street");
+    assert_eq!(view.tomorrow[0].owner, "@bo");
+    // Colour comes with its name, so it is never the only sign.
+    assert!(!view.tomorrow[0].color_name.is_empty());
+    assert_eq!(view.spaces.len(), 2);
+
+    // Somebody not in the household cannot put an entry in it.
+    add_entry(&mut h, Some(99), "Nope", "1970-01-01");
+    assert!(h.view().error.is_some());
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 0);
+}
+
+#[test]
+fn an_entry_deleted_elsewhere_disappears_and_an_older_copy_does_not_bring_it_back() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let entry = h
+        .http
+        .calendar
+        .lock()
+        .unwrap()
+        .put(2, "Party", "home", "1970-01-03");
+    h.server_send(
+        &server,
+        ServerMsg::EntryChanged {
+            entry: entry.clone(),
+        },
+    );
+    assert_eq!(
+        h.view()
+            .calendar
+            .unwrap()
+            .cells
+            .iter()
+            .filter(|c| !c.markers.is_empty())
+            .count(),
+        1
+    );
+    let gone = protocol::calendar::CalendarEntry {
+        deleted: true,
+        title: String::new(),
+        version: entry.version + 1,
+        ..entry.clone()
+    };
+    h.server_send(&server, ServerMsg::EntryChanged { entry: gone });
+    h.server_send(&server, ServerMsg::EntryChanged { entry });
+    assert!(
+        h.view()
+            .calendar
+            .unwrap()
+            .cells
+            .iter()
+            .all(|c| c.markers.is_empty())
+    );
+}
+
+#[test]
+fn a_day_does_not_move_with_the_time_zone() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_entry(&mut h, None, "Birthday", "1970-01-01");
+    let on_day = |h: &Harness| {
+        let view = h.view().calendar.unwrap();
+        view.cells
+            .iter()
+            .filter(|c| !c.markers.is_empty())
+            .map(|c| c.day.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(on_day(&h), ["1970-01-01"]);
+    for offset in [-12 * 60, 14 * 60] {
+        h.dispatch(Event::SetDeviceRegion {
+            locale: "en".into(),
+            utc_offset_minutes: offset,
+        });
+        // Only what counts as today moves; the entry stays on its date.
+        assert!(
+            on_day(&h) == ["1970-01-01"] || h.view().calendar.is_some_and(|v| v.month != "1970-01")
+        );
+    }
+}
+
+#[test]
+fn bad_entry_input_makes_no_entry() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for (title, color, day) in [
+        ("  ", "money", "1970-01-05"),
+        ("x", "pink", "1970-01-05"),
+        ("x", "money", "1970-02-31"),
+        ("x", "money", "+1970-01-05"),
+    ] {
+        h.dispatch(Event::AddEntry {
+            household: None,
+            title: title.into(),
+            color: color.into(),
+            day: day.into(),
+        });
+        assert!(h.view().error.is_some(), "{title:?} {color} {day}");
+        h.dispatch(Event::DismissError);
+    }
+    assert_eq!(h.view().calendar.unwrap().sync.waiting, 0);
+    assert!(h.http.calendar.lock().unwrap().list.is_empty());
 }

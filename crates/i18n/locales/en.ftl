@@ -421,3 +421,157 @@ tasks-empty-home-title = No tasks here yet
 tasks-empty-home-note = Add the first one above. It works without a connection.
 tasks-empty-today-title = Nothing due today
 tasks-empty-today-note = Open tasks due today or earlier, from all your spaces, show up here.
+
+## Contacts
+contacts-heading = Contacts
+contacts-search = Search contacts
+contacts-add-heading = New contact
+contacts-edit-heading = Edit contact
+contacts-field-name = Name
+contacts-field-role = Role
+contacts-field-phone = Phone
+contacts-field-email = Email
+contacts-field-note = Note
+contacts-add = Add contact
+contacts-save = Save
+contacts-cancel = Cancel
+contacts-edit = Edit
+contacts-delete = Delete
+contacts-call-short = Call
+contacts-write-short = Email
+# $name is the contact's name.
+contacts-call = Call { $name }
+contacts-write = Email { $name }
+contacts-edit-named = Edit { $name }
+contacts-delete-named = Delete { $name }
+contacts-empty-title = No contacts here yet
+contacts-empty-note = Add the numbers of doctors, schools and craftspeople above. It works without a connection.
+contacts-no-match-title = No contact found
+contacts-no-match-note = Nothing matches your search.
+error-contact-refused = The server did not accept a change to a contact, so it was dropped. { $reason }
+error-contact-name = A contact needs a name of 1 to 200 characters.
+error-contact-email = That is not an email address. Write it like name@example.org.
+error-contact-phone = That is not a phone number. Use digits, with a leading + if you like.
+error-contact-long = A role or phone number can have up to 200 characters and a note up to 2000.
+
+## Notes
+error-note-refused = The server did not accept a change to a note, so it was dropped. { $reason }
+error-note-empty = A note needs a title or some text.
+error-note-title = A note title can have up to 200 characters.
+error-note-text = A note can have up to 20000 characters.
+notes-add-heading = New note
+notes-field-title = Title
+notes-field-text = Text
+notes-add = Add note
+notes-save = Save
+notes-cancel = Cancel
+notes-edit = Edit
+notes-delete = Delete
+# $heading is the note's title or first line.
+notes-edit-label = Edit note “{ $heading }”
+# $heading is the note's title or first line.
+notes-delete-label = Delete note “{ $heading }”
+notes-search = Search notes
+notes-waiting = Not sent yet
+notes-empty-title = No notes here yet
+notes-empty-note = Add the first one above. It works without a connection.
+notes-no-match-title = No note matches
+notes-no-match-note = Try another word.
+notes-heading = Notes
+
+## Recurring tasks
+routine-kind-chore = Chore
+routine-kind-maintenance = Maintenance
+routine-kind-plant = Plant
+routine-kind-pet = Pet
+routine-filter-all = All
+routine-filter-chore = Chores
+routine-filter-maintenance = Maintenance
+routine-filter-plant = Plants
+routine-filter-pet = Pets
+routine-section-todo = To do
+routine-section-later = Later
+# $count is a whole number of days.
+routine-every = { $count ->
+    [one] Every day
+   *[other] Every { $count } days
+}
+# $count is a whole number of days.
+routine-late = { $count ->
+    [one] { $count } day late
+   *[other] { $count } days late
+}
+routine-due-today = Due today
+# $count is a whole number of days, 2 or more.
+routine-in = { $count ->
+    [one] Due tomorrow
+   *[other] Due in { $count } days
+}
+# $date is a day, written for the locale.
+routine-checked = Last checked { $date }
+routine-never = Never checked
+# $title is the task's title.
+routine-check = Done: { $title }
+routine-undo = Take back: { $title }
+routine-edit = Edit: { $title }
+routine-delete = Delete: { $title }
+routine-check-button = Done
+routine-undo-button = Take back
+routine-edit-button = Edit
+routine-delete-button = Delete
+routine-save = Save
+routine-cancel = Cancel
+routine-add-heading = New recurring task
+routine-edit-heading = Edit recurring task
+routine-field-kind = Kind
+routine-field-every = Repeat every (days)
+routine-every-hint = A whole number from 1 to 365
+routine-add = Add recurring task
+routine-empty-todo-title = Nothing to do
+routine-empty-todo-note = Everything here is done for now.
+routine-empty-later-title = Nothing later
+routine-empty-later-note = Tasks you check off wait here until they are due again.
+error-task-interval = A recurring task repeats every 1 to 365 days.
+
+## Shared calendar
+# $date is a day written out, $count a whole number of entries.
+calendar-day-label = { $count ->
+    [0] { $date }, no entries
+    [one] { $date }, { $count } entry
+   *[other] { $date }, { $count } entries
+}
+calendar-color-recipes = Red
+calendar-color-cooking = Amber
+calendar-color-money = Green
+calendar-color-home = Purple
+error-entry-refused = The server did not accept a change to a calendar entry, so it was dropped. { $reason }
+error-entry-title = An entry needs a title of 1 to 200 characters, and a household that you belong to.
+error-entry-color = Choose one of the colours offered.
+error-entry-day = The day is not a date.
+calendar-heading = Calendar
+calendar-previous = Previous month
+calendar-next = Next month
+calendar-go-today = Go to today
+calendar-today = Today
+calendar-tomorrow = Tomorrow
+calendar-add-heading = New entry
+calendar-edit-heading = Edit entry
+calendar-field-title = Title
+calendar-field-color = Colour
+calendar-field-day = Day
+calendar-field-space = Calendar
+calendar-space-fixed = The calendar cannot be changed later.
+calendar-add = Add entry
+calendar-save = Save
+calendar-cancel = Cancel
+calendar-edit = Edit
+calendar-delete = Delete
+# $title is the entry's title.
+calendar-edit-label = Edit “{ $title }”
+calendar-delete-label = Delete “{ $title }”
+# $name is a person's handle.
+calendar-by = By { $name }
+calendar-empty-day = Nothing on this day.
+calendar-empty-today = Nothing today.
+calendar-empty-tomorrow = Nothing tomorrow.
+calendar-pick-day = Choose a day to see its entries.
