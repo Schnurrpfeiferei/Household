@@ -3,6 +3,10 @@
 
 use std::sync::Arc;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+
+use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use protocol::{ChannelId, Uuid};
 use server_core::{HouseholdService, MemoryStore, ServiceConfig, ServiceError, Store, StoreError};
@@ -16,7 +20,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
         .await
         .unwrap();
     assert!(ada.is_admin, "the first account is the admin");
-    assert_eq!(ada.user.name, "ada");
+    assert_eq!(ada.user.name, "", "nothing of the email is shown");
     let again = chat
         .login("ada@example.org", "correct horse")
         .await
@@ -173,6 +177,22 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     // A position from the future, such as after a database reset.
     assert!(chat.subscribe(Some(9)).await.unwrap().replay.is_none());
 
+    profiles(&chat, &ada.token).await;
+    // Messages go by the author's handle, old ones included.
+    let page = chat.history(general, query(None, 1)).await.unwrap();
+    assert_eq!(page.messages[0].msg.author.name, "ada_l");
+    // A connection from before the handle was chosen sends under it too.
+    let mut live = chat.subscribe(None).await.unwrap().live;
+    chat.send(ada.user.clone(), general, "four".into(), Uuid::from_u128(6))
+        .await
+        .unwrap();
+    assert_eq!(live.recv().await.unwrap().msg.author.name, "ada_l");
+    let ada = chat
+        .login("ada@example.org", "correct horse")
+        .await
+        .unwrap();
+    assert_eq!(ada.user.name, "ada_l");
+
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
         store,
@@ -185,7 +205,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     .unwrap();
     assert_eq!(
         restarted
-            .subscribe(Some(2))
+            .subscribe(Some(3))
             .await
             .unwrap()
             .replay
@@ -193,8 +213,168 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
             .len(),
         1
     );
-    assert!(restarted.subscribe(Some(1)).await.unwrap().replay.is_none());
+    assert!(restarted.subscribe(Some(2)).await.unwrap().replay.is_none());
     assert_eq!(restarted.authenticate(&ada.token).await.unwrap(), ada.user);
+}
+
+fn handle(value: &str) -> ProfileUpdate {
+    ProfileUpdate {
+        handle: Some(value.into()),
+        ..ProfileUpdate::default()
+    }
+}
+
+fn birthday(value: &str) -> ProfileUpdate {
+    ProfileUpdate {
+        birthday: Some(value.into()),
+        ..ProfileUpdate::default()
+    }
+}
+
+/// A 1 by 1 picture.
+fn png() -> Vec<u8> {
+    let mut file = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(1, 1)
+        .write_to(&mut file, image::ImageFormat::Png)
+        .unwrap();
+    file.into_inner()
+}
+
+/// Ada ends up with the handle `ada_l`. Registration is open on entry.
+async fn profiles(chat: &HouseholdService, ada: &str) {
+    let bob = chat
+        .login("bob@example.org", "another password")
+        .await
+        .unwrap();
+    let bob = bob.token.as_str();
+    assert_eq!(chat.profile(ada).await.unwrap(), Profile::default());
+    assert!(matches!(
+        chat.profile("nope").await,
+        Err(ServiceError::Unauthorized)
+    ));
+
+    let all = ProfileUpdate {
+        handle: Some(" Ada_L ".into()),
+        first_name: Some(" Ada ".into()),
+        middle_name: Some("Augusta".into()),
+        surname: Some("Lovelace".into()),
+        birthday: Some("1815-12-10".into()),
+        language: Some("de".into()),
+        format_locale: Some("de-AT".into()),
+        currency: Some("EUR".into()),
+        first_weekday: Some("monday".into()),
+    };
+    // One bad field refuses the whole change.
+    assert!(matches!(
+        chat.update_profile(ada, all.clone()).await,
+        Err(ServiceError::InvalidBirthday)
+    ));
+    assert_eq!(chat.profile(ada).await.unwrap(), Profile::default());
+    let all = ProfileUpdate {
+        birthday: Some("1915-12-10".into()),
+        ..all
+    };
+    let saved = chat.update_profile(ada, all).await.unwrap();
+    assert_eq!(saved.handle.as_deref(), Some("ada_l"));
+    assert_eq!(saved.first_name.as_deref(), Some("Ada"));
+    assert_eq!(saved.birthday.as_deref(), Some("1915-12-10"));
+    assert_eq!(chat.profile(ada).await.unwrap(), saved);
+    assert_eq!(chat.profile(bob).await.unwrap(), Profile::default());
+
+    // The same handle in capitals is taken, and a refusal changes nothing.
+    let taken = ProfileUpdate {
+        first_name: Some("Bob".into()),
+        ..handle("ADA_L")
+    };
+    assert!(matches!(
+        chat.update_profile(bob, taken).await,
+        Err(ServiceError::Store(StoreError::HandleTaken))
+    ));
+    assert_eq!(chat.profile(bob).await.unwrap(), Profile::default());
+    for bad in ["ab", "with space", "ümlaut", "", &"a".repeat(31)] {
+        assert!(matches!(
+            chat.update_profile(bob, handle(bad)).await,
+            Err(ServiceError::InvalidHandle)
+        ));
+    }
+    // Of two claims at the same moment, one wins.
+    let (a, b) = tokio::join!(
+        chat.update_profile(ada, handle("claimed")),
+        chat.update_profile(bob, handle("claimed"))
+    );
+    assert_ne!(a.is_ok(), b.is_ok());
+    chat.update_profile(bob, handle("bob")).await.unwrap();
+    chat.update_profile(ada, handle("ada_l")).await.unwrap();
+
+    assert!(matches!(
+        chat.update_profile(ada, birthday("9999-01-01")).await,
+        Err(ServiceError::BirthdayInFuture)
+    ));
+    for bad in ["1990-02-30", "12.04.1990", "1899-12-31"] {
+        assert!(matches!(
+            chat.update_profile(ada, birthday(bad)).await,
+            Err(ServiceError::InvalidBirthday)
+        ));
+    }
+    let required = ProfileUpdate {
+        first_name: Some("  ".into()),
+        ..ProfileUpdate::default()
+    };
+    assert!(matches!(
+        chat.update_profile(ada, required).await,
+        Err(ServiceError::InvalidName)
+    ));
+
+    // Everything else can be removed; absent fields stay.
+    let removal = ProfileUpdate {
+        middle_name: Some(String::new()),
+        surname: Some(String::new()),
+        birthday: Some(String::new()),
+        language: Some(String::new()),
+        format_locale: Some(String::new()),
+        currency: Some(String::new()),
+        first_weekday: Some(String::new()),
+        ..ProfileUpdate::default()
+    };
+    let left = chat.update_profile(ada, removal).await.unwrap();
+    let expected = Profile {
+        handle: Some("ada_l".into()),
+        first_name: Some("Ada".into()),
+        ..Profile::default()
+    };
+    assert_eq!(left, expected);
+
+    // Pictures.
+    let upload = |data: &[u8]| Picture {
+        data: BASE64.encode(data),
+    };
+    assert!(matches!(
+        chat.picture(ada).await,
+        Err(ServiceError::NotFound)
+    ));
+    // The right first bytes do not make a picture.
+    for bad in [&b"hello"[..], &png()[..20]] {
+        assert!(matches!(
+            chat.set_picture(ada, upload(bad)).await,
+            Err(ServiceError::NotAnImage)
+        ));
+    }
+    let mut huge = png();
+    huge.resize(protocol::profile::MAX_PICTURE_BYTES + 1, 0);
+    assert!(matches!(
+        chat.set_picture(ada, upload(&huge)).await,
+        Err(ServiceError::PictureTooLarge)
+    ));
+    let first = chat.set_picture(ada, upload(&png())).await.unwrap();
+    assert_eq!(chat.picture(ada).await.unwrap(), upload(&png()));
+    assert!(matches!(
+        chat.picture(bob).await,
+        Err(ServiceError::NotFound)
+    ));
+    let removed = chat.remove_picture(ada).await.unwrap();
+    assert_eq!(removed.picture, None);
+    let second = chat.set_picture(ada, upload(&png())).await.unwrap();
+    assert_ne!(first.picture, second.picture, "a new picture, a new number");
 }
 
 #[tokio::test]

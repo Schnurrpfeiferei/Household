@@ -14,6 +14,7 @@ use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Socket,
     SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
 };
+use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     ChannelsResponse, HistoryResponse, LoginResponse, RegistrationMode, ServerSettings,
 };
@@ -99,6 +100,16 @@ pub struct FakeHttp {
     pub force_body: Mutex<String>,
     /// The server settings, as the admin endpoint holds them.
     pub settings: Mutex<ServerSettings>,
+    /// The signed-in account's profile; complete unless a test says otherwise.
+    pub profile: Mutex<Profile>,
+}
+
+pub fn complete_profile() -> Profile {
+    Profile {
+        handle: Some("ada".into()),
+        first_name: Some("Ada".into()),
+        ..Profile::default()
+    }
 }
 
 impl Default for FakeHttp {
@@ -111,6 +122,7 @@ impl Default for FakeHttp {
             settings: Mutex::new(ServerSettings {
                 registration: RegistrationMode::Invite,
             }),
+            profile: Mutex::new(complete_profile()),
         }
     }
 }
@@ -139,6 +151,27 @@ impl FakeHttp {
                 *settings = serde_json::from_str(body).unwrap();
             }
             serde_json::to_string(&*settings)
+        } else if path == "/api/profile" {
+            let mut profile = self.profile.lock().unwrap();
+            if request.method == Method::Post {
+                let body = request.json_body.as_deref().unwrap();
+                apply(&mut profile, serde_json::from_str(body).unwrap());
+            }
+            serde_json::to_string(&*profile)
+        } else if path == "/api/profile/picture" {
+            let mut profile = self.profile.lock().unwrap();
+            match request.method {
+                Method::Put => profile.picture = Some(7),
+                Method::Delete => profile.picture = None,
+                _ => {}
+            }
+            if request.method == Method::Get {
+                serde_json::to_string(&Picture {
+                    data: "iVBORw0KGgo=".into(),
+                })
+            } else {
+                serde_json::to_string(&*profile)
+            }
         } else if path == "/api/channels" {
             serde_json::to_string(&ChannelsResponse {
                 channels: vec![
@@ -196,6 +229,25 @@ impl Http for FakeHttp {
         let response = self.reply(&request);
         self.requests.lock().unwrap().push(request);
         Box::pin(async move { Ok(response) })
+    }
+}
+
+/// Changes a profile as the server does.
+fn apply(profile: &mut Profile, change: ProfileUpdate) {
+    for (field, value) in [
+        (&mut profile.handle, change.handle),
+        (&mut profile.first_name, change.first_name),
+        (&mut profile.middle_name, change.middle_name),
+        (&mut profile.surname, change.surname),
+        (&mut profile.birthday, change.birthday),
+        (&mut profile.language, change.language),
+        (&mut profile.format_locale, change.format_locale),
+        (&mut profile.currency, change.currency),
+        (&mut profile.first_weekday, change.first_weekday),
+    ] {
+        if let Some(value) = value {
+            *field = (!value.is_empty()).then_some(value);
+        }
     }
 }
 

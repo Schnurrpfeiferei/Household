@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::RegistrationMode;
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
@@ -29,14 +30,41 @@ struct Stored {
     email: String,
     account: Account,
     password_hash: String,
+    profile: Profile,
+    picture: Option<Vec<u8>>,
+    /// Pictures ever stored, so that a new one never reuses a number.
+    pictures: u64,
 }
 
 impl State {
     fn sequenced(&self, index: usize) -> Sequenced {
+        let mut msg = self.messages[index].clone();
+        // The author goes by the current handle.
+        if let Some(stored) = self
+            .accounts
+            .iter()
+            .find(|a| a.account.user.id == msg.author.id)
+        {
+            msg.author = stored.account.user.clone();
+        }
         Sequenced {
             seq: index as u64 + 1,
-            msg: self.messages[index].clone(),
+            msg,
         }
+    }
+
+    fn stored_mut(&mut self, user: UserId) -> Result<&mut Stored> {
+        self.accounts
+            .iter_mut()
+            .find(|a| a.account.user.id == user)
+            .ok_or_else(|| StoreError::Backend("no such account".into()))
+    }
+}
+
+/// Applies one field of a change.
+fn apply(field: &mut Option<String>, change: &Option<String>) {
+    if let Some(value) = change {
+        *field = (!value.is_empty()).then(|| value.clone());
     }
 }
 
@@ -67,7 +95,7 @@ impl MemoryStore {
 
 #[async_trait]
 impl Store for MemoryStore {
-    async fn register(&self, email: &str, name: &str, password_hash: &str) -> Result<Account> {
+    async fn register(&self, email: &str, password_hash: &str) -> Result<Account> {
         let mut state = self.lock();
         let first = state.accounts.is_empty();
         if !first && state.mode != RegistrationMode::Open {
@@ -79,7 +107,8 @@ impl Store for MemoryStore {
         let account = Account {
             user: User {
                 id: UserId(state.accounts.len() as u64 + 1),
-                name: name.to_owned(),
+                // Others see the handle, which a new account has not chosen.
+                name: String::new(),
             },
             is_admin: first,
         };
@@ -87,6 +116,9 @@ impl Store for MemoryStore {
             email: email.to_owned(),
             account: account.clone(),
             password_hash: password_hash.to_owned(),
+            profile: Profile::default(),
+            picture: None,
+            pictures: 0,
         });
         Ok(account)
     }
@@ -166,6 +198,51 @@ impl Store for MemoryStore {
     async fn set_registration_mode(&self, mode: RegistrationMode) -> Result<()> {
         self.lock().mode = mode;
         Ok(())
+    }
+
+    async fn profile(&self, user: UserId) -> Result<Profile> {
+        Ok(self.lock().stored_mut(user)?.profile.clone())
+    }
+
+    async fn update_profile(&self, user: UserId, change: &ProfileUpdate) -> Result<Profile> {
+        let mut state = self.lock();
+        let taken = change.handle.as_ref().is_some_and(|handle| {
+            state
+                .accounts
+                .iter()
+                .any(|a| a.account.user.id != user && a.profile.handle.as_ref() == Some(handle))
+        });
+        if taken {
+            return Err(StoreError::HandleTaken);
+        }
+        let stored = state.stored_mut(user)?;
+        let profile = &mut stored.profile;
+        apply(&mut profile.handle, &change.handle);
+        apply(&mut profile.first_name, &change.first_name);
+        apply(&mut profile.middle_name, &change.middle_name);
+        apply(&mut profile.surname, &change.surname);
+        apply(&mut profile.birthday, &change.birthday);
+        apply(&mut profile.language, &change.language);
+        apply(&mut profile.format_locale, &change.format_locale);
+        apply(&mut profile.currency, &change.currency);
+        apply(&mut profile.first_weekday, &change.first_weekday);
+        stored.account.user.name = profile.handle.clone().unwrap_or_default();
+        Ok(profile.clone())
+    }
+
+    async fn picture(&self, user: UserId) -> Result<Option<Vec<u8>>> {
+        Ok(self.lock().stored_mut(user)?.picture.clone())
+    }
+
+    async fn set_picture(&self, user: UserId, picture: Option<&[u8]>) -> Result<Profile> {
+        let mut state = self.lock();
+        let stored = state.stored_mut(user)?;
+        if picture.is_some() {
+            stored.pictures += 1;
+        }
+        stored.picture = picture.map(<[u8]>::to_vec);
+        stored.profile.picture = picture.map(|_| stored.pictures);
+        Ok(stored.profile.clone())
     }
 
     async fn channels(&self) -> Result<Vec<Channel>> {

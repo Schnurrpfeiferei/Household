@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use app_core::{
-    App as Core, Appearance, ConnectionState, Destination, Event, Language, Observer, Texts,
-    ViewModel,
+    App as Core, Appearance, ConnectionState, Destination, Event, Language, MascotMove, Observer,
+    OnboardingStep, RegionSetting, Texts, ViewModel,
 };
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -16,6 +16,8 @@ use gpui::{
 };
 
 use crate::gallery::Gallery;
+use crate::mascot::Playing;
+use crate::profile::{Fields, Picture};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
 use crate::theme::tokens::{self, radius, size, space};
@@ -51,6 +53,7 @@ fn title(destination: Destination) -> &'static str {
         Destination::Home => "area-home",
         // The admin page exists only on the web; nothing here navigates to it.
         Destination::Settings | Destination::Admin => "screen-settings",
+        Destination::Profile => "screen-profile",
         Destination::Components => "screen-components",
     }
 }
@@ -80,11 +83,31 @@ pub struct HouseholdView {
     was_changing_password: bool,
     pub(crate) gallery: Gallery,
     show_licences: bool,
-    scroll: ScrollHandle,
+    pub(crate) scroll: ScrollHandle,
     /// Nothing has focus until the first snapshot says which screen shows.
-    focused_screen: Option<bool>,
+    focused_screen: Option<Screen>,
     focus_handle: FocusHandle,
+    pub(crate) fields: Fields,
+    pub(crate) picture: Picture,
+    /// The language or region list that is open.
+    pub(crate) open_setting: Option<RegionSetting>,
+    /// The chosen picture could not be read from disk.
+    pub(crate) file_unreadable: bool,
+    /// The mascot's move on the wizard's first or last screen.
+    pub(crate) mascot: Option<Playing>,
+    /// The format locale of `texts`.
+    format_locale: String,
     _subscriptions: [Subscription; 3],
+    _field_subscriptions: Vec<Subscription>,
+}
+
+/// What fills the window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Screen {
+    SignIn,
+    Loading,
+    Wizard(OnboardingStep),
+    Shell,
 }
 
 impl HouseholdView {
@@ -109,6 +132,26 @@ impl HouseholdView {
                 this.apply_theme(window, cx);
             }),
         ];
+
+        let mut field = |key: &str| {
+            let name = texts.get(key);
+            cx.new(|cx| TextInput::new(name, cx))
+        };
+        let fields = Fields {
+            handle: field("profile-handle"),
+            first_name: field("profile-first-name"),
+            middle_name: field("profile-middle-name"),
+            surname: field("profile-surname"),
+            birthday: field("profile-birthday"),
+        };
+        let field_subscriptions = fields
+            .all()
+            .map(|field| {
+                cx.subscribe(field, |this: &mut Self, _, event, cx| match event {
+                    InputEvent::Submitted => this.submit_details(cx),
+                })
+            })
+            .into();
 
         let (sender, mut snapshots) = unbounded();
         core.subscribe(Arc::new(Bridge(sender)));
@@ -142,7 +185,17 @@ impl HouseholdView {
             scroll: ScrollHandle::new(),
             focused_screen: None,
             focus_handle: cx.focus_handle(),
+            fields,
+            picture: Picture {
+                revision: 0,
+                image: None,
+            },
+            open_setting: None,
+            file_unreadable: false,
+            mascot: None,
+            format_locale: String::new(),
             _subscriptions: subscriptions,
+            _field_subscriptions: field_subscriptions,
         }
     }
 
@@ -165,8 +218,18 @@ impl HouseholdView {
     }
 
     fn apply_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
-        self.texts = Texts::new(language);
+        self.texts = Texts::with_formats(language, &self.format_locale);
         let texts = self.texts;
+        let keys = [
+            "profile-handle",
+            "profile-first-name",
+            "profile-middle-name",
+            "profile-surname",
+            "profile-birthday",
+        ];
+        for (field, key) in self.fields.all().into_iter().zip(keys) {
+            field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
+        }
         self.email.update(cx, |input, cx| {
             input.set_placeholder(texts.get("login-email"), cx);
         });
@@ -183,9 +246,11 @@ impl HouseholdView {
     }
 
     fn apply(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
-        if vm.language != self.texts.language() {
+        if vm.language != self.texts.language() || vm.format_locale != self.format_locale {
+            self.format_locale.clone_from(&vm.format_locale);
             self.apply_language(vm.language, window, cx);
         }
+        let revision_before = self.vm.profile.as_ref().map_or(0, |p| p.revision);
         let appearance_changed = vm.appearance != self.vm.appearance;
         let moved = vm.destination != self.vm.destination;
         if self.email.read(cx).text().is_empty() && !vm.last_email.is_empty() {
@@ -214,18 +279,33 @@ impl HouseholdView {
             self.apply_theme(window, cx);
         }
 
+        self.apply_profile(revision_before, window, cx);
+
         let signed_in = self.signed_in();
-        if self.focused_screen != Some(signed_in) {
-            self.focused_screen = Some(signed_in);
-            let handle = if signed_in {
-                self.focus_handle.clone()
-            } else {
-                self.email.focus_handle(cx)
+        let screen = self.current_screen();
+        if self.focused_screen != Some(screen) {
+            self.focused_screen = Some(screen);
+            self.scroll.set_offset(point(px(0.), px(0.)));
+            self.open_setting = None;
+            self.file_unreadable = false;
+            let mascot = match screen {
+                Screen::Wizard(OnboardingStep::Welcome) => Some(MascotMove::Hello),
+                Screen::Wizard(OnboardingStep::Done) => Some(MascotMove::Done),
+                _ => None,
+            };
+            self.mascot = mascot.map(Playing::new);
+            let handle = match screen {
+                Screen::SignIn => self.email.focus_handle(cx),
+                Screen::Wizard(OnboardingStep::Handle) => self.fields.handle.focus_handle(cx),
+                Screen::Wizard(OnboardingStep::Name) => self.fields.first_name.focus_handle(cx),
+                Screen::Wizard(OnboardingStep::Birthday) => self.fields.birthday.focus_handle(cx),
+                _ => self.focus_handle.clone(),
             };
             window.focus(&handle, cx);
         } else if moved && signed_in {
             self.scroll.set_offset(point(px(0.), px(0.)));
             self.show_licences = false;
+            self.open_setting = None;
             // The focused control may belong to the screen just left, which
             // is known once the new screen has been drawn: two frames on.
             cx.on_next_frame(window, |_, window, cx| {
@@ -238,6 +318,18 @@ impl HouseholdView {
             });
         }
         cx.notify();
+    }
+
+    fn current_screen(&self) -> Screen {
+        if !self.signed_in() {
+            Screen::SignIn
+        } else if self.vm.awaiting_profile {
+            Screen::Loading
+        } else if let Some(onboarding) = self.vm.onboarding {
+            Screen::Wizard(onboarding.step)
+        } else {
+            Screen::Shell
+        }
     }
 
     fn sign_in(&mut self, cx: &mut Context<Self>) {
@@ -424,7 +516,6 @@ impl HouseholdView {
 
     fn sidebar(&self) -> impl IntoElement + use<> {
         let palette = self.theme.palette;
-        let me = self.vm.me.as_ref().map_or("", |u| u.name.as_str());
         let areas = AREAS
             .into_iter()
             .map(|(to, icon, name)| self.destination_button(to, icon, name, false));
@@ -449,18 +540,17 @@ impl HouseholdView {
             .children(areas)
             .child(div().flex_1())
             .child(self.destination_button(
+                Destination::Profile,
+                "profile",
+                "screen-profile",
+                false,
+            ))
+            .child(self.destination_button(
                 Destination::Settings,
                 "settings",
                 "screen-settings",
                 false,
             ))
-            .child(
-                div()
-                    .px(px(space::S3))
-                    .pt(px(space::S3))
-                    .child(text(tokens::LABEL).child(me.to_owned()))
-                    .child(ui::meta(palette, self.vm.status.clone())),
-            )
     }
 
     fn tab_bar(&self) -> impl IntoElement + use<> {
@@ -516,6 +606,10 @@ impl HouseholdView {
             )
             .when(phone, |row| {
                 row.child(
+                    ui::icon_button(palette, "open-profile", "profile", self.t("screen-profile"))
+                        .on_click(go(Destination::Profile)),
+                )
+                .child(
                     ui::icon_button(
                         palette,
                         "open-settings",
@@ -554,31 +648,6 @@ impl HouseholdView {
         let appearance = ui::card(palette)
             .child(text(tokens::LABEL).child(self.t("settings-appearance")))
             .child(div().flex().child(ui::track(palette).children(choices)))
-            .child(ui::meta(palette, self.t("settings-saved-on-device")));
-
-        // Following the device, then each language in its own name.
-        let languages = std::iter::once((None, self.t("language-device")))
-            .chain(
-                Language::ALL
-                    .into_iter()
-                    .map(|language| (Some(language), language.name().into())),
-            )
-            .map(|(language, name)| {
-                let core = self.core.clone();
-                let id = format!("language-{}", language.map_or("system", Language::code));
-                let chosen = self.vm.chosen_language == language;
-                ui::segment(palette, SharedString::from(id), name, chosen)
-                    .justify_start()
-                    .on_click(move |_, _, _| core.dispatch(Event::ChooseLanguage { language }))
-            });
-        let language = ui::card(palette)
-            .child(text(tokens::LABEL).child(self.t("settings-language")))
-            .child(
-                ui::track(palette)
-                    .flex_col()
-                    .rounded(px(radius::LARGE))
-                    .children(languages),
-            )
             .child(ui::meta(palette, self.t("settings-saved-on-device")));
 
         let go = |id: &'static str, label: SharedString, to| {
@@ -653,7 +722,6 @@ impl HouseholdView {
             );
         let mut screen = vec![
             appearance.into_any_element(),
-            language.into_any_element(),
             password.into_any_element(),
             more.into_any_element(),
         ];
@@ -674,6 +742,7 @@ impl HouseholdView {
             Destination::Money => vec![self.empty("money-empty-title", "money-empty-note")],
             Destination::Home => vec![self.empty("home-empty-title", "home-empty-note")],
             Destination::Settings | Destination::Admin => self.settings(cx),
+            Destination::Profile => self.profile_page(cx),
             Destination::Components => self.gallery(cx),
         }
     }
@@ -727,8 +796,13 @@ impl Render for HouseholdView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = self.theme.palette;
         let phone = window.viewport_size().width < px(size::TABLET_FROM);
-        let content = if !self.signed_in() {
+        let current = self.current_screen();
+        let content = if current == Screen::SignIn {
             self.login_screen(cx)
+        } else if current == Screen::Loading {
+            self.awaiting_screen()
+        } else if matches!(current, Screen::Wizard(_)) {
+            self.wizard(phone, window, cx)
         } else if phone {
             div()
                 .size_full()

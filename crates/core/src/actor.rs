@@ -5,12 +5,15 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::StreamExt;
 use i18n::{Language, Texts};
 use platform::{
     Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
     UnboundedReceiver, UnboundedSender,
 };
+use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, HistoryResponse, LoginRequest, LoginResponse,
     RegisterRequest, RegistrationMode, ServerSettings,
@@ -21,17 +24,23 @@ use serde::de::DeserializeOwned;
 use crate::admin::Admin;
 use crate::navigation::Navigation;
 use crate::notice::{Notice, Reason};
+use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
-use crate::view::{Appearance, ConnectionState, ViewModel};
+use crate::view::{
+    Appearance, ConnectionState, Destination, OnboardingStep, RegionSetting, ViewModel,
+};
 use crate::{Config, Deps, Event, Observer, backoff};
 
 const TOKEN_KEY: &str = "session_token";
 const EMAIL_KEY: &str = "last_email";
 const CHANNEL_KEY: &str = "selected_channel";
 const APPEARANCE_KEY: &str = "appearance";
+/// The account's language as last seen, so that the app starts in it.
 const LANGUAGE_KEY: &str = "language";
 /// The saved value of [`LANGUAGE_KEY`] that follows the device.
 const DEVICE_LANGUAGE: &str = "system";
+/// Present once the signed-in account's profile was seen complete.
+const COMPLETE_KEY: &str = "profile_complete";
 
 /// A failed REST call.
 pub(crate) enum Failure {
@@ -70,6 +79,34 @@ pub(crate) enum Msg {
         generation: u64,
         event: SocketEvent,
     },
+    ProfileLoaded {
+        session: u64,
+        /// [`ProfileState::writes`] when the request was sent.
+        writes: u64,
+        result: Result<Profile, Failure>,
+    },
+    ProfileSaved {
+        session: u64,
+        /// The wizard step the details were entered on.
+        step: Option<OnboardingStep>,
+        sent: ProfileUpdate,
+        result: Result<Profile, Failure>,
+    },
+    RegionSaved {
+        session: u64,
+        result: Result<Profile, Failure>,
+    },
+    PictureLoaded {
+        session: u64,
+        version: u64,
+        result: Result<Picture, Failure>,
+    },
+    PictureSaved {
+        session: u64,
+        /// The file that was sent; `None` for a removal.
+        file: Option<Vec<u8>>,
+        result: Result<Profile, Failure>,
+    },
     Channels {
         session: u64,
         result: Result<ChannelsResponse, Failure>,
@@ -104,9 +141,13 @@ pub(crate) struct Actor {
     navigation: Navigation,
     admin: Admin,
     appearance: Appearance,
-    /// Most preferred first, as the shell reported them.
-    device_languages: Vec<String>,
-    chosen_language: Option<Language>,
+    /// As the shell reported it.
+    device: Device,
+    profile: ProfileState,
+    picture_slot: Arc<Mutex<Option<Arc<[u8]>>>>,
+    /// [`ViewModel`]'s picture revision, and the count it is taken from.
+    picture_revision: u64,
+    picture_changes: u64,
     loading_channels: bool,
     background: bool,
 
@@ -127,6 +168,7 @@ impl Actor {
         config: Config,
         tx: UnboundedSender<Msg>,
         view_slot: Arc<Mutex<ViewModel>>,
+        picture_slot: Arc<Mutex<Option<Arc<[u8]>>>>,
     ) -> Self {
         let mut actor = Self {
             deps,
@@ -147,8 +189,11 @@ impl Actor {
             navigation: Navigation::default(),
             admin: Admin::default(),
             appearance: Appearance::default(),
-            device_languages: Vec::new(),
-            chosen_language: None,
+            device: Device::default(),
+            profile: ProfileState::default(),
+            picture_slot,
+            picture_revision: 0,
+            picture_changes: 0,
             loading_channels: false,
             background: false,
             session: 0,
@@ -204,6 +249,30 @@ impl Actor {
             Msg::SettingsSaved { session, result } if session == self.session => {
                 self.settings_saved(result).await;
             }
+            Msg::ProfileLoaded {
+                session,
+                writes,
+                result,
+            } if session == self.session => self.profile_loaded(writes, result).await,
+            Msg::ProfileSaved {
+                session,
+                step,
+                sent,
+                result,
+            } if session == self.session => self.profile_saved(step, sent, result).await,
+            Msg::RegionSaved { session, result } if session == self.session => {
+                self.region_saved(result).await;
+            }
+            Msg::PictureLoaded {
+                session,
+                version,
+                result,
+            } if session == self.session => self.picture_loaded(version, result).await,
+            Msg::PictureSaved {
+                session,
+                file,
+                result,
+            } if session == self.session => self.picture_saved(file, result).await,
             Msg::Channels { session, result } if session == self.session => {
                 self.channels_loaded(result).await;
             }
@@ -222,8 +291,7 @@ impl Actor {
     }
 
     fn language(&self) -> Language {
-        self.chosen_language
-            .unwrap_or_else(|| Language::negotiate(&self.device_languages))
+        self.profile.language(&self.device)
     }
 
     fn publish(&mut self) {
@@ -234,7 +302,14 @@ impl Actor {
             admin: self.admin.view(),
             appearance: self.appearance,
             language,
-            chosen_language: self.chosen_language,
+            format_locale: self.profile.format_locale(&self.device),
+            awaiting_profile: self.token.is_some()
+                && self.profile.saved.is_none()
+                && !self.profile.known_complete,
+            onboarding: self.profile.onboarding_view(),
+            profile: self
+                .profile
+                .view(&self.device, &texts, self.picture_revision),
             status: status_text(&self.status, &texts),
             last_email: self.last_email.clone(),
             draft_revision: self.draft_revision,
@@ -320,8 +395,47 @@ impl Actor {
             Event::OpenAddress { path } => self.navigate(|navigation| navigation.open(&path)),
             Event::SetRegistration { registration } => self.set_registration(registration),
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
-            Event::SetDeviceLanguages { languages } => self.device_languages = languages,
-            Event::ChooseLanguage { language } => self.choose_language(language).await,
+            Event::SetDeviceLanguages { languages } => self.device.languages = languages,
+            Event::SetDeviceRegion {
+                locale,
+                utc_offset_minutes,
+            } => {
+                self.device.locale = Some(locale);
+                self.device.utc_offset_minutes = utc_offset_minutes;
+            }
+            Event::SetRegion { setting, value } => self.set_region(setting, value).await,
+            Event::OnboardingNext => self.onboarding_next(),
+            Event::OnboardingBack => {
+                if !self.profile.saving && !self.profile.uploading {
+                    self.error = None;
+                    self.profile.back();
+                }
+            }
+            Event::OnboardingSkip => {
+                let optional = self
+                    .profile
+                    .onboarding_view()
+                    .is_some_and(|view| view.can_skip);
+                if optional && !self.profile.saving && !self.profile.uploading {
+                    self.error = None;
+                    self.profile.advance();
+                }
+            }
+            Event::SaveProfile {
+                handle,
+                first_name,
+                middle_name,
+                surname,
+                birthday,
+            } => self.save_profile(Entered {
+                handle,
+                first_name,
+                middle_name,
+                surname,
+                birthday,
+            }),
+            Event::UploadPicture { data } => self.upload_picture(data),
+            Event::RemovePicture => self.remove_picture(),
         }
     }
 
@@ -329,7 +443,13 @@ impl Actor {
     /// anew, because they may have been changed elsewhere.
     fn navigate(&mut self, change: impl FnOnce(&mut Navigation)) {
         let was_admin = self.navigation.wants_admin();
+        let before = self.navigation.destination();
         change(&mut self.navigation);
+        if before != self.navigation.destination() {
+            // What was wrong with a form is forgotten on leaving it.
+            self.profile.problems = Problems::default();
+            self.info = None;
+        }
         if !was_admin && self.navigation.wants_admin() {
             self.admin.forget_settings();
             self.ensure_data();
@@ -389,8 +509,10 @@ impl Actor {
         }
         if let Ok(Some(saved)) = self.deps.storage.get(LANGUAGE_KEY).await {
             // An unknown language, perhaps from a newer build, follows the device.
-            self.chosen_language = Language::from_code(&saved);
+            self.profile.cached_language = Language::from_code(&saved);
         }
+        let complete = self.deps.storage.get(COMPLETE_KEY).await;
+        self.profile.known_complete = matches!(complete, Ok(Some(_)));
         if let Ok(Some(name)) = self.deps.storage.get(EMAIL_KEY).await {
             self.last_email = name;
         }
@@ -407,11 +529,318 @@ impl Actor {
         }
     }
 
-    async fn choose_language(&mut self, language: Option<Language>) {
-        self.chosen_language = language;
-        let saved = language.map_or(DEVICE_LANGUAGE, Language::code);
-        if let Err(e) = self.deps.storage.set(LANGUAGE_KEY, saved).await {
+    // ---- profile ------------------------------------------------------------
+
+    /// Keeps what the next start needs before the server has answered.
+    async fn remember_profile(&mut self) {
+        let language = self
+            .profile
+            .chosen(RegionSetting::Language)
+            .and_then(|code| Language::from_code(&code));
+        let language = language.map_or(DEVICE_LANGUAGE, Language::code);
+        if let Err(e) = self.deps.storage.set(LANGUAGE_KEY, language).await {
             tracing::warn!(error = %e, "could not save the language");
+        }
+        if self
+            .profile
+            .saved
+            .as_ref()
+            .is_some_and(Profile::is_complete)
+        {
+            self.profile.known_complete = true;
+            if let Err(e) = self.deps.storage.set(COMPLETE_KEY, "yes").await {
+                tracing::warn!(error = %e, "could not save the profile state");
+            }
+        }
+    }
+
+    /// Takes the server's profile and fetches its picture if that is new.
+    async fn accept_profile(&mut self, profile: Profile) {
+        self.profile.accept(profile);
+        // Others, and so this account too, go by the handle.
+        let saved = self.profile.saved.as_ref();
+        if let (Some(me), Some(handle)) = (&mut self.chat.me, saved.and_then(|p| p.handle.as_ref()))
+        {
+            me.name.clone_from(handle);
+        }
+        self.remember_profile().await;
+        let version = self.profile.saved.as_ref().and_then(|p| p.picture);
+        if version.is_none() {
+            self.hold_picture(None, None);
+        }
+        self.ensure_data();
+    }
+
+    fn hold_picture(&mut self, version: Option<u64>, file: Option<Vec<u8>>) {
+        let held = file.is_some();
+        let mut slot = self
+            .picture_slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !held && slot.is_none() {
+            self.profile.picture_version = version;
+            return;
+        }
+        *slot = file.map(Arc::from);
+        self.profile.picture_version = version;
+        self.picture_changes += 1;
+        self.picture_revision = if held { self.picture_changes } else { 0 };
+    }
+
+    async fn profile_loaded(&mut self, writes: u64, result: Result<Profile, Failure>) {
+        self.profile.loading = false;
+        match result {
+            // A change sent meanwhile makes this answer too old to use. The
+            // next tick reads again.
+            Ok(profile) if writes == self.profile.writes => {
+                self.profile.stale = false;
+                self.accept_profile(profile).await;
+            }
+            Ok(_) => {}
+            Err(failure) => self.rest_failed(Notice::LoadProfile, failure).await,
+        }
+    }
+
+    fn onboarding_next(&mut self) {
+        use OnboardingStep as Step;
+        if self.profile.saving || self.profile.uploading {
+            return;
+        }
+        match self.profile.onboarding {
+            Some(Step::Welcome | Step::Region | Step::Picture) => self.profile.advance(),
+            Some(Step::Done) => {
+                self.profile.advance();
+                self.navigate(|navigation| navigation.go(Destination::Today));
+            }
+            _ => return,
+        }
+        self.error = None;
+    }
+
+    fn save_profile(&mut self, entered: Entered) {
+        use OnboardingStep as Step;
+        if self.token.is_none() || self.profile.saving {
+            return;
+        }
+        let Some(saved) = &self.profile.saved else {
+            return;
+        };
+        self.error = None;
+        self.info = None;
+        let step = self.profile.onboarding;
+        // A required step cannot be passed by leaving its field out.
+        let missing = match step {
+            Some(Step::Handle) => entered.handle.is_none() && saved.handle.is_none(),
+            Some(Step::Name) => entered.first_name.is_none() && saved.first_name.is_none(),
+            _ => false,
+        };
+        if missing {
+            return;
+        }
+        let now = self.deps.clock.now_ms();
+        let change = match profile::check(entered, saved, &self.device, now) {
+            Ok(change) => change,
+            Err(problems) => {
+                self.profile.problems = problems;
+                return;
+            }
+        };
+        self.profile.problems = Problems::default();
+        if change == ProfileUpdate::default() {
+            self.details_saved(step);
+            return;
+        }
+        self.profile.saving = true;
+        self.profile.writes += 1;
+        let session = self.session;
+        let body = serde_json::to_string(&change);
+        let request = self.post(wire::PROFILE_PATH, body, true);
+        self.call(request, move |result| Msg::ProfileSaved {
+            session,
+            step,
+            sent: change,
+            result,
+        });
+    }
+
+    /// Moves the wizard on, or says that the profile page was saved.
+    fn details_saved(&mut self, step: Option<OnboardingStep>) {
+        match step {
+            Some(step) if self.profile.onboarding == Some(step) => self.profile.advance(),
+            Some(_) => {}
+            None => self.info = Some(Notice::ProfileSaved),
+        }
+    }
+
+    async fn profile_saved(
+        &mut self,
+        step: Option<OnboardingStep>,
+        sent: ProfileUpdate,
+        result: Result<Profile, Failure>,
+    ) {
+        self.profile.saving = false;
+        match result {
+            Ok(profile) => {
+                self.accept_profile(profile).await;
+                self.details_saved(step);
+            }
+            Err(Failure::Other(Reason::Code(code))) if Problem::from_code(code).is_some() => {
+                if let Some(problem) = Problem::from_code(code) {
+                    self.profile.problems.place(problem, &sent);
+                }
+            }
+            Err(failure) => {
+                // The change may have arrived even though the reply did not.
+                self.profile.stale = true;
+                self.rest_failed(Notice::SaveProfile, failure).await;
+            }
+        }
+    }
+
+    async fn set_region(&mut self, setting: RegionSetting, value: Option<String>) {
+        if self.token.is_none() || self.profile.saved.is_none() {
+            return;
+        }
+        let value = value.unwrap_or_default();
+        if self.profile.chosen(setting).unwrap_or_default() == value {
+            return;
+        }
+        self.error = None;
+        self.info = None;
+        self.profile.pending.push_back((setting, value));
+        if self.profile.pending.len() == 1 {
+            self.send_region();
+        }
+        self.remember_profile().await;
+    }
+
+    /// Sends the oldest unconfirmed region setting. One at a time, so that the
+    /// last choice is also the last to arrive.
+    fn send_region(&mut self) {
+        let Some((setting, value)) = self.profile.pending.front().cloned() else {
+            return;
+        };
+        let mut change = ProfileUpdate::default();
+        *match setting {
+            RegionSetting::Language => &mut change.language,
+            RegionSetting::Format => &mut change.format_locale,
+            RegionSetting::Currency => &mut change.currency,
+            RegionSetting::FirstWeekday => &mut change.first_weekday,
+        } = Some(value);
+        self.profile.writes += 1;
+        let session = self.session;
+        let body = serde_json::to_string(&change);
+        let request = self.post(wire::PROFILE_PATH, body, true);
+        self.call(request, move |result| Msg::RegionSaved { session, result });
+    }
+
+    async fn region_saved(&mut self, result: Result<Profile, Failure>) {
+        // A choice that was refused is dropped, and so shown as before.
+        self.profile.pending.pop_front();
+        match result {
+            Ok(profile) => self.accept_profile(profile).await,
+            Err(failure) => {
+                self.profile.stale = true;
+                self.remember_profile().await;
+                self.rest_failed(Notice::SaveProfile, failure).await;
+            }
+        }
+        self.send_region();
+    }
+
+    fn upload_picture(&mut self, data: String) {
+        if self.token.is_none() || self.profile.saved.is_none() || self.profile.uploading {
+            return;
+        }
+        self.error = None;
+        self.info = None;
+        let (file, problem) = match BASE64.decode(&data) {
+            Ok(file) => {
+                let problem = profile::picture_problem(&file);
+                (file, problem)
+            }
+            Err(_) => (Vec::new(), Some(Problem::NotAnImage)),
+        };
+        self.profile.problems.picture = problem;
+        if problem.is_some() {
+            return;
+        }
+        self.profile.uploading = true;
+        self.profile.writes += 1;
+        let session = self.session;
+        let body = serde_json::to_string(&Picture { data });
+        let request = self.put(wire::PICTURE_PATH, body);
+        self.call(request, move |result| Msg::PictureSaved {
+            session,
+            file: Some(file),
+            result,
+        });
+    }
+
+    fn remove_picture(&mut self) {
+        let has = self
+            .profile
+            .saved
+            .as_ref()
+            .is_some_and(|p| p.picture.is_some());
+        if self.token.is_none() || !has || self.profile.uploading {
+            return;
+        }
+        self.error = None;
+        self.info = None;
+        self.profile.problems.picture = None;
+        self.profile.uploading = true;
+        self.profile.writes += 1;
+        let session = self.session;
+        let request = self.get(wire::PICTURE_PATH).map(|request| HttpRequest {
+            method: Method::Delete,
+            ..request
+        });
+        self.call(request, move |result| Msg::PictureSaved {
+            session,
+            file: None,
+            result,
+        });
+    }
+
+    async fn picture_saved(&mut self, file: Option<Vec<u8>>, result: Result<Profile, Failure>) {
+        self.profile.uploading = false;
+        match result {
+            Ok(profile) => {
+                // The file is at hand, so it is not fetched back.
+                self.hold_picture(profile.picture, file);
+                self.accept_profile(profile).await;
+            }
+            // A proxy in front of the server may refuse a large file itself.
+            Err(Failure::Other(Reason::Status(413))) => {
+                self.profile.problems.picture = Some(Problem::PictureTooLarge);
+            }
+            Err(Failure::Other(Reason::Code(code))) if Problem::from_code(code).is_some() => {
+                self.profile.problems.picture = Problem::from_code(code);
+            }
+            Err(failure) => {
+                self.profile.stale = true;
+                self.rest_failed(Notice::SaveProfile, failure).await;
+            }
+        }
+    }
+
+    async fn picture_loaded(&mut self, version: u64, result: Result<Picture, Failure>) {
+        self.profile.loading_picture = false;
+        match result {
+            Ok(picture) => {
+                let current = self.profile.saved.as_ref().and_then(|p| p.picture);
+                if current != Some(version) {
+                    return self.ensure_data();
+                }
+                match BASE64.decode(picture.data) {
+                    Ok(file) => self.hold_picture(Some(version), Some(file)),
+                    Err(e) => tracing::warn!(error = %e, "could not decode the picture"),
+                }
+            }
+            // The initials show until the next tick tries again.
+            Err(Failure::Unauthorized) => self.session_expired().await,
+            Err(Failure::Other(_)) => {}
         }
     }
 
@@ -439,6 +868,8 @@ impl Actor {
         self.error = None;
         self.info = None;
         self.last_email = email.clone();
+        // This may be another account than the one seen complete before.
+        self.profile.known_complete = false;
 
         let session = self.session;
         let body = if path == rest::REGISTER_PATH {
@@ -555,6 +986,18 @@ impl Actor {
         let admin_unanswered = self.navigation.wants_admin() && self.admin.is_admin.is_none();
         self.navigation.reset(admin_unanswered);
         self.admin = Admin::default();
+        // The next person on this device starts afresh. The revision goes on
+        // counting, so that no shell takes their details for the same ones.
+        self.profile = ProfileState {
+            revision: self.profile.revision,
+            ..ProfileState::default()
+        };
+        self.hold_picture(None, None);
+        for key in [LANGUAGE_KEY, COMPLETE_KEY] {
+            if let Err(e) = self.deps.storage.remove(key).await {
+                tracing::warn!(error = %e, "could not forget the profile");
+            }
+        }
         self.drop_connection();
         self.token = None;
         // Keep counting epochs so no old history reply can ever match.
@@ -702,6 +1145,37 @@ impl Actor {
     fn ensure_data(&mut self) {
         if !self.ready {
             return;
+        }
+        if self.profile.stale
+            && !self.profile.loading
+            && !self.profile.saving
+            && !self.profile.uploading
+            && self.profile.pending.is_empty()
+        {
+            self.profile.loading = true;
+            let session = self.session;
+            let writes = self.profile.writes;
+            let request = self.get(wire::PROFILE_PATH);
+            self.call(request, move |result| Msg::ProfileLoaded {
+                session,
+                writes,
+                result,
+            });
+        }
+        let picture = self.profile.saved.as_ref().and_then(|p| p.picture);
+        if let Some(version) = picture
+            && self.profile.picture_version != Some(version)
+            && !self.profile.loading_picture
+            && !self.profile.uploading
+        {
+            self.profile.loading_picture = true;
+            let session = self.session;
+            let request = self.get(wire::PICTURE_PATH);
+            self.call(request, move |result| Msg::PictureLoaded {
+                session,
+                version,
+                result,
+            });
         }
         if self.chat.channels.is_empty() && !self.loading_channels {
             self.loading_channels = true;
@@ -969,6 +1443,8 @@ impl Actor {
                 self.status = ConnectionState::Online;
                 self.error = None;
                 self.chat.ready(user, seq, resumed);
+                // It may have changed on another device.
+                self.profile.stale = true;
                 let queued: Vec<Uuid> = self
                     .chat
                     .outbox

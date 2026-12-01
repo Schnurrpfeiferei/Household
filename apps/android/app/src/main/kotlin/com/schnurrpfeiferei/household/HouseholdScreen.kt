@@ -41,8 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.intl.LocaleList as TextLocales
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -58,9 +56,6 @@ import uniffi.householdcore.Connection
 import uniffi.householdcore.Destination
 import uniffi.householdcore.HouseholdEvent
 import uniffi.householdcore.HouseholdSnapshot
-import uniffi.householdcore.Language
-import uniffi.householdcore.allLanguages
-import uniffi.householdcore.languageName
 
 /** An area with its icon and the catalog key of its name. */
 private data class Area(val to: Destination, val icon: String, val key: String)
@@ -79,11 +74,16 @@ private fun title(destination: Destination) = when (destination) {
     Destination.MONEY -> "area-money"
     Destination.HOME -> "area-home"
     Destination.SETTINGS -> "screen-settings"
+    Destination.PROFILE -> "screen-profile"
     Destination.COMPONENTS -> "screen-components"
 }
 
 @Composable
-fun HouseholdScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
+fun HouseholdScreen(
+    snapshot: HouseholdSnapshot,
+    picture: () -> ByteArray?,
+    send: (HouseholdEvent) -> Unit,
+) {
     val root = Modifier
         .fillMaxSize()
         .background(Kiesel.palette.paper)
@@ -91,7 +91,11 @@ fun HouseholdScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit)
         .imePadding()
     when (snapshot.connection) {
         is Connection.LoggedOut, is Connection.SigningIn -> LoginScreen(snapshot, send, root)
-        else -> Shell(snapshot, send, root)
+        else -> when {
+            snapshot.awaitingProfile -> AwaitingScreen(snapshot, send, root)
+            snapshot.onboarding != null -> Wizard(snapshot, picture, send, root)
+            else -> Shell(snapshot, picture, send, root)
+        }
     }
 }
 
@@ -147,7 +151,12 @@ private fun LoginScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> U
 
 /** Tabs below the screen on a phone, a sidebar beside it on anything wider. */
 @Composable
-private fun Shell(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit, modifier: Modifier) {
+private fun Shell(
+    snapshot: HouseholdSnapshot,
+    picture: () -> ByteArray?,
+    send: (HouseholdEvent) -> Unit,
+    modifier: Modifier,
+) {
     val destination = snapshot.destination
     val go: (Destination) -> Unit = { send(HouseholdEvent.Navigate(it)) }
     // The system's back gesture leaves a sub screen, then returns to Today.
@@ -162,13 +171,13 @@ private fun Shell(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit, m
     BoxWithConstraints(modifier) {
         if (maxWidth < Size.tabletFrom) {
             Column(Modifier.fillMaxSize()) {
-                Screen(snapshot, send, phone = true, Modifier.weight(1f))
+                Screen(snapshot, picture, send, phone = true, Modifier.weight(1f))
                 TabBar(destination, go)
             }
         } else {
             Row(Modifier.fillMaxSize()) {
-                Sidebar(snapshot, go)
-                Screen(snapshot, send, phone = false, Modifier.weight(1f))
+                Sidebar(destination, go)
+                Screen(snapshot, picture, send, phone = false, Modifier.weight(1f))
             }
         }
     }
@@ -209,7 +218,7 @@ private fun TabBar(current: Destination, go: (Destination) -> Unit) {
 }
 
 @Composable
-private fun Sidebar(snapshot: HouseholdSnapshot, go: (Destination) -> Unit) {
+private fun Sidebar(current: Destination, go: (Destination) -> Unit) {
     val palette = Kiesel.palette
     Column(
         Modifier
@@ -222,13 +231,10 @@ private fun Sidebar(snapshot: HouseholdSnapshot, go: (Destination) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(Space.s1),
     ) {
         KText(t("app-name"), Type.item, Modifier.padding(start = Space.s3, bottom = Space.s4))
-        for (area in areas) SidebarEntry(area, snapshot.destination, go)
+        for (area in areas) SidebarEntry(area, current, go)
         Spacer(Modifier.heightIn(min = Space.s5))
-        SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "screen-settings"), snapshot.destination, go)
-        Column(Modifier.padding(start = Space.s3, top = Space.s3)) {
-            KText(snapshot.me?.name.orEmpty(), Type.label)
-            MetaText(snapshot.status)
-        }
+        SidebarEntry(Area(Destination.PROFILE, IconPath.profile, "screen-profile"), current, go)
+        SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "screen-settings"), current, go)
     }
 }
 
@@ -256,6 +262,7 @@ private fun SidebarEntry(area: Area, current: Destination, go: (Destination) -> 
 @Composable
 private fun Screen(
     snapshot: HouseholdSnapshot,
+    picture: () -> ByteArray?,
     send: (HouseholdEvent) -> Unit,
     phone: Boolean,
     modifier: Modifier,
@@ -280,6 +287,7 @@ private fun Screen(
                 Destination.MONEY -> Empty(t("money-empty-title"), t("money-empty-note"))
                 Destination.HOME -> Empty(t("home-empty-title"), t("home-empty-note"))
                 Destination.SETTINGS -> Settings(snapshot, send)
+                Destination.PROFILE -> ProfilePage(snapshot, picture, send)
                 Destination.COMPONENTS -> Gallery()
             }
         }
@@ -308,7 +316,10 @@ private fun Header(destination: Destination, phone: Boolean, go: (Destination) -
                 .weight(1f)
                 .semantics { heading() },
         )
-        if (phone) KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
+        if (phone) {
+            KIconButton(IconPath.profile, t("screen-profile")) { go(Destination.PROFILE) }
+            KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
+        }
     }
 }
 
@@ -324,7 +335,6 @@ private fun Empty(headline: String, detail: String) {
 @Composable
 private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
     val appearance = snapshot.appearance
-    val chosenLanguage = snapshot.chosenLanguage
     KCard {
         KText(t("settings-appearance"), Type.label)
         KTrack(Modifier.selectableGroup()) {
@@ -337,31 +347,6 @@ private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEv
                     selected = appearance == choice,
                     onClick = { send(HouseholdEvent.SetAppearance(choice)) },
                 ) { color -> KText(t(key), Type.label, Modifier.padding(horizontal = Space.s4), color) }
-            }
-        }
-        MetaText(t("settings-saved-on-device"))
-    }
-    KCard {
-        KText(t("settings-language"), Type.label)
-        // Following the device, then each language in its own name and
-        // marked as that language, so that screen readers pronounce it.
-        val choices = listOf<Language?>(null) + allLanguages()
-        KColumnTrack(Modifier.fillMaxWidth().selectableGroup()) {
-            for (language in choices) {
-                KChoice(
-                    selected = chosenLanguage == language,
-                    onClick = { send(HouseholdEvent.ChooseLanguage(language)) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { color ->
-                    val (name, style) = if (language == null) {
-                        t("language-device") to Type.label
-                    } else {
-                        languageName(language) to Type.label.merge(
-                            TextStyle(localeList = TextLocales(language.name.lowercase())),
-                        )
-                    }
-                    KText(name, style, Modifier.fillMaxWidth().padding(horizontal = Space.s4), color)
-                }
             }
         }
         MetaText(t("settings-saved-on-device"))

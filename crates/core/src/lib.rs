@@ -9,8 +9,10 @@ mod actor;
 mod admin;
 mod backoff;
 mod event;
+mod mascot;
 mod navigation;
 mod notice;
+mod profile;
 mod state;
 mod view;
 
@@ -24,11 +26,14 @@ use platform::{
 
 pub use event::Event;
 pub use i18n::{CalendarDate, DateLength, Language, Texts, Value, WeekDay};
+pub use mascot::{MASCOT_VIEW, MascotMove, MascotShape, Paint, PathSegment, mascot_frame};
+pub use protocol::profile::picture_type;
 pub use protocol::rest::RegistrationMode;
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
-    AdminView, Appearance, ChannelRow, ConnectionState, DeliveryStatus, Destination, MessageRow,
-    UserRow, ViewModel,
+    AdminView, Appearance, ChannelRow, ChoiceRow, ConnectionState, DeliveryStatus, Destination,
+    MessageRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
+    RegionView, SettingView, UserRow, ViewModel,
 };
 
 use actor::{Actor, Msg};
@@ -86,6 +91,7 @@ pub trait Observer: MaybeSend + MaybeSync {
 pub struct App {
     tx: UnboundedSender<Msg>,
     view: Arc<Mutex<ViewModel>>,
+    picture: Arc<Mutex<Option<Arc<[u8]>>>>,
 }
 
 impl App {
@@ -93,9 +99,20 @@ impl App {
         let (tx, rx) = unbounded();
         let view = Arc::new(Mutex::new(ViewModel::default()));
         let spawner = deps.spawner.clone();
-        let actor = Actor::new(deps, config, tx.clone(), view.clone());
+        let picture = Arc::new(Mutex::new(None));
+        let actor = Actor::new(deps, config, tx.clone(), view.clone(), picture.clone());
         spawner.spawn(Box::pin(actor.run(rx)));
-        Self { tx, view }
+        Self { tx, view, picture }
+    }
+
+    /// The signed-in person's profile picture file, kept out of the view model
+    /// because it is large. Read it when
+    /// [`ProfileView::picture_revision`] changes.
+    pub fn picture(&self) -> Option<Arc<[u8]>> {
+        self.picture
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Queues an event. Never blocks.

@@ -39,6 +39,10 @@ impl Navigation {
         }
     }
 
+    pub fn destination(&self) -> Destination {
+        self.destination
+    }
+
     pub fn wants_admin(&self) -> bool {
         self.destination == Destination::Admin
     }

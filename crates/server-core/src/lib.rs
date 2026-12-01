@@ -7,6 +7,7 @@
 mod memory;
 #[cfg(feature = "postgres")]
 mod postgres;
+mod profile;
 mod rate_limit;
 mod service;
 mod store;

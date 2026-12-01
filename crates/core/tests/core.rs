@@ -7,10 +7,12 @@ use std::time::Duration;
 
 use app_core::{
     AdminView, Appearance, ConnectionState, DeliveryStatus, Destination, Event, Language, Observer,
-    RegistrationMode, ViewModel,
+    OnboardingStep, RegionSetting, RegistrationMode, ViewModel,
 };
 use common::*;
+use platform::Method;
 use platform::memory::MemoryStore;
+use protocol::profile::Profile;
 use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
 
 fn bob() -> User {
@@ -526,43 +528,87 @@ fn device_languages(languages: &[&str]) -> Event {
     }
 }
 
-#[test]
-fn the_device_language_is_used_until_one_is_chosen() {
-    let mut h = Harness::new();
-    assert_eq!(h.view().language, Language::En);
-    h.dispatch(device_languages(&["pt-BR", "it-CH", "de"]));
-    assert_eq!(h.view().language, Language::It);
-    assert_eq!(h.view().chosen_language, None);
+fn region(setting: RegionSetting, value: Option<&str>) -> Event {
+    Event::SetRegion {
+        setting,
+        value: value.map(str::to_owned),
+    }
+}
 
-    h.dispatch(Event::ChooseLanguage {
-        language: Some(Language::Fr),
+/// An Austrian German device.
+fn austrian(h: &mut Harness) {
+    h.dispatch(device_languages(&["de-AT"]));
+    h.dispatch(Event::SetDeviceRegion {
+        locale: "de-AT".into(),
+        utc_offset_minutes: 60,
     });
-    h.dispatch(device_languages(&["de"]));
-    assert_eq!(h.view().language, Language::Fr);
-
-    h.dispatch(Event::ChooseLanguage { language: None });
-    assert_eq!(h.view().language, Language::De);
-
-    h.dispatch(device_languages(&["ja"]));
-    assert_eq!(h.view().language, Language::En);
 }
 
 #[test]
-fn a_chosen_language_is_remembered_after_a_restart() {
-    let mut first = Harness::new();
-    first.dispatch(Event::ChooseLanguage {
-        language: Some(Language::Es),
+fn region_settings_follow_the_device_until_one_is_chosen() {
+    let mut h = Harness::new();
+    austrian(&mut h);
+    h.online(0);
+    let shown = h.view().profile.unwrap().region;
+    assert_eq!(shown.language.selected, "de");
+    assert_eq!(shown.format.selected, "de-AT");
+    assert_eq!(shown.currency.selected, "EUR");
+    assert_eq!(shown.first_weekday.selected, "monday");
+    assert!(shown.language.from_device && shown.currency.from_device);
+    // Nothing is saved for the person.
+    assert_eq!(*h.http.profile.lock().unwrap(), complete_profile());
+
+    h.dispatch(region(RegionSetting::Language, Some("fr")));
+    assert_eq!(h.view().language, Language::Fr);
+    let saved = h.http.profile.lock().unwrap().clone();
+    assert_eq!(saved.language.as_deref(), Some("fr"));
+    assert_eq!(saved.currency, None);
+    // The device changing does not undo a choice, but moves what follows it.
+    h.dispatch(Event::SetDeviceRegion {
+        locale: "en-US".into(),
+        utc_offset_minutes: 0,
     });
+    assert_eq!(h.view().language, Language::Fr);
+    assert_eq!(h.view().profile.unwrap().region.currency.selected, "USD");
+
+    h.dispatch(region(RegionSetting::Language, None));
+    assert_eq!(h.view().language, Language::De);
+    assert_eq!(h.http.profile.lock().unwrap().language, None);
+}
+
+#[test]
+fn a_device_language_without_texts_shows_english() {
+    let mut h = Harness::new();
+    h.dispatch(device_languages(&["ja"]));
+    assert_eq!(h.view().language, Language::En);
+    h.dispatch(device_languages(&["pt-BR", "it-CH", "de"]));
+    assert_eq!(h.view().language, Language::It);
+}
+
+#[test]
+fn a_refused_region_choice_is_shown_as_before() {
+    let mut h = Harness::new();
+    h.online(0);
+    *h.http.force_status.lock().unwrap() = Some(500);
+    h.dispatch(region(RegionSetting::Language, Some("fr")));
+    assert_eq!(h.view().language, Language::En);
+    assert!(h.view().error.is_some());
+}
+
+#[test]
+fn the_account_s_language_is_used_at_the_next_start_until_sign_out() {
+    let mut first = Harness::new();
+    first.online(0);
+    first.dispatch(region(RegionSetting::Language, Some("es")));
 
     let mut second = Harness::with_stores(config(), MemoryStore::default(), first.store.clone());
     second.dispatch(device_languages(&["de"]));
     second.dispatch(Event::Init);
     assert_eq!(second.view().language, Language::Es);
-    assert_eq!(second.view().chosen_language, Some(Language::Es));
 
-    // Following the device again is remembered too.
-    second.dispatch(Event::ChooseLanguage { language: None });
-    let mut third = Harness::with_stores(config(), MemoryStore::default(), second.store.clone());
+    // The next person on this device gets the device's language.
+    first.dispatch(Event::Logout);
+    let mut third = Harness::with_stores(config(), MemoryStore::default(), first.store.clone());
     third.dispatch(device_languages(&["de"]));
     third.dispatch(Event::Init);
     assert_eq!(third.view().language, Language::De);
@@ -579,14 +625,162 @@ fn the_core_s_own_text_follows_a_change_of_language() {
     let english = h.view();
     assert!(!english.status.is_empty());
 
-    h.dispatch(Event::ChooseLanguage {
-        language: Some(Language::De),
-    });
+    h.dispatch(device_languages(&["de"]));
     let german = h.view();
     assert_ne!(german.status, english.status);
     assert_ne!(german.error, english.error);
     // The detail is kept in every language.
     assert!(german.error.unwrap().contains("500"));
+}
+
+// ---- the wizard and the profile -------------------------------------------
+
+fn save(handle: Option<&str>, first_name: Option<&str>, birthday: Option<&str>) -> Event {
+    Event::SaveProfile {
+        handle: handle.map(str::to_owned),
+        first_name: first_name.map(str::to_owned),
+        middle_name: None,
+        surname: None,
+        birthday: birthday.map(str::to_owned),
+    }
+}
+
+fn step(h: &Harness) -> Option<OnboardingStep> {
+    h.view().onboarding.map(|o| o.step)
+}
+
+fn profile_writes(h: &Harness) -> Vec<String> {
+    let requests = h.http.requests.lock().unwrap();
+    requests
+        .iter()
+        .filter(|r| r.url.contains("/api/profile") && r.method != Method::Get)
+        .map(|r| r.json_body.clone().unwrap_or_default())
+        .collect()
+}
+
+/// Signed in to an account with an empty profile.
+fn newcomer() -> Harness {
+    let mut h = Harness::new();
+    *h.http.profile.lock().unwrap() = Profile::default();
+    h.online(0);
+    h
+}
+
+#[test]
+fn the_wizard_needs_a_handle_and_a_first_name_and_skips_the_rest() {
+    let mut h = newcomer();
+    assert_eq!(step(&h), Some(OnboardingStep::Welcome));
+    h.dispatch(Event::OnboardingNext);
+
+    // Neither skipping nor moving on passes a required step.
+    for required in [OnboardingStep::Handle, OnboardingStep::Name] {
+        assert_eq!(step(&h), Some(required));
+        h.dispatch(Event::OnboardingSkip);
+        h.dispatch(Event::OnboardingNext);
+        h.dispatch(save(None, None, None));
+        assert_eq!(step(&h), Some(required));
+        if required == OnboardingStep::Handle {
+            h.dispatch(save(Some("a!"), None, None));
+            assert!(h.view().profile.unwrap().errors.handle.is_some());
+            assert!(profile_writes(&h).is_empty());
+            h.dispatch(save(Some("Ada_L"), None, None));
+        } else {
+            h.dispatch(save(None, Some("  "), None));
+            assert!(h.view().profile.unwrap().errors.first_name.is_some());
+            h.dispatch(save(None, Some("Ada"), None));
+        }
+    }
+    assert_eq!(h.view().me.unwrap().name, "ada_l");
+
+    for optional in [
+        OnboardingStep::Region,
+        OnboardingStep::Picture,
+        OnboardingStep::Birthday,
+    ] {
+        assert_eq!(step(&h), Some(optional));
+        h.dispatch(Event::OnboardingSkip);
+    }
+    assert_eq!(step(&h), Some(OnboardingStep::Done));
+    h.dispatch(Event::OnboardingNext);
+    assert_eq!(step(&h), None);
+    // A skipped step leaves its detail empty.
+    let saved = h.http.profile.lock().unwrap().clone();
+    assert_eq!(
+        (saved.birthday, saved.picture, saved.language),
+        (None, None, None)
+    );
+}
+
+#[test]
+fn a_taken_handle_stays_on_its_step() {
+    let mut h = newcomer();
+    h.dispatch(Event::OnboardingNext);
+    *h.http.force_status.lock().unwrap() = Some(409);
+    *h.http.force_body.lock().unwrap() = r#"{"code":"handle_taken","message":"taken"}"#.into();
+    h.dispatch(save(Some("ada"), None, None));
+    assert_eq!(step(&h), Some(OnboardingStep::Handle));
+    let profile = h.view().profile.unwrap();
+    assert!(profile.errors.handle.is_some() && !profile.saving);
+}
+
+#[test]
+fn a_birthday_after_the_device_s_today_is_refused() {
+    // The fake clock starts at midnight UTC on 1 January 1970.
+    let mut h = Harness::new();
+    h.online(0);
+    h.dispatch(save(None, None, Some("1970-01-02")));
+    assert!(h.view().profile.unwrap().errors.birthday.is_some());
+    assert!(profile_writes(&h).is_empty());
+
+    // A day further east it has already begun.
+    h.dispatch(Event::SetDeviceRegion {
+        locale: "en".into(),
+        utc_offset_minutes: 24 * 60,
+    });
+    h.dispatch(save(None, None, Some("1970-01-02")));
+    assert_eq!(h.view().profile.unwrap().birthday, "1970-01-02");
+}
+
+#[test]
+fn saving_the_profile_sends_only_what_changed() {
+    let mut h = Harness::new();
+    h.online(0);
+    h.dispatch(Event::SaveProfile {
+        handle: Some("ada".into()),
+        first_name: Some("Ada".into()),
+        middle_name: Some(String::new()),
+        surname: Some("Lovelace".into()),
+        birthday: Some(String::new()),
+    });
+    assert_eq!(profile_writes(&h), [r#"{"surname":"Lovelace"}"#]);
+    assert!(h.view().info.is_some());
+    assert_eq!(h.view().profile.unwrap().initials, "AL");
+}
+
+#[test]
+fn a_picture_is_checked_before_it_is_sent_and_kept_after() {
+    let mut h = Harness::new();
+    h.online(0);
+    // "text" is no picture.
+    h.dispatch(Event::UploadPicture {
+        data: "dGV4dA==".into(),
+    });
+    assert!(h.view().profile.unwrap().errors.picture.is_some());
+    assert!(profile_writes(&h).is_empty() && h.app.picture().is_none());
+
+    // The first bytes of a PNG file.
+    h.dispatch(Event::UploadPicture {
+        data: "iVBORw0KGgo=".into(),
+    });
+    let profile = h.view().profile.unwrap();
+    assert!(profile.has_picture && profile.errors.picture.is_none());
+    assert_ne!(profile.picture_revision, 0);
+    assert!(h.app.picture().is_some());
+
+    h.dispatch(Event::RemovePicture);
+    let profile = h.view().profile.unwrap();
+    assert!(!profile.has_picture && profile.picture_revision == 0);
+    assert!(h.app.picture().is_none());
 }
 
 #[test]
@@ -595,6 +789,14 @@ fn json_shape_matches_the_web_types() {
     let server = h.online(0);
     h.server_send(&server, created(1, "x"));
     let vm = serde_json::to_value(h.view()).unwrap();
+    // The option lists are long; their shape is what matters.
+    let profile = vm["profile"].clone();
+    assert_eq!(
+        profile["region"]["language"]["options"][0],
+        serde_json::json!({"value": "en", "label": "English"})
+    );
+    assert_eq!(profile["errors"]["handle"], serde_json::Value::Null);
+    assert_eq!(profile["picture_revision"], 0);
     assert_eq!(
         vm,
         serde_json::json!({
@@ -605,7 +807,10 @@ fn json_shape_matches_the_web_types() {
             "admin": {"registration": null, "loading": false, "saving": false},
             "appearance": "system",
             "language": "en",
-            "chosen_language": null,
+            "format_locale": "en-US",
+            "awaiting_profile": false,
+            "onboarding": null,
+            "profile": profile,
             "status": "Online",
             "me": {"id": 1, "name": "ada"},
             "last_email": "ada@example.org",
@@ -658,13 +863,11 @@ fn json_shape_matches_the_web_types() {
         }
     );
     let event: Event =
-        serde_json::from_str(r#"{"type":"choose_language","language":"de"}"#).unwrap();
-    assert_eq!(
-        event,
-        Event::ChooseLanguage {
-            language: Some(Language::De)
-        }
-    );
+        serde_json::from_str(r#"{"type":"set_region","setting":"first_weekday","value":null}"#)
+            .unwrap();
+    assert_eq!(event, region(RegionSetting::FirstWeekday, None));
+    let event: Event = serde_json::from_str(r#"{"type":"save_profile","handle":"ada"}"#).unwrap();
+    assert_eq!(event, save(Some("ada"), None, None));
 }
 
 #[test]

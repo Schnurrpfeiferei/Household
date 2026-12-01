@@ -21,6 +21,18 @@ pub enum ErrorCode {
     WeakPassword,
     /// Also the answer for something the caller may not see.
     NotFound,
+    /// Someone else has that handle.
+    HandleTaken,
+    InvalidHandle,
+    /// A name that is empty where one is required, or too long.
+    InvalidName,
+    /// Not a date, or too long ago.
+    InvalidBirthday,
+    BirthdayInFuture,
+    /// An unusable language or region setting.
+    InvalidSetting,
+    PictureTooLarge,
+    NotAnImage,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

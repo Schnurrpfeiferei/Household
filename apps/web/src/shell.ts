@@ -2,7 +2,7 @@
 // State comes from the core; the only state kept here belongs to the
 // component examples. Every text comes from the core's catalogs.
 
-import { Texts, languageName, languages } from "./pkg/ffi_web.js";
+import { Texts } from "./pkg/ffi_web.js";
 import { icons, size } from "./generated/tokens";
 import type { Destination, Event, Language, ViewModel } from "./types";
 
@@ -13,6 +13,7 @@ const titles: Record<Destination, string> = {
   money: "area-money",
   home: "area-home",
   settings: "screen-settings",
+  profile: "screen-profile",
   components: "screen-components",
   admin: "screen-admin",
 };
@@ -71,27 +72,6 @@ function exampleControls() {
   });
 }
 
-// The language picker: following the device, then each language in its own
-// name and marked as that language, so that screen readers pronounce it.
-function languageChoices(send: (event: Event) => void) {
-  const group = document.getElementById("languages")!;
-  const choices: [Language | null, string | null][] = [[null, null]];
-  for (const code of languages()) choices.push([code as Language, languageName(code)]);
-  for (const [language, name] of choices) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.language = language ?? "system";
-    if (language && name) {
-      button.lang = language;
-      button.textContent = name;
-    } else {
-      button.dataset.i18n = "language-device";
-    }
-    button.addEventListener("click", () => send({ type: "choose_language", language }));
-    group.append(button);
-  }
-}
-
 // Labels of the component examples that hold numbers, amounts or dates.
 function drawExamples(t: Texts) {
   const put = (id: string, value: string) => {
@@ -133,15 +113,23 @@ function drawExamples(t: Texts) {
   );
 }
 
-// Puts every text of the page into the view model's language.
-function drawTexts(language: Language) {
+// What the texts were drawn for.
+let drawn = "";
+
+// Puts every text of the page into the view model's language, and numbers and
+// dates into its format.
+function drawTexts(language: Language, formatLocale: string) {
   texts?.free();
-  const t = new Texts(language);
+  const t = new Texts(language, formatLocale);
   texts = t;
   document.documentElement.lang = language;
   for (const element of all("[data-i18n]")) element.textContent = t.get(element.dataset.i18n!);
   for (const element of all("[data-i18n-label]")) {
     element.setAttribute("aria-label", t.get(element.dataset.i18nLabel!));
+  }
+  for (const element of all("[data-i18n-optional]")) {
+    const label = t.get(element.dataset.i18nOptional!);
+    element.textContent = t.format("profile-optional", JSON.stringify({ label }));
   }
   drawExamples(t);
 }
@@ -151,11 +139,15 @@ export function text(key: string): string {
   return texts?.get(key) ?? "";
 }
 
+/** A text with its placeholders filled in. */
+export function format(key: string, args: Record<string, string | number>): string {
+  return texts?.format(key, JSON.stringify(args)) ?? "";
+}
+
 export function setUpShell(send: (event: Event) => void) {
   drawIcons();
   followWidth();
   exampleControls();
-  languageChoices(send);
   for (const button of all("[data-to]")) {
     button.addEventListener("click", () =>
       send({ type: "navigate", to: button.dataset.to as Destination }),
@@ -170,10 +162,10 @@ export function setUpShell(send: (event: Event) => void) {
 }
 
 export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
-  if (vm.language !== texts?.language()) drawTexts(vm.language);
-  for (const button of all("[data-language]")) {
-    const chosen = vm.chosen_language ?? "system";
-    button.setAttribute("aria-pressed", String(button.dataset.language === chosen));
+  const wanted = `${vm.language} ${vm.format_locale}`;
+  if (wanted !== drawn) {
+    drawn = wanted;
+    drawTexts(vm.language, vm.format_locale);
   }
 
   const root = document.documentElement;

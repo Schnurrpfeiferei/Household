@@ -31,7 +31,10 @@ class MainActivity : ComponentActivity() {
             val snapshot by model.snapshot.collectAsStateWithLifecycle()
             // A change of the device's languages recreates the activity.
             val locales = LocalConfiguration.current.locales
-            LaunchedEffect(locales) { model.send(HouseholdEvent.DeviceLanguages(deviceLanguages(locales))) }
+            LaunchedEffect(locales) {
+                model.send(HouseholdEvent.DeviceLanguages(deviceLanguages(locales)))
+                model.send(deviceRegion())
+            }
             val dark = isDark(snapshot.appearance)
             // The system bars' icons must contrast with the chosen colours.
             LaunchedEffect(dark) {
@@ -43,8 +46,8 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             KieselTheme(dark) {
-                ProvideTexts(snapshot.language) {
-                    HouseholdScreen(snapshot, model::send)
+                ProvideTexts(snapshot.language, snapshot.formatLocale) {
+                    HouseholdScreen(snapshot, model::picture, model::send)
                 }
             }
         }

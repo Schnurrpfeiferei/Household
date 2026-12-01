@@ -11,7 +11,13 @@ struct RootView: View {
                     case .loggedOut, .signingIn:
                         LoginView(snapshot: snapshot)
                     default:
-                        ShellView(snapshot: snapshot)
+                        if snapshot.awaitingProfile {
+                            AwaitingScreen(error: snapshot.error)
+                        } else if let onboarding = snapshot.onboarding, let profile = snapshot.profile {
+                            WizardScreen(onboarding: onboarding, profile: profile, error: snapshot.error)
+                        } else {
+                            ShellView(snapshot: snapshot)
+                        }
                     }
                 }
                 // `nil` follows the device.
@@ -103,6 +109,7 @@ private func title(_ destination: Destination) -> String {
     case .money: "area-money"
     case .home: "area-home"
     case .settings: "screen-settings"
+    case .profile: "screen-profile"
     case .components: "screen-components"
     }
 }
@@ -165,12 +172,8 @@ private struct ShellView: View {
                     .padding(.bottom, Kiesel.Space.s4)
                 ForEach(areas) { entry($0) }
                 Spacer().frame(height: Kiesel.Space.s5)
+                entry(Area(to: .profile, icon: "profile", key: "screen-profile"))
                 entry(Area(to: .settings, icon: "settings", key: "screen-settings"))
-                VStack(alignment: .leading) {
-                    Text(snapshot.me?.name ?? "").font(Kiesel.TextStyle.label)
-                    Text(snapshot.status).metaStyle()
-                }
-                .padding(Kiesel.Space.s3)
             }
             .padding(.horizontal, Kiesel.Space.s3)
             .padding(.vertical, Kiesel.Space.s4)
@@ -238,6 +241,9 @@ private struct ScreenView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
             if phone {
+                KIconButton(icon: "profile", label: store.t("screen-profile")) {
+                    store.send(.navigate(to: .profile))
+                }
                 KIconButton(icon: "settings", label: store.t("screen-settings")) {
                     store.send(.navigate(to: .settings))
                 }
@@ -259,10 +265,15 @@ private struct ScreenView: View {
         case .settings:
             SettingsView(
                 appearance: snapshot.appearance,
-                chosenLanguage: snapshot.chosenLanguage,
                 info: snapshot.info,
                 changingPassword: snapshot.changingPassword
             )
+        case .profile:
+            if let profile = snapshot.profile {
+                ProfilePage(profile: profile, info: snapshot.info)
+            } else {
+                Text(store.t("profile-loading")).metaStyle()
+            }
         case .components:
             GalleryView()
         }
@@ -280,7 +291,6 @@ private struct ScreenView: View {
 private struct SettingsView: View {
     @EnvironmentObject private var store: HouseholdStore
     let appearance: Appearance
-    let chosenLanguage: Language?
     let info: String?
     let changingPassword: Bool
     @State private var showLicences = false
@@ -290,8 +300,6 @@ private struct SettingsView: View {
     private let choices: [(Appearance, String)] = [
         (.system, "appearance-system"), (.light, "appearance-light"), (.dark, "appearance-dark"),
     ]
-    /// Following the device, then each language.
-    private let languages: [Language?] = [nil] + allLanguages()
 
     var body: some View {
         KCard {
@@ -305,23 +313,6 @@ private struct SettingsView: View {
                         Text(store.t(item.1))
                             .font(Kiesel.TextStyle.label)
                             .padding(.horizontal, Kiesel.Space.s4)
-                    }
-                }
-            }
-            Text(store.t("settings-saved-on-device")).metaStyle()
-        }
-        KCard {
-            Text(store.t("settings-language")).font(Kiesel.TextStyle.label)
-            KColumnTrack {
-                ForEach(languages, id: \.self) { language in
-                    KChoice(
-                        selected: chosenLanguage == language,
-                        action: { store.send(.chooseLanguage(language: language)) }
-                    ) {
-                        languageLabel(language)
-                            .font(Kiesel.TextStyle.label)
-                            .padding(.horizontal, Kiesel.Space.s4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -360,15 +351,6 @@ private struct SettingsView: View {
                 Text(licence(file)).metaStyle()
             }
         }
-    }
-
-    /// A language in its own name, marked as that language, so that
-    /// VoiceOver pronounces it; or following the device.
-    private func languageLabel(_ language: Language?) -> Text {
-        guard let language else { return Text(store.t("language-device")) }
-        var name = AttributedString(languageName(language: language))
-        name.languageIdentifier = "\(language)"
-        return Text(name)
     }
 
     private func licence(_ file: String) -> String {

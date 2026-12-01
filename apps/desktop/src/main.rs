@@ -11,7 +11,10 @@
 
 mod gallery;
 mod keychain;
+mod mascot;
+mod motion;
 mod options;
+mod profile;
 mod text_input;
 mod theme;
 mod ui;
@@ -55,6 +58,7 @@ fn main() -> anyhow::Result<()> {
             }
         })
         .detach();
+        motion::follow_system(cx);
 
         let bounds = Bounds::centered(None, size(px(900.), px(640.)), cx);
         let window = WindowOptions {
@@ -102,9 +106,12 @@ fn start_core(options: &Options, runtime: &NativeRuntime) -> anyhow::Result<Core
         Config::new(&options.server),
     );
     // Read once: a change of system language shows after a restart.
-    core.dispatch(Event::SetDeviceLanguages {
-        languages: sys_locale::get_locales().collect(),
+    let languages: Vec<String> = sys_locale::get_locales().collect();
+    core.dispatch(Event::SetDeviceRegion {
+        locale: languages.first().cloned().unwrap_or_default(),
+        utc_offset_minutes: jiff::Zoned::now().offset().seconds() / 60,
     });
+    core.dispatch(Event::SetDeviceLanguages { languages });
     core.dispatch(Event::Init);
     Ok(core)
 }

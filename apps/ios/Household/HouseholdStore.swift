@@ -8,7 +8,9 @@ final class HouseholdStore: ObservableObject {
     @Published private(set) var snapshot: HouseholdSnapshot?
     @Published private(set) var startError: String?
     /// The snapshot's language. Every visible text comes from here.
-    @Published private(set) var texts = Texts(language: .en)
+    @Published private(set) var texts = Texts(language: .en, formatLocale: "en-US")
+    /// The locale `texts` writes numbers and dates for.
+    private var formatLocale = "en-US"
 
     private var core: MobileApp?
     private var localeObserver: NSObjectProtocol?
@@ -30,12 +32,14 @@ final class HouseholdStore: ObservableObject {
             self.core = core
             // Before the first snapshot, so that it is already in the right language.
             core.dispatch(event: .deviceLanguages(languages: Locale.preferredLanguages))
+            core.dispatch(event: HouseholdStore.deviceRegion())
             localeObserver = NotificationCenter.default.addObserver(
                 forName: NSLocale.currentLocaleDidChangeNotification,
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
                 self?.send(.deviceLanguages(languages: Locale.preferredLanguages))
+                self?.send(HouseholdStore.deviceRegion())
             }
             apply(core.snapshot())
             core.subscribe(observer: Observer(store: self))
@@ -55,6 +59,29 @@ final class HouseholdStore: ObservableObject {
         core?.dispatch(event: event)
     }
 
+    /// How this device writes dates and numbers, and its distance from UTC.
+    static func deviceRegion() -> HouseholdEvent {
+        .deviceRegion(
+            locale: Locale.current.identifier(.bcp47),
+            utcOffsetMinutes: Int32(TimeZone.current.secondsFromGMT() / 60)
+        )
+    }
+
+    /// The profile picture file, if the core holds one.
+    func picture() -> Data? {
+        core?.picture()
+    }
+
+    /// The app's language, for the system's own controls.
+    var locale: Locale {
+        Locale(identifier: "\(texts.language())")
+    }
+
+    /// A field's label, marked as optional.
+    func optional(_ key: String) -> String {
+        t("profile-optional", ["label": .text(text: t(key))])
+    }
+
     /// The text for a catalog key, in English if the language lacks it.
     func t(_ key: String) -> String {
         texts.get(key: key)
@@ -66,8 +93,9 @@ final class HouseholdStore: ObservableObject {
     }
 
     fileprivate func apply(_ snapshot: HouseholdSnapshot) {
-        if snapshot.language != texts.language() {
-            texts = Texts(language: snapshot.language)
+        if snapshot.language != texts.language() || snapshot.formatLocale != formatLocale {
+            formatLocale = snapshot.formatLocale
+            texts = Texts(language: snapshot.language, formatLocale: formatLocale)
         }
         self.snapshot = snapshot
     }

@@ -2,6 +2,13 @@
 
 use i18n::Language;
 use protocol::rest::RegistrationMode;
+
+pub use crate::view::profile::{
+    ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
+    RegionView, SettingView,
+};
+
+mod profile;
 use protocol::{ChannelId, UserId};
 use serde::{Deserialize, Serialize};
 
@@ -70,6 +77,8 @@ pub enum Destination {
     Money,
     Home,
     Settings,
+    /// One's own profile.
+    Profile,
     /// Examples of the design system's components.
     Components,
     /// Server-wide settings. Only the web app draws it, and the view model
@@ -131,8 +140,15 @@ pub struct ViewModel {
     pub appearance: Appearance,
     /// The language every text is in: the chosen one, or else the device's.
     pub language: Language,
-    /// Chosen in settings and saved on this device; `None` follows the device.
-    pub chosen_language: Option<Language>,
+    /// The locale numbers and dates are written for, such as `de-AT`.
+    pub format_locale: String,
+    /// Signed in, and not yet known whether the wizard is due: show that the
+    /// profile is loading instead of the app.
+    pub awaiting_profile: bool,
+    /// The wizard, which is shown instead of the app while present.
+    pub onboarding: Option<OnboardingView>,
+    /// The signed-in person's profile, once the server has sent it.
+    pub profile: Option<ProfileView>,
     /// The connection state in words.
     pub status: String,
     /// Email used last time, to prefill the sign-in form.

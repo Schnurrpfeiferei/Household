@@ -2,9 +2,7 @@ use protocol::rest::RegistrationMode;
 use protocol::{ChannelId, Uuid};
 use serde::{Deserialize, Serialize};
 
-use i18n::Language;
-
-use crate::view::{Appearance, Destination};
+use crate::view::{Appearance, Destination, RegionSetting};
 
 /// User input and lifecycle notifications sent by a shell.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,9 +82,45 @@ pub enum Event {
     SetDeviceLanguages {
         languages: Vec<String>,
     },
-    /// Show the apps in this language, or follow the device with `None`.
-    /// Saved on this device.
-    ChooseLanguage {
-        language: Option<Language>,
+    /// How the device writes dates and numbers, and its distance from UTC.
+    /// Send at startup, before `Init`, and whenever either changes.
+    SetDeviceRegion {
+        /// A BCP 47 tag such as `de-AT`.
+        locale: String,
+        utc_offset_minutes: i32,
     },
+    /// Choose a language or region setting, or follow the device with `None`.
+    /// Saved to the account.
+    SetRegion {
+        setting: RegionSetting,
+        value: Option<String>,
+    },
+    /// Move on in the wizard where nothing needs saving: from the welcome,
+    /// region, picture and success screens. The other steps move on when
+    /// [`SaveProfile`](Self::SaveProfile) succeeds.
+    OnboardingNext,
+    OnboardingBack,
+    /// Leave an optional step as it is.
+    OnboardingSkip,
+    /// Save details entered in the wizard or on the profile page. A form sends
+    /// the fields it has; an empty one removes that detail.
+    SaveProfile {
+        #[serde(default)]
+        handle: Option<String>,
+        #[serde(default)]
+        first_name: Option<String>,
+        #[serde(default)]
+        middle_name: Option<String>,
+        #[serde(default)]
+        surname: Option<String>,
+        /// `YYYY-MM-DD`.
+        #[serde(default)]
+        birthday: Option<String>,
+    },
+    /// Use a file as the profile picture.
+    UploadPicture {
+        /// The file in standard base64.
+        data: String,
+    },
+    RemovePicture,
 }

@@ -7,7 +7,10 @@ mod browser;
 
 use std::sync::Arc;
 
-use app_core::{App, CalendarDate, Config, Deps, Event, Language, Observer, Value, ViewModel};
+use app_core::{
+    App, CalendarDate, Config, Deps, Event, Language, MASCOT_VIEW, MascotMove, Observer, Paint,
+    PathSegment, Value, ViewModel, mascot_frame,
+};
 use wasm_bindgen::prelude::*;
 
 use crate::browser::{BrowserPlatform, BrowserStorage};
@@ -83,6 +86,12 @@ impl HouseholdApp {
     pub fn view(&self) -> String {
         encode(&self.app.view())
     }
+
+    /// The profile picture file; read it when the view model's picture
+    /// revision changes.
+    pub fn picture(&self) -> Option<Vec<u8>> {
+        self.app.picture().map(|file| file.to_vec())
+    }
 }
 
 /// The texts of one language, for the shell's own labels. Make a new one
@@ -96,10 +105,12 @@ fn language(code: &str) -> Result<Language, JsError> {
 
 #[wasm_bindgen]
 impl Texts {
-    /// `language` is a code such as `de`, as in the view model.
+    /// `language` is a code such as `de` and `format_locale` a tag such as
+    /// `de-AT`, both as in the view model.
     #[wasm_bindgen(constructor)]
-    pub fn new(language_code: &str) -> Result<Texts, JsError> {
-        Ok(Self(app_core::Texts::new(language(language_code)?)))
+    pub fn new(language_code: &str, format_locale: &str) -> Result<Texts, JsError> {
+        let language = language(language_code)?;
+        Ok(Self(app_core::Texts::with_formats(language, format_locale)))
     }
 
     /// The language's code.
@@ -163,6 +174,68 @@ impl Texts {
             .collect();
         serde_json::Value::Array(days).to_string()
     }
+}
+
+fn mascot(name: &str) -> Result<MascotMove, JsError> {
+    match name {
+        "hello" => Ok(MascotMove::Hello),
+        "done" => Ok(MascotMove::Done),
+        _ => Err(JsError::new(&format!("unknown mascot move {name}"))),
+    }
+}
+
+/// An SVG `viewBox` that every mascot frame fits in.
+#[wasm_bindgen(js_name = mascotViewBox)]
+pub fn mascot_view_box() -> String {
+    MASCOT_VIEW.map(|n| n.to_string()).join(" ")
+}
+
+/// How long a move takes, in milliseconds. The frame at that time is the pose
+/// that is held.
+#[wasm_bindgen(js_name = mascotDuration)]
+pub fn mascot_duration(name: &str) -> Result<u32, JsError> {
+    Ok(mascot(name)?.duration_ms())
+}
+
+/// The paths of a frame, as JSON: `[{d, fill, stroke, width, opacity}]`, with
+/// colours ready for SVG attributes.
+#[wasm_bindgen(js_name = mascotFrame)]
+pub fn mascot_shapes(name: &str, at_ms: u32) -> Result<String, JsError> {
+    let colour = |paint: Option<Paint>| match paint {
+        Some(Paint::Rgb { value }) => format!("#{value:06x}"),
+        Some(Paint::InkSoft) => "var(--ink-soft)".to_owned(),
+        None => "none".to_owned(),
+    };
+    let shapes: Vec<_> = mascot_frame(mascot(name)?, at_ms)
+        .into_iter()
+        .map(|shape| {
+            let d: String = shape
+                .path
+                .iter()
+                .map(|segment| match *segment {
+                    PathSegment::Move { x, y } => format!("M{x:.2} {y:.2}"),
+                    PathSegment::Line { x, y } => format!("L{x:.2} {y:.2}"),
+                    PathSegment::Curve {
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        x,
+                        y,
+                    } => format!("C{x1:.2} {y1:.2} {x2:.2} {y2:.2} {x:.2} {y:.2}"),
+                    PathSegment::Close => "Z".to_owned(),
+                })
+                .collect();
+            serde_json::json!({
+                "d": d,
+                "fill": colour(shape.fill),
+                "stroke": colour(shape.stroke),
+                "width": shape.width,
+                "opacity": shape.opacity,
+            })
+        })
+        .collect();
+    Ok(serde_json::Value::Array(shapes).to_string())
 }
 
 /// Every language code, in the order a picker shows them.

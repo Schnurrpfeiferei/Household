@@ -495,11 +495,6 @@ section > * {
 #sidebar .secondary {
   margin-top: auto;
 }
-#sidebar footer {
-  display: flex;
-  flex-direction: column;
-  padding: 0 var(--s3);
-}
 
 #tabbar {
   display: grid;
@@ -536,6 +531,7 @@ section > * {
 body[data-layout="phone"] #sidebar,
 body:not([data-layout="phone"]) #tabbar,
 body:not([data-layout="phone"]) #open-settings,
+body:not([data-layout="phone"]) #open-profile,
 body:not([data-layout="phone"]) #open-admin {
   display: none;
 }
@@ -544,4 +540,174 @@ body:not([data-layout="phone"]) #open-admin {
   * {
     transition: none !important;
   }
+}
+
+/* ---------- the profile and the wizard ---------- */
+.center {
+  align-items: center;
+  text-align: center;
+}
+.field select {
+  width: 100%;
+  min-height: var(--size-control);
+  padding: 0 var(--s3);
+  border: 1.5px solid var(--control);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.field > .text-meta {
+  text-align: start;
+}
+.prefixed {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-soft);
+}
+.prefixed input {
+  color: var(--ink);
+}
+.row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s3);
+}
+.link {
+  align-self: flex-start;
+  min-height: var(--size-control-small);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.btn[aria-disabled="true"] {
+  cursor: progress;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 8rem;
+  height: 8rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--home-wash);
+  color: var(--home);
+  font: 500 3rem/1 var(--font-voice);
+  flex: none;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wrap:has(> .upload) {
+  justify-content: center;
+}
+
+#awaiting {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--size-gutter);
+}
+#awaiting > .card {
+  width: 100%;
+  max-width: 22rem;
+}
+#wizard {
+  display: flex;
+  height: 100%;
+  overflow-y: auto;
+}
+.wizard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  width: 100%;
+  max-width: 30rem;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--size-gutter);
+}
+body:not([data-layout="phone"]) .wizard {
+  min-height: 0;
+  height: max-content;
+  margin: auto;
+  padding: var(--s6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+.wizard .top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s3);
+}
+.wizard .top .link {
+  align-self: center;
+}
+#wizard-progress {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.meter i {
+  background: var(--area, var(--inverse));
+}
+.wizard form {
+  flex: 1;
+}
+/* The actions sit at the bottom of a phone's screen. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-self: stretch;
+  margin-top: auto;
+}
+.actions .main {
+  flex: 1;
+}
+body:not([data-layout="phone"]) .actions {
+  justify-content: flex-end;
+  margin-top: var(--s2);
+}
+body:not([data-layout="phone"]) .actions .main {
+  flex: 0 0 auto;
+  min-width: 10rem;
+}
+body:not([data-layout="phone"]) .actions .back {
+  margin-right: auto;
+}
+.wizard form.center {
+  justify-content: center;
+}
+.wizard form.center .actions {
+  justify-content: center;
+}
+.wizard h1:focus-visible,
+#awaiting h1:focus-visible {
+  outline: none;
+}
+.mascot-stage {
+  align-self: stretch;
+  margin-top: auto;
+  padding: var(--s3);
+  border-radius: var(--radius-pebble);
+  background: var(--sunken);
+}
+.mascot {
+  display: block;
+  width: 100%;
+  max-width: 19rem;
+  height: auto;
+  margin: 0 auto;
+  stroke-width: 0;
 }

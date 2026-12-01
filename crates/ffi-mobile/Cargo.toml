@@ -20,6 +20,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 app-core.workspace = true
+base64.workspace = true
 platform.workspace = true
 platform-native.workspace = true
 

@@ -227,3 +227,45 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     answers other methods like a missing path, so that neither a malformed
     request nor a wrong method shows that the path exists.
 
+
+## Profiles
+
+66. **The handle is the public name.** `User.name` on the wire is the handle, or
+    empty before one is chosen. Migration 0003 adds a generated `public_name`
+    column: the handle, else, for name-only users from before accounts, the name
+    they chose. The old email-based `name` is never read again, and new accounts
+    store none. This replaces the display name of 53.
+67. **A profile is reachable only through its owner's session**
+    (`/api/profile`). There is no route that names another account, so asking for
+    one gets the answer for a path that does not exist. Updates carry only the
+    fields that change; an empty string removes one. All of it is additive, so
+    the protocol version stays 2; older clients see empty author names until
+    people choose handles.
+68. **Language and region are account settings** that follow the device until
+    chosen, replacing the device-saved language of 48. A copy of the language is
+    kept on the device until sign-out. A format locale writes numbers and dates;
+    numbers inside a text's placeholders follow the language. The first day of
+    the week comes from ICU4X, the currency of a region from a table in `i18n`
+    (US dollars for a region it lacks). The desktop app takes the format locale
+    from the system's first preferred language.
+69. **The wizard is core state.** It starts when a session's profile first
+    arrives without a handle or first name. A device that saw the profile
+    complete remembers it until sign-out, so a later start does not wait for the
+    server. Required steps save before moving on.
+70. **Pictures** are JPEG, PNG or WebP up to 5 MB, decoded by the server
+    (`image` crate, at most 8000 pixels a side) to prove they are pictures,
+    stored in Postgres as uploaded and sent as base64 in JSON, like every other
+    body. Shells crop them for display. The Android and iOS apps upload other
+    kinds, such as HEIF, as a smaller JPEG copy. Metadata is kept, since only
+    the owner can read the file; stripping it is due before anyone else can.
+71. **A birthday in the future** is judged against the device's date by the
+    core. The server accepts any date that has begun somewhere (UTC+14), as it
+    does not know the sender's time zone. Dates use `jiff`.
+72. **The mascot's frames come from the core**, so one drawing and timing serve
+    four shells. Each move plays once, under five seconds, then holds still: a
+    departure from the mascot document's constant breathing, which would need a
+    stop control and battery measurements. GPUI does not read the system's
+    reduced-motion setting, and calling the system would need `unsafe`, so the
+    desktop app asks `powershell`, `defaults` or `gsettings` once at start.
+73. **No name or connection status in the sidebar**, at the operator's request
+    when approving the mock. Phones never showed them.

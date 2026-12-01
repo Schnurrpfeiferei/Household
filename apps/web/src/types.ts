@@ -40,6 +40,7 @@ export type Destination =
   | "money"
   | "home"
   | "settings"
+  | "profile"
   | "components"
   | "admin";
 
@@ -55,6 +56,46 @@ export interface AdminView {
   saving: boolean;
 }
 
+export type OnboardingStep = "welcome" | "handle" | "name" | "region" | "picture" | "birthday" | "done";
+
+export interface OnboardingView {
+  step: OnboardingStep;
+  number: number;
+  total: number;
+  can_skip: boolean;
+}
+
+export type RegionSetting = "language" | "format" | "currency" | "first_weekday";
+
+export interface SettingView {
+  options: { value: string; label: string }[];
+  selected: string;
+  from_device: boolean;
+}
+
+export interface ProfileView {
+  handle: string;
+  first_name: string;
+  middle_name: string;
+  surname: string;
+  birthday: string;
+  revision: number;
+  initials: string;
+  has_picture: boolean;
+  picture_revision: number;
+  saving: boolean;
+  uploading: boolean;
+  errors: {
+    handle: string | null;
+    first_name: string | null;
+    middle_name: string | null;
+    surname: string | null;
+    birthday: string | null;
+    picture: string | null;
+  };
+  region: Record<RegionSetting, SettingView>;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
@@ -63,7 +104,10 @@ export interface ViewModel {
   admin: AdminView | null;
   appearance: Appearance;
   language: Language;
-  chosen_language: Language | null;
+  format_locale: string;
+  awaiting_profile: boolean;
+  onboarding: OnboardingView | null;
+  profile: ProfileView | null;
   status: string;
   me: UserRow | null;
   last_email: string;
@@ -101,4 +145,18 @@ export type Event =
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "set_appearance"; appearance: Appearance }
   | { type: "set_device_languages"; languages: string[] }
-  | { type: "choose_language"; language: Language | null };
+  | { type: "set_device_region"; locale: string; utc_offset_minutes: number }
+  | { type: "set_region"; setting: RegionSetting; value: string | null }
+  | { type: "onboarding_next" }
+  | { type: "onboarding_back" }
+  | { type: "onboarding_skip" }
+  | {
+      type: "save_profile";
+      handle?: string;
+      first_name?: string;
+      middle_name?: string;
+      surname?: string;
+      birthday?: string;
+    }
+  | { type: "upload_picture"; data: string }
+  | { type: "remove_picture" };

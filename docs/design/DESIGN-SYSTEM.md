@@ -80,7 +80,7 @@ and follow the platform's text-size setting.
 | Meter | Budget or step progress, with the values also in text. |
 | Hint | Inverse card for one suggestion, always dismissible, at most one per screen. |
 | Sentence composer | A new item as a sentence with tappable blanks. A plain form stays available. |
-| Navigation | Phone: four tabs (Today, Kitchen, Money, Home). Desktop: sidebar. |
+| Navigation | Phone: four tabs (Today, Kitchen, Money, Home), with Profile and Settings as buttons at the top. Desktop: sidebar, with Profile and Settings at its foot. |
 
 ## Layout
 

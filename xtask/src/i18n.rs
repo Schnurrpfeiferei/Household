@@ -30,21 +30,30 @@ const SOURCES: [&str; 8] = [
 ];
 
 /// Files that draw the UI, where any visible literal is a mistake.
-const UI_FILES: [&str; 14] = [
+const UI_FILES: [&str; 23] = [
     "apps/desktop/src/view.rs",
+    "apps/desktop/src/profile.rs",
+    "apps/desktop/src/mascot.rs",
     "apps/desktop/src/gallery.rs",
     "apps/desktop/src/ui.rs",
     "apps/web/index.html",
     "apps/web/src/main.ts",
     "apps/web/src/shell.ts",
+    "apps/web/src/profile.ts",
+    "apps/web/src/wizard.ts",
+    "apps/web/src/mascot.ts",
     "apps/web/src/admin/index.ts",
     "apps/web/src/admin/registration.ts",
     "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/HouseholdScreen.kt",
     "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/Gallery.kt",
     "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/Components.kt",
+    "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/Profile.kt",
+    "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/Mascot.kt",
     "apps/ios/Household/Views.swift",
     "apps/ios/Household/Gallery.swift",
     "apps/ios/Household/Components.swift",
+    "apps/ios/Household/Profile.swift",
+    "apps/ios/Household/Mascot.swift",
 ];
 
 const EXTENSIONS: [&str; 5] = ["rs", "ts", "html", "kt", "swift"];

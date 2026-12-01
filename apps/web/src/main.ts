@@ -3,8 +3,10 @@
 
 import { drawAdmin, setUpAdmin } from "./admin";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
+import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
 import type { Event, ViewModel } from "./types";
+import { drawWizard, setUpWizard } from "./wizard";
 
 function element<T extends HTMLElement>(selector: string): T {
   const found = document.querySelector<T>(selector);
@@ -29,8 +31,11 @@ const ui = {
   passwordInfo: element("#password-info"),
   loginError: element("#login-error"),
   shell: element("#shell"),
-  me: element("#me"),
-  status: element("#status"),
+  awaiting: element("#awaiting"),
+  awaitingHeading: element("#awaiting-heading"),
+  awaitingError: element("#awaiting-error"),
+  wizard: element("#wizard"),
+  wizardError: element("#wizard-error"),
   logout: element<HTMLButtonElement>("#logout"),
   heading: element("#heading"),
   error: element("#error"),
@@ -52,10 +57,11 @@ async function main() {
     const kind = vm.connection.kind;
     const signedIn = kind !== "logged_out" && kind !== "signing_in";
     // The same page for everyone, signed in or not.
-    const screen = vm.not_found ? ui.notFound : signedIn ? ui.shell : ui.login;
+    const inside = vm.awaiting_profile ? ui.awaiting : vm.onboarding ? ui.wizard : ui.shell;
+    const screen = vm.not_found ? ui.notFound : signedIn ? inside : ui.login;
     const screenChanged = screen !== shown;
     shown = screen;
-    for (const each of [ui.notFound, ui.shell, ui.login]) each.hidden = each !== screen;
+    for (const each of [ui.notFound, ui.awaiting, ui.wizard, ui.shell, ui.login]) each.hidden = each !== screen;
 
     if (!ui.email.value) ui.email.value = vm.last_email;
     ui.loginButton.disabled = kind === "signing_in";
@@ -65,16 +71,17 @@ async function main() {
     if (signedIn) ui.password.value = "";
     ui.loginError.textContent = signedIn ? "" : (vm.error ?? "");
 
-    ui.me.textContent = vm.me?.name ?? "";
-    ui.status.textContent = vm.status;
-    ui.status.className = kind;
-
     ui.error.hidden = !vm.error;
     ui.error.querySelector("span")!.textContent = vm.error ?? "";
 
     // Draws the page's texts first if the language changed.
     drawShell(vm, previous);
     drawAdmin(vm);
+    drawProfile(vm, () => app.picture());
+    drawWizard(vm);
+    for (const line of [ui.awaitingError, ui.wizardError]) {
+      if (line.textContent !== (vm.error ?? "")) line.textContent = vm.error ?? "";
+    }
     const busy = kind === "signing_in";
     const action = registering ? "login-register" : "login-sign-in";
     ui.loginButton.textContent = text(busy ? (registering ? "login-creating" : "login-signing-in") : action);
@@ -90,6 +97,7 @@ async function main() {
       const targets = new Map([
         [ui.notFound, ui.notFoundHeading],
         [ui.shell, ui.heading],
+        [ui.awaiting, ui.awaitingHeading],
         [ui.login, ui.email],
       ]);
       targets.get(screen)?.focus();
@@ -105,10 +113,26 @@ async function main() {
 
   setUpShell(send);
   setUpAdmin(send);
+  setUpProfile(send);
+  setUpWizard(send);
   // Before the first snapshot, so that it is already in the right language.
   const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
-  deviceLanguages();
-  window.addEventListener("languagechange", deviceLanguages);
+  const deviceRegion = () =>
+    send({
+      type: "set_device_region",
+      locale: navigator.language,
+      utc_offset_minutes: -new Date().getTimezoneOffset(),
+    });
+  const device = () => {
+    deviceLanguages();
+    deviceRegion();
+  };
+  device();
+  window.addEventListener("languagechange", device);
+  // The date and the distance from UTC may have changed while away.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) deviceRegion();
+  });
   // The heading size depends on the width.
   new MutationObserver(() => {
     if (current) drawShell(current, current);
@@ -134,6 +158,9 @@ async function main() {
     });
   });
   ui.logout.addEventListener("click", () => send({ type: "logout" }));
+  for (const button of document.querySelectorAll("[data-sign-out]")) {
+    button.addEventListener("click", () => send({ type: "logout" }));
+  }
   ui.error
     .querySelector("button")!
     .addEventListener("click", () => send({ type: "dismiss_error" }));

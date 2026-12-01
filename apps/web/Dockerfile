@@ -33,6 +33,8 @@ server {
 
     location /api/ {
         proxy_pass http://server:8080;
+        # A 5 MB profile picture in base64, with room to spare.
+        client_max_body_size 8m;
     }
     location = /health {
         proxy_pass http://server:8080;
