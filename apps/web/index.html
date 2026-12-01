@@ -36,6 +36,114 @@
       </div>
     </main>
 
+    <main id="awaiting" hidden>
+      <div class="card stack">
+        <h1 class="text-title" id="awaiting-heading" tabindex="-1" data-i18n="profile-loading"></h1>
+        <p id="awaiting-error" class="field-error text-label" role="alert"></p>
+        <button type="button" class="btn quiet" data-sign-out data-i18n="settings-sign-out"></button>
+      </div>
+    </main>
+
+    <main id="wizard" hidden>
+      <div class="wizard">
+        <div class="top">
+          <div id="wizard-progress">
+            <span class="text-meta"></span>
+            <div class="meter" role="meter" aria-valuemin="0"><i></i></div>
+          </div>
+          <button type="button" class="link" data-sign-out data-i18n="settings-sign-out"></button>
+        </div>
+        <p id="wizard-error" class="field-error text-label" role="alert"></p>
+        <form data-step="welcome" class="stack center" hidden>
+          <div class="mascot-stage" data-mascot="hello"></div>
+          <h1 class="text-display" tabindex="-1" data-i18n="onboarding-welcome-title"></h1>
+          <p class="text-note" data-i18n="onboarding-welcome-note"></p>
+          <div class="actions">
+            <button type="submit" class="btn main" data-next="onboarding-start"></button>
+          </div>
+        </form>
+        <form data-step="handle" class="stack" novalidate hidden>
+          <h1 class="text-title" tabindex="-1" data-i18n="onboarding-handle-title"></h1>
+          <p class="text-note" data-i18n="onboarding-handle-note"></p>
+          <div class="field">
+            <label class="text-label" for="wizard-handle" data-i18n="profile-handle"></label>
+            <span class="prefixed"><span aria-hidden="true">@</span><input id="wizard-handle" data-detail="handle" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" aria-describedby="wizard-handle-error" /></span>
+            <span class="field-error text-label" id="wizard-handle-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+            <span class="text-meta" data-i18n="profile-handle-hint"></span>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn quiet back" data-back data-i18n="onboarding-back"></button>
+            <button type="submit" class="btn main" data-next="onboarding-continue"></button>
+          </div>
+        </form>
+        <form data-step="name" class="stack" novalidate hidden>
+          <h1 class="text-title" tabindex="-1" data-i18n="onboarding-name-title"></h1>
+          <p class="text-note" data-i18n="onboarding-private-note"></p>
+          <div class="field">
+            <label class="text-label" for="wizard-first-name" data-i18n="profile-first-name"></label>
+            <input id="wizard-first-name" data-detail="first_name" autocomplete="given-name" maxlength="100" aria-describedby="wizard-first-name-error" />
+            <span class="field-error text-label" id="wizard-first-name-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+          </div>
+          <div class="field">
+            <label class="text-label" for="wizard-middle-name" data-i18n-optional="profile-middle-name"></label>
+            <input id="wizard-middle-name" data-detail="middle_name" autocomplete="additional-name" maxlength="100" aria-describedby="wizard-middle-name-error" />
+            <span class="field-error text-label" id="wizard-middle-name-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+          </div>
+          <div class="field">
+            <label class="text-label" for="wizard-surname" data-i18n-optional="profile-surname"></label>
+            <input id="wizard-surname" data-detail="surname" autocomplete="family-name" maxlength="100" aria-describedby="wizard-surname-error" />
+            <span class="field-error text-label" id="wizard-surname-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn quiet back" data-back data-i18n="onboarding-back"></button>
+            <button type="submit" class="btn main" data-next="onboarding-continue"></button>
+          </div>
+        </form>
+        <form data-step="region" class="stack" novalidate hidden>
+          <h1 class="text-title" tabindex="-1" data-i18n="profile-region"></h1>
+          <p class="text-note" data-i18n="onboarding-region-note"></p>
+          <div class="stack" data-region="wizard"></div>
+          <div class="actions">
+            <button type="button" class="btn quiet back" data-back data-i18n="onboarding-back"></button>
+            <button type="button" class="btn outline" data-skip data-i18n="onboarding-skip"></button>
+            <button type="submit" class="btn main" data-next="onboarding-continue"></button>
+          </div>
+        </form>
+        <form data-step="picture" class="stack" novalidate hidden>
+          <h1 class="text-title" tabindex="-1" data-i18n="onboarding-picture-title"></h1>
+          <p class="text-note" data-i18n="onboarding-picture-note"></p>
+          <div class="stack center" data-picture></div>
+          <div class="actions">
+            <button type="button" class="btn quiet back" data-back data-i18n="onboarding-back"></button>
+            <button type="button" class="btn outline" data-skip data-i18n="onboarding-skip"></button>
+            <button type="submit" class="btn main" data-next="onboarding-continue"></button>
+          </div>
+        </form>
+        <form data-step="birthday" class="stack" novalidate hidden>
+          <h1 class="text-title" tabindex="-1" data-i18n="onboarding-birthday-title"></h1>
+          <p class="text-note" data-i18n="onboarding-private-note"></p>
+          <div class="field">
+            <label class="text-label" for="wizard-birthday" data-i18n-optional="profile-birthday"></label>
+            <input id="wizard-birthday" data-detail="birthday" type="date" min="1900-01-01" autocomplete="bday" aria-describedby="wizard-birthday-error" />
+            <span class="field-error text-label" id="wizard-birthday-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn quiet back" data-back data-i18n="onboarding-back"></button>
+            <button type="button" class="btn outline" data-skip data-i18n="onboarding-skip"></button>
+            <button type="submit" class="btn main" data-next="onboarding-continue"></button>
+          </div>
+        </form>
+        <form data-step="done" class="stack center" hidden>
+          <div class="mascot-stage" data-mascot="done"></div>
+          <h1 class="text-display" tabindex="-1" data-i18n="onboarding-done-title"></h1>
+          <p class="text-note" id="done-note"></p>
+          <div class="actions">
+            <button type="submit" class="btn main" data-next="onboarding-enter"></button>
+          </div>
+        </form>
+      </div>
+    </main>
+
     <div id="shell" hidden>
       <nav id="sidebar" data-i18n-label="nav-areas">
         <strong class="text-item" data-i18n="app-name"></strong>
@@ -47,12 +155,9 @@
         </ul>
         <ul class="secondary">
           <li data-admin-entry hidden><button type="button" data-to="admin"><svg data-icon="admin"></svg><span data-i18n="screen-admin"></span></button></li>
+          <li><button type="button" data-to="profile"><svg data-icon="profile"></svg><span data-i18n="screen-profile"></span></button></li>
           <li><button type="button" data-to="settings"><svg data-icon="settings"></svg><span data-i18n="screen-settings"></span></button></li>
         </ul>
-        <footer class="text-meta">
-          <strong id="me"></strong>
-          <span id="status" role="status"></span>
-        </footer>
       </nav>
 
       <main id="content">
@@ -63,6 +168,9 @@
           <h1 id="heading" tabindex="-1"></h1>
           <button id="open-admin" type="button" class="icon-btn" data-i18n-label="screen-admin" data-to="admin" data-admin-entry hidden>
             <svg data-icon="admin"></svg>
+          </button>
+          <button id="open-profile" type="button" class="icon-btn" data-i18n-label="screen-profile" data-to="profile">
+            <svg data-icon="profile"></svg>
           </button>
           <button id="open-settings" type="button" class="icon-btn" data-i18n-label="screen-settings" data-to="settings">
             <svg data-icon="settings"></svg>
@@ -99,6 +207,49 @@
           </div>
         </section>
 
+        <section data-screen="profile" hidden>
+          <div class="card stack center">
+            <h2 class="text-label" data-i18n="profile-picture"></h2>
+            <div class="stack center" data-picture></div>
+          </div>
+          <form id="profile-form" class="card stack" novalidate>
+            <div class="field">
+              <label class="text-label" for="profile-handle" data-i18n="profile-handle"></label>
+              <span class="prefixed"><span aria-hidden="true">@</span><input id="profile-handle" data-detail="handle" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" aria-describedby="profile-handle-error" /></span>
+              <span class="field-error text-label" id="profile-handle-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+              <span class="text-meta" data-i18n="profile-handle-hint"></span>
+            </div>
+            <div class="field">
+              <label class="text-label" for="profile-first-name" data-i18n="profile-first-name"></label>
+              <input id="profile-first-name" data-detail="first_name" autocomplete="given-name" maxlength="100" aria-describedby="profile-first-name-error" />
+              <span class="field-error text-label" id="profile-first-name-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+            </div>
+            <div class="field">
+              <label class="text-label" for="profile-middle-name" data-i18n-optional="profile-middle-name"></label>
+              <input id="profile-middle-name" data-detail="middle_name" autocomplete="additional-name" maxlength="100" aria-describedby="profile-middle-name-error" />
+              <span class="field-error text-label" id="profile-middle-name-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+            </div>
+            <div class="field">
+              <label class="text-label" for="profile-surname" data-i18n-optional="profile-surname"></label>
+              <input id="profile-surname" data-detail="surname" autocomplete="family-name" maxlength="100" aria-describedby="profile-surname-error" />
+              <span class="field-error text-label" id="profile-surname-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+            </div>
+            <div class="field">
+              <label class="text-label" for="profile-birthday" data-i18n-optional="profile-birthday"></label>
+              <input id="profile-birthday" data-detail="birthday" type="date" min="1900-01-01" autocomplete="bday" aria-describedby="profile-birthday-error" />
+              <span class="field-error text-label" id="profile-birthday-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+            </div>
+            <button id="remove-birthday" type="button" class="link" data-i18n="profile-remove-birthday" hidden></button>
+            <button id="profile-save" type="submit" class="btn"></button>
+            <p id="profile-info" class="text-meta" role="status"></p>
+          </form>
+          <div class="card stack">
+            <h2 class="text-label" data-i18n="profile-region"></h2>
+            <div class="stack" data-region="profile"></div>
+            <p class="text-meta" data-i18n="profile-region-note"></p>
+          </div>
+        </section>
+
         <section data-screen="settings" hidden>
           <div class="card stack">
             <h2 class="text-label" id="appearance-label" data-i18n="settings-appearance"></h2>
@@ -107,11 +258,6 @@
               <button type="button" data-appearance="light" data-i18n="appearance-light"></button>
               <button type="button" data-appearance="dark" data-i18n="appearance-dark"></button>
             </div>
-            <p class="text-meta" data-i18n="settings-saved-on-device"></p>
-          </div>
-          <div class="card stack">
-            <h2 class="text-label" id="language-label" data-i18n="settings-language"></h2>
-            <div id="languages" class="segments column" role="group" aria-labelledby="language-label"></div>
             <p class="text-meta" data-i18n="settings-saved-on-device"></p>
           </div>
           <form id="password-form" class="card stack">

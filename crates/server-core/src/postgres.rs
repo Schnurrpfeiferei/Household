@@ -1,6 +1,7 @@
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::RegistrationMode;
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
@@ -53,6 +54,27 @@ fn account(row: &PgRow) -> std::result::Result<Account, sqlx::Error> {
             name: row.try_get("name")?,
         },
         is_admin: row.try_get("is_admin")?,
+    })
+}
+
+const PROFILE: &str = "SELECT u.handle, u.first_name, u.middle_name, u.surname,
+        u.birthday::text AS birthday, u.language, u.format_locale, u.currency,
+        u.first_weekday, p.version AS picture
+ FROM users u LEFT JOIN profile_pictures p ON p.user_id = u.id
+ WHERE u.id = $1";
+
+fn profile(row: &PgRow) -> std::result::Result<Profile, sqlx::Error> {
+    Ok(Profile {
+        handle: row.try_get("handle")?,
+        first_name: row.try_get("first_name")?,
+        middle_name: row.try_get("middle_name")?,
+        surname: row.try_get("surname")?,
+        birthday: row.try_get("birthday")?,
+        language: row.try_get("language")?,
+        format_locale: row.try_get("format_locale")?,
+        currency: row.try_get("currency")?,
+        first_weekday: row.try_get("first_weekday")?,
+        picture: row.try_get::<Option<i64>, _>("picture")?.map(from_db),
     })
 }
 
@@ -114,7 +136,7 @@ impl PostgresStore {
 
 #[async_trait]
 impl Store for PostgresStore {
-    async fn register(&self, email: &str, name: &str, password_hash: &str) -> Result<Account> {
+    async fn register(&self, email: &str, password_hash: &str) -> Result<Account> {
         let mut tx = self.pool.begin().await?;
         // Serialises registrations, so the count below cannot go stale and two
         // first registrations cannot both become admin.
@@ -140,9 +162,8 @@ impl Store for PostgresStore {
         }
         let inserted = sqlx::query(
             "INSERT INTO users (name, email, password_hash, is_admin)
-             VALUES ($1, $2, $3, $4) RETURNING id",
+             VALUES ('', $1, $2, $3) RETURNING id",
         )
-        .bind(name)
         .bind(email)
         .bind(password_hash)
         .bind(first)
@@ -159,7 +180,7 @@ impl Store for PostgresStore {
         Ok(Account {
             user: User {
                 id: UserId(from_db(row.try_get("id")?)),
-                name: name.to_owned(),
+                name: String::new(),
             },
             is_admin: first,
         })
@@ -167,7 +188,7 @@ impl Store for PostgresStore {
 
     async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>> {
         let row = sqlx::query(
-            "SELECT id, name, is_admin, password_hash FROM users
+            "SELECT id, public_name AS name, is_admin, password_hash FROM users
              WHERE email = $1 AND password_hash IS NOT NULL",
         )
         .bind(email)
@@ -235,7 +256,7 @@ impl Store for PostgresStore {
 
     async fn account_for_token(&self, token_hash: &str, now_ms: u64) -> Result<Option<Account>> {
         let row = sqlx::query(
-            "SELECT u.id, u.name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
+            "SELECT u.id, u.public_name AS name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = $1 AND s.expires_at > to_timestamp($2::double precision / 1000)",
         )
         .bind(token_hash)
@@ -278,6 +299,83 @@ impl Store for PostgresStore {
         Ok(())
     }
 
+    async fn profile(&self, user: UserId) -> Result<Profile> {
+        let row = sqlx::query(PROFILE)
+            .bind(to_db(user.0))
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(profile(&row)?)
+    }
+
+    async fn update_profile(&self, user: UserId, change: &ProfileUpdate) -> Result<Profile> {
+        // For each column, a NULL parameter keeps the value and an empty one
+        // removes it. The unique index decides between claims of one handle.
+        let updated = sqlx::query(
+            "UPDATE users SET
+                handle        = nullif(coalesce($2, handle), ''),
+                first_name    = nullif(coalesce($3, first_name), ''),
+                middle_name   = nullif(coalesce($4, middle_name), ''),
+                surname       = nullif(coalesce($5, surname), ''),
+                birthday      = nullif(coalesce($6, birthday::text), '')::date,
+                language      = nullif(coalesce($7, language), ''),
+                format_locale = nullif(coalesce($8, format_locale), ''),
+                currency      = nullif(coalesce($9, currency), ''),
+                first_weekday = nullif(coalesce($10, first_weekday), '')
+             WHERE id = $1",
+        )
+        .bind(to_db(user.0))
+        .bind(&change.handle)
+        .bind(&change.first_name)
+        .bind(&change.middle_name)
+        .bind(&change.surname)
+        .bind(&change.birthday)
+        .bind(&change.language)
+        .bind(&change.format_locale)
+        .bind(&change.currency)
+        .bind(&change.first_weekday)
+        .execute(&self.pool)
+        .await;
+        match updated {
+            Ok(_) => self.profile(user).await,
+            Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+                Err(StoreError::HandleTaken)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    async fn picture(&self, user: UserId) -> Result<Option<Vec<u8>>> {
+        let row = sqlx::query("SELECT data FROM profile_pictures WHERE user_id = $1")
+            .bind(to_db(user.0))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|row| row.try_get("data")).transpose()?)
+    }
+
+    async fn set_picture(&self, user: UserId, picture: Option<&[u8]>) -> Result<Profile> {
+        match picture {
+            Some(data) => {
+                sqlx::query(
+                    "INSERT INTO profile_pictures (user_id, data, version)
+                     VALUES ($1, $2, nextval('profile_picture_version'))
+                     ON CONFLICT (user_id)
+                     DO UPDATE SET data = EXCLUDED.data, version = EXCLUDED.version",
+                )
+                .bind(to_db(user.0))
+                .bind(data)
+                .execute(&self.pool)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM profile_pictures WHERE user_id = $1")
+                    .bind(to_db(user.0))
+                    .execute(&self.pool)
+                    .await?;
+            }
+        }
+        self.profile(user).await
+    }
+
     async fn channels(&self) -> Result<Vec<Channel>> {
         let rows = sqlx::query("SELECT id, name FROM channels ORDER BY id")
             .fetch_all(&self.pool)
@@ -301,7 +399,7 @@ impl Store for PostgresStore {
             .try_get("head")?;
 
         let existing = sqlx::query(
-            "SELECT m.seq, m.channel_id, m.author_id, u.name AS author_name,
+            "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
                     m.nonce, m.body, m.sent_at_ms
              FROM messages m JOIN users u ON u.id = m.author_id
              WHERE m.author_id = $1 AND m.nonce = $2",
@@ -339,6 +437,13 @@ impl Store for PostgresStore {
         .bind(to_db(message.sent_at_ms))
         .execute(&mut *tx)
         .await?;
+        // The author goes by the current handle, which may be newer than the
+        // one their connection started with.
+        let name: String = sqlx::query("SELECT public_name FROM users WHERE id = $1")
+            .bind(to_db(message.author.id.0))
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("public_name")?;
         tx.commit().await?;
 
         let seq = from_db(seq);
@@ -347,7 +452,10 @@ impl Store for PostgresStore {
             msg: Message {
                 id: MessageId(seq),
                 channel: message.channel,
-                author: message.author,
+                author: User {
+                    name,
+                    ..message.author
+                },
                 text: message.text,
                 sent_at_ms: message.sent_at_ms,
                 nonce: message.nonce,
@@ -373,7 +481,7 @@ impl Store for PostgresStore {
         }
         // One extra row reveals whether older messages exist.
         let rows = sqlx::query(
-            "SELECT m.seq, m.channel_id, m.author_id, u.name AS author_name,
+            "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
                     m.nonce, m.body, m.sent_at_ms
              FROM messages m JOIN users u ON u.id = m.author_id
              WHERE m.channel_id = $1 AND m.seq < $2
@@ -393,7 +501,7 @@ impl Store for PostgresStore {
 
     async fn events_after(&self, after: u64, limit: u32) -> Result<Vec<Sequenced>> {
         let rows = sqlx::query(
-            "SELECT m.seq, m.channel_id, m.author_id, u.name AS author_name,
+            "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
                     m.nonce, m.body, m.sent_at_ms
              FROM messages m JOIN users u ON u.id = m.author_id
              WHERE m.seq > $1

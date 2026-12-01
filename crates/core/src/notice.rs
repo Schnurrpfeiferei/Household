@@ -4,6 +4,8 @@
 use i18n::{Texts, Value};
 use protocol::ErrorCode;
 
+use crate::profile::Problem;
+
 /// Why a request to the server failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reason {
@@ -24,6 +26,9 @@ pub(crate) enum Notice {
     LoadMessages(Reason),
     LoadSettings(Reason),
     SaveSettings(Reason),
+    LoadProfile(Reason),
+    SaveProfile(Reason),
+    ProfileSaved,
     SessionExpired,
     PasswordChanged,
     /// A change of password that was refused.
@@ -47,6 +52,9 @@ impl Notice {
             Self::LoadMessages(reason) => with_reason("error-load-messages", reason),
             Self::LoadSettings(reason) => with_reason("error-load-settings", reason),
             Self::SaveSettings(reason) => with_reason("error-save-settings", reason),
+            Self::LoadProfile(reason) => with_reason("error-load-profile", reason),
+            Self::SaveProfile(reason) => with_reason("error-save-profile", reason),
+            Self::ProfileSaved => texts.get("info-profile-saved"),
             Self::SessionExpired => texts.get("error-session-expired"),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),
@@ -73,6 +81,9 @@ impl Reason {
 }
 
 fn describe(code: ErrorCode, texts: &Texts) -> String {
+    if let Some(problem) = Problem::from_code(code) {
+        return texts.get(problem.key());
+    }
     texts.get(match code {
         ErrorCode::UnknownChannel => "error-unknown-channel",
         ErrorCode::EmptyMessage => "error-empty-message",
@@ -86,6 +97,17 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::EmailTaken => "error-email-taken",
         ErrorCode::InvalidEmail => "error-invalid-email",
         ErrorCode::WeakPassword => "error-weak-password",
-        ErrorCode::NotFound | ErrorCode::Internal | ErrorCode::Unknown => "error-server",
+        ErrorCode::InvalidSetting => "error-bad-request",
+        // The profile's own codes are described above.
+        ErrorCode::HandleTaken
+        | ErrorCode::InvalidHandle
+        | ErrorCode::InvalidName
+        | ErrorCode::InvalidBirthday
+        | ErrorCode::BirthdayInFuture
+        | ErrorCode::PictureTooLarge
+        | ErrorCode::NotAnImage
+        | ErrorCode::NotFound
+        | ErrorCode::Internal
+        | ErrorCode::Unknown => "error-server",
     })
 }

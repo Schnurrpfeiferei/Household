@@ -5,6 +5,7 @@
 //! compiles to every target, including wasm.
 
 pub mod error;
+pub mod profile;
 pub mod rest;
 pub mod types;
 pub mod ws;

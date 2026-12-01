@@ -3,6 +3,8 @@
 //! Observer callbacks arrive on a core thread. Shells must hop to their UI
 //! thread before touching UI state.
 
+mod mascot;
+mod profile;
 mod texts;
 mod types;
 
@@ -13,6 +15,14 @@ use app_core::{App, Config, Deps, Observer, ViewModel};
 use platform::{BoxFuture, Keychain, PlatformError};
 use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
 
+pub use mascot::{
+    MascotMove, MascotPaint, MascotSegment, MascotShape, mascot_duration_ms, mascot_frame,
+    mascot_view_box,
+};
+pub use profile::{
+    ChoiceRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
+    RegionView, SettingView,
+};
 pub use texts::{
     CalendarDate, DateLength, TextArg, TextValue, Texts, WeekDay, all_languages, language_name,
 };
@@ -144,5 +154,11 @@ impl MobileApp {
 
     pub fn snapshot(&self) -> HouseholdSnapshot {
         self.app.view().into()
+    }
+
+    /// The profile picture file; read it when the snapshot's picture revision
+    /// changes.
+    pub fn picture(&self) -> Option<Vec<u8>> {
+        self.app.picture().map(|file| file.to_vec())
     }
 }

@@ -1,6 +1,7 @@
 //! Numbers and dates with Unicode's locale data (CLDR, through ICU4X).
 
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use fixed_decimal::{Decimal, FloatPrecision};
 use icu_calendar::types::DateDuration;
@@ -44,9 +45,12 @@ pub struct WeekDay {
 
 type Formatter<F> = Option<FixedCalendarDateTimeFormatter<Gregorian, F>>;
 
-/// The formatters of one language. A missing one means ICU had no data,
+/// Most locales kept at once, far more than a person's devices name.
+const MAX_LOCALES: usize = 64;
+
+/// The formatters of one locale. A missing one means ICU had no data,
 /// which the tests would catch; the output then falls back to plain digits.
-struct Formats {
+pub(crate) struct Formats {
     decimal: Option<DecimalFormatter>,
     /// What a negative number puts before its digits.
     minus: String,
@@ -57,8 +61,7 @@ struct Formats {
 }
 
 impl Formats {
-    fn new(language: Language) -> Self {
-        let locale: Locale = language.code().parse().unwrap_or(Locale::UNKNOWN);
+    fn new(locale: Locale) -> Self {
         let decimal = DecimalFormatter::try_new(locale.clone().into(), Default::default()).ok();
         let minus = decimal.as_ref().map_or_else(
             || "-".to_owned(),
@@ -82,10 +85,34 @@ impl Formats {
         }
     }
 
-    fn get(language: Language) -> &'static Self {
+    pub(crate) fn of_language(language: Language) -> &'static Self {
         static FORMATS: OnceLock<Vec<Formats>> = OnceLock::new();
-        let all = FORMATS.get_or_init(|| Language::ALL.into_iter().map(Self::new).collect());
+        let all = FORMATS.get_or_init(|| {
+            Language::ALL
+                .into_iter()
+                .map(|language| Self::new(language.code().parse().unwrap_or(Locale::UNKNOWN)))
+                .collect()
+        });
         &all[language.index()]
+    }
+
+    /// Built once per locale and kept for as long as the app runs.
+    pub(crate) fn of_locale(tag: &str) -> Option<&'static Self> {
+        static LOCALES: OnceLock<Mutex<HashMap<String, &'static Formats>>> = OnceLock::new();
+        let locale: Locale = tag.parse().ok()?;
+        let mut known = LOCALES
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(formats) = known.get(tag) {
+            return Some(formats);
+        }
+        if known.len() >= MAX_LOCALES {
+            return None;
+        }
+        let formats: &'static Self = Box::leak(Box::new(Self::new(locale)));
+        known.insert(tag.to_owned(), formats);
+        Some(formats)
     }
 
     fn decimal(&self, value: &Decimal) -> String {
@@ -97,7 +124,7 @@ impl Formats {
 }
 
 pub(crate) fn number(
-    language: Language,
+    formats: &Formats,
     value: f64,
     min_fraction: Option<usize>,
     max_fraction: Option<usize>,
@@ -113,7 +140,7 @@ pub(crate) fn number(
     if let Some(min) = min_fraction {
         decimal.pad_end(position(min));
     }
-    Formats::get(language).decimal(&decimal)
+    formats.decimal(&decimal)
 }
 
 /// Digits after the separator in ISO 4217; two for any currency not listed.
@@ -134,8 +161,7 @@ fn minor_digits(code: &str) -> i16 {
 
 /// The sign and the digits of an amount, for the catalog's `amount` text to
 /// arrange with the currency.
-pub(crate) fn amount(language: Language, minor_units: i64, code: &str) -> (String, String) {
-    let formats = Formats::get(language);
+pub(crate) fn amount(formats: &Formats, minor_units: i64, code: &str) -> (String, String) {
     let digits = minor_digits(code);
     let mut decimal = Decimal::from(minor_units.unsigned_abs());
     decimal.multiply_pow10(-digits);
@@ -156,8 +182,8 @@ fn iso(date: CalendarDate) -> String {
     format!("{:04}-{:02}-{:02}", date.year, date.month, date.day)
 }
 
-pub(crate) fn date(language: Language, date: CalendarDate, length: DateLength) -> String {
-    let formatter = &Formats::get(language).dates[match length {
+pub(crate) fn date(formats: &Formats, date: CalendarDate, length: DateLength) -> String {
+    let formatter = &formats.dates[match length {
         DateLength::Short => 0,
         DateLength::Medium => 1,
         DateLength::Long => 2,
@@ -168,8 +194,7 @@ pub(crate) fn date(language: Language, date: CalendarDate, length: DateLength) -
     }
 }
 
-pub(crate) fn week(language: Language, first: CalendarDate) -> Vec<WeekDay> {
-    let formats = Formats::get(language);
+pub(crate) fn week(formats: &Formats, first: CalendarDate) -> Vec<WeekDay> {
     let Some(start) = gregorian(first) else {
         return Vec::new();
     };

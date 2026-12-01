@@ -4,6 +4,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, HistoryResponse, LoginResponse, ServerSettings};
 use protocol::{
     Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS,
@@ -12,6 +15,7 @@ use protocol::{
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, broadcast};
 
+use crate::profile;
 use crate::{Account, Inserted, NewMessage, RateLimit, RateLimiter, Store, StoreError};
 
 #[derive(Debug, Clone)]
@@ -62,6 +66,20 @@ pub enum ServiceError {
     WeakPassword,
     #[error("not found")]
     NotFound,
+    #[error("a handle has 3 to 30 letters a to z, digits and underscores")]
+    InvalidHandle,
+    #[error("that name is empty or too long")]
+    InvalidName,
+    #[error("that is not a birthday")]
+    InvalidBirthday,
+    #[error("a birthday cannot be in the future")]
+    BirthdayInFuture,
+    #[error("that language or region setting cannot be used")]
+    InvalidSetting,
+    #[error("the picture is too large")]
+    PictureTooLarge,
+    #[error("that file is not a JPEG, PNG or WebP picture")]
+    NotAnImage,
     #[error("the request could not be read")]
     BadRequest,
     #[error("the message is empty")]
@@ -88,6 +106,14 @@ impl ServiceError {
             Self::InvalidEmail => ErrorCode::InvalidEmail,
             Self::WeakPassword => ErrorCode::WeakPassword,
             Self::NotFound => ErrorCode::NotFound,
+            Self::Store(StoreError::HandleTaken) => ErrorCode::HandleTaken,
+            Self::InvalidHandle => ErrorCode::InvalidHandle,
+            Self::InvalidName => ErrorCode::InvalidName,
+            Self::InvalidBirthday => ErrorCode::InvalidBirthday,
+            Self::BirthdayInFuture => ErrorCode::BirthdayInFuture,
+            Self::InvalidSetting => ErrorCode::InvalidSetting,
+            Self::PictureTooLarge => ErrorCode::PictureTooLarge,
+            Self::NotAnImage => ErrorCode::NotAnImage,
             Self::BadRequest => ErrorCode::BadRequest,
             Self::EmptyMessage => ErrorCode::EmptyMessage,
             Self::MessageTooLong => ErrorCode::MessageTooLong,
@@ -228,12 +254,7 @@ impl HouseholdService {
         let password_hash = hash_password(password.to_owned())
             .await
             .ok_or(ServiceError::Internal)?;
-        let name = email.split('@').next().unwrap_or_default();
-        let account = self
-            .inner
-            .store
-            .register(&email, name, &password_hash)
-            .await?;
+        let account = self.inner.store.register(&email, &password_hash).await?;
         self.start_session(account).await
     }
 
@@ -346,6 +367,41 @@ impl HouseholdService {
             .account_for_token(&hash(token), now_ms())
             .await?
             .ok_or(ServiceError::Unauthorized)
+    }
+
+    /// The profile of the account behind the token. There is no way to ask for
+    /// anyone else's.
+    pub async fn profile(&self, token: &str) -> Result<Profile> {
+        let user = self.authenticate(token).await?;
+        Ok(self.inner.store.profile(user.id).await?)
+    }
+
+    /// Checks and applies a change to one's own profile.
+    pub async fn update_profile(&self, token: &str, change: ProfileUpdate) -> Result<Profile> {
+        let user = self.authenticate(token).await?;
+        let change = profile::check(change, now_ms())?;
+        Ok(self.inner.store.update_profile(user.id, &change).await?)
+    }
+
+    /// One's own profile picture; [`ServiceError::NotFound`] without one.
+    pub async fn picture(&self, token: &str) -> Result<Picture> {
+        let user = self.authenticate(token).await?;
+        let data = self.inner.store.picture(user.id).await?;
+        let data = data.ok_or(ServiceError::NotFound)?;
+        Ok(Picture {
+            data: BASE64.encode(data),
+        })
+    }
+
+    pub async fn set_picture(&self, token: &str, picture: Picture) -> Result<Profile> {
+        let user = self.authenticate(token).await?;
+        let data = profile::check_picture(picture).await?;
+        Ok(self.inner.store.set_picture(user.id, Some(&data)).await?)
+    }
+
+    pub async fn remove_picture(&self, token: &str) -> Result<Profile> {
+        let user = self.authenticate(token).await?;
+        Ok(self.inner.store.set_picture(user.id, None).await?)
     }
 
     pub async fn channels(&self) -> Result<Vec<Channel>> {

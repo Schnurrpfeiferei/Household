@@ -1,9 +1,10 @@
 # Knolle: the Household mascot
 
 Status: draft. Chosen on 2026-12-01 as the only mascot. A cat, a kettle, a
-pebble and a family with one character per area were tried and dropped. No app
-shows Knolle yet. [mascot-preview.html](mascot-preview.html) holds the drawing
-and the animations (open in a browser; fonts load from Google Fonts).
+pebble and a family with one character per area were tried and dropped. The
+apps show Knolle only in the profile wizard: "hello" on its first screen and
+"all done" on its last. [mascot-preview.html](mascot-preview.html) holds the
+drawing and the animations (open in a browser; fonts load from Google Fonts).
 
 ## Character
 
@@ -67,8 +68,9 @@ The preview is the reference for each move's drawing and timing.
 
 - The name "Knolle" has not been checked for trademarks.
 - App icon: needs a simpler drawing for 24 px and below.
-- Shells: the preview uses browser animations, which only the web app could
-  reuse. How iOS, Android and desktop play the moves is not decided.
+- Shells: `crates/core/src/mascot.rs` computes the frames of "hello" and "all
+  done", and every app paints them. Each plays once and holds its last pose, so
+  nothing needs stopping; "Feeling alive" is not built.
 - Battery use of a mascot that never rests has not been measured.
 - Dark theme: the colours have not been tuned for it.
 

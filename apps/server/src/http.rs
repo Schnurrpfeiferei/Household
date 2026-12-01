@@ -3,12 +3,13 @@
 use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, Path, Query, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use protocol::profile::{self, MAX_PICTURE_BYTES, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, HistoryQuery, HistoryResponse, LoginRequest,
     LoginResponse, RegisterRequest, ServerSettings,
@@ -20,12 +21,26 @@ use tower_http::trace::TraceLayer;
 
 use crate::{AppState, ws};
 
+/// Room for the largest picture in base64 and the JSON around it.
+const MAX_PICTURE_BODY: usize = MAX_PICTURE_BYTES.div_ceil(3) * 4 + 1024;
+
 pub(crate) fn router(state: AppState) -> Router {
     let authenticated = Router::new()
         .route(rest::CHANNELS_PATH, get(channels))
         .route(rest::LOGOUT_PATH, post(logout))
         .route(rest::PASSWORD_PATH, post(change_password))
         .route("/api/channels/{channel}/messages", get(history))
+        .route(
+            profile::PROFILE_PATH,
+            get(read_profile).post(update_profile),
+        )
+        .route(
+            profile::PICTURE_PATH,
+            get(picture)
+                .put(set_picture)
+                .delete(remove_picture)
+                .layer(DefaultBodyLimit::max(MAX_PICTURE_BODY)),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
     // Guessing passwords and creating accounts get a tighter limit.
@@ -57,7 +72,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
-        .allow_methods([Method::GET, Method::POST, Method::PUT])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
 
     Router::new()
@@ -92,13 +107,21 @@ impl IntoResponse for Failure {
             ServiceError::BadRequest
             | ServiceError::InvalidEmail
             | ServiceError::WeakPassword
+            | ServiceError::InvalidHandle
+            | ServiceError::InvalidName
+            | ServiceError::InvalidBirthday
+            | ServiceError::BirthdayInFuture
+            | ServiceError::InvalidSetting
+            | ServiceError::NotAnImage
             | ServiceError::EmptyMessage
             | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
             ServiceError::RegistrationClosed
             | ServiceError::Store(StoreError::RegistrationClosed) => StatusCode::FORBIDDEN,
-            ServiceError::EmailTaken | ServiceError::Store(StoreError::EmailTaken) => {
+            ServiceError::EmailTaken
+            | ServiceError::Store(StoreError::EmailTaken | StoreError::HandleTaken) => {
                 StatusCode::CONFLICT
             }
+            ServiceError::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ServiceError::NotFound => StatusCode::NOT_FOUND,
             ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
@@ -305,6 +328,57 @@ async fn update_settings(
 
 async fn not_found() -> Failure {
     Failure(ServiceError::NotFound)
+}
+
+async fn read_profile(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+) -> Result<Json<Profile>, Failure> {
+    Ok(Json(state.chat.profile(&token).await?))
+}
+
+/// A body that cannot be read is a bad request, not an outdated client.
+fn unreadable(rejection: &JsonRejection) -> ServiceError {
+    tracing::debug!(status = %rejection.status(), "unreadable request");
+    ServiceError::BadRequest
+}
+
+async fn update_profile(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<ProfileUpdate>, JsonRejection>,
+) -> Result<Json<Profile>, Failure> {
+    let Json(change) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.update_profile(&token, change).await?))
+}
+
+async fn picture(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+) -> Result<Json<Picture>, Failure> {
+    Ok(Json(state.chat.picture(&token).await?))
+}
+
+async fn set_picture(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<Picture>, JsonRejection>,
+) -> Result<Json<Profile>, Failure> {
+    let Json(picture) = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ServiceError::PictureTooLarge
+        } else {
+            unreadable(&rejection)
+        }
+    })?;
+    Ok(Json(state.chat.set_picture(&token, picture).await?))
+}
+
+async fn remove_picture(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+) -> Result<Json<Profile>, Failure> {
+    Ok(Json(state.chat.remove_picture(&token).await?))
 }
 
 async fn channels(State(state): State<AppState>) -> Result<Json<ChannelsResponse>, Failure> {

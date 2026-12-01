@@ -12,6 +12,7 @@
 mod catalog;
 mod check;
 mod format;
+pub mod region;
 
 use serde::{Deserialize, Serialize};
 
@@ -95,6 +96,7 @@ impl Language {
 pub struct Texts {
     language: Language,
     catalog: &'static Catalog,
+    formats: &'static format::Formats,
 }
 
 impl std::fmt::Debug for Texts {
@@ -110,6 +112,19 @@ impl Texts {
         Self {
             language,
             catalog: Catalog::built_in(),
+            formats: format::Formats::of_language(language),
+        }
+    }
+
+    /// Texts in `language`, with numbers and dates written for the locale
+    /// `format_locale`, such as `de-AT`. A tag that cannot be read leaves
+    /// them as the language writes them. Numbers inside a text's placeholders
+    /// follow the language.
+    pub fn with_formats(language: Language, format_locale: &str) -> Self {
+        Self {
+            formats: format::Formats::of_locale(format_locale)
+                .unwrap_or_else(|| format::Formats::of_language(language)),
+            ..Self::new(language)
         }
     }
 
@@ -133,14 +148,14 @@ impl Texts {
     /// if given, otherwise as many as it has.
     pub fn number(&self, value: f64, fraction_digits: Option<u8>) -> String {
         let digits = fraction_digits.map(usize::from);
-        format::number(self.language, value, digits, digits)
+        format::number(self.formats, value, digits, digits)
     }
 
     /// An amount of money, given in the currency's smallest unit (cents for
     /// euros) and its ISO 4217 code, such as `EUR`.
     pub fn amount(&self, minor_units: i64, currency: &str) -> String {
         let code = currency.trim().to_ascii_uppercase();
-        let (sign, number) = format::amount(self.language, minor_units, &code);
+        let (sign, number) = format::amount(self.formats, minor_units, &code);
         self.format(
             "amount",
             &[
@@ -164,12 +179,12 @@ impl Texts {
 
     /// A calendar date with its year.
     pub fn date(&self, date: CalendarDate, length: DateLength) -> String {
-        format::date(self.language, date, length)
+        format::date(self.formats, date, length)
     }
 
     /// Seven consecutive days from `first`, labelled for a week strip.
     pub fn week(&self, first: CalendarDate) -> Vec<WeekDay> {
-        format::week(self.language, first)
+        format::week(self.formats, first)
     }
 }
 

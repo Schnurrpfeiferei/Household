@@ -31,6 +31,7 @@ impl Http for NativeHttp {
             Method::Get => reqwest::Method::GET,
             Method::Post => reqwest::Method::POST,
             Method::Put => reqwest::Method::PUT,
+            Method::Delete => reqwest::Method::DELETE,
         };
         let mut builder = self.client.request(method, request.url);
         if let Some(token) = request.bearer {

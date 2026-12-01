@@ -5,6 +5,10 @@
 //! Names avoid clashes with Android's `ViewModel` and Swift's keywords.
 
 use app_core as core;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+
+use crate::{OnboardingView, ProfileView, RegionSetting};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Connection {
@@ -57,6 +61,7 @@ pub enum Destination {
     Money,
     Home,
     Settings,
+    Profile,
     Components,
 }
 
@@ -83,8 +88,13 @@ pub struct HouseholdSnapshot {
     pub appearance: Appearance,
     /// Every text is in this language.
     pub language: Language,
-    /// `None` follows the device.
-    pub chosen_language: Option<Language>,
+    /// Numbers and dates are written for this locale.
+    pub format_locale: String,
+    /// Show that the profile is loading instead of the app.
+    pub awaiting_profile: bool,
+    /// The wizard, shown instead of the app while present.
+    pub onboarding: Option<OnboardingView>,
+    pub profile: Option<ProfileView>,
     /// The connection state in words.
     pub status: String,
     pub me: Option<UserRow>,
@@ -155,10 +165,33 @@ pub enum HouseholdEvent {
     DeviceLanguages {
         languages: Vec<String>,
     },
-    /// `None` follows the device.
-    ChooseLanguage {
-        language: Option<Language>,
+    /// How the device writes dates and numbers, and its distance from UTC.
+    /// Send before `Start` and on change.
+    DeviceRegion {
+        locale: String,
+        utc_offset_minutes: i32,
     },
+    /// `None` follows the device.
+    SetRegion {
+        setting: RegionSetting,
+        value: Option<String>,
+    },
+    OnboardingNext,
+    OnboardingBack,
+    OnboardingSkip,
+    /// A form sends the fields it has; an empty one removes that detail.
+    SaveProfile {
+        handle: Option<String>,
+        first_name: Option<String>,
+        middle_name: Option<String>,
+        surname: Option<String>,
+        /// `YYYY-MM-DD`.
+        birthday: Option<String>,
+    },
+    UploadPicture {
+        file: Vec<u8>,
+    },
+    RemovePicture,
 }
 
 impl HouseholdEvent {
@@ -201,9 +234,37 @@ impl HouseholdEvent {
                 appearance: appearance.into(),
             },
             Self::DeviceLanguages { languages } => Event::SetDeviceLanguages { languages },
-            Self::ChooseLanguage { language } => Event::ChooseLanguage {
-                language: language.map(Into::into),
+            Self::DeviceRegion {
+                locale,
+                utc_offset_minutes,
+            } => Event::SetDeviceRegion {
+                locale,
+                utc_offset_minutes,
             },
+            Self::SetRegion { setting, value } => Event::SetRegion {
+                setting: setting.into(),
+                value,
+            },
+            Self::OnboardingNext => Event::OnboardingNext,
+            Self::OnboardingBack => Event::OnboardingBack,
+            Self::OnboardingSkip => Event::OnboardingSkip,
+            Self::SaveProfile {
+                handle,
+                first_name,
+                middle_name,
+                surname,
+                birthday,
+            } => Event::SaveProfile {
+                handle,
+                first_name,
+                middle_name,
+                surname,
+                birthday,
+            },
+            Self::UploadPicture { file } => Event::UploadPicture {
+                data: BASE64.encode(file),
+            },
+            Self::RemovePicture => Event::RemovePicture,
         })
     }
 }
@@ -242,6 +303,7 @@ impl From<core::Destination> for Destination {
             core::Destination::Money => Self::Money,
             core::Destination::Home => Self::Home,
             core::Destination::Settings => Self::Settings,
+            core::Destination::Profile => Self::Profile,
             core::Destination::Components => Self::Components,
             // The admin page exists only on the web. The mobile apps never
             // navigate to it, so they have no name for it.
@@ -258,6 +320,7 @@ impl From<Destination> for core::Destination {
             Destination::Money => Self::Money,
             Destination::Home => Self::Home,
             Destination::Settings => Self::Settings,
+            Destination::Profile => Self::Profile,
             Destination::Components => Self::Components,
         }
     }
@@ -318,7 +381,10 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             admin: _,
             appearance,
             language,
-            chosen_language,
+            format_locale,
+            awaiting_profile,
+            onboarding,
+            profile,
             status,
             me,
             last_email,
@@ -339,7 +405,10 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             destination: destination.into(),
             appearance: appearance.into(),
             language: language.into(),
-            chosen_language: chosen_language.map(Into::into),
+            format_locale,
+            awaiting_profile,
+            onboarding: onboarding.map(Into::into),
+            profile: profile.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),
             last_email,

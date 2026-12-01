@@ -168,7 +168,7 @@ fn write_number<const LANGUAGE: usize>(
     let language = Language::ALL[LANGUAGE];
     let options = &number.options;
     Some(format::number(
-        language,
+        format::Formats::of_language(language),
         number.value,
         options.minimum_fraction_digits,
         options.maximum_fraction_digits,

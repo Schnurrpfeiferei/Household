@@ -59,9 +59,13 @@ pub struct Texts(core::Texts);
 
 #[uniffi::export]
 impl Texts {
+    /// `format_locale` is a tag such as `de-AT`, as in the snapshot.
     #[uniffi::constructor]
-    pub fn new(language: Language) -> Arc<Self> {
-        Arc::new(Self(core::Texts::new(language.into())))
+    pub fn new(language: Language, format_locale: String) -> Arc<Self> {
+        Arc::new(Self(core::Texts::with_formats(
+            language.into(),
+            &format_locale,
+        )))
     }
 
     pub fn language(&self) -> Language {

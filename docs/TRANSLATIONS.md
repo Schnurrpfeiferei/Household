@@ -14,7 +14,7 @@ flowchart LR
     i18n --> desktop["desktop<br/>(direct)"]
     i18n --> mobile["ffi-mobile Texts<br/>Swift, Kotlin"]
     i18n --> web["ffi-web Texts<br/>TypeScript"]
-    core --> vm["view model<br/>language, chosen_language"]
+    core --> vm["view model<br/>language, format_locale"]
 ```
 
 ## How it behaves
@@ -22,10 +22,11 @@ flowchart LR
 - **Which language.** The shells tell the core the device's preferred
   languages (`SetDeviceLanguages`, before `Init`). The first one with a
   catalog wins, by its primary subtag (`de-AT` is German); with none, English.
-  A language chosen in Settings (`ChooseLanguage`) overrides that, is saved on
-  the device like the appearance, and "Device language" goes back to following
-  the device. The view model carries `language` (in use) and
-  `chosen_language`.
+  A language chosen in the profile (`SetRegion`) overrides that and is saved
+  to the account; "Use device setting" goes back to following the device. The
+  device keeps a copy until sign-out, so that the app starts in it. The view
+  model carries `language` (in use) and `format_locale`, and shells pass both
+  to `Texts`, so that numbers and dates are written for the chosen locale.
 - **Changing it** redraws every text at once; nothing needs a restart. The
   desktop app reads the system's languages at start only.
 - **Fallback.** A text missing or broken in a language shows in English. A key
@@ -41,7 +42,7 @@ flowchart LR
 
 | Where | How |
 | --- | --- |
-| Core | `Texts::new(language).get("key")` or `.format("key", &[("name", value)])` |
+| Core | `Texts::new(language).get("key")` or `.format("key", &[("name", value)])`; `Texts::with_formats` for a format locale |
 | Desktop | `self.t("key")`, or `self.texts` for formats |
 | Web | `data-i18n="key"` (text) or `data-i18n-label="key"` (`aria-label`) in `index.html`; `text("key")` and the `Texts` class in TypeScript |
 | Android | `t("key")`, `t("key", "name" to value)`, `LocalTexts.current` for formats |

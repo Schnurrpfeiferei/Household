@@ -40,6 +40,17 @@ web app was used against the in-memory server in German, light and dark, at
 desktop and phone widths, partly by keyboard. The desktop and Android apps were
 not run, iOS was not built, and Postgres was not tried.
 
+Profiles and the wizard (2026-12-01, Windows): `cargo xtask ci`, the wasm
+clippy check, `cargo xtask web`, `cargo xtask bindings` and
+`cargo xtask android` passed, and the store and end-to-end tests also ran
+against Postgres 16. The wizard and profile page were used against the
+in-memory server in the web app (German and French, light and dark, phone and
+desktop widths, driven by script), the desktop app (light, wide, mouse and
+keyboard) and the Android app (dark, emulator, phone width, English and
+German). Keyboard-only use, the tablet and sidebar layouts of the new screens,
+reduced motion and screen readers were not tried. The iOS app was changed but
+not built here; CI builds it.
+
 | Part | State | What was checked here |
 | --- | --- | --- |
 | Rust workspace, including desktop on Windows | **Built, tested and run** | `cargo xtask ci`: dependency rules, translations, format, clippy, tests. The desktop app was used by mouse and keyboard, at wide and phone widths. |
@@ -50,7 +61,7 @@ not run, iOS was not built, and Postgres was not tried.
 | Desktop on Linux | **Built and run** | In five languages, by mouse; not by keyboard. |
 | Desktop on macOS | **Never built** | |
 | Screen readers | **Not tried** | Known desktop gaps are in the design system document. |
-| Server, Postgres store | **Tested** | Accounts and the store suite ran against Postgres 16 on Linux. No deployment. |
+| Server, Postgres store | **Tested** | The store suite and the end-to-end tests ran against Postgres 16 on Windows. No deployment. |
 | Dockerfiles, `compose.yaml` | **Written** | Compose file validates. No image was built, nothing was deployed. |
 
 ## Layout
@@ -122,10 +133,24 @@ npm --prefix apps/web run dev
 
 Open <http://localhost:5173> and create an account. The first one is the admin.
 
+## Profile
+
+After the first sign-in, Knolle the mascot welcomes a person and a short wizard
+asks for a **handle** (3 to 30 of a to z, digits and `_`, unique) and a first
+name. Language and region, a picture (JPEG, PNG or WebP up to 5 MB) and a
+birthday may be skipped. An account without a handle or first name, older ones
+included, sees the wizard at its next sign-in.
+
+**Profile**, beside **Settings** (on a phone, a button at the top), changes
+every detail later. Other people see only the handle; nobody but its owner can
+read the rest. Language, date and number format, currency and first day of the
+week follow each device until chosen, and a choice applies on all of the
+person's devices.
+
 ## Admin page
 
-The admin of a server, and nobody else, sees **Admin** above **Settings** in the
-web app (on a phone, a button beside the settings button), or opens
+The admin of a server, and nobody else, sees **Admin** above **Profile** in the
+web app (on a phone, a button beside the profile button), or opens
 `/admin`. For everyone else that address shows the same "Page not found" as any
 address that does not exist. The desktop, Android and iOS apps have no admin
 page. It needs a connection to the server.
@@ -290,8 +315,8 @@ cargo xtask design
 ## Languages
 
 Every app starts in the device's or browser's language if it is one of English,
-German, Spanish, French and Italian, and in English otherwise. Settings,
-Language chooses another one, saved on the device. The texts are in
+German, Spanish, French and Italian, and in English otherwise. The profile page
+(and the wizard) chooses another one, saved to the account. The texts are in
 `crates/i18n/locales`; [docs/TRANSLATIONS.md](docs/TRANSLATIONS.md) explains
 how to change them and add a language. Check them with:
 
@@ -333,7 +358,7 @@ cargo build -p app-core -p ffi-web --target wasm32-unknown-unknown
 - `crates/i18n`: the catalogs agree, English fills in for missing texts, and
   numbers, amounts, durations, dates and plurals differ per language.
 
-To run the store and end-to-end tests against Postgres (**never done here**):
+To run the store and end-to-end tests against Postgres:
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgres://household:household@localhost:5432/household"; cargo test -p server-core -p server
@@ -344,12 +369,17 @@ anything.
 
 ## Known limitations
 
-- No password reset by email, account deletion, invites (#43) or channel
-  management or uploads. Sessions last 30 days.
+- No password reset by email, account deletion, invites (#43), channel
+  management or uploads other than the profile picture. Sessions last 30 days.
 - Sign-in, registration and password change were exercised through the core and
   the server tests. Of the four apps, only the web app was run against an account
   here (registration, sign-in and sign-out); the iOS shell was never built.
 - Only the web app has addresses, and only `/` and `/admin` name a page.
+- No app shows the connection status any more; errors are still reported.
+- Profile pictures are stored as uploaded, metadata included, and cut to a
+  circle from their middle. The desktop app may show a photo unrotated.
+- The desktop app takes a birthday as typed text (year-month-day); Android's
+  date picker is in the system's language, not the app's.
 - Unsent messages and history are lost when an app restarts.
 - One server instance only.
 - Clients trust only the bundled web root certificates.

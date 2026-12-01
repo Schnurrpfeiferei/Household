@@ -40,6 +40,7 @@ pub enum Method {
     Get,
     Post,
     Put,
+    Delete,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

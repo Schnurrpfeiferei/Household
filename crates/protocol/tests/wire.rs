@@ -42,6 +42,28 @@ fn unknown_error_code_still_decodes() {
 }
 
 #[test]
+fn profile_shapes() {
+    use protocol::profile::{Profile, ProfileUpdate};
+    // An update carries only what changes; an empty string removes.
+    let update = ProfileUpdate {
+        surname: Some(String::new()),
+        ..ProfileUpdate::default()
+    };
+    assert_eq!(
+        serde_json::to_value(update).unwrap(),
+        json!({"surname": ""})
+    );
+    // A server may leave out what is empty, and add fields.
+    let profile: Profile =
+        serde_json::from_value(json!({"handle": "ada", "from_the_future": 1})).unwrap();
+    assert_eq!(profile.handle.as_deref(), Some("ada"));
+    assert_eq!(
+        serde_json::to_value(ErrorCode::HandleTaken).unwrap(),
+        json!("handle_taken")
+    );
+}
+
+#[test]
 fn sign_in_shapes() {
     use protocol::rest::{LoginRequest, RegistrationMode, ServerSettings};
     let request = LoginRequest {

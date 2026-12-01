@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use app_core::{App, Config, ConnectionState, Deps, Event, Observer, ViewModel};
+use app_core::{App, Config, ConnectionState, Deps, Event, Observer, OnboardingStep, ViewModel};
 use futures::StreamExt;
 use platform::memory::MemoryStore as Secrets;
 use platform::{
@@ -25,6 +25,20 @@ use tokio::time::timeout;
 pub const PASSWORD: &str = "correct horse";
 
 pub const PATIENCE: Duration = Duration::from_secs(10);
+
+pub fn step(vm: &ViewModel) -> Option<OnboardingStep> {
+    vm.onboarding.map(|onboarding| onboarding.step)
+}
+
+pub fn details(handle: Option<&str>, first_name: Option<&str>) -> Event {
+    Event::SaveProfile {
+        handle: handle.map(str::to_owned),
+        first_name: first_name.map(str::to_owned),
+        middle_name: None,
+        surname: None,
+        birthday: None,
+    }
+}
 
 pub struct TestServer {
     pub url: String,
@@ -278,7 +292,31 @@ impl Client {
                     && !vm.loading
             })
             .await;
+        client.fill_in_profile(name).await;
         client
+    }
+
+    /// Goes through the wizard with `name` as the handle.
+    async fn fill_in_profile(&mut self, name: &str) {
+        self.wait("be welcomed", |vm| {
+            step(vm) == Some(OnboardingStep::Welcome)
+        })
+        .await;
+        self.app.dispatch(Event::OnboardingNext);
+        self.app.dispatch(details(Some(name), None));
+        self.wait("claim the handle", |vm| {
+            step(vm) == Some(OnboardingStep::Name)
+        })
+        .await;
+        self.app.dispatch(details(None, Some(name)));
+        self.wait("give a name", |vm| step(vm) == Some(OnboardingStep::Region))
+            .await;
+        for _ in 0..3 {
+            self.app.dispatch(Event::OnboardingSkip);
+        }
+        self.app.dispatch(Event::OnboardingNext);
+        self.wait("enter the app", |vm| vm.onboarding.is_none())
+            .await;
     }
 
     /// Waits until the view model satisfies `ready` and returns it.

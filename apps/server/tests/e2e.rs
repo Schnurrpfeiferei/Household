@@ -2,14 +2,17 @@
 
 mod support;
 
-use app_core::{ConnectionState, DeliveryStatus, Destination, Event, RegistrationMode};
+use app_core::{
+    ConnectionState, DeliveryStatus, Destination, Event, OnboardingStep, RegionSetting,
+    RegistrationMode,
+};
 use futures::{SinkExt, StreamExt};
 use platform::{Http, HttpRequest, Method};
 use platform_native::NativeHttp;
 use protocol::rest::{LoginRequest, LoginResponse, RegisterRequest};
 use protocol::{ChannelId, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, Uuid};
 use server_core::ServiceConfig;
-use support::{Client, PASSWORD, PATIENCE, TestServer, client_config};
+use support::{Client, PASSWORD, PATIENCE, TestServer, client_config, details, step};
 use tokio::net::TcpStream;
 use tokio::time::{Duration, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
@@ -677,5 +680,123 @@ async fn accounts_registration_setting_and_old_clients() {
     let old_client = post(&server, "/api/login", None, r#"{"username":"ada"}"#).await;
     assert_eq!(old_client.status, 426);
     assert!(old_client.body.contains("version_mismatch"));
+    server.stop().await;
+}
+
+/// A 1 by 1 PNG file in base64.
+const PIXEL: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4sy4DAARcAfPkn5wvAAAAAElFTkSuQmCC";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_profile_follows_its_owner_to_another_device() {
+    let server = TestServer::start().await;
+    let ada = Client::sign_in(&server, "ada").await;
+    ada.app.dispatch(Event::SetRegion {
+        setting: RegionSetting::Currency,
+        value: Some("CHF".into()),
+    });
+    ada.app
+        .dispatch(Event::UploadPicture { data: PIXEL.into() });
+
+    let mut ada = ada;
+    ada.wait("save the picture", |vm| {
+        vm.profile.as_ref().is_some_and(|p| p.has_picture)
+    })
+    .await;
+
+    let mut phone = Client::new(client_config(&server));
+    phone.app.dispatch(Event::Login {
+        email: "ada@example.org".into(),
+        password: PASSWORD.into(),
+    });
+    let vm = phone
+        .wait("show the profile and its picture", |vm| {
+            vm.profile
+                .as_ref()
+                .is_some_and(|p| p.picture_revision != 0 && p.region.currency.selected == "CHF")
+        })
+        .await;
+    assert_eq!(vm.onboarding, None, "a complete profile needs no wizard");
+    assert!(phone.app.picture().is_some());
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_claim_on_a_handle_is_refused() {
+    let server = TestServer::start().await;
+    let _ada = Client::sign_in(&server, "ada").await;
+    let mut eve = Client::new(client_config(&server));
+    eve.app.dispatch(Event::Register {
+        email: "eve@example.org".into(),
+        password: PASSWORD.into(),
+    });
+    eve.wait("be welcomed", |vm| {
+        step(vm) == Some(OnboardingStep::Welcome)
+    })
+    .await;
+    eve.app.dispatch(Event::OnboardingNext);
+    eve.app.dispatch(details(Some("ADA"), None));
+    let vm = eve
+        .wait("say that it is taken", |vm| {
+            vm.profile
+                .as_ref()
+                .is_some_and(|p| p.errors.handle.is_some())
+        })
+        .await;
+    assert_eq!(step(&vm), Some(OnboardingStep::Handle));
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_profile_is_for_its_owner_alone() {
+    let server = TestServer::start().await;
+    let token = login(&server, "ada").await;
+    let call = |method, path: &str, bearer: Option<&str>, body: Option<String>| {
+        NativeHttp::new().unwrap().send(HttpRequest {
+            method,
+            url: format!("{}{path}", server.url),
+            bearer: bearer.map(str::to_owned),
+            json_body: body,
+        })
+    };
+    let own = call(Method::Get, "/api/profile", Some(&token), None)
+        .await
+        .unwrap();
+    assert_eq!(own.status, 200);
+    let anonymous = call(Method::Get, "/api/profile", None, None).await.unwrap();
+    assert_eq!(anonymous.status, 401);
+    // Asking for someone else's looks like asking for nobody's.
+    let someone = call(Method::Get, "/api/users/1/profile", Some(&token), None)
+        .await
+        .unwrap();
+    let nobody = call(Method::Get, "/api/users/999/profile", Some(&token), None)
+        .await
+        .unwrap();
+    assert_eq!(someone.status, 404);
+    assert_eq!(
+        (someone.status, &someone.body),
+        (nobody.status, &nobody.body)
+    );
+
+    let upload = |size: usize| {
+        let body = format!(r#"{{"data":"{}"}}"#, "A".repeat(size));
+        call(
+            Method::Put,
+            "/api/profile/picture",
+            Some(&token),
+            Some(body),
+        )
+    };
+    // More than a default request body, but within the picture's limit: the
+    // file is read and found to be no picture.
+    let read = upload(4 * 1024 * 1024).await.unwrap();
+    assert_eq!(read.status, 400);
+    assert!(read.body.contains("not_an_image"));
+    let large = upload(8 * 1024 * 1024).await;
+    // The server may close the connection before the whole body is sent.
+    if let Ok(large) = large {
+        assert_eq!(large.status, 413);
+        assert!(large.body.contains("picture_too_large"));
+    }
     server.stop().await;
 }

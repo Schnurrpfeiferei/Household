@@ -31,7 +31,11 @@ class HouseholdViewModel(application: Application) : AndroidViewModel(applicatio
 
     // The OS kills sockets of background apps, so reconnect on return.
     private val lifecycle = object : DefaultLifecycleObserver {
-        override fun onStart(owner: LifecycleOwner) = send(HouseholdEvent.Foreground)
+        override fun onStart(owner: LifecycleOwner) {
+            // The distance from UTC may have changed while away.
+            send(deviceRegion())
+            send(HouseholdEvent.Foreground)
+        }
 
         override fun onStop(owner: LifecycleOwner) = send(HouseholdEvent.Background)
     }
@@ -39,6 +43,7 @@ class HouseholdViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         // Before the first snapshot, so that it is already in the right language.
         send(HouseholdEvent.DeviceLanguages(deviceLanguages()))
+        send(deviceRegion())
         core.subscribe(object : HouseholdObserver {
             // Called on a core thread. StateFlow is safe to set from any.
             override fun changed(snapshot: HouseholdSnapshot) {
@@ -50,6 +55,9 @@ class HouseholdViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun send(event: HouseholdEvent) = core.dispatch(event)
+
+    /** The profile picture file, if the core holds one. */
+    fun picture(): ByteArray? = core.picture()
 
     override fun onCleared() {
         ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycle)

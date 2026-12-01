@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::RegistrationMode;
 use protocol::{Channel, ChannelId, Sequenced, User, UserId, Uuid};
 
@@ -13,6 +14,8 @@ pub enum StoreError {
     EmailTaken,
     #[error("registration needs an invite")]
     RegistrationClosed,
+    #[error("that handle is taken")]
+    HandleTaken,
     #[error("storage backend: {0}")]
     Backend(String),
 }
@@ -48,7 +51,7 @@ pub trait Store: Send + Sync + 'static {
     /// Creates an account with a lower-case `email`. In one atomic step the
     /// first account becomes the admin and may always register; any later one
     /// needs the registration setting to be `open`.
-    async fn register(&self, email: &str, name: &str, password_hash: &str) -> Result<Account>;
+    async fn register(&self, email: &str, password_hash: &str) -> Result<Account>;
 
     /// The account and password hash for a lower-case email.
     async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>>;
@@ -82,6 +85,20 @@ pub trait Store: Send + Sync + 'static {
     async fn registration_mode(&self) -> Result<RegistrationMode>;
 
     async fn set_registration_mode(&self, mode: RegistrationMode) -> Result<()>;
+
+    async fn profile(&self, user: UserId) -> Result<Profile>;
+
+    /// Applies an already checked change: absent fields stay, empty strings
+    /// remove. A handle that someone else has gives
+    /// [`StoreError::HandleTaken`] and changes nothing, however many claims run
+    /// at once.
+    async fn update_profile(&self, user: UserId, change: &ProfileUpdate) -> Result<Profile>;
+
+    /// The profile picture file.
+    async fn picture(&self, user: UserId) -> Result<Option<Vec<u8>>>;
+
+    /// Replaces the picture, or removes it with `None`.
+    async fn set_picture(&self, user: UserId, picture: Option<&[u8]>) -> Result<Profile>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

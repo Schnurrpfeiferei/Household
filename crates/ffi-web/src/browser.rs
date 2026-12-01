@@ -51,6 +51,7 @@ impl Http for BrowserPlatform {
                 Method::Get => Request::get(&request.url),
                 Method::Post => Request::post(&request.url),
                 Method::Put => Request::put(&request.url),
+                Method::Delete => Request::delete(&request.url),
             };
             if let Some(token) = &request.bearer {
                 builder = builder.header("Authorization", &format!("Bearer {token}"));
