@@ -27,6 +27,10 @@ server {
     listen 80;
     root /usr/share/nginx/html;
 
+    # The server counts one proxy hop (PROXY_HOPS in compose.yaml) and reads
+    # the client address nginx appends here.
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
     location /api/ {
         proxy_pass http://server:8080;
     }

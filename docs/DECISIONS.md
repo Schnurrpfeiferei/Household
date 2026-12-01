@@ -67,17 +67,14 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     commit whose result was lost is broadcast before the next event.
 20. A connection that falls behind the broadcast buffer is closed, so that it
     resumes instead of silently skipping events.
-21. **Login takes a user name and no password.** It is a stand-in. The server
-    binds to loopback by default and must not be exposed as it is. Tokens are
-    stored hashed and never expire.
+21. **Accounts.** Superseded by 53: sign-in was a name-only stand-in.
 22. Rate limits: 100 REST requests at once, then 20 per second, per client
     address; 30 messages at once, then 5 per second, per user. A client with
     more than 30 queued messages sees the excess marked failed, with a retry
     button. Behind a reverse proxy the address limit would be shared.
 23. Auth and rate limiting are small `axum` middleware functions on the tower
     stack, not third-party layers.
-24. Without `DATABASE_URL` the server stores everything in memory. After a
-    restart, sessions are gone and clients are asked to sign in again.
+24. Superseded by 53: the server no longer falls back to memory by itself.
 25. **Deviation:** no upload endpoint. The chat stand-in has nothing to upload.
 26. One server instance. Redis or NATS is needed before running more.
 
@@ -109,8 +106,7 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 ## Household
 
 36. **Postgres is the only database**, for self-hosted installs too. One set of
-    migrations and one database to test. The server still falls back to memory
-    without `DATABASE_URL`; that must change before anyone self-hosts it.
+    migrations and one database to test. Memory is opt-in (53).
 37. Names come from the organization: `com.schnurrpfeiferei.household`. The
     core's chat types keep their names until the stand-in feature is replaced.
 38. `compose.yaml` is the Coolify deployment; there is no separate local compose
@@ -173,3 +169,41 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     placeholders, unknown and unused keys, and prose in the shells' UI files.
     The last is a heuristic over source text; a line may opt out with an
     `i18n-exempt` comment that gives the reason.
+
+## Accounts
+
+53. **Email and password accounts.** Passwords are hashed with Argon2id
+    (`argon2` crate, default parameters) on a blocking thread, 8 to 256
+    characters. Emails are stored lower-case and unique. The display name is
+    the part before the `@`, so other members see no more than that. Wrong
+    password and unknown email give one answer, and an unknown email still
+    costs one hash. Protocol version 2 is the minimum: a pre-accounts client
+    sending `{"username"}` gets 426 and "update", and an old socket gets
+    `VersionMismatch`.
+54. **The first account is the admin**, decided inside the registration
+    transaction under an advisory lock, and a partial unique index allows only
+    one admin. The admin is never changed or transferred here.
+55. **Registration mode is a row in `server_settings`** (`open` or `invite`,
+    default `invite`), not an environment variable, so it changes without a
+    restart. The settings routes check the admin flag on the server for every
+    call. Anyone else, signed in or not, gets the same 404 as for a path that
+    does not exist. `invite` has no way in yet (#43), so until then only the
+    first account exists in that mode.
+56. **Sessions** expire after 30 days (`session_ttl`) and are deleted when
+    they are signed out. Changing the password ends the account's other
+    sessions and keeps the one that changed it. A session that expires while a
+    WebSocket is open ends at the next connect, not mid-connection.
+57. **Rate limits.** Sign-in and registration: 20 at once, then one every 2 s
+    per client address, and 10 at once, then one every 10 s per email, so a
+    spread-out guess is slowed too. The address comes from `X-Forwarded-For`
+    only when `PROXY_HOPS` says how many proxies are in front, counted from the
+    right, because anything further left can be forged. `compose.yaml` sets 1
+    for nginx.
+58. **A real install needs a database.** Without `DATABASE_URL` the server
+    refuses to start unless `ALLOW_MEMORY_STORE=1`.
+59. **Migration 0002** keeps old name-only users and their messages, but with
+    no email or password nobody can sign in to them, and their sessions are
+    expired. Nothing is deleted.
+60. The desktop `--user NAME` flag is gone: a password does not belong on a
+    command line, where other users' `ps` shows it.
+61. The platform `Http` trait gained `Put`, for the settings route.

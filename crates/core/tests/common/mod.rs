@@ -94,6 +94,8 @@ pub struct FakeHttp {
     pub history: Mutex<Vec<Sequenced>>,
     /// Replaces every reply while set.
     pub force_status: Mutex<Option<u16>>,
+    /// The body that goes with `force_status`.
+    pub force_body: Mutex<String>,
 }
 
 impl FakeHttp {
@@ -101,15 +103,18 @@ impl FakeHttp {
         if let Some(status) = *self.force_status.lock().unwrap() {
             return HttpResponse {
                 status,
-                body: String::new(),
+                body: self.force_body.lock().unwrap().clone(),
             };
         }
         let path = request.url.strip_prefix("http://test").unwrap();
-        let body = if path == "/api/login" {
+        let body = if path == "/api/login" || path == "/api/register" {
             serde_json::to_string(&LoginResponse {
                 token: "secret".into(),
                 user: me(),
+                is_admin: true,
             })
+        } else if path == "/api/password" || path == "/api/logout" {
+            Ok(String::new())
         } else if path == "/api/channels" {
             serde_json::to_string(&ChannelsResponse {
                 channels: vec![
@@ -343,7 +348,8 @@ impl Harness {
     /// Signs in and completes a fresh handshake at sequence number `seq`.
     pub fn online(&mut self, seq: u64) -> ServerEnd {
         self.dispatch(Event::Login {
-            username: "ada".into(),
+            email: "ada@example.org".into(),
+            password: "correct horse".into(),
         });
         let mut server = self.accept();
         server.received();

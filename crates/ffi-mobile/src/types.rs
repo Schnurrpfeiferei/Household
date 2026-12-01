@@ -88,7 +88,7 @@ pub struct HouseholdSnapshot {
     /// The connection state in words.
     pub status: String,
     pub me: Option<UserRow>,
-    pub last_username: String,
+    pub last_email: String,
     pub channels: Vec<ChannelRow>,
     pub selected_channel: Option<u64>,
     /// A window onto the selected channel, so that long histories do not
@@ -101,15 +101,26 @@ pub struct HouseholdSnapshot {
     /// Overwrite the text field only when this changes.
     pub draft_revision: u64,
     pub error: Option<String>,
+    pub info: Option<String>,
+    pub changing_password: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum HouseholdEvent {
     Start,
     Login {
-        username: String,
+        email: String,
+        password: String,
+    },
+    Register {
+        email: String,
+        password: String,
     },
     Logout,
+    ChangePassword {
+        current_password: String,
+        new_password: String,
+    },
     SelectChannel {
         channel: u64,
     },
@@ -156,8 +167,16 @@ impl HouseholdEvent {
         use core::{ChannelId, Event};
         Some(match self {
             Self::Start => Event::Init,
-            Self::Login { username } => Event::Login { username },
+            Self::Login { email, password } => Event::Login { email, password },
+            Self::Register { email, password } => Event::Register { email, password },
             Self::Logout => Event::Logout,
+            Self::ChangePassword {
+                current_password,
+                new_password,
+            } => Event::ChangePassword {
+                current_password,
+                new_password,
+            },
             Self::SelectChannel { channel } => Event::SelectChannel {
                 channel: ChannelId(channel),
             },
@@ -295,7 +314,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             chosen_language,
             status,
             me,
-            last_username,
+            last_email,
             channels,
             selected_channel,
             messages,
@@ -305,6 +324,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             draft,
             draft_revision,
             error,
+            info,
+            changing_password,
         } = vm;
         Self {
             connection: connection.into(),
@@ -314,7 +335,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             chosen_language: chosen_language.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),
-            last_username,
+            last_email,
             channels: channels
                 .into_iter()
                 .map(
@@ -360,6 +381,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             draft,
             draft_revision,
             error,
+            info,
+            changing_password,
         }
     }
 }

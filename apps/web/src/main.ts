@@ -14,8 +14,16 @@ function element<T extends HTMLElement>(selector: string): T {
 const ui = {
   login: element("#login"),
   loginForm: element<HTMLFormElement>("#login-form"),
-  username: element<HTMLInputElement>("#username"),
+  email: element<HTMLInputElement>("#email"),
+  password: element<HTMLInputElement>("#password"),
+  loginNote: element("#login-note"),
+  loginSwitch: element<HTMLButtonElement>("#login-switch"),
   loginButton: element<HTMLButtonElement>("#login-button"),
+  passwordForm: element<HTMLFormElement>("#password-form"),
+  currentPassword: element<HTMLInputElement>("#current-password"),
+  newPassword: element<HTMLInputElement>("#new-password"),
+  passwordButton: element<HTMLButtonElement>("#password-button"),
+  passwordInfo: element("#password-info"),
   loginError: element("#login-error"),
   shell: element("#shell"),
   me: element("#me"),
@@ -31,6 +39,9 @@ async function main() {
   const send = (event: Event) => app.dispatch(JSON.stringify(event));
 
   let current: ViewModel | undefined;
+  // Whether the sign-in form creates an account. Only the form's own state.
+  let registering = false;
+  let wasChangingPassword = false;
   function render(vm: ViewModel) {
     const previous = current;
     current = vm;
@@ -40,8 +51,12 @@ async function main() {
     ui.shell.hidden = !signedIn;
     ui.login.hidden = signedIn;
 
-    if (!ui.username.value) ui.username.value = vm.last_username;
+    if (!ui.email.value) ui.email.value = vm.last_email;
     ui.loginButton.disabled = kind === "signing_in";
+    ui.loginNote.hidden = !registering;
+    ui.password.autocomplete = registering ? "new-password" : "current-password";
+    // The password is not kept in the page once it was sent.
+    if (signedIn) ui.password.value = "";
     ui.loginError.textContent = signedIn ? "" : (vm.error ?? "");
 
     ui.me.textContent = vm.me?.name ?? "";
@@ -53,9 +68,18 @@ async function main() {
 
     // Draws the page's texts first if the language changed.
     drawShell(vm, previous);
-    ui.loginButton.textContent = text(kind === "signing_in" ? "login-signing-in" : "login-sign-in");
+    const busy = kind === "signing_in";
+    const action = registering ? "login-register" : "login-sign-in";
+    ui.loginButton.textContent = text(busy ? (registering ? "login-creating" : "login-signing-in") : action);
+    ui.loginSwitch.textContent = text(registering ? "login-to-sign-in" : "login-to-register");
 
-    if (screenChanged) (signedIn ? ui.heading : ui.username).focus();
+    ui.passwordButton.disabled = vm.changing_password;
+    ui.passwordButton.textContent = text(vm.changing_password ? "settings-changing-password" : "settings-change-password");
+    ui.passwordInfo.textContent = vm.info ?? "";
+    if (wasChangingPassword && !vm.changing_password && vm.info) ui.passwordForm.reset();
+    wasChangingPassword = vm.changing_password;
+
+    if (screenChanged) (signedIn ? ui.heading : ui.email).focus();
   }
 
   setUpShell(send);
@@ -72,7 +96,20 @@ async function main() {
 
   ui.loginForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    send({ type: "login", username: ui.username.value });
+    const credentials = { email: ui.email.value, password: ui.password.value };
+    send({ type: registering ? "register" : "login", ...credentials });
+  });
+  ui.loginSwitch.addEventListener("click", () => {
+    registering = !registering;
+    if (current) render(current);
+  });
+  ui.passwordForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    send({
+      type: "change_password",
+      current_password: ui.currentPassword.value,
+      new_password: ui.newPassword.value,
+    });
   });
   ui.logout.addEventListener("click", () => send({ type: "logout" }));
   ui.error

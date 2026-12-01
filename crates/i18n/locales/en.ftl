@@ -43,11 +43,17 @@ status-update-required = Update required
 ## Errors reported by the core
 
 error-saved-session = Could not read the saved session.
-error-sign-in-refused = Sign-in was refused.
+error-sign-in-refused = Wrong email or password.
 error-sign-in-failed = Sign-in failed. { $reason }
 error-load-channels = Could not load channels. { $reason }
 error-load-messages = Could not load messages. { $reason }
 error-session-expired = Your session has expired. Sign in again.
+error-registration-closed = This server only accepts new accounts through an invite.
+error-email-taken = That email is already registered.
+error-invalid-email = That is not an email address.
+error-weak-password = The password needs 8 to 256 characters.
+error-password-refused = The current password is wrong.
+info-password-changed = Your password was changed. Other devices are signed out.
 error-message-limit = Messages are limited to { $max } characters.
 error-update-required = This app and the server use different protocol versions. Please update.
 error-unknown-channel = That channel does not exist.
@@ -62,7 +68,14 @@ reason-unreadable = The server's answer could not be read.
 
 ## Sign-in
 
-login-username = User name
+login-email = Email
+login-password = Password
+login-password-hint = At least 8 characters.
+login-register = Create account
+login-creating = Creating account…
+login-to-register = New here? Create an account
+login-to-sign-in = Already have an account? Sign in
+login-first-account = The first account on a server becomes its admin.
 login-sign-in = Sign in
 login-signing-in = Signing in…
 
@@ -99,6 +112,11 @@ settings-more = More
 settings-font-licences = Font licences
 settings-hide-font-licences = Hide font licences
 settings-sign-out = Sign out
+settings-password = Password
+settings-current-password = Current password
+settings-new-password = New password
+settings-change-password = Change password
+settings-changing-password = Changing password…
 settings-fonts = Fonts:
 licence-newsreader = Newsreader licence
 licence-figtree = Figtree licence

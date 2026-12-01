@@ -11,7 +11,10 @@ use platform::{
     Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
     UnboundedReceiver, UnboundedSender,
 };
-use protocol::rest::{self, ChannelsResponse, HistoryResponse, LoginRequest, LoginResponse};
+use protocol::rest::{
+    self, ChangePasswordRequest, ChannelsResponse, HistoryResponse, LoginRequest, LoginResponse,
+    RegisterRequest,
+};
 use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, ServerMsg, Uuid, ws};
 use serde::de::DeserializeOwned;
 
@@ -21,7 +24,7 @@ use crate::view::{Appearance, ConnectionState, Destination, ViewModel};
 use crate::{Config, Deps, Event, Observer, backoff};
 
 const TOKEN_KEY: &str = "session_token";
-const USERNAME_KEY: &str = "last_username";
+const EMAIL_KEY: &str = "last_email";
 const CHANNEL_KEY: &str = "selected_channel";
 const APPEARANCE_KEY: &str = "appearance";
 const LANGUAGE_KEY: &str = "language";
@@ -43,6 +46,12 @@ pub(crate) enum Msg {
         session: u64,
         result: Result<LoginResponse, Failure>,
     },
+    PasswordChanged {
+        session: u64,
+        result: Result<(), Failure>,
+    },
+    /// The answer to a sign-out request, which nobody waits for.
+    SignedOut,
     Connected {
         generation: u64,
         result: PlatformResult<SocketConnection>,
@@ -77,7 +86,9 @@ pub(crate) struct Actor {
     token: Option<String>,
     status: ConnectionState,
     error: Option<Notice>,
-    last_username: String,
+    info: Option<Notice>,
+    changing_password: bool,
+    last_email: String,
     preferred_channel: Option<ChannelId>,
     draft_revision: u64,
     destination: Destination,
@@ -117,7 +128,9 @@ impl Actor {
             token: None,
             status: ConnectionState::LoggedOut,
             error: None,
-            last_username: String::new(),
+            info: None,
+            changing_password: false,
+            last_email: String::new(),
             preferred_channel: None,
             draft_revision: 0,
             destination: Destination::default(),
@@ -159,6 +172,9 @@ impl Actor {
             Msg::Tick => self.tick(),
             Msg::LoggedIn { session, result } if session == self.session => {
                 self.logged_in(result).await;
+            }
+            Msg::PasswordChanged { session, result } if session == self.session => {
+                self.password_changed(result).await;
             }
             Msg::Connected { generation, result } if generation == self.generation => {
                 self.connected(result);
@@ -202,9 +218,11 @@ impl Actor {
             language,
             chosen_language: self.chosen_language,
             status: status_text(&self.status, &texts),
-            last_username: self.last_username.clone(),
+            last_email: self.last_email.clone(),
             draft_revision: self.draft_revision,
             error: self.error.map(|notice| notice.text(&texts)),
+            info: self.info.map(|notice| notice.text(&texts)),
+            changing_password: self.changing_password,
             ..ViewModel::default()
         };
         self.chat.render(self.config.page_size, &mut vm);
@@ -226,8 +244,17 @@ impl Actor {
     async fn event(&mut self, event: Event) {
         match event {
             Event::Init => self.init().await,
-            Event::Login { username } => self.login(username),
-            Event::Logout => self.sign_out(None).await,
+            Event::Login { email, password } => {
+                self.authenticate(rest::LOGIN_PATH, email, password)
+            }
+            Event::Register { email, password } => {
+                self.authenticate(rest::REGISTER_PATH, email, password);
+            }
+            Event::Logout => self.log_out().await,
+            Event::ChangePassword {
+                current_password,
+                new_password,
+            } => self.change_password(current_password, new_password),
             Event::SelectChannel { channel } => self.select(channel).await,
             Event::SetDraft { text } => {
                 if let Some(channel) = self.chat.selected {
@@ -265,7 +292,10 @@ impl Actor {
                     self.status = ConnectionState::Offline;
                 }
             }
-            Event::DismissError => self.error = None,
+            Event::DismissError => {
+                self.error = None;
+                self.info = None;
+            }
             Event::Navigate { to } => self.destination = to,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device_languages = languages,
@@ -285,8 +315,8 @@ impl Actor {
             // An unknown language, perhaps from a newer build, follows the device.
             self.chosen_language = Language::from_code(&saved);
         }
-        if let Ok(Some(name)) = self.deps.storage.get(USERNAME_KEY).await {
-            self.last_username = name;
+        if let Ok(Some(name)) = self.deps.storage.get(EMAIL_KEY).await {
+            self.last_email = name;
         }
         if let Ok(Some(id)) = self.deps.storage.get(CHANNEL_KEY).await {
             self.preferred_channel = id.parse().ok().map(ChannelId);
@@ -317,30 +347,90 @@ impl Actor {
         }
     }
 
-    fn login(&mut self, username: String) {
-        let username = username.trim().to_owned();
-        if self.token.is_some() || self.status == ConnectionState::SigningIn || username.is_empty()
+    /// Signs in or registers: both send an email and a password and get a
+    /// session back.
+    fn authenticate(&mut self, path: &str, email: String, password: String) {
+        let email = email.trim().to_owned();
+        if self.token.is_some()
+            || self.status == ConnectionState::SigningIn
+            || email.is_empty()
+            || password.is_empty()
         {
             return;
         }
         self.session += 1;
         self.status = ConnectionState::SigningIn;
         self.error = None;
-        self.last_username = username.clone();
+        self.info = None;
+        self.last_email = email.clone();
 
         let session = self.session;
-        let request = serde_json::to_string(&LoginRequest { username })
-            .map(|body| HttpRequest {
-                method: Method::Post,
-                url: self.url(rest::LOGIN_PATH),
-                bearer: None,
-                json_body: Some(body),
-            })
-            .map_err(|e| {
-                tracing::error!(error = %e, "could not encode the sign-in request");
-                Failure::Other(Reason::Unreadable)
-            });
+        let body = if path == rest::REGISTER_PATH {
+            serde_json::to_string(&RegisterRequest { email, password })
+        } else {
+            serde_json::to_string(&LoginRequest { email, password })
+        };
+        let request = self.post(path, body, false);
         self.call(request, move |result| Msg::LoggedIn { session, result });
+    }
+
+    fn post(
+        &self,
+        path: &str,
+        body: serde_json::Result<String>,
+        with_token: bool,
+    ) -> Result<HttpRequest, Failure> {
+        body.map(|body| HttpRequest {
+            method: Method::Post,
+            url: self.url(path),
+            bearer: if with_token { self.token.clone() } else { None },
+            json_body: Some(body),
+        })
+        .map_err(|e| {
+            tracing::error!(error = %e, "could not encode a request");
+            Failure::Other(Reason::Unreadable)
+        })
+    }
+
+    /// Ends the session on the server, as far as it can be reached, and then
+    /// here. The token is forgotten here either way.
+    async fn log_out(&mut self) {
+        if self.token.is_some() {
+            let request = self.post(rest::LOGOUT_PATH, Ok(String::new()), true);
+            self.call(request, |_: Result<(), Failure>| Msg::SignedOut);
+        }
+        self.sign_out(None).await;
+    }
+
+    fn change_password(&mut self, current_password: String, new_password: String) {
+        if self.token.is_none() || self.changing_password {
+            return;
+        }
+        self.error = None;
+        self.info = None;
+        self.changing_password = true;
+        let session = self.session;
+        let body = serde_json::to_string(&ChangePasswordRequest {
+            current_password,
+            new_password,
+        });
+        let request = self.post(rest::PASSWORD_PATH, body, true);
+        self.call(request, move |result| Msg::PasswordChanged {
+            session,
+            result,
+        });
+    }
+
+    async fn password_changed(&mut self, result: Result<(), Failure>) {
+        self.changing_password = false;
+        match result {
+            Ok(()) => self.info = Some(Notice::PasswordChanged),
+            Err(Failure::Unauthorized) => self.session_expired().await,
+            Err(Failure::Other(Reason::Code(ErrorCode::InvalidCredentials))) => {
+                self.error = Some(Notice::PasswordRefused);
+            }
+            Err(Failure::Other(reason)) => self.error = Some(Notice::SignInFailed(reason)),
+        }
     }
 
     async fn logged_in(&mut self, result: Result<LoginResponse, Failure>) {
@@ -350,10 +440,8 @@ impl Actor {
                 if let Err(e) = self.deps.keychain.set(TOKEN_KEY, &response.token).await {
                     tracing::warn!(error = %e, "could not save the session");
                 }
-                let name = &response.user.name;
-                self.last_username = name.clone();
-                if let Err(e) = self.deps.storage.set(USERNAME_KEY, name).await {
-                    tracing::warn!(error = %e, "could not save the user name");
+                if let Err(e) = self.deps.storage.set(EMAIL_KEY, &self.last_email).await {
+                    tracing::warn!(error = %e, "could not save the email");
                 }
                 self.chat.me = Some(response.user);
                 self.start_session(response.token);
@@ -361,7 +449,13 @@ impl Actor {
             Err(failure) => {
                 self.status = ConnectionState::LoggedOut;
                 self.error = Some(match failure {
-                    Failure::Unauthorized => Notice::SignInRefused,
+                    Failure::Unauthorized
+                    | Failure::Other(Reason::Code(ErrorCode::InvalidCredentials)) => {
+                        Notice::SignInRefused
+                    }
+                    Failure::Other(Reason::Code(ErrorCode::VersionMismatch)) => {
+                        Notice::UpdateRequired
+                    }
                     Failure::Other(reason) => Notice::SignInFailed(reason),
                 });
             }
@@ -390,6 +484,8 @@ impl Actor {
             ..Chat::default()
         };
         self.loading_channels = false;
+        self.info = None;
+        self.changing_password = false;
         self.draft_revision += 1;
         self.destination = Destination::default();
         self.status = ConnectionState::LoggedOut;
@@ -832,10 +928,21 @@ async fn fetch<T: DeserializeOwned>(
         Failure::Other(Reason::Unreachable)
     })?;
     match response.status {
-        200..=299 => serde_json::from_str(&response.body).map_err(|e| {
+        200..=299 => serde_json::from_str(if response.body.is_empty() {
+            "null"
+        } else {
+            &response.body
+        })
+        .map_err(|e| {
             tracing::warn!(error = %e, "could not decode a reply");
             Failure::Other(Reason::Unreadable)
         }),
+        // A wrong password is a refusal, not an expired session.
+        401 if serde_json::from_str::<ApiError>(&response.body)
+            .is_ok_and(|e| e.code == ErrorCode::InvalidCredentials) =>
+        {
+            Err(Failure::Other(Reason::Code(ErrorCode::InvalidCredentials)))
+        }
         401 => Err(Failure::Unauthorized),
         status => Err(Failure::Other(
             serde_json::from_str::<ApiError>(&response.body)

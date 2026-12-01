@@ -1,5 +1,6 @@
 use async_trait::async_trait;
-use protocol::{Channel, ChannelId, Sequenced, User, Uuid};
+use protocol::rest::RegistrationMode;
+use protocol::{Channel, ChannelId, Sequenced, User, UserId, Uuid};
 
 /// Channels every new database starts with. `migrations/` seeds the same ones.
 pub const DEFAULT_CHANNELS: &[&str] = &["general", "random"];
@@ -8,11 +9,22 @@ pub const DEFAULT_CHANNELS: &[&str] = &["general", "random"];
 pub enum StoreError {
     #[error("unknown channel")]
     UnknownChannel,
+    #[error("that email is already registered")]
+    EmailTaken,
+    #[error("registration needs an invite")]
+    RegistrationClosed,
     #[error("storage backend: {0}")]
     Backend(String),
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// A person who can sign in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub user: User,
+    pub is_admin: bool,
+}
 
 #[derive(Debug, Clone)]
 pub struct NewMessage {
@@ -33,10 +45,43 @@ pub enum Inserted {
 /// Persistence. Sequence numbers are assigned here, starting at 1 with no gaps.
 #[async_trait]
 pub trait Store: Send + Sync + 'static {
-    /// Finds or creates the user and records a session for the token hash.
-    async fn create_session(&self, username: &str, token_hash: &str) -> Result<User>;
+    /// Creates an account with a lower-case `email`. In one atomic step the
+    /// first account becomes the admin and may always register; any later one
+    /// needs the registration setting to be `open`.
+    async fn register(&self, email: &str, name: &str, password_hash: &str) -> Result<Account>;
 
-    async fn user_for_token(&self, token_hash: &str) -> Result<Option<User>>;
+    /// The account and password hash for a lower-case email.
+    async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>>;
+
+    async fn password_hash(&self, user: UserId) -> Result<Option<String>>;
+
+    /// Stores the new hash and ends every session of the user except
+    /// `keep_token_hash`.
+    async fn change_password(
+        &self,
+        user: UserId,
+        password_hash: &str,
+        keep_token_hash: &str,
+    ) -> Result<()>;
+
+    /// Records a session until `expires_at_ms` (Unix time) and forgets expired
+    /// ones.
+    async fn create_session(
+        &self,
+        user: UserId,
+        token_hash: &str,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<()>;
+
+    /// The account of a session that has not expired at `now_ms`.
+    async fn account_for_token(&self, token_hash: &str, now_ms: u64) -> Result<Option<Account>>;
+
+    async fn end_session(&self, token_hash: &str) -> Result<()>;
+
+    async fn registration_mode(&self) -> Result<RegistrationMode>;
+
+    async fn set_registration_mode(&self, mode: RegistrationMode) -> Result<()>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

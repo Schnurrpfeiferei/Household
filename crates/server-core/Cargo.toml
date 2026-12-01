@@ -13,6 +13,7 @@ postgres = ["dep:sqlx"]
 [dependencies]
 protocol.workspace = true
 
+argon2 = "0.6"
 async-trait.workspace = true
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros", "uuid"], optional = true }

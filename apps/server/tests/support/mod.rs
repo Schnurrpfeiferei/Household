@@ -12,6 +12,7 @@ use platform::{
     unbounded,
 };
 use platform_native::{NativeClock, NativeHttp, NativeSocket, TokioSpawner};
+use protocol::rest::{RegistrationMode, ServerSettings};
 use protocol::{ClientMsg, ServerMsg, Uuid};
 use server::HttpConfig;
 use server_core::{HouseholdService, MemoryStore, PostgresStore, ServiceConfig, Store};
@@ -21,6 +22,8 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 /// Generous, so a slow CI machine does not fail the tests.
+pub const PASSWORD: &str = "correct horse";
+
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
 pub struct TestServer {
@@ -51,8 +54,27 @@ impl TestServer {
         Self::with(ServiceConfig::default()).await
     }
 
+    /// A server with an admin account and open registration, so that tests
+    /// can create as many users as they need.
     pub async fn with(config: ServiceConfig) -> Self {
         let chat = HouseholdService::new(store().await, config).await.unwrap();
+        let admin = chat.register("admin@example.org", PASSWORD).await.unwrap();
+        let open = ServerSettings {
+            registration: RegistrationMode::Open,
+        };
+        chat.update_settings(&admin.token, open).await.unwrap();
+        Self::serve(chat).await
+    }
+
+    /// A server nobody has registered on yet.
+    pub async fn fresh() -> Self {
+        let chat = HouseholdService::new(store().await, ServiceConfig::default())
+            .await
+            .unwrap();
+        Self::serve(chat).await
+    }
+
+    async fn serve(chat: HouseholdService) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (shutdown, stop) = oneshot::channel();
@@ -245,8 +267,9 @@ impl Client {
     /// Signs in and waits for the first channel to load.
     pub async fn sign_in(server: &TestServer, name: &str) -> Self {
         let mut client = Self::new(client_config(server));
-        client.app.dispatch(Event::Login {
-            username: name.to_owned(),
+        client.app.dispatch(Event::Register {
+            email: format!("{name}@example.org"),
+            password: PASSWORD.to_owned(),
         });
         client
             .wait("sign in", |vm| {

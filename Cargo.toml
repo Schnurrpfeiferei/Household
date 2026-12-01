@@ -45,6 +45,9 @@ uuid = { version = "1", features = ["serde"] }
 unsafe_op_in_unsafe_fn = "warn"
 
 [profile.dev.package]
+# Password hashing is deliberately slow; keep it usable in debug builds and tests.
+argon2 = { opt-level = 3 }
+blake2 = { opt-level = 3 }
 # Proc macros used heavily by GPUI; optimising them speeds up builds.
 gpui_macros = { opt-level = 3 }
 proc-macro2 = { opt-level = 3 }

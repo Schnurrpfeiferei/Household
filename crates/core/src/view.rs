@@ -113,8 +113,8 @@ pub struct ViewModel {
     pub chosen_language: Option<Language>,
     /// The connection state in words.
     pub status: String,
-    /// Name used last time, to prefill the login form.
-    pub last_username: String,
+    /// Email used last time, to prefill the sign-in form.
+    pub last_email: String,
     pub channels: Vec<ChannelRow>,
     pub selected_channel: Option<ChannelId>,
     /// A window onto the selected channel, oldest first.
@@ -130,4 +130,9 @@ pub struct ViewModel {
     pub draft_revision: u64,
     /// In [`language`](Self::language).
     pub error: Option<String>,
+    /// Good news about something the person asked for, such as a changed
+    /// password. In [`language`](Self::language).
+    pub info: Option<String>,
+    /// A request to change the password is on its way.
+    pub changing_password: bool,
 }

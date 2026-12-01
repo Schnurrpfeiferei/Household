@@ -58,7 +58,8 @@ fn login_connects_and_loads_the_first_channel() {
         msg: message(4, GENERAL, bob(), "earlier", Uuid::from_u128(4)),
     });
     h.dispatch(Event::Login {
-        username: "  ada ".into(),
+        email: "  ada@example.org ".into(),
+        password: "correct horse".into(),
     });
     let mut server = h.accept();
     assert_eq!(server.url, "ws://test/ws");
@@ -266,7 +267,8 @@ fn a_failed_resume_reloads_history() {
 fn version_mismatch_stops_reconnecting() {
     let mut h = Harness::new();
     h.dispatch(Event::Login {
-        username: "ada".into(),
+        email: "ada@example.org".into(),
+        password: "correct horse".into(),
     });
     let mut server = h.accept();
     h.server_send(
@@ -301,7 +303,7 @@ fn an_expired_session_signs_out() {
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::LoggedOut);
     assert!(vm.channels.is_empty() && vm.me.is_none() && vm.error.is_some());
-    assert_eq!(vm.last_username, "ada");
+    assert_eq!(vm.last_email, "ada@example.org");
     assert_eq!(h.keychain.peek("session_token"), None);
 }
 
@@ -309,7 +311,8 @@ fn an_expired_session_signs_out() {
 fn a_rest_401_signs_out() {
     let mut h = Harness::new();
     h.dispatch(Event::Login {
-        username: "ada".into(),
+        email: "ada@example.org".into(),
+        password: "correct horse".into(),
     });
     let server = h.accept();
     *h.http.force_status.lock().unwrap() = Some(401);
@@ -329,7 +332,8 @@ fn a_failed_login_reports_an_error() {
     let mut h = Harness::new();
     *h.http.force_status.lock().unwrap() = Some(500);
     h.dispatch(Event::Login {
-        username: "ada".into(),
+        email: "ada@example.org".into(),
+        password: "correct horse".into(),
     });
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::LoggedOut);
@@ -563,7 +567,8 @@ fn the_core_s_own_text_follows_a_change_of_language() {
     let mut h = Harness::new();
     *h.http.force_status.lock().unwrap() = Some(500);
     h.dispatch(Event::Login {
-        username: "ada".into(),
+        email: "ada@example.org".into(),
+        password: "correct horse".into(),
     });
     let english = h.view();
     assert!(!english.status.is_empty());
@@ -594,7 +599,7 @@ fn json_shape_matches_the_web_types() {
             "chosen_language": null,
             "status": "Online",
             "me": {"id": 1, "name": "ada"},
-            "last_username": "ada",
+            "last_email": "ada@example.org",
             "channels": [
                 {"id": 1, "name": "general", "selected": true, "unread": 0},
                 {"id": 2, "name": "random", "selected": false, "unread": 0},
@@ -615,6 +620,8 @@ fn json_shape_matches_the_web_types() {
             "draft": "",
             "draft_revision": 1,
             "error": null,
+            "info": null,
+            "changing_password": false,
         })
     );
     let event: Event =
@@ -634,4 +641,47 @@ fn json_shape_matches_the_web_types() {
             language: Some(Language::De)
         }
     );
+}
+
+#[test]
+fn a_wrong_current_password_keeps_the_session() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    *h.http.force_status.lock().unwrap() = Some(401);
+    *h.http.force_body.lock().unwrap() =
+        r#"{"code":"invalid_credentials","message":"wrong email or password"}"#.into();
+    h.dispatch(Event::ChangePassword {
+        current_password: "wrong".into(),
+        new_password: "another password".into(),
+    });
+    let vm = h.view();
+    assert_eq!(vm.connection, ConnectionState::Online);
+    assert!(vm.error.is_some() && vm.info.is_none() && !vm.changing_password);
+    drop(server);
+}
+
+#[test]
+fn a_changed_password_is_reported() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    h.dispatch(Event::ChangePassword {
+        current_password: "correct horse".into(),
+        new_password: "another password".into(),
+    });
+    let vm = h.view();
+    assert!(vm.info.is_some() && vm.error.is_none());
+}
+
+#[test]
+fn signing_out_also_ends_the_session_on_the_server() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    h.dispatch(Event::Logout);
+    assert_eq!(h.view().connection, ConnectionState::LoggedOut);
+    let requests = h.http.requests.lock().unwrap();
+    let logout = requests
+        .iter()
+        .find(|r| r.url.ends_with("/api/logout"))
+        .unwrap();
+    assert_eq!(logout.bearer.as_deref(), Some("secret"));
 }

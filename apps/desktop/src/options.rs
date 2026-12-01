@@ -5,7 +5,6 @@ const DEFAULT_SERVER: &str = "http://127.0.0.1:8080";
 #[derive(Debug, PartialEq, Eq)]
 pub struct Options {
     pub server: String,
-    pub user: Option<String>,
     pub profile: String,
     pub ephemeral: bool,
 }
@@ -19,7 +18,6 @@ impl Options {
     fn parse(server: String, args: impl IntoIterator<Item = String>) -> anyhow::Result<Self> {
         let mut options = Self {
             server,
-            user: None,
             profile: "default".into(),
             ephemeral: false,
         };
@@ -28,7 +26,6 @@ impl Options {
             let mut value = || args.next().with_context(|| format!("{flag} needs a value"));
             match flag.as_str() {
                 "--server" => options.server = value()?,
-                "--user" => options.user = Some(value()?),
                 "--profile" => options.profile = value()?,
                 "--ephemeral" => options.ephemeral = true,
                 _ => bail!("unknown option {flag}"),
@@ -57,15 +54,14 @@ mod tests {
 
     #[test]
     fn reads_flags() {
-        let options = parse(&["--user", "ada", "--ephemeral", "--server", "http://x"]).unwrap();
-        assert_eq!(options.user.as_deref(), Some("ada"));
+        let options = parse(&["--ephemeral", "--server", "http://x"]).unwrap();
         assert_eq!(options.server, "http://x");
         assert!(options.ephemeral);
     }
 
     #[test]
     fn rejects_bad_input() {
-        assert!(parse(&["--user"]).is_err());
+        assert!(parse(&["--server"]).is_err());
         assert!(parse(&["--nope"]).is_err());
         assert!(parse(&["--profile", "../x"]).is_err());
     }

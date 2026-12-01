@@ -1,4 +1,4 @@
-//! What the server does, independent of how it is reached: sign-in, history,
+//! What the server does, independent of how it is reached: accounts, history,
 //! sending with idempotency, sequenced fan-out and resume.
 //!
 //! One instance owns the event stream. Running several instances would need an
@@ -16,4 +16,4 @@ pub use memory::MemoryStore;
 pub use postgres::PostgresStore;
 pub use rate_limit::{RateLimit, RateLimiter};
 pub use service::{HouseholdService, ServiceConfig, ServiceError, Subscription};
-pub use store::{DEFAULT_CHANNELS, Inserted, NewMessage, Store, StoreError};
+pub use store::{Account, DEFAULT_CHANNELS, Inserted, NewMessage, Store, StoreError};

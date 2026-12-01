@@ -76,10 +76,15 @@ pub enum InputEvent {
     Submitted,
 }
 
+/// Drawn in place of each character of a secret field.
+const MASK: char = '•';
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     /// Draws the outline of a field with an error.
     pub invalid: bool,
+    /// Shows a dot for every character and does not copy. For passwords.
+    secret: bool,
     content: String,
     placeholder: SharedString,
     /// Byte range of the selection; empty when it is just the cursor.
@@ -100,6 +105,7 @@ impl TextInput {
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
             invalid: false,
+            secret: false,
             content: String::new(),
             placeholder: placeholder.into(),
             selected: 0..0,
@@ -111,8 +117,44 @@ impl TextInput {
         }
     }
 
+    /// A field for a password.
+    pub fn secret(mut self) -> Self {
+        self.secret = true;
+        self
+    }
+
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    /// What is drawn: the text, or a dot for each of its characters.
+    fn shown(&self) -> String {
+        if self.secret {
+            self.content.chars().map(|_| MASK).collect()
+        } else {
+            self.content.clone()
+        }
+    }
+
+    /// Byte index in the text to byte index in what is drawn.
+    fn index_in_shown(&self, index: usize) -> usize {
+        if self.secret {
+            self.content[..index].chars().count() * MASK.len_utf8()
+        } else {
+            index
+        }
+    }
+
+    /// Byte index in what is drawn to byte index in the text.
+    fn index_in_text(&self, index: usize) -> usize {
+        if self.secret {
+            self.content
+                .char_indices()
+                .nth(index / MASK.len_utf8())
+                .map_or(self.content.len(), |(at, _)| at)
+        } else {
+            index
+        }
     }
 
     /// Shown while the field is empty, and its accessible name.
@@ -241,14 +283,14 @@ impl TextInput {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected.is_empty() {
+        if !self.secret && !self.selected.is_empty() {
             let text = self.content[self.selected.clone()].to_owned();
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
 
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected.is_empty() {
+        if !self.secret && !self.selected.is_empty() {
             self.copy(&Copy, window, cx);
             self.replace_text_in_range(None, "", window, cx);
         }
@@ -270,7 +312,7 @@ impl TextInput {
         } else if position.y > bounds.bottom() {
             self.content.len()
         } else {
-            line.closest_index_for_x(position.x - bounds.left())
+            self.index_in_text(line.closest_index_for_x(position.x - bounds.left()))
         }
     }
 
@@ -447,13 +489,19 @@ impl EntityInputHandler for TextInput {
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         let line = self.last_layout.as_ref()?;
-        if line.text.as_ref() != self.content {
+        if line.text.as_ref() != self.shown() {
             return None;
         }
         let range = self.range_from_utf16(&range_utf16);
         Some(Bounds::from_corners(
-            point(bounds.left() + line.x_for_index(range.start), bounds.top()),
-            point(bounds.left() + line.x_for_index(range.end), bounds.bottom()),
+            point(
+                bounds.left() + line.x_for_index(self.index_in_shown(range.start)),
+                bounds.top(),
+            ),
+            point(
+                bounds.left() + line.x_for_index(self.index_in_shown(range.end)),
+                bounds.bottom(),
+            ),
         ))
     }
 
@@ -477,10 +525,10 @@ impl EntityInputHandler for TextInput {
     ) -> Option<usize> {
         let local = self.last_bounds?.localize(&position)?;
         let line = self.last_layout.as_ref()?;
-        if line.text.as_ref() != self.content {
+        if line.text.as_ref() != self.shown() {
             return None;
         }
-        Some(self.offset_to_utf16(line.closest_index_for_x(local.x)))
+        Some(self.offset_to_utf16(self.index_in_text(line.closest_index_for_x(local.x))))
     }
 }
 
@@ -535,7 +583,7 @@ impl Element for TextElement {
         let (text, color): (SharedString, _) = if input.content.is_empty() {
             (input.placeholder.clone(), rgb(palette.ink_soft).into())
         } else {
-            (input.content.clone().into(), style.color)
+            (input.shown().into(), style.color)
         };
         let run = TextRun {
             len: text.len(),
@@ -546,7 +594,11 @@ impl Element for TextElement {
             strikethrough: None,
         };
         // Underline whatever the input method is composing.
-        let runs = match input.marked.as_ref() {
+        let marked = input
+            .marked
+            .as_ref()
+            .map(|m| input.index_in_shown(m.start)..input.index_in_shown(m.end));
+        let runs = match marked.as_ref() {
             Some(marked) => [
                 TextRun {
                     len: marked.start,
@@ -576,7 +628,7 @@ impl Element for TextElement {
             .text_system()
             .shape_line(text, font_size, &runs, None);
 
-        let x = |index| bounds.left() + line.x_for_index(index);
+        let x = |index| bounds.left() + line.x_for_index(input.index_in_shown(index));
         let (selection, cursor) = if input.selected.is_empty() {
             let at = point(x(input.cursor()), bounds.top());
             let caret = Bounds::new(at, size(px(1.5), bounds.size.height));

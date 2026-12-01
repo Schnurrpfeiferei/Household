@@ -39,11 +39,17 @@ status-update-required = Actualización necesaria
 ## Errors reported by the core
 
 error-saved-session = No se pudo leer la sesión guardada.
-error-sign-in-refused = Se rechazó el inicio de sesión.
+error-sign-in-refused = Correo o contraseña incorrectos.
 error-sign-in-failed = No se pudo iniciar sesión. { $reason }
 error-load-channels = No se pudieron cargar los canales. { $reason }
 error-load-messages = No se pudieron cargar los mensajes. { $reason }
 error-session-expired = Tu sesión ha caducado. Vuelve a iniciar sesión.
+error-registration-closed = Este servidor solo acepta cuentas nuevas con una invitación.
+error-email-taken = Ese correo ya está registrado.
+error-invalid-email = Eso no es una dirección de correo.
+error-weak-password = La contraseña necesita entre 8 y 256 caracteres.
+error-password-refused = La contraseña actual es incorrecta.
+info-password-changed = Se cambió tu contraseña. Se cerró la sesión en los demás dispositivos.
 error-message-limit = Los mensajes tienen un máximo de { $max } caracteres.
 error-update-required = Esta app y el servidor usan versiones de protocolo distintas. Actualiza la app.
 error-unknown-channel = Ese canal no existe.
@@ -58,7 +64,14 @@ reason-unreadable = No se pudo leer la respuesta del servidor.
 
 ## Sign-in
 
-login-username = Nombre de usuario
+login-email = Correo electrónico
+login-password = Contraseña
+login-password-hint = Al menos 8 caracteres.
+login-register = Crear cuenta
+login-creating = Creando la cuenta…
+login-to-register = ¿Eres nuevo? Crea una cuenta
+login-to-sign-in = ¿Ya tienes cuenta? Inicia sesión
+login-first-account = La primera cuenta de un servidor pasa a ser su administradora.
 login-sign-in = Iniciar sesión
 login-signing-in = Iniciando sesión…
 
@@ -95,6 +108,11 @@ settings-more = Más
 settings-font-licences = Licencias de fuentes
 settings-hide-font-licences = Ocultar licencias de fuentes
 settings-sign-out = Cerrar sesión
+settings-password = Contraseña
+settings-current-password = Contraseña actual
+settings-new-password = Contraseña nueva
+settings-change-password = Cambiar contraseña
+settings-changing-password = Cambiando la contraseña…
 settings-fonts = Fuentes:
 licence-newsreader = Licencia de Newsreader
 licence-figtree = Licencia de Figtree
