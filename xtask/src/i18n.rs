@@ -30,13 +30,15 @@ const SOURCES: [&str; 8] = [
 ];
 
 /// Files that draw the UI, where any visible literal is a mistake.
-const UI_FILES: [&str; 12] = [
+const UI_FILES: [&str; 14] = [
     "apps/desktop/src/view.rs",
     "apps/desktop/src/gallery.rs",
     "apps/desktop/src/ui.rs",
     "apps/web/index.html",
     "apps/web/src/main.ts",
     "apps/web/src/shell.ts",
+    "apps/web/src/admin/index.ts",
+    "apps/web/src/admin/registration.ts",
     "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/HouseholdScreen.kt",
     "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/Gallery.kt",
     "apps/android/app/src/main/kotlin/com/schnurrpfeiferei/household/Components.kt",

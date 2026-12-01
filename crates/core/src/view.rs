@@ -1,6 +1,7 @@
 //! View models: plain data that crosses FFI and serialises for the web.
 
 use i18n::Language;
+use protocol::rest::RegistrationMode;
 use protocol::{ChannelId, UserId};
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +72,9 @@ pub enum Destination {
     Settings,
     /// Examples of the design system's components.
     Components,
+    /// Server-wide settings. Only the web app draws it, and the view model
+    /// names it only for the admin.
+    Admin,
 }
 
 /// Which colour theme to draw. `System` follows the device.
@@ -100,11 +104,29 @@ impl Appearance {
     }
 }
 
+/// What the admin page shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminView {
+    /// Who may register; `None` while the server has not said.
+    pub registration: Option<RegistrationMode>,
+    /// The settings are being fetched.
+    pub loading: bool,
+    /// A change is on its way to the server.
+    pub saving: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
     pub me: Option<UserRow>,
     pub destination: Destination,
+    /// The opened address names no screen this person may see. Shells with
+    /// addresses draw a "not found" page instead of everything else.
+    pub not_found: bool,
+    /// The path of the shown screen, for shells with addresses.
+    pub address: String,
+    /// Present only for the admin.
+    pub admin: Option<AdminView>,
     /// Saved on this device.
     pub appearance: Appearance,
     /// The language every text is in: the chosen one, or else the device's.

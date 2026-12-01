@@ -49,7 +49,8 @@ fn title(destination: Destination) -> &'static str {
         Destination::Kitchen => "area-kitchen",
         Destination::Money => "area-money",
         Destination::Home => "area-home",
-        Destination::Settings => "screen-settings",
+        // The admin page exists only on the web; nothing here navigates to it.
+        Destination::Settings | Destination::Admin => "screen-settings",
         Destination::Components => "screen-components",
     }
 }
@@ -672,7 +673,7 @@ impl HouseholdView {
             Destination::Kitchen => vec![self.empty("kitchen-empty-title", "kitchen-empty-note")],
             Destination::Money => vec![self.empty("money-empty-title", "money-empty-note")],
             Destination::Home => vec![self.empty("home-empty-title", "home-empty-note")],
-            Destination::Settings => self.settings(cx),
+            Destination::Settings | Destination::Admin => self.settings(cx),
             Destination::Components => self.gallery(cx),
         }
     }

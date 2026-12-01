@@ -13,14 +13,16 @@ use platform::{
 };
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, HistoryResponse, LoginRequest, LoginResponse,
-    RegisterRequest,
+    RegisterRequest, RegistrationMode, ServerSettings,
 };
 use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, ServerMsg, Uuid, ws};
 use serde::de::DeserializeOwned;
 
+use crate::admin::Admin;
+use crate::navigation::Navigation;
 use crate::notice::{Notice, Reason};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
-use crate::view::{Appearance, ConnectionState, Destination, ViewModel};
+use crate::view::{Appearance, ConnectionState, ViewModel};
 use crate::{Config, Deps, Event, Observer, backoff};
 
 const TOKEN_KEY: &str = "session_token";
@@ -52,6 +54,14 @@ pub(crate) enum Msg {
     },
     /// The answer to a sign-out request, which nobody waits for.
     SignedOut,
+    SettingsLoaded {
+        session: u64,
+        result: Result<ServerSettings, Failure>,
+    },
+    SettingsSaved {
+        session: u64,
+        result: Result<ServerSettings, Failure>,
+    },
     Connected {
         generation: u64,
         result: PlatformResult<SocketConnection>,
@@ -91,7 +101,8 @@ pub(crate) struct Actor {
     last_email: String,
     preferred_channel: Option<ChannelId>,
     draft_revision: u64,
-    destination: Destination,
+    navigation: Navigation,
+    admin: Admin,
     appearance: Appearance,
     /// Most preferred first, as the shell reported them.
     device_languages: Vec<String>,
@@ -133,7 +144,8 @@ impl Actor {
             last_email: String::new(),
             preferred_channel: None,
             draft_revision: 0,
-            destination: Destination::default(),
+            navigation: Navigation::default(),
+            admin: Admin::default(),
             appearance: Appearance::default(),
             device_languages: Vec::new(),
             chosen_language: None,
@@ -186,6 +198,12 @@ impl Actor {
                     self.connection_lost();
                 }
             },
+            Msg::SettingsLoaded { session, result } if session == self.session => {
+                self.settings_loaded(result).await;
+            }
+            Msg::SettingsSaved { session, result } if session == self.session => {
+                self.settings_saved(result).await;
+            }
             Msg::Channels { session, result } if session == self.session => {
                 self.channels_loaded(result).await;
             }
@@ -213,7 +231,7 @@ impl Actor {
         let texts = Texts::new(language);
         let mut vm = ViewModel {
             connection: self.status.clone(),
-            destination: self.destination,
+            admin: self.admin.view(),
             appearance: self.appearance,
             language,
             chosen_language: self.chosen_language,
@@ -226,6 +244,8 @@ impl Actor {
             ..ViewModel::default()
         };
         self.chat.render(self.config.page_size, &mut vm);
+        self.navigation
+            .render(self.token.is_some(), self.admin.is_admin, &mut vm);
         if vm == self.published {
             return;
         }
@@ -296,10 +316,66 @@ impl Actor {
                 self.error = None;
                 self.info = None;
             }
-            Event::Navigate { to } => self.destination = to,
+            Event::Navigate { to } => self.navigate(|navigation| navigation.go(to)),
+            Event::OpenAddress { path } => self.navigate(|navigation| navigation.open(&path)),
+            Event::SetRegistration { registration } => self.set_registration(registration),
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device_languages = languages,
             Event::ChooseLanguage { language } => self.choose_language(language).await,
+        }
+    }
+
+    /// Changes the screen. Arriving at the admin page fetches its settings
+    /// anew, because they may have been changed elsewhere.
+    fn navigate(&mut self, change: impl FnOnce(&mut Navigation)) {
+        let was_admin = self.navigation.wants_admin();
+        change(&mut self.navigation);
+        if !was_admin && self.navigation.wants_admin() {
+            self.admin.forget_settings();
+            self.ensure_data();
+        }
+    }
+
+    fn set_registration(&mut self, registration: RegistrationMode) {
+        let unchanged = self
+            .admin
+            .settings
+            .as_ref()
+            .is_none_or(|settings| settings.registration == registration);
+        if self.admin.is_admin != Some(true) || self.admin.saving || unchanged {
+            return;
+        }
+        self.error = None;
+        self.admin.saving = true;
+        let session = self.session;
+        let body = serde_json::to_string(&ServerSettings { registration });
+        let request = self.put(rest::SETTINGS_PATH, body);
+        self.call(request, move |result| Msg::SettingsSaved {
+            session,
+            result,
+        });
+    }
+
+    async fn settings_loaded(&mut self, result: Result<ServerSettings, Failure>) {
+        self.admin.loading = false;
+        match result {
+            Ok(settings) => self.admin.settings = Some(settings),
+            // The next tick or visit tries again.
+            Err(failure) => self.rest_failed(Notice::LoadSettings, failure).await,
+        }
+    }
+
+    async fn settings_saved(&mut self, result: Result<ServerSettings, Failure>) {
+        self.admin.saving = false;
+        match result {
+            Ok(settings) => self.admin.settings = Some(settings),
+            Err(failure) => {
+                // The change may have arrived even though the reply did not,
+                // so ask what the setting is now.
+                self.admin.settings = None;
+                self.rest_failed(Notice::SaveSettings, failure).await;
+                self.ensure_data();
+            }
         }
     }
 
@@ -444,6 +520,7 @@ impl Actor {
                     tracing::warn!(error = %e, "could not save the email");
                 }
                 self.chat.me = Some(response.user);
+                self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
             }
             Err(failure) => {
@@ -475,6 +552,9 @@ impl Actor {
 
     async fn sign_out(&mut self, error: Option<Notice>) {
         self.session += 1;
+        let admin_unanswered = self.navigation.wants_admin() && self.admin.is_admin.is_none();
+        self.navigation.reset(admin_unanswered);
+        self.admin = Admin::default();
         self.drop_connection();
         self.token = None;
         // Keep counting epochs so no old history reply can ever match.
@@ -487,7 +567,6 @@ impl Actor {
         self.info = None;
         self.changing_password = false;
         self.draft_revision += 1;
-        self.destination = Destination::default();
         self.status = ConnectionState::LoggedOut;
         self.error = error;
         if let Err(e) = self.deps.keychain.remove(TOKEN_KEY).await {
@@ -603,6 +682,13 @@ impl Actor {
         }));
     }
 
+    fn put(&self, path: &str, body: serde_json::Result<String>) -> Result<HttpRequest, Failure> {
+        self.post(path, body, true).map(|request| HttpRequest {
+            method: Method::Put,
+            ..request
+        })
+    }
+
     fn get(&self, path: &str) -> Result<HttpRequest, Failure> {
         Ok(HttpRequest {
             method: Method::Get,
@@ -628,6 +714,15 @@ impl Actor {
         {
             self.chat.log(channel).history = History::Loading;
             self.fetch_history(channel, None);
+        }
+        if self.navigation.wants_admin() && self.admin.wants_settings() {
+            self.admin.loading = true;
+            let session = self.session;
+            let request = self.get(rest::SETTINGS_PATH);
+            self.call(request, move |result| Msg::SettingsLoaded {
+                session,
+                result,
+            });
         }
     }
 
@@ -862,7 +957,13 @@ impl Actor {
             Err(e) => return tracing::warn!(error = %e, "ignoring an unknown frame"),
         };
         match msg {
-            ServerMsg::Ready { user, seq, resumed } => {
+            ServerMsg::Ready {
+                user,
+                seq,
+                resumed,
+                is_admin,
+            } => {
+                self.admin.is_admin = Some(is_admin);
                 self.ready = true;
                 self.attempt = 0;
                 self.status = ConnectionState::Online;

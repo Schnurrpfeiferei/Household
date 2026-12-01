@@ -43,6 +43,8 @@ error-sign-in-refused = E-mail o password errata.
 error-sign-in-failed = Accesso non riuscito. { $reason }
 error-load-channels = Impossibile caricare i canali. { $reason }
 error-load-messages = Impossibile caricare i messaggi. { $reason }
+error-load-settings = Impossibile caricare le impostazioni del server. { $reason }
+error-save-settings = Impossibile salvare le impostazioni del server. { $reason }
 error-session-expired = La sessione è scaduta. Accedi di nuovo.
 error-registration-closed = Questo server accetta nuovi account solo su invito.
 error-email-taken = Questa e-mail è già registrata.
@@ -84,6 +86,7 @@ area-money = Soldi
 area-home = Casa
 screen-settings = Impostazioni
 screen-components = Componenti di design
+screen-admin = Amministrazione
 action-back-to-settings = Torna alle impostazioni
 
 today-empty-title = Ancora niente per oggi
@@ -94,6 +97,22 @@ money-empty-title = Ancora nessuna questione di soldi
 money-empty-note = Spese, budget e bollette non ci sono ancora.
 home-empty-title = Ancora niente in casa
 home-empty-note = Attività, calendario e note non ci sono ancora.
+
+admin-registration = Registrazione
+admin-registration-note = Chi può creare un account su questo server.
+admin-registration-open = Aperta
+admin-registration-open-note = Chiunque raggiunga questo server può creare un account.
+admin-registration-invite = Solo su invito
+admin-registration-invite-note = I nuovi account richiedono un link d’invito. Gli inviti non esistono ancora, quindi nessun nuovo utente può registrarsi.
+admin-registration-now-open = Impostazione attuale: aperta.
+admin-registration-now-invite = Impostazione attuale: solo su invito.
+admin-registration-loading = Caricamento dell’impostazione attuale…
+admin-registration-saving = Salvataggio…
+admin-registration-unknown = L’impostazione attuale non è nota.
+
+not-found-title = Pagina non trovata
+not-found-note = A questo indirizzo non c’è nulla.
+not-found-home = Vai alla pagina iniziale
 
 ## Settings
 

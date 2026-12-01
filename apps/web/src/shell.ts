@@ -14,6 +14,7 @@ const titles: Record<Destination, string> = {
   home: "area-home",
   settings: "screen-settings",
   components: "screen-components",
+  admin: "screen-admin",
 };
 
 // The first day of the example week strip.

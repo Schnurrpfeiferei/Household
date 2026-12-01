@@ -243,6 +243,9 @@ impl From<core::Destination> for Destination {
             core::Destination::Home => Self::Home,
             core::Destination::Settings => Self::Settings,
             core::Destination::Components => Self::Components,
+            // The admin page exists only on the web. The mobile apps never
+            // navigate to it, so they have no name for it.
+            core::Destination::Admin => Self::Settings,
         }
     }
 }
@@ -309,6 +312,10 @@ impl From<core::ViewModel> for HouseholdSnapshot {
         let core::ViewModel {
             connection,
             destination,
+            // Addresses and the admin page exist only on the web.
+            not_found: _,
+            address: _,
+            admin: _,
             appearance,
             language,
             chosen_language,

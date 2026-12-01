@@ -40,15 +40,27 @@ export type Destination =
   | "money"
   | "home"
   | "settings"
-  | "components";
+  | "components"
+  | "admin";
 
 export type Appearance = "system" | "light" | "dark";
 
 export type Language = "en" | "de" | "es" | "fr" | "it";
 
+export type RegistrationMode = "open" | "invite";
+
+export interface AdminView {
+  registration: RegistrationMode | null;
+  loading: boolean;
+  saving: boolean;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
+  not_found: boolean;
+  address: string;
+  admin: AdminView | null;
   appearance: Appearance;
   language: Language;
   chosen_language: Language | null;
@@ -85,6 +97,8 @@ export type Event =
   | { type: "background" }
   | { type: "dismiss_error" }
   | { type: "navigate"; to: Destination }
+  | { type: "open_address"; path: string }
+  | { type: "set_registration"; registration: RegistrationMode }
   | { type: "set_appearance"; appearance: Appearance }
   | { type: "set_device_languages"; languages: string[] }
   | { type: "choose_language"; language: Language | null };

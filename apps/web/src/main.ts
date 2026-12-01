@@ -1,6 +1,7 @@
 // The web shell: forwards input to the core and draws its view model. All
 // logic lives in the core, compiled to wasm.
 
+import { drawAdmin, setUpAdmin } from "./admin";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
 import { drawShell, setUpShell, text } from "./shell";
 import type { Event, ViewModel } from "./types";
@@ -12,6 +13,8 @@ function element<T extends HTMLElement>(selector: string): T {
 }
 
 const ui = {
+  notFound: element("#not-found"),
+  notFoundHeading: element("#not-found-heading"),
   login: element("#login"),
   loginForm: element<HTMLFormElement>("#login-form"),
   email: element<HTMLInputElement>("#email"),
@@ -42,14 +45,17 @@ async function main() {
   // Whether the sign-in form creates an account. Only the form's own state.
   let registering = false;
   let wasChangingPassword = false;
+  let shown: HTMLElement | undefined;
   function render(vm: ViewModel) {
     const previous = current;
     current = vm;
     const kind = vm.connection.kind;
     const signedIn = kind !== "logged_out" && kind !== "signing_in";
-    const screenChanged = ui.shell.hidden === signedIn || (ui.login.hidden && !signedIn);
-    ui.shell.hidden = !signedIn;
-    ui.login.hidden = signedIn;
+    // The same page for everyone, signed in or not.
+    const screen = vm.not_found ? ui.notFound : signedIn ? ui.shell : ui.login;
+    const screenChanged = screen !== shown;
+    shown = screen;
+    for (const each of [ui.notFound, ui.shell, ui.login]) each.hidden = each !== screen;
 
     if (!ui.email.value) ui.email.value = vm.last_email;
     ui.loginButton.disabled = kind === "signing_in";
@@ -68,6 +74,7 @@ async function main() {
 
     // Draws the page's texts first if the language changed.
     drawShell(vm, previous);
+    drawAdmin(vm);
     const busy = kind === "signing_in";
     const action = registering ? "login-register" : "login-sign-in";
     ui.loginButton.textContent = text(busy ? (registering ? "login-creating" : "login-signing-in") : action);
@@ -79,10 +86,25 @@ async function main() {
     if (wasChangingPassword && !vm.changing_password && vm.info) ui.passwordForm.reset();
     wasChangingPassword = vm.changing_password;
 
-    if (screenChanged) (signedIn ? ui.heading : ui.email).focus();
+    if (screenChanged) {
+      const targets = new Map([
+        [ui.notFound, ui.notFoundHeading],
+        [ui.shell, ui.heading],
+        [ui.login, ui.email],
+      ]);
+      targets.get(screen)?.focus();
+    }
+
+    // The address follows the screen, but not the other way round: a page
+    // that was not found keeps the address that was opened.
+    const moved = previous && (previous.not_found || previous.address !== vm.address);
+    if (moved && !vm.not_found && window.location.pathname !== vm.address) {
+      window.history.pushState(null, "", vm.address);
+    }
   }
 
   setUpShell(send);
+  setUpAdmin(send);
   // Before the first snapshot, so that it is already in the right language.
   const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
   deviceLanguages();
@@ -123,7 +145,12 @@ async function main() {
     if (event.persisted) send({ type: "foreground" });
   });
 
+  const openAddress = () => send({ type: "open_address", path: window.location.pathname });
+  window.addEventListener("popstate", openAddress);
+
   send({ type: "init" });
+  // After `init`, which says whether somebody is signed in.
+  openAddress();
 }
 
 main().catch((error: unknown) => {

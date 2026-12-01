@@ -384,14 +384,34 @@ li:last-child > .check {
   outline-color: var(--on-inverse);
 }
 
-/* ---------- sign in ---------- */
-#login {
+/* Choices that need a sentence of explanation. */
+.segments.choices button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s3) var(--s4);
+  font-size: 0.9375rem;
+  /* Several lines would stretch a pill out of shape. */
+  border-radius: calc(var(--radius-large) - var(--s1));
+}
+.choices small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.segments button[aria-disabled="true"] {
+  cursor: progress;
+}
+
+/* ---------- sign in and not found ---------- */
+#login,
+#not-found {
   display: grid;
   place-items: center;
   height: 100%;
   padding: var(--size-gutter);
 }
-#login-form {
+#login-form,
+#not-found > .card {
   width: 100%;
   max-width: 22rem;
 }
@@ -515,7 +535,8 @@ section > * {
 
 body[data-layout="phone"] #sidebar,
 body:not([data-layout="phone"]) #tabbar,
-body:not([data-layout="phone"]) #open-settings {
+body:not([data-layout="phone"]) #open-settings,
+body:not([data-layout="phone"]) #open-admin {
   display: none;
 }
 

@@ -42,6 +42,10 @@ pub enum ServerMsg {
         /// `true`: every event after `resume_from` follows. `false`: the
         /// client must discard cached history and fetch it again over REST.
         resumed: bool,
+        /// Whether this account is the server's admin. Shells may use it to
+        /// show admin pages, never to grant anything.
+        #[serde(default)]
+        is_admin: bool,
     },
     MessageCreated {
         seq: u64,

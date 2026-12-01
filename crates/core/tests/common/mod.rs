@@ -11,10 +11,12 @@ use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use platform::memory::MemoryStore;
 use platform::{
-    BoxFuture, Clock, Http, HttpRequest, HttpResponse, PlatformError, Result, Socket,
+    BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Socket,
     SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
 };
-use protocol::rest::{ChannelsResponse, HistoryResponse, LoginResponse};
+use protocol::rest::{
+    ChannelsResponse, HistoryResponse, LoginResponse, RegistrationMode, ServerSettings,
+};
 use protocol::{
     Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
 };
@@ -87,7 +89,6 @@ impl Clock for FakeClock {
 }
 
 /// Answers REST calls from a small in-memory model.
-#[derive(Default)]
 pub struct FakeHttp {
     pub requests: Mutex<Vec<HttpRequest>>,
     /// Messages served by the history endpoint.
@@ -96,6 +97,22 @@ pub struct FakeHttp {
     pub force_status: Mutex<Option<u16>>,
     /// The body that goes with `force_status`.
     pub force_body: Mutex<String>,
+    /// The server settings, as the admin endpoint holds them.
+    pub settings: Mutex<ServerSettings>,
+}
+
+impl Default for FakeHttp {
+    fn default() -> Self {
+        Self {
+            requests: Mutex::default(),
+            history: Mutex::default(),
+            force_status: Mutex::default(),
+            force_body: Mutex::default(),
+            settings: Mutex::new(ServerSettings {
+                registration: RegistrationMode::Invite,
+            }),
+        }
+    }
 }
 
 impl FakeHttp {
@@ -115,6 +132,13 @@ impl FakeHttp {
             })
         } else if path == "/api/password" || path == "/api/logout" {
             Ok(String::new())
+        } else if path == "/api/admin/settings" {
+            let mut settings = self.settings.lock().unwrap();
+            if request.method == Method::Put {
+                let body = request.json_body.as_deref().unwrap();
+                *settings = serde_json::from_str(body).unwrap();
+            }
+            serde_json::to_string(&*settings)
         } else if path == "/api/channels" {
             serde_json::to_string(&ChannelsResponse {
                 channels: vec![
@@ -359,6 +383,7 @@ impl Harness {
                 user: me(),
                 seq,
                 resumed: false,
+                is_admin: true,
             },
         );
         server

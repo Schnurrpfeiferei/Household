@@ -47,6 +47,8 @@ error-sign-in-refused = Wrong email or password.
 error-sign-in-failed = Sign-in failed. { $reason }
 error-load-channels = Could not load channels. { $reason }
 error-load-messages = Could not load messages. { $reason }
+error-load-settings = Could not load the server settings. { $reason }
+error-save-settings = Could not save the server settings. { $reason }
 error-session-expired = Your session has expired. Sign in again.
 error-registration-closed = This server only accepts new accounts through an invite.
 error-email-taken = That email is already registered.
@@ -88,6 +90,7 @@ area-money = Money
 area-home = Home
 screen-settings = Settings
 screen-components = Design components
+screen-admin = Admin
 action-back-to-settings = Back to settings
 
 today-empty-title = Nothing for today yet
@@ -98,6 +101,26 @@ money-empty-title = No money matters yet
 money-empty-note = Expenses, budgets and bills are not built yet.
 home-empty-title = Nothing at home yet
 home-empty-note = Tasks, the calendar and notes are not built yet.
+
+## Admin: only on the web
+
+admin-registration = Registration
+admin-registration-note = Who may create an account on this server.
+admin-registration-open = Open
+admin-registration-open-note = Anyone who can reach this server can create an account.
+admin-registration-invite = Invite only
+admin-registration-invite-note = New accounts need an invite link. Invites are not built yet, so nobody new can register.
+admin-registration-now-open = Current setting: open.
+admin-registration-now-invite = Current setting: invite only.
+admin-registration-loading = Loading the current setting…
+admin-registration-saving = Saving…
+admin-registration-unknown = The current setting is not known.
+
+## An address that names no page
+
+not-found-title = Page not found
+not-found-note = There is nothing at this address.
+not-found-home = Go to the start page
 
 ## Settings
 

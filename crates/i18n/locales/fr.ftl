@@ -43,6 +43,8 @@ error-sign-in-refused = E-mail ou mot de passe incorrect.
 error-sign-in-failed = Échec de la connexion. { $reason }
 error-load-channels = Impossible de charger les canaux. { $reason }
 error-load-messages = Impossible de charger les messages. { $reason }
+error-load-settings = Impossible de charger les réglages du serveur. { $reason }
+error-save-settings = Impossible d’enregistrer les réglages du serveur. { $reason }
 error-session-expired = Ta session a expiré. Reconnecte-toi.
 error-registration-closed = Ce serveur n’accepte de nouveaux comptes que sur invitation.
 error-email-taken = Cet e-mail est déjà enregistré.
@@ -84,6 +86,7 @@ area-money = Argent
 area-home = Maison
 screen-settings = Réglages
 screen-components = Composants de design
+screen-admin = Administration
 action-back-to-settings = Retour aux réglages
 
 today-empty-title = Rien pour aujourd’hui
@@ -94,6 +97,22 @@ money-empty-title = Pas encore de questions d’argent
 money-empty-note = Les dépenses, les budgets et les factures ne sont pas encore là.
 home-empty-title = Rien à la maison pour l’instant
 home-empty-note = Les tâches, le calendrier et les notes ne sont pas encore là.
+
+admin-registration = Inscription
+admin-registration-note = Qui peut créer un compte sur ce serveur.
+admin-registration-open = Ouverte
+admin-registration-open-note = Toute personne qui peut joindre ce serveur peut créer un compte.
+admin-registration-invite = Sur invitation
+admin-registration-invite-note = Tout nouveau compte exige un lien d’invitation. Les invitations n’existent pas encore : personne de nouveau ne peut s’inscrire.
+admin-registration-now-open = Réglage actuel : ouverte.
+admin-registration-now-invite = Réglage actuel : sur invitation.
+admin-registration-loading = Chargement du réglage actuel…
+admin-registration-saving = Enregistrement…
+admin-registration-unknown = Le réglage actuel n’est pas connu.
+
+not-found-title = Page introuvable
+not-found-note = Il n’y a rien à cette adresse.
+not-found-home = Aller à la page d’accueil
 
 ## Settings
 
