@@ -13,6 +13,7 @@ use platform::{
     Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
     UnboundedReceiver, UnboundedSender,
 };
+use protocol::contact::{Contact, ContactFields, ContactsResponse};
 use protocol::household::InvitePreview;
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
@@ -25,6 +26,7 @@ use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, Ser
 use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
+use crate::contacts::Contacts;
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
@@ -37,6 +39,7 @@ use crate::view::{
 };
 use crate::{Config, Deps, Event, Observer, backoff};
 
+mod contacts;
 mod households;
 mod tasks;
 
@@ -148,6 +151,14 @@ pub(crate) enum Msg {
         session: u64,
         result: Result<Task, Failure>,
     },
+    ContactSent {
+        session: u64,
+        result: Result<Contact, Failure>,
+    },
+    ContactsFetched {
+        session: u64,
+        result: Result<ContactsResponse, Failure>,
+    },
     TasksFetched {
         session: u64,
         result: Result<TasksResponse, Failure>,
@@ -176,6 +187,8 @@ pub(crate) struct Actor {
 
     chat: Chat,
     tasks: Tasks,
+    contacts: Contacts,
+    contact_query: String,
     token: Option<String>,
     status: ConnectionState,
     error: Option<Notice>,
@@ -228,6 +241,8 @@ impl Actor {
             observers: Vec::new(),
             chat: Chat::default(),
             tasks: Tasks::default(),
+            contacts: Contacts::default(),
+            contact_query: String::new(),
             token: None,
             status: ConnectionState::LoggedOut,
             error: None,
@@ -346,6 +361,12 @@ impl Actor {
             Msg::TaskSent { session, result } if session == self.session => {
                 self.task_sent(result).await;
             }
+            Msg::ContactSent { session, result } if session == self.session => {
+                self.contact_sent(result).await;
+            }
+            Msg::ContactsFetched { session, result } if session == self.session => {
+                self.contacts_fetched(result).await;
+            }
             Msg::TasksFetched { session, result } if session == self.session => {
                 self.tasks_fetched(result).await;
             }
@@ -408,6 +429,8 @@ impl Actor {
             ..ViewModel::default()
         };
         vm.tasks = self.token.is_some().then(|| self.tasks_view(&texts));
+        vm.contacts = self.token.is_some().then(|| self.contacts_view(&texts));
+        vm.contact_query = self.contact_query.clone();
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
@@ -480,6 +503,7 @@ impl Actor {
                     self.connect(Duration::ZERO);
                 }
                 self.sync_tasks();
+                self.sync_contacts();
             }
             Event::Background => {
                 self.background = true;
@@ -536,6 +560,41 @@ impl Actor {
                 self.add_task(entered).await;
             }
             Event::SetTaskDone { id, done } => self.set_task_done(&id, done).await,
+            Event::AddContact {
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => {
+                let fields = ContactFields {
+                    name,
+                    role,
+                    phone,
+                    email,
+                    note,
+                };
+                self.add_contact(fields).await;
+            }
+            Event::EditContact {
+                id,
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => {
+                let fields = ContactFields {
+                    name,
+                    role,
+                    phone,
+                    email,
+                    note,
+                };
+                self.edit_contact(&id, fields).await;
+            }
+            Event::DeleteContact { id } => self.delete_contact(&id).await,
+            Event::SetContactSearch { query } => self.contact_query = query,
             Event::SetAppearance { appearance } => self.set_appearance(appearance).await,
             Event::SetDeviceLanguages { languages } => self.device.languages = languages,
             Event::SetDeviceRegion {
@@ -796,6 +855,7 @@ impl Actor {
         }
         self.restore_households().await;
         self.load_tasks().await;
+        self.load_contacts().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
@@ -1187,6 +1247,7 @@ impl Actor {
         }
         self.forget_households().await;
         self.forget_tasks().await;
+        self.forget_contacts().await;
         self.sign_out(None).await;
     }
 
@@ -1234,6 +1295,7 @@ impl Actor {
                 // Whatever link was open has done its part.
                 self.navigation.joining = None;
                 self.tasks_for(response.user.id);
+                self.contacts_for(response.user.id);
                 self.chat.me = Some(response.user);
                 self.admin.is_admin = Some(response.is_admin);
                 self.start_session(response.token);
@@ -1306,6 +1368,9 @@ impl Actor {
         self.tasks.sending = false;
         self.tasks.fetching = false;
         self.tasks.unreachable = false;
+        self.contacts.sending = false;
+        self.contacts.fetching = false;
+        self.contacts.unreachable = false;
         // Keep counting epochs so no old history reply can ever match.
         let epoch = self.chat.epoch + 1;
         self.chat = Chat {
@@ -1732,6 +1797,7 @@ impl Actor {
 
     fn tick(&mut self) {
         self.sync_tasks();
+        self.sync_contacts();
         if !self.may_connect() || self.background {
             return;
         }
@@ -1776,6 +1842,8 @@ impl Actor {
                 self.error = None;
                 self.tasks_for(user.id);
                 self.tasks.fetch_due = true;
+                self.contacts_for(user.id);
+                self.contacts.fetch_due = true;
                 self.chat.ready(user, seq, resumed);
                 // It may have changed on another device.
                 self.profile.stale = true;
@@ -1792,8 +1860,10 @@ impl Actor {
                 }
                 self.ensure_data();
                 self.sync_tasks();
+                self.sync_contacts();
             }
             ServerMsg::TaskChanged { task } => self.task_changed(task).await,
+            ServerMsg::ContactChanged { contact } => self.contact_changed(contact).await,
             ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
             ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
             ServerMsg::Error { code, nonce } => self.server_error(code, nonce).await,

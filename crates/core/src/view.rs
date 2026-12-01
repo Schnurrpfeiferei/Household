@@ -361,6 +361,46 @@ pub struct TasksView {
     pub sync: SyncView,
 }
 
+/// One contact, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactRow {
+    /// What to send in [`EditContact`](crate::Event::EditContact) and
+    /// [`DeleteContact`](crate::Event::DeleteContact). Opaque, and stable while
+    /// the row exists.
+    pub id: String,
+    pub name: String,
+    pub role: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub note: Option<String>,
+    /// A `tel:` address for the system to open; only with a phone number.
+    pub call_link: Option<String>,
+    /// A `mailto:` address for the system to open; only with an email address.
+    pub email_link: Option<String>,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+    /// The names of the call, write, edit and delete controls, which say whom
+    /// they are for.
+    pub call_label: String,
+    pub email_label: String,
+    pub edit_label: String,
+    pub delete_label: String,
+}
+
+/// What the contact screen shows. Present while somebody is signed in, and
+/// also without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactsView {
+    /// The current space's contacts that match the search, by name.
+    pub rows: Vec<ContactRow>,
+    /// How many contacts the current space has, whatever the search.
+    pub total: u32,
+    /// Counts the adds and edits the core accepted, so that a form can tell
+    /// that what was typed was saved and can be emptied, and not refused.
+    pub saved: u32,
+    pub sync: SyncView,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub connection: ConnectionState,
@@ -380,6 +420,10 @@ pub struct ViewModel {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in.
+    pub contacts: Option<ContactsView>,
+    /// The search the contact list is filtered by.
+    pub contact_query: String,
     /// A household invite waiting for an answer. While present it is shown
     /// instead of the app, with the sign-in form when nobody is signed in.
     pub join: Option<JoinView>,

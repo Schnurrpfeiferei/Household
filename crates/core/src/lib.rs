@@ -8,6 +8,7 @@
 mod actor;
 mod admin;
 mod backoff;
+mod contacts;
 mod event;
 mod households;
 mod invite;
@@ -35,10 +36,11 @@ pub use protocol::rest::RegistrationMode;
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
     AdminView, Appearance, AssigneeChoice, AvatarView, ChannelRow, ChoiceRow, ConfirmView,
-    ConnectionState, DeliveryStatus, Destination, HouseholdView, InviteRow, InviteStep, InviteView,
-    InvitesView, JoinStep, JoinView, MemberRow, MessageRow, OnboardingStep, OnboardingView,
-    ProfileErrors, ProfileView, RegionSetting, RegionView, SettingView, SpaceChoice, SpacesView,
-    SyncView, TaskRow, TasksView, UserRow, ValidityChoice, ViewModel,
+    ConnectionState, ContactRow, ContactsView, DeliveryStatus, Destination, HouseholdView,
+    InviteRow, InviteStep, InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow,
+    OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView,
+    SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow, ValidityChoice,
+    ViewModel,
 };
 
 use actor::{Actor, Msg};

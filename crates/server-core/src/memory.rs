@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
@@ -9,8 +10,8 @@ use protocol::task::{CreateTask, Task, TaskSpace, TasksResponse};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
-    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result, Store,
-    StoreError, TaskChange,
+    Account, ContactChange, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result,
+    Store, StoreError, TaskChange,
 };
 
 /// Keeps everything in memory: for development and tests. Data is lost when
@@ -42,6 +43,15 @@ struct State {
     task_keys: HashMap<(UserId, Uuid), usize>,
     /// Highest task version assigned.
     task_head: u64,
+    /// Every contact, in the order they were created; the id is the index plus 1.
+    contacts: Vec<StoredContact>,
+    contact_keys: HashMap<(UserId, Uuid), usize>,
+    contact_head: u64,
+}
+
+struct StoredContact {
+    owner: UserId,
+    contact: Contact,
 }
 
 struct StoredTask {
@@ -140,6 +150,43 @@ impl State {
                 .get(&id)
                 .map(|h| h.members.iter().map(|(m, _)| *m).collect())
                 .unwrap_or_default(),
+        }
+    }
+
+    fn can_see_contact(&self, user: UserId, index: usize) -> bool {
+        let stored = &self.contacts[index];
+        match stored.contact.space {
+            TaskSpace::Personal => stored.owner == user,
+            TaskSpace::Household(id) => self.membership(user, id).is_ok(),
+        }
+    }
+
+    fn contact_audience(&self, index: usize) -> Vec<UserId> {
+        let stored = &self.contacts[index];
+        match stored.contact.space {
+            TaskSpace::Personal => vec![stored.owner],
+            TaskSpace::Household(id) => self
+                .households
+                .get(&id)
+                .map(|h| h.members.iter().map(|(m, _)| *m).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The index of a contact `user` can see.
+    fn visible_contact(&self, user: UserId, id: u64) -> Result<usize> {
+        usize::try_from(id)
+            .ok()
+            .and_then(|id| id.checked_sub(1))
+            .filter(|&i| self.contacts.get(i).is_some() && self.can_see_contact(user, i))
+            .ok_or(StoreError::NoSuchContact)
+    }
+
+    fn contact_change(&self, index: usize, changed: bool) -> ContactChange {
+        ContactChange {
+            contact: self.contacts[index].contact.clone(),
+            audience: self.contact_audience(index),
+            changed,
         }
     }
 
@@ -728,6 +775,82 @@ impl Store for MemoryStore {
         Ok(TasksResponse {
             tasks,
             head: state.task_head,
+        })
+    }
+
+    async fn create_contact(&self, user: UserId, new: &CreateContact) -> Result<ContactChange> {
+        let mut state = self.lock();
+        if let Some(&index) = state.contact_keys.get(&(user, new.key)) {
+            return Ok(state.contact_change(index, false));
+        }
+        if let TaskSpace::Household(id) = new.space {
+            state.membership(user, id)?;
+        }
+        state.contact_head += 1;
+        let index = state.contacts.len();
+        let contact = Contact {
+            id: index as u64 + 1,
+            space: new.space,
+            fields: new.fields.clone(),
+            deleted: false,
+            version: state.contact_head,
+        };
+        state.contacts.push(StoredContact {
+            owner: user,
+            contact,
+        });
+        state.contact_keys.insert((user, new.key), index);
+        Ok(state.contact_change(index, true))
+    }
+
+    async fn update_contact(
+        &self,
+        user: UserId,
+        contact: u64,
+        fields: &ContactFields,
+    ) -> Result<ContactChange> {
+        let mut state = self.lock();
+        let index = state.visible_contact(user, contact)?;
+        if state.contacts[index].contact.deleted {
+            return Err(StoreError::NoSuchContact);
+        }
+        let changed = state.contacts[index].contact.fields != *fields;
+        if changed {
+            state.contact_head += 1;
+            let version = state.contact_head;
+            let stored = &mut state.contacts[index].contact;
+            stored.fields = fields.clone();
+            stored.version = version;
+        }
+        Ok(state.contact_change(index, changed))
+    }
+
+    async fn delete_contact(&self, user: UserId, contact: u64) -> Result<ContactChange> {
+        let mut state = self.lock();
+        let index = state.visible_contact(user, contact)?;
+        let changed = !state.contacts[index].contact.deleted;
+        if changed {
+            state.contact_head += 1;
+            let version = state.contact_head;
+            let stored = &mut state.contacts[index].contact;
+            stored.fields = ContactFields::default();
+            stored.deleted = true;
+            stored.version = version;
+        }
+        Ok(state.contact_change(index, changed))
+    }
+
+    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
+        let state = self.lock();
+        let mut contacts: Vec<Contact> = (0..state.contacts.len())
+            .filter(|&i| state.can_see_contact(user, i))
+            .map(|i| state.contacts[i].contact.clone())
+            .filter(|c| c.version > since)
+            .collect();
+        contacts.sort_by_key(|c| c.version);
+        Ok(ContactsResponse {
+            contacts,
+            head: state.contact_head,
         })
     }
 

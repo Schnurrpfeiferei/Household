@@ -4,6 +4,7 @@
 //! compile on both sides. The crate depends only on `serde` and `uuid` and
 //! compiles to every target, including wasm.
 
+pub mod contact;
 pub mod error;
 pub mod household;
 pub mod profile;

@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
 use protocol::household::{Household, HouseholdDetails};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
@@ -34,6 +35,9 @@ pub enum StoreError {
     /// Also for a task the caller may not see.
     #[error("not found")]
     NoSuchTask,
+    /// Also for a contact the caller may not see.
+    #[error("not found")]
+    NoSuchContact,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -111,6 +115,16 @@ pub struct TaskChange {
     pub audience: Vec<UserId>,
     /// `false` when the request changed nothing: a create key used again, or
     /// a task already in the state asked for. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// A contact as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactChange {
+    pub contact: Contact,
+    /// Everyone who can see the contact now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing. Nothing is announced then.
     pub changed: bool,
 }
 
@@ -278,6 +292,32 @@ pub trait Store: Send + Sync + 'static {
     /// The tasks `user` can see with a version above `since`, lowest version
     /// first, and the highest version assigned.
     async fn tasks_since(&self, user: UserId, since: u64) -> Result<TasksResponse>;
+
+    /// Creates the contact, with the next version, for `user`. The same `key`
+    /// from the same user again changes nothing and returns the contact it made
+    /// first, as it is now. A household contact needs `user` to be a member
+    /// ([`StoreError::NoSuchHousehold`]).
+    async fn create_contact(&self, user: UserId, new: &CreateContact) -> Result<ContactChange>;
+
+    /// Replaces the fields of a contact. Whoever can see it may; the last
+    /// change to arrive wins. Writing what is already there changes nothing.
+    /// [`StoreError::NoSuchContact`] for one `user` cannot see or that was
+    /// deleted.
+    async fn update_contact(
+        &self,
+        user: UserId,
+        contact: u64,
+        fields: &ContactFields,
+    ) -> Result<ContactChange>;
+
+    /// Deletes a contact, leaving an empty record. Deleting one that is
+    /// already deleted changes nothing. [`StoreError::NoSuchContact`] for one
+    /// `user` cannot see.
+    async fn delete_contact(&self, user: UserId, contact: u64) -> Result<ContactChange>;
+
+    /// The contacts `user` can see, deleted ones too, with a version above
+    /// `since`, lowest version first, and the highest version assigned.
+    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

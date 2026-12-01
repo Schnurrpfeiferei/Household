@@ -421,3 +421,35 @@ tasks-empty-home-title = No tasks here yet
 tasks-empty-home-note = Add the first one above. It works without a connection.
 tasks-empty-today-title = Nothing due today
 tasks-empty-today-note = Open tasks due today or earlier, from all your spaces, show up here.
+
+## Contacts
+contacts-heading = Contacts
+contacts-search = Search contacts
+contacts-add-heading = New contact
+contacts-edit-heading = Edit contact
+contacts-field-name = Name
+contacts-field-role = Role
+contacts-field-phone = Phone
+contacts-field-email = Email
+contacts-field-note = Note
+contacts-add = Add contact
+contacts-save = Save
+contacts-cancel = Cancel
+contacts-edit = Edit
+contacts-delete = Delete
+contacts-call-short = Call
+contacts-write-short = Email
+# $name is the contact's name.
+contacts-call = Call { $name }
+contacts-write = Email { $name }
+contacts-edit-named = Edit { $name }
+contacts-delete-named = Delete { $name }
+contacts-empty-title = No contacts here yet
+contacts-empty-note = Add the numbers of doctors, schools and craftspeople above. It works without a connection.
+contacts-no-match-title = No contact found
+contacts-no-match-note = Nothing matches your search.
+error-contact-refused = The server did not accept a change to a contact, so it was dropped. { $reason }
+error-contact-name = A contact needs a name of 1 to 200 characters.
+error-contact-email = That is not an email address. Write it like name@example.org.
+error-contact-phone = That is not a phone number. Use digits, with a leading + if you like.
+error-contact-long = A role or phone number can have up to 200 characters and a note up to 2000.

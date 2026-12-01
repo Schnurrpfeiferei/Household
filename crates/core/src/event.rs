@@ -143,6 +143,41 @@ pub enum Event {
         id: String,
         done: bool,
     },
+    /// Add a contact to the current space. Works without a connection. A
+    /// contact that cannot be saved is reported in
+    /// [`ViewModel::error`](crate::ViewModel); an empty field is no value.
+    AddContact {
+        name: String,
+        #[serde(default)]
+        role: Option<String>,
+        #[serde(default)]
+        phone: Option<String>,
+        #[serde(default)]
+        email: Option<String>,
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Replace every field of a contact. `id` is a
+    /// [`ContactRow::id`](crate::ContactRow).
+    EditContact {
+        id: String,
+        name: String,
+        #[serde(default)]
+        role: Option<String>,
+        #[serde(default)]
+        phone: Option<String>,
+        #[serde(default)]
+        email: Option<String>,
+        #[serde(default)]
+        note: Option<String>,
+    },
+    DeleteContact {
+        id: String,
+    },
+    /// Filter the contact list; empty shows every contact.
+    SetContactSearch {
+        query: String,
+    },
     SetAppearance {
         appearance: Appearance,
     },

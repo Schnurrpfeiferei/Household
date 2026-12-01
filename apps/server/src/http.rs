@@ -9,6 +9,9 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use protocol::contact::{
+    self, Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact,
+};
 use protocol::household::{
     self, CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
@@ -50,6 +53,11 @@ pub(crate) fn router(state: AppState) -> Router {
         .route(
             household::HOUSEHOLDS_PATH,
             get(households).post(create_household),
+        )
+        .route(contact::CONTACTS_PATH, get(contacts).post(create_contact))
+        .route(
+            "/api/contacts/{contact}",
+            put(update_contact).delete(delete_contact),
         )
         .route(task::TASKS_PATH, get(tasks).post(create_task))
         .route("/api/tasks/{task}", put(set_task_done))
@@ -146,6 +154,10 @@ impl IntoResponse for Failure {
             | ServiceError::InvalidHandle
             | ServiceError::InvalidName
             | ServiceError::NoteTooLong
+            | ServiceError::InvalidContactName
+            | ServiceError::InvalidContactEmail
+            | ServiceError::InvalidContactPhone
+            | ServiceError::ContactFieldTooLong
             | ServiceError::InvalidDueDay
             | ServiceError::InvalidBirthday
             | ServiceError::BirthdayInFuture
@@ -166,6 +178,7 @@ impl IntoResponse for Failure {
                 | StoreError::NoSuchHousehold
                 | StoreError::NoSuchMember
                 | StoreError::NoSuchTask
+                | StoreError::NoSuchContact
                 | StoreError::Invite(InviteProblem::Unknown),
             ) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
@@ -611,4 +624,47 @@ async fn set_task_done(
     Ok(Json(
         state.chat.set_task_done(&token, id, request.done).await?,
     ))
+}
+
+async fn contacts(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    query: Result<Query<ContactsQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<ContactsResponse>, Failure> {
+    let Query(ContactsQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(state.chat.contacts(&token, since).await?))
+}
+
+async fn create_contact(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateContact>, JsonRejection>,
+) -> Result<Json<Contact>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(state.chat.create_contact(&token, request).await?))
+}
+
+async fn update_contact(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateContact>, JsonRejection>,
+) -> Result<Json<Contact>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state
+            .chat
+            .update_contact(&token, id, request.fields)
+            .await?,
+    ))
+}
+
+async fn delete_contact(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Contact>, Failure> {
+    let id = ids(path)?;
+    Ok(Json(state.chat.delete_contact(&token, id).await?))
 }

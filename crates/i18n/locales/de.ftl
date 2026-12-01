@@ -407,3 +407,35 @@ tasks-empty-home-title = Hier gibt es noch keine Aufgaben
 tasks-empty-home-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
 tasks-empty-today-title = Heute ist nichts fällig
 tasks-empty-today-note = Offene Aufgaben, die heute oder früher fällig sind, erscheinen hier aus allen deinen Bereichen.
+
+## Kontakte
+contacts-heading = Kontakte
+contacts-search = Kontakte durchsuchen
+contacts-add-heading = Neuer Kontakt
+contacts-edit-heading = Kontakt bearbeiten
+contacts-field-name = Name
+contacts-field-role = Rolle
+contacts-field-phone = Telefon
+contacts-field-email = E-Mail
+contacts-field-note = Notiz
+contacts-add = Kontakt hinzufügen
+contacts-save = Speichern
+contacts-cancel = Abbrechen
+contacts-edit = Bearbeiten
+contacts-delete = Löschen
+contacts-call-short = Anrufen
+contacts-write-short = E-Mail
+# $name ist der Name des Kontakts.
+contacts-call = Anrufen: { $name }
+contacts-write = E-Mail an { $name }
+contacts-edit-named = Bearbeiten: { $name }
+contacts-delete-named = Löschen: { $name }
+contacts-empty-title = Hier gibt es noch keine Kontakte
+contacts-empty-note = Füge oben die Nummern von Ärzten, Schulen und Handwerkern hinzu. Das geht auch ohne Verbindung.
+contacts-no-match-title = Kein Kontakt gefunden
+contacts-no-match-note = Zu deiner Suche passt nichts.
+error-contact-refused = Der Server hat eine Änderung an einem Kontakt nicht angenommen, sie wurde verworfen. { $reason }
+error-contact-name = Ein Kontakt braucht einen Namen mit 1 bis 200 Zeichen.
+error-contact-email = Das ist keine E-Mail-Adresse. Schreibe sie so: name@example.org.
+error-contact-phone = Das ist keine Telefonnummer. Nutze Ziffern, gern mit einem + am Anfang.
+error-contact-long = Rolle und Telefonnummer dürfen bis zu 200 Zeichen haben, die Notiz bis zu 2000.

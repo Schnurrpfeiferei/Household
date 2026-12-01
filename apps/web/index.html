@@ -336,6 +336,45 @@
             <p class="text-item" data-i18n="tasks-empty-home-title"></p>
             <p class="text-note" data-i18n="tasks-empty-home-note"></p>
           </div>
+          <h2 class="text-label" id="contacts-heading" data-i18n="contacts-heading"></h2>
+          <div class="card stack">
+            <div class="field">
+              <label class="text-label" for="contact-search" data-i18n="contacts-search"></label>
+              <input id="contact-search" type="search" autocomplete="off" />
+            </div>
+          </div>
+          <form id="contact-form" class="card stack" novalidate>
+            <h2 class="text-label" id="contact-form-heading" data-i18n="contacts-add-heading"></h2>
+            <div class="field">
+              <label class="text-label" for="contact-name" data-i18n="contacts-field-name"></label>
+              <input id="contact-name" maxlength="200" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label class="text-label" for="contact-role" data-i18n-optional="contacts-field-role"></label>
+              <input id="contact-role" maxlength="200" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="text-label" for="contact-phone" data-i18n-optional="contacts-field-phone"></label>
+              <input id="contact-phone" type="tel" maxlength="200" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="text-label" for="contact-email" data-i18n-optional="contacts-field-email"></label>
+              <input id="contact-email" type="email" maxlength="254" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="text-label" for="contact-note" data-i18n-optional="contacts-field-note"></label>
+              <input id="contact-note" maxlength="2000" autocomplete="off" />
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn main" id="contact-submit" data-i18n="contacts-add"></button>
+              <button type="button" class="btn outline" id="contact-cancel" data-i18n="contacts-cancel" hidden></button>
+            </div>
+          </form>
+          <ul class="card stack" id="contact-list" aria-labelledby="contacts-heading"></ul>
+          <div class="card flat stack" id="contact-empty">
+            <p class="text-item" id="contact-empty-title"></p>
+            <p class="text-note" id="contact-empty-note"></p>
+          </div>
         </section>
 
         <section data-screen="profile" hidden>
