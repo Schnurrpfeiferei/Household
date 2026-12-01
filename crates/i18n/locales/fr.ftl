@@ -407,3 +407,35 @@ tasks-empty-home-title = Aucune tâche ici pour l’instant
 tasks-empty-home-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexion.
 tasks-empty-today-title = Rien à faire aujourd’hui
 tasks-empty-today-note = Les tâches ouvertes dues aujourd’hui ou avant, de tous vos espaces, apparaissent ici.
+
+## Contacts
+contacts-heading = Contacts
+contacts-search = Rechercher des contacts
+contacts-add-heading = Nouveau contact
+contacts-edit-heading = Modifier le contact
+contacts-field-name = Nom
+contacts-field-role = Fonction
+contacts-field-phone = Téléphone
+contacts-field-email = E-mail
+contacts-field-note = Note
+contacts-add = Ajouter le contact
+contacts-save = Enregistrer
+contacts-cancel = Annuler
+contacts-edit = Modifier
+contacts-delete = Supprimer
+contacts-call-short = Appeler
+contacts-write-short = E-mail
+# $name est le nom du contact.
+contacts-call = Appeler { $name }
+contacts-write = E-mail à { $name }
+contacts-edit-named = Modifier { $name }
+contacts-delete-named = Supprimer { $name }
+contacts-empty-title = Aucun contact pour l’instant
+contacts-empty-note = Ajoutez ci-dessus les numéros des médecins, des écoles et des artisans. Cela fonctionne sans connexion.
+contacts-no-match-title = Aucun contact trouvé
+contacts-no-match-note = Rien ne correspond à votre recherche.
+error-contact-refused = Le serveur n’a pas accepté une modification d’un contact, elle a été abandonnée. { $reason }
+error-contact-name = Un contact a besoin d’un nom de 1 à 200 caractères.
+error-contact-email = Ce n’est pas une adresse e-mail. Écrivez-la ainsi : nom@example.org.
+error-contact-phone = Ce n’est pas un numéro de téléphone. Utilisez des chiffres, avec un + au début si vous voulez.
+error-contact-long = La fonction et le téléphone peuvent avoir jusqu’à 200 caractères, la note jusqu’à 2000.

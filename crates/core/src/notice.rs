@@ -48,6 +48,10 @@ pub(crate) enum Notice {
     TaskRefused(Reason),
     /// A task that was not made, and why.
     TaskNotMade(ErrorCode),
+    /// A change to a contact that the server refused, so that it was dropped.
+    ContactRefused(Reason),
+    /// A contact that was not saved, and why.
+    ContactNotSaved(ErrorCode),
     PasswordChanged,
     /// A change of password that was refused.
     PasswordRefused,
@@ -91,8 +95,18 @@ impl Notice {
             Self::TaskNotMade(code) => texts.get(match code {
                 ErrorCode::NoteTooLong => "error-task-note",
                 ErrorCode::InvalidDueDay => "error-task-due",
+                ErrorCode::InvalidContactEmail => "error-contact-email",
+                ErrorCode::InvalidContactPhone => "error-contact-phone",
+                ErrorCode::ContactFieldTooLong => "error-contact-long",
                 ErrorCode::InvalidAssignee => "error-task-assignee",
                 _ => "error-task-title",
+            }),
+            Self::ContactRefused(reason) => with_reason("error-contact-refused", reason),
+            Self::ContactNotSaved(code) => texts.get(match code {
+                ErrorCode::InvalidContactEmail => "error-contact-email",
+                ErrorCode::InvalidContactPhone => "error-contact-phone",
+                ErrorCode::ContactFieldTooLong => "error-contact-long",
+                _ => "error-contact-name",
             }),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),
@@ -145,6 +159,9 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InvalidAssignee => "error-task-assignee",
         ErrorCode::InvalidDueDay => "error-task-due",
         ErrorCode::NoteTooLong => "error-task-note",
+        ErrorCode::InvalidContactEmail => "error-contact-email",
+        ErrorCode::InvalidContactPhone => "error-contact-phone",
+        ErrorCode::ContactFieldTooLong => "error-contact-long",
         // The profile's own codes are described above.
         ErrorCode::HandleTaken
         | ErrorCode::InvalidHandle

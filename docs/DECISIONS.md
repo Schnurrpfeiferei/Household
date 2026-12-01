@@ -390,3 +390,33 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     A task due before today and not done is marked overdue in words as well as
     colour. A household's tasks can go to one of its members; a personal task
     has none. An assignee who later leaves still shows, as "Someone".
+
+## Contacts
+
+96. **Contacts reuse the task design**: server-assigned ids with a per-account
+    create `key`, a version per change from a locked head row (`contact_head`),
+    `GET /api/contacts?since=N`, live `ServerMsg::ContactChanged`, and a device
+    copy with a queue of changes under the storage key `contacts`. Same spaces
+    (`TaskSpace`), same offline rules as decisions 89 to 94. Additive, so the
+    protocol version stays 2.
+97. **A deletion is a tombstone.** `DELETE /api/contacts/{id}` blanks every
+    field and sets `deleted`, keeping the row and a new version, so that a device
+    that was offline learns of it from the same "since" list. The text is gone
+    from the server. Editing a deleted contact answers 404, deleting it again is
+    a no-op, and an edit replaces every field (last change wins).
+98. **The contact rules live once, in `protocol::contact`**, as `ContactFields::tidy`
+    (trim, empty text is no value, name 1 to 200 characters, role and phone up to
+    200, note up to 2000, phone is digits with an optional leading `+` and
+    `space - . / ( )`, email has one `@`, a dotted domain and no white space).
+    The core and the server both call it, so unlike tasks (decision 90) the checks
+    cannot drift. It is pure and needs nothing but `std`, so `protocol` keeps its
+    dependencies. The email check is the one sign-in uses.
+99. **Call and write are links built in the core.** A row carries `call_link`
+    (`tel:` with digits and `+`) and `email_link` (`mailto:`), set only for a
+    filled field; shells hand them to the system (`<a href>`, `cx.open_url`).
+    Search is case-insensitive over every field, and a phone number is also found
+    by its digits however it is written. Contacts have no screen of their own yet:
+    they sit under the tasks on Home. A form is emptied only once the core's
+    `saved` counter moved, so a refused email keeps what was typed. Android and
+    iOS: the view models and events exist in `ffi-mobile`, but their screens are
+    not built (as for tasks).

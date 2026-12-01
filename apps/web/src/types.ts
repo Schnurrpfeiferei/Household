@@ -199,6 +199,29 @@ export interface TasksView {
   sync: SyncView;
 }
 
+export interface ContactRow {
+  id: string;
+  name: string;
+  role: string | null;
+  phone: string | null;
+  email: string | null;
+  note: string | null;
+  call_link: string | null;
+  email_link: string | null;
+  waiting: boolean;
+  call_label: string;
+  email_label: string;
+  edit_label: string;
+  delete_label: string;
+}
+
+export interface ContactsView {
+  rows: ContactRow[];
+  total: number;
+  saved: number;
+  sync: SyncView;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
@@ -208,6 +231,8 @@ export interface ViewModel {
   invite: InviteView | null;
   spaces: SpacesView | null;
   tasks: TasksView | null;
+  contacts: ContactsView | null;
+  contact_query: string;
   join: JoinView | null;
   appearance: Appearance;
   language: Language;
@@ -250,6 +275,10 @@ export type Event =
   | { type: "navigate"; to: Destination }
   | { type: "add_task"; title: string; note: string | null; due: string | null; assignee: number | null }
   | { type: "set_task_done"; id: string; done: boolean }
+  | { type: "add_contact"; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }
+  | { type: "edit_contact"; id: string; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }
+  | { type: "delete_contact"; id: string }
+  | { type: "set_contact_search"; query: string }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

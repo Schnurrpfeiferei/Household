@@ -1341,3 +1341,166 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
     );
     server.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn contacts_arrive_live_refuse_bad_email_and_hide_from_outsiders() {
+    use protocol::contact::{
+        self, Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact,
+    };
+    use protocol::task::TaskSpace;
+    let server = TestServer::start().await;
+    let ada = login(&server, "ada").await;
+    let bob = login(&server, "bob").await;
+    let eve = login(&server, "eve").await;
+    let body = serde_json::to_string(&household::CreateHouseholdRequest {
+        name: "Maple".into(),
+    })
+    .unwrap();
+    let home: Household = serde_json::from_str(
+        &post(&server, household::HOUSEHOLDS_PATH, Some(&ada), &body)
+            .await
+            .body,
+    )
+    .unwrap();
+    let invite: CreatedInvite = serde_json::from_str(
+        &post(&server, &household::invites_path(home.id), Some(&ada), "{}")
+            .await
+            .body,
+    )
+    .unwrap();
+    let accept = serde_json::to_string(&HouseholdInviteRequest {
+        token: invite.token,
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, household::INVITE_ACCEPT_PATH, Some(&bob), &accept)
+            .await
+            .status,
+        200
+    );
+    let mut sockets = Vec::new();
+    for token in [&bob, &eve] {
+        let mut socket = open(&server).await;
+        write(&mut socket, hello(token, PROTOCOL_VERSION)).await;
+        assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
+        sockets.push(socket);
+    }
+    let mut eve_socket = sockets.pop().unwrap();
+    let mut bob_socket = sockets.pop().unwrap();
+
+    let fields = ContactFields {
+        name: "Dr. Weiss".into(),
+        phone: Some("+49 30 1234".into()),
+        ..ContactFields::default()
+    };
+    let new = CreateContact {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Household(home.id),
+        fields: fields.clone(),
+    };
+    let body = serde_json::to_string(&new).unwrap();
+    // The reply is lost, so the device sends the same request again.
+    let first = post(&server, contact::CONTACTS_PATH, Some(&ada), &body).await;
+    let retry = post(&server, contact::CONTACTS_PATH, Some(&ada), &body).await;
+    assert_eq!((first.status, retry.status), (200, 200));
+    let made: Contact = serde_json::from_str(&first.body).unwrap();
+    assert_eq!(serde_json::from_str::<Contact>(&retry.body).unwrap(), made);
+    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
+        panic!("expected the contact");
+    };
+    assert_eq!(contact, made);
+    // Exactly one announcement, and none to someone outside the household.
+    let ping = r#"{"type":"ping"}"#.to_owned();
+    write(&mut bob_socket, ping.clone()).await;
+    assert_eq!(read(&mut bob_socket).await, ServerMsg::Pong);
+    write(&mut eve_socket, ping).await;
+    assert_eq!(read(&mut eve_socket).await, ServerMsg::Pong);
+
+    // An invalid email is refused with its own code, and changes nothing.
+    let path = contact::contact_path(made.id);
+    let mut bad = fields.clone();
+    bad.email = Some("not-an-email".into());
+    let refused = call(
+        &server,
+        Method::Put,
+        &path,
+        &bob,
+        Some(serde_json::to_string(&UpdateContact { fields: bad }).unwrap()),
+    )
+    .await;
+    assert_eq!(refused.status, 400);
+    assert_eq!(
+        serde_json::from_str::<protocol::ApiError>(&refused.body)
+            .unwrap()
+            .code,
+        ErrorCode::InvalidContactEmail
+    );
+
+    // Bob edits it; Ada's list from her last version shows it.
+    let mut good = fields.clone();
+    good.email = Some("weiss@praxis.example".into());
+    let edit = serde_json::to_string(&UpdateContact { fields: good }).unwrap();
+    assert_eq!(
+        call(&server, Method::Put, &path, &bob, Some(edit.clone()))
+            .await
+            .status,
+        200
+    );
+    let list = call(
+        &server,
+        Method::Get,
+        &contact::contacts_since_path(made.version),
+        &ada,
+        None,
+    )
+    .await;
+    let list: ContactsResponse = serde_json::from_str(&list.body).unwrap();
+    assert_eq!(list.contacts.len(), 1);
+    assert_eq!(
+        list.contacts[0].fields.email.as_deref(),
+        Some("weiss@praxis.example")
+    );
+
+    // Eve cannot tell the contact exists.
+    for method in [Method::Put, Method::Delete] {
+        let body = (method == Method::Put).then(|| edit.clone());
+        assert_eq!(call(&server, method, &path, &eve, body).await.status, 404);
+    }
+    let theirs = call(&server, Method::Get, contact::CONTACTS_PATH, &eve, None).await;
+    assert!(
+        serde_json::from_str::<ContactsResponse>(&theirs.body)
+            .unwrap()
+            .contacts
+            .is_empty()
+    );
+    let outside = serde_json::to_string(&CreateContact {
+        key: Uuid::new_v4(),
+        ..new
+    })
+    .unwrap();
+    assert_eq!(
+        post(&server, contact::CONTACTS_PATH, Some(&eve), &outside)
+            .await
+            .status,
+        404
+    );
+
+    // Deleting is announced and leaves an empty record.
+    let deleted = call(&server, Method::Delete, &path, &ada, None).await;
+    assert_eq!(deleted.status, 200);
+    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
+        panic!("expected the edit");
+    };
+    assert!(!contact.deleted);
+    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
+        panic!("expected the deletion");
+    };
+    assert!(contact.deleted && contact.fields == ContactFields::default());
+    assert_eq!(
+        post(&server, contact::CONTACTS_PATH, None, &body)
+            .await
+            .status,
+        401
+    );
+    server.stop().await;
+}

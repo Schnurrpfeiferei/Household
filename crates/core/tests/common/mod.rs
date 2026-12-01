@@ -14,6 +14,7 @@ use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Socket,
     SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
 };
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
 use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
@@ -116,10 +117,38 @@ pub struct FakeHttp {
     pub members: Mutex<Vec<Member>>,
     /// The server's tasks, and what it knows about create keys.
     pub tasks: Mutex<FakeTasks>,
+    /// The server's contacts.
+    pub contacts: Mutex<FakeContacts>,
     /// Every request fails to reach the server while set.
     pub unreachable: Mutex<bool>,
     /// The server takes requests, but the replies are lost while set.
     pub lose_replies: Mutex<bool>,
+}
+
+#[derive(Default)]
+pub struct FakeContacts {
+    pub list: Vec<Contact>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeContacts {
+    /// A change made by someone else.
+    pub fn put(&mut self, name: &str, space: TaskSpace) -> Contact {
+        self.head += 1;
+        let contact = Contact {
+            id: self.list.len() as u64 + 100,
+            space,
+            fields: ContactFields {
+                name: name.into(),
+                ..ContactFields::default()
+            },
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(contact.clone());
+        contact
+    }
 }
 
 #[derive(Default)]
@@ -191,6 +220,7 @@ impl Default for FakeHttp {
             households: Mutex::default(),
             members: Mutex::default(),
             tasks: Mutex::default(),
+            contacts: Mutex::default(),
             unreachable: Mutex::default(),
             lose_replies: Mutex::default(),
         }
@@ -327,6 +357,8 @@ impl FakeHttp {
                     invites: Vec::new(),
                 })
             }
+        } else if path.starts_with("/api/contacts") {
+            return self.contacts_reply(request, path);
         } else if path.starts_with("/api/tasks") {
             return self.tasks_reply(request, path);
         } else if path == "/api/channels" {
@@ -348,6 +380,92 @@ impl FakeHttp {
         HttpResponse {
             status: 200,
             body: body.unwrap(),
+        }
+    }
+
+    /// The contact endpoints, as the server answers them.
+    fn contacts_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut contacts = self.contacts.lock().unwrap();
+        let ok = |contact: &Contact| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(contact).unwrap(),
+        };
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let id = path
+            .rsplit('/')
+            .next()
+            .and_then(|id| id.parse::<u64>().ok());
+        match request.method {
+            Method::Post => {
+                let new: CreateContact = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = contacts.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(contacts.list.iter().find(|c| c.id == *id).unwrap());
+                }
+                contacts.head += 1;
+                let contact = Contact {
+                    id: contacts.list.len() as u64 + 100,
+                    space: new.space,
+                    fields: new.fields,
+                    deleted: false,
+                    version: contacts.head,
+                };
+                contacts.list.push(contact.clone());
+                contacts.keys.push((new.key, contact.id));
+                ok(&contact)
+            }
+            Method::Put => {
+                let update: UpdateContact = serde_json::from_str(body).unwrap();
+                contacts.head += 1;
+                let head = contacts.head;
+                match contacts
+                    .list
+                    .iter_mut()
+                    .find(|c| Some(c.id) == id && !c.deleted)
+                {
+                    Some(contact) => {
+                        contact.fields = update.fields;
+                        contact.version = head;
+                        ok(&contact.clone())
+                    }
+                    None => missing(),
+                }
+            }
+            Method::Delete => {
+                contacts.head += 1;
+                let head = contacts.head;
+                match contacts.list.iter_mut().find(|c| Some(c.id) == id) {
+                    Some(contact) => {
+                        contact.fields = ContactFields::default();
+                        contact.deleted = true;
+                        contact.version = head;
+                        ok(&contact.clone())
+                    }
+                    None => missing(),
+                }
+            }
+            Method::Get => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                let list: Vec<Contact> = contacts
+                    .list
+                    .iter()
+                    .filter(|c| c.version > since)
+                    .cloned()
+                    .collect();
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&ContactsResponse {
+                        contacts: list,
+                        head: contacts.head,
+                    })
+                    .unwrap(),
+                }
+            }
         }
     }
 

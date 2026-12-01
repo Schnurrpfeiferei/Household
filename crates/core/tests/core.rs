@@ -12,6 +12,7 @@ use app_core::{
 use common::*;
 use platform::Method;
 use platform::memory::MemoryStore;
+use protocol::contact::{Contact, ContactFields};
 use protocol::household::{Member, Role};
 use protocol::profile::Profile;
 use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
@@ -858,6 +859,13 @@ fn json_shape_matches_the_web_types() {
                 "assignees": [],
                 "sync": {"offline": false, "waiting": 0, "text": ""},
             },
+            "contacts": {
+                "rows": [],
+                "total": 0,
+                "saved": 0,
+                "sync": {"offline": false, "waiting": 0, "text": ""},
+            },
+            "contact_query": "",
             "me": {"id": 1, "name": "ada"},
             "last_email": "ada@example.org",
             "channels": [
@@ -1754,4 +1762,278 @@ fn bad_input_makes_no_task() {
         assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
         h.dispatch(Event::DismissError);
     }
+}
+
+fn add_contact(h: &mut Harness, name: &str, phone: Option<&str>, email: Option<&str>) {
+    h.dispatch(Event::AddContact {
+        name: name.into(),
+        role: None,
+        phone: phone.map(str::to_owned),
+        email: email.map(str::to_owned),
+        note: None,
+    });
+}
+
+fn names(rows: &[app_core::ContactRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.name.as_str()).collect()
+}
+
+#[test]
+fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    *h.http.unreachable.lock().unwrap() = true;
+    *h.socket.refuse.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    add_contact(&mut h, " Dr. Weiss ", Some("+49 30 1234"), None);
+    add_contact(&mut h, "Plumber", None, Some("pipes@example.org"));
+    add_contact(&mut h, "Old school", None, None);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(
+        names(&contacts.rows),
+        ["Dr. Weiss", "Old school", "Plumber"]
+    );
+    assert!(contacts.sync.offline && contacts.sync.waiting == 3);
+    let doctor = contacts.rows[0].clone();
+    h.dispatch(Event::EditContact {
+        id: doctor.id,
+        name: "Dr. Weiss".into(),
+        role: Some("Dentist".into()),
+        phone: Some("+49 30 1234".into()),
+        email: None,
+        note: None,
+    });
+    h.dispatch(Event::DeleteContact {
+        id: contacts.rows[1].id.clone(),
+    });
+    drop(h);
+
+    // The app starts again, still without a network: the changes are there.
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.socket.refuse.lock().unwrap() = true;
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(names(&contacts.rows), ["Dr. Weiss", "Plumber"]);
+    assert_eq!(contacts.rows[0].role.as_deref(), Some("Dentist"));
+    assert_eq!(contacts.sync.waiting, 5);
+
+    // Back online: everything reaches the server, once.
+    *h.http.unreachable.lock().unwrap() = false;
+    *h.socket.refuse.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Ready {
+            user: me(),
+            seq: 0,
+            resumed: false,
+            is_admin: true,
+        },
+    );
+    h.advance(Duration::from_secs(10));
+    let stored = h.http.contacts.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 3);
+    assert_eq!(stored.iter().filter(|c| c.deleted).count(), 1);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(contacts.sync.waiting, 0);
+    assert_eq!(names(&contacts.rows), ["Dr. Weiss", "Plumber"]);
+    assert!(contacts.rows.iter().all(|row| !row.waiting));
+}
+
+#[test]
+fn calling_and_writing_are_offered_only_for_filled_fields() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    add_contact(
+        &mut h,
+        "Both",
+        Some("+49 (30) 12-34"),
+        Some("a@example.org"),
+    );
+    add_contact(&mut h, "Phone only", Some("0301234"), None);
+    add_contact(&mut h, "Nothing", None, None);
+    let rows = h.view().contacts.unwrap().rows;
+    let by_name = |name: &str| rows.iter().find(|r| r.name == name).unwrap().clone();
+    let both = by_name("Both");
+    assert_eq!(
+        both.call_link.as_deref(),
+        Some("tel:+493012-34".replace('-', "").as_str())
+    );
+    assert_eq!(both.email_link.as_deref(), Some("mailto:a@example.org"));
+    assert!(by_name("Phone only").email_link.is_none());
+    let nothing = by_name("Nothing");
+    assert!(nothing.call_link.is_none() && nothing.email_link.is_none());
+    assert!(both.call_label.starts_with("Call") && both.call_label.contains("Both"));
+}
+
+#[test]
+fn an_invalid_email_is_refused_with_a_message_and_nothing_is_queued() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    for email in [
+        "nope",
+        "a@b",
+        "a b@example.org",
+        "@example.org",
+        "a@@example.org",
+    ] {
+        add_contact(&mut h, "Ann", None, Some(email));
+        assert!(h.view().error.is_some(), "{email:?}");
+        assert_eq!(h.view().contacts.unwrap().sync.waiting, 0, "{email:?}");
+        h.dispatch(Event::DismissError);
+    }
+    // The same goes for the other fields, and editing a contact.
+    add_contact(&mut h, "  ", None, None);
+    assert!(h.view().error.is_some());
+    h.dispatch(Event::DismissError);
+    add_contact(&mut h, "Ann", Some("call me"), None);
+    assert!(h.view().error.is_some());
+    h.dispatch(Event::DismissError);
+    add_contact(&mut h, "Ann", None, Some("ann@example.org"));
+    assert!(h.view().error.is_none());
+    let row = h.view().contacts.unwrap().rows[0].clone();
+    h.dispatch(Event::EditContact {
+        id: row.id,
+        name: "Ann".into(),
+        role: None,
+        phone: None,
+        email: Some("broken".into()),
+        note: None,
+    });
+    assert!(h.view().error.is_some());
+    assert_eq!(
+        h.view().contacts.unwrap().rows[0].email.as_deref(),
+        Some("ann@example.org")
+    );
+}
+
+#[test]
+fn the_saved_counter_tells_a_form_that_it_was_accepted() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    let before = h.view().contacts.unwrap().saved;
+    add_contact(&mut h, "Ann", None, Some("nope"));
+    assert_eq!(h.view().contacts.unwrap().saved, before);
+    add_contact(&mut h, "Ann", None, None);
+    assert_ne!(h.view().contacts.unwrap().saved, before);
+}
+
+#[test]
+fn search_looks_in_every_field_and_keeps_the_total() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    h.dispatch(Event::AddContact {
+        name: "Dr. Weiss".into(),
+        role: Some("Dentist".into()),
+        phone: Some("+49 30 1234".into()),
+        email: Some("weiss@praxis.example".into()),
+        note: Some("Closed on Fridays".into()),
+    });
+    add_contact(&mut h, "Plumber", None, None);
+    let search = |h: &mut Harness, query: &str| {
+        h.dispatch(Event::SetContactSearch {
+            query: query.into(),
+        });
+        let view = h.view();
+        let contacts = view.contacts.unwrap();
+        (names(&contacts.rows).join(","), contacts.total)
+    };
+    assert_eq!(search(&mut h, "dentist"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "PRAXIS"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "fridays"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "plum"), ("Plumber".into(), 2));
+    // A number is found however it is written.
+    assert_eq!(search(&mut h, "3012"), ("Dr. Weiss".into(), 2));
+    assert_eq!(search(&mut h, "nothing like it"), (String::new(), 2));
+    assert_eq!(search(&mut h, "  "), ("Dr. Weiss,Plumber".into(), 2));
+}
+
+#[test]
+fn contacts_follow_the_space_switcher() {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Owner));
+    h.http
+        .contacts
+        .lock()
+        .unwrap()
+        .put("Shared", TaskSpace::Household(7));
+    h.http
+        .contacts
+        .lock()
+        .unwrap()
+        .put("Mine", TaskSpace::Personal);
+    let _server = h.online(0);
+    h.settle();
+    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Mine"]);
+    h.dispatch(Event::SelectSpace { household: Some(7) });
+    h.settle();
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!(names(&contacts.rows), ["Shared"]);
+    add_contact(&mut h, "New here", None, None);
+    let stored = h.http.contacts.lock().unwrap().list.clone();
+    assert!(
+        stored
+            .iter()
+            .any(|c| c.fields.name == "New here" && c.space == TaskSpace::Household(7))
+    );
+}
+
+#[test]
+fn a_contact_changed_or_deleted_elsewhere_arrives_live() {
+    let mut h = Harness::new();
+    let server = h.online(0);
+    let live = |version, name: &str, deleted| Contact {
+        id: 5,
+        space: TaskSpace::Personal,
+        fields: ContactFields {
+            name: name.into(),
+            ..ContactFields::default()
+        },
+        deleted,
+        version,
+    };
+    h.server_send(
+        &server,
+        ServerMsg::ContactChanged {
+            contact: live(3, "Live", false),
+        },
+    );
+    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Live"]);
+    // An older version changes nothing; a newer deletion removes it.
+    h.server_send(
+        &server,
+        ServerMsg::ContactChanged {
+            contact: live(2, "Stale", false),
+        },
+    );
+    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Live"]);
+    h.server_send(
+        &server,
+        ServerMsg::ContactChanged {
+            contact: live(4, "", true),
+        },
+    );
+    assert!(h.view().contacts.unwrap().rows.is_empty());
+}
+
+#[test]
+fn a_lost_reply_followed_by_a_retry_leaves_one_contact() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    *h.http.lose_replies.lock().unwrap() = true;
+    add_contact(&mut h, "Ann", None, None);
+    assert_eq!(h.http.contacts.lock().unwrap().list.len(), 1);
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(h.http.contacts.lock().unwrap().list.len(), 1);
+    let contacts = h.view().contacts.unwrap();
+    assert_eq!((contacts.sync.waiting, contacts.rows.len()), (0, 1));
 }

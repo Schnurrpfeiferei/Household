@@ -6,6 +6,7 @@ use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use protocol::contact::Contact;
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     CreatedInvite, DEFAULT_INVITE_DAYS, HistoryQuery, HistoryResponse, InvitesResponse,
@@ -90,6 +91,14 @@ pub enum ServiceError {
     BadRequest,
     #[error("the task note is longer than {MAX_TASK_NOTE_CHARS} characters")]
     NoteTooLong,
+    #[error("the contact needs a name of 1 to 200 characters")]
+    InvalidContactName,
+    #[error("that is not an email address")]
+    InvalidContactEmail,
+    #[error("that is not a phone number")]
+    InvalidContactPhone,
+    #[error("a contact's role, phone number or note is too long")]
+    ContactFieldTooLong,
     #[error("that is not a day")]
     InvalidDueDay,
     #[error("the message is empty")]
@@ -123,6 +132,11 @@ impl ServiceError {
             Self::Store(StoreError::OwnerMustStay) => ErrorCode::OwnerMustStay,
             Self::Store(StoreError::NoSuchTask) => ErrorCode::NotFound,
             Self::Store(StoreError::InvalidAssignee) => ErrorCode::InvalidAssignee,
+            Self::Store(StoreError::NoSuchContact) => ErrorCode::NotFound,
+            Self::InvalidContactName => ErrorCode::InvalidName,
+            Self::InvalidContactEmail => ErrorCode::InvalidContactEmail,
+            Self::InvalidContactPhone => ErrorCode::InvalidContactPhone,
+            Self::ContactFieldTooLong => ErrorCode::ContactFieldTooLong,
             Self::NoteTooLong => ErrorCode::NoteTooLong,
             Self::InvalidDueDay => ErrorCode::InvalidDueDay,
             Self::Store(StoreError::Invite(problem)) => match problem {
@@ -153,6 +167,7 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
 
+mod contact;
 mod household;
 mod task;
 
@@ -177,6 +192,8 @@ pub struct Subscription {
     pub live: broadcast::Receiver<Arc<Sequenced>>,
     /// Every task change after subscribing, for whoever is in its audience.
     pub tasks: broadcast::Receiver<Arc<TaskEvent>>,
+    /// Every contact change after subscribing, for whoever is in its audience.
+    pub contacts: broadcast::Receiver<Arc<ContactEvent>>,
 }
 
 /// A task change and who is to hear of it.
@@ -186,11 +203,19 @@ pub struct TaskEvent {
     pub audience: Vec<UserId>,
 }
 
+/// A contact change and who is to hear of it.
+#[derive(Debug)]
+pub struct ContactEvent {
+    pub contact: Contact,
+    pub audience: Vec<UserId>,
+}
+
 struct Inner {
     store: Arc<dyn Store>,
     config: ServiceConfig,
     events: broadcast::Sender<Arc<Sequenced>>,
     task_events: broadcast::Sender<Arc<TaskEvent>>,
+    contact_events: broadcast::Sender<Arc<ContactEvent>>,
     /// Highest sequence number broadcast. Holding the lock serialises
     /// publishing, so subscribers see events in order.
     published: Mutex<u64>,
@@ -285,6 +310,7 @@ impl HouseholdService {
         let head = store.head().await?;
         let (events, _) = broadcast::channel(config.fanout_capacity);
         let (task_events, _) = broadcast::channel(config.fanout_capacity);
+        let (contact_events, _) = broadcast::channel(config.fanout_capacity);
         Ok(Self {
             inner: Arc::new(Inner {
                 sends: RateLimiter::new(config.send_limit),
@@ -296,6 +322,7 @@ impl HouseholdService {
                 config,
                 events,
                 task_events,
+                contact_events,
                 published: Mutex::new(head),
             }),
         })
@@ -576,6 +603,7 @@ impl HouseholdService {
         let head = *published;
         let live = self.inner.events.subscribe();
         let tasks = self.inner.task_events.subscribe();
+        let contacts = self.inner.contact_events.subscribe();
         let limit = self.inner.config.replay_limit;
         let replay = match resume_from {
             Some(from) if from <= head && head - from <= u64::from(limit) => {
@@ -590,6 +618,7 @@ impl HouseholdService {
             replay,
             live,
             tasks,
+            contacts,
         })
     }
 

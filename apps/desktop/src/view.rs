@@ -15,6 +15,7 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
+use crate::contacts::ContactForms;
 use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;
@@ -100,12 +101,14 @@ pub struct HouseholdView {
     pub(crate) mascot: Option<Playing>,
     pub(crate) forms: Forms,
     pub(crate) task_forms: TaskForms,
+    pub(crate) contact_forms: ContactForms,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
     _field_subscriptions: Vec<Subscription>,
     _form_subscriptions: [Subscription; 2],
     _task_subscriptions: Vec<Subscription>,
+    _contact_subscriptions: Vec<Subscription>,
 }
 
 /// What fills the window.
@@ -160,8 +163,31 @@ impl HouseholdView {
             field("tasks-field-note"),
             field("tasks-field-due"),
         );
+        let contact_forms = ContactForms::new(
+            [
+                field("contacts-field-name"),
+                field("contacts-field-role"),
+                field("contacts-field-phone"),
+                field("contacts-field-email"),
+                field("contacts-field-note"),
+            ],
+            field("contacts-search"),
+        );
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
+        let mut contact_subscriptions: Vec<Subscription> = contact_forms
+            .fields()
+            .into_iter()
+            .map(|input| {
+                cx.subscribe(input, |this: &mut Self, _, event, cx| match event {
+                    InputEvent::Submitted => this.save_contact(cx),
+                })
+            })
+            .collect();
+        // Every edit of the search text notifies its observers.
+        contact_subscriptions.push(cx.observe(&contact_forms.search, |this: &mut Self, _, cx| {
+            this.search_changed(cx);
+        }));
         let task_subscriptions =
             task_forms
                 .fields()
@@ -236,11 +262,13 @@ impl HouseholdView {
             mascot: None,
             forms: Forms::new(household_name, pasted_link),
             task_forms,
+            contact_forms,
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
             _form_subscriptions: form_subscriptions,
             _task_subscriptions: task_subscriptions,
+            _contact_subscriptions: contact_subscriptions,
         }
     }
 
@@ -281,6 +309,12 @@ impl HouseholdView {
             (&self.task_forms.title, "tasks-field-title"),
             (&self.task_forms.note, "tasks-field-note"),
             (&self.task_forms.due, "tasks-field-due"),
+            (&self.contact_forms.name, "contacts-field-name"),
+            (&self.contact_forms.role, "contacts-field-role"),
+            (&self.contact_forms.phone, "contacts-field-phone"),
+            (&self.contact_forms.email, "contacts-field-email"),
+            (&self.contact_forms.note, "contacts-field-note"),
+            (&self.contact_forms.search, "contacts-search"),
         ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }
@@ -336,6 +370,7 @@ impl HouseholdView {
 
         self.apply_profile(revision_before, window, cx);
         self.apply_spaces(link_before, window, cx);
+        self.contacts_applied(window, cx);
 
         let signed_in = self.signed_in();
         let screen = self.current_screen();

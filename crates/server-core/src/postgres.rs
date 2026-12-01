@@ -1,6 +1,7 @@
 use std::str::FromStr;
 
 use async_trait::async_trait;
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
@@ -10,7 +11,8 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgRow};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 
 use crate::store::{
-    Account, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError, TaskChange,
+    Account, ContactChange, Inserted, InviteProblem, NewMessage, Offer, Result, Store, StoreError,
+    TaskChange,
 };
 
 /// Postgres-backed [`Store`]. The schema is in `migrations/`.
@@ -196,6 +198,76 @@ async fn next_task_version(connection: &mut PgConnection) -> Result<i64> {
         .await?
         .try_get("head")?;
     Ok(head)
+}
+
+/// The columns of a contact, as `contacts t` provides them.
+const CONTACT_COLUMNS: &str =
+    "t.id, t.household_id, t.name, t.role, t.phone, t.email, t.note, t.deleted, t.version";
+
+fn contact(row: &PgRow) -> std::result::Result<Contact, sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(Contact {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        fields: ContactFields {
+            name: row.try_get("name")?,
+            role: row.try_get("role")?,
+            phone: row.try_get("phone")?,
+            email: row.try_get("email")?,
+            note: row.try_get("note")?,
+        },
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+/// Everyone who can see `contact`.
+async fn contact_audience(
+    connection: &mut PgConnection,
+    contact: &Contact,
+    owner: i64,
+) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match contact.space {
+        TaskSpace::Personal => vec![owner],
+        TaskSpace::Household(id) => sqlx::query(
+            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
+        )
+        .bind(to_db(id))
+        .fetch_all(connection)
+        .await?
+        .iter()
+        .map(|row| row.try_get("user_id"))
+        .collect::<std::result::Result<_, _>>()?,
+    };
+    Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
+}
+
+/// Takes the next contact version, holding the head row until the transaction
+/// ends; see [`next_task_version`].
+async fn next_contact_version(connection: &mut PgConnection) -> Result<i64> {
+    let head: i64 =
+        sqlx::query("UPDATE contact_head SET head = head + 1 WHERE id = 1 RETURNING head")
+            .fetch_one(connection)
+            .await?
+            .try_get("head")?;
+    Ok(head)
+}
+
+/// A contact `user` can see, with its owner.
+async fn visible_contact(
+    connection: &mut PgConnection,
+    user: UserId,
+    id: u64,
+) -> Result<(Contact, i64)> {
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contacts t WHERE t.id = $2 AND {VISIBLE_TO}"
+    )))
+    .bind(to_db(user.0))
+    .bind(to_db(id))
+    .fetch_optional(connection)
+    .await?
+    .ok_or(StoreError::NoSuchContact)?;
+    Ok((contact(&row)?, row.try_get("owner_id")?))
 }
 
 /// A household with its members.
@@ -1118,6 +1190,163 @@ impl Store for PostgresStore {
             .collect::<std::result::Result<_, _>>()?;
         Ok(TasksResponse {
             tasks,
+            head: from_db(head),
+        })
+    }
+
+    async fn create_contact(&self, user: UserId, new: &CreateContact) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let me = to_db(user.0);
+        // Locks the head first, as for tasks.
+        let version = next_contact_version(&mut tx).await?;
+        let existing = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contact_keys k
+             JOIN contacts t ON t.id = k.contact_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(row) = existing {
+            let found = contact(&row)?;
+            let owner: i64 = row.try_get("owner_id")?;
+            let audience = contact_audience(&mut tx, &found, owner).await?;
+            return Ok(ContactChange {
+                contact: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let f = &new.fields;
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO contacts AS t (owner_id, household_id, name, role, phone, email, note, version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {CONTACT_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(&f.name)
+        .bind(&f.role)
+        .bind(&f.phone)
+        .bind(&f.email)
+        .bind(&f.note)
+        .bind(version)
+        .fetch_one(&mut *tx)
+        .await?;
+        let created = contact(&row)?;
+        sqlx::query("INSERT INTO contact_keys (user_id, key, contact_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute(&mut *tx)
+            .await?;
+        let audience = contact_audience(&mut tx, &created, me).await?;
+        tx.commit().await?;
+        Ok(ContactChange {
+            contact: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    async fn update_contact(
+        &self,
+        user: UserId,
+        id: u64,
+        fields: &ContactFields,
+    ) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_contact_version(&mut tx).await?;
+        let (mut found, owner) = visible_contact(&mut tx, user, id).await?;
+        if found.deleted {
+            return Err(StoreError::NoSuchContact);
+        }
+        let changed = found.fields != *fields;
+        if changed {
+            sqlx::query(
+                "UPDATE contacts SET name = $2, role = $3, phone = $4, email = $5, note = $6,
+                 version = $7 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(&fields.name)
+            .bind(&fields.role)
+            .bind(&fields.phone)
+            .bind(&fields.email)
+            .bind(&fields.note)
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.fields = fields.clone();
+            found.version = from_db(version);
+        }
+        let audience = contact_audience(&mut tx, &found, owner).await?;
+        // Without a change the transaction is dropped, which gives the version back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ContactChange {
+            contact: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn delete_contact(&self, user: UserId, id: u64) -> Result<ContactChange> {
+        let mut tx = self.pool.begin().await?;
+        let version = next_contact_version(&mut tx).await?;
+        let (mut found, owner) = visible_contact(&mut tx, user, id).await?;
+        let changed = !found.deleted;
+        if changed {
+            sqlx::query(
+                "UPDATE contacts SET name = '', role = NULL, phone = NULL, email = NULL,
+                 note = NULL, deleted = true, version = $2 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute(&mut *tx)
+            .await?;
+            found.fields = ContactFields::default();
+            found.deleted = true;
+            found.version = from_db(version);
+        }
+        let audience = contact_audience(&mut tx, &found, owner).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ContactChange {
+            contact: found,
+            audience,
+            changed,
+        })
+    }
+
+    async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
+        let mut tx = self.pool.begin().await?;
+        let head: i64 = sqlx::query("SELECT head FROM contact_head WHERE id = 1")
+            .fetch_one(&mut *tx)
+            .await?
+            .try_get("head")?;
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "SELECT {CONTACT_COLUMNS} FROM contacts t
+             WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(since))
+        .bind(head)
+        .fetch_all(&mut *tx)
+        .await?;
+        let contacts = rows
+            .iter()
+            .map(contact)
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(ContactsResponse {
+            contacts,
             head: from_db(head),
         })
     }

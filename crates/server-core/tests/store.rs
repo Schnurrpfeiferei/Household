@@ -6,6 +6,7 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
+use protocol::contact::{ContactFields, CreateContact};
 use protocol::household::{Household, Role};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
@@ -539,6 +540,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     invites(&chat, &store, &ada.token).await;
     households(&chat, &store, &ada.token).await;
     tasks(&chat, &ada.token).await;
+    contacts(&chat, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(
@@ -562,6 +564,176 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     );
     assert!(restarted.subscribe(Some(2)).await.unwrap().replay.is_none());
     assert_eq!(restarted.authenticate(&ada.token).await.unwrap(), ada.user);
+}
+
+fn new_contact(space: TaskSpace, name: &str) -> CreateContact {
+    CreateContact {
+        key: Uuid::new_v4(),
+        space,
+        fields: ContactFields {
+            name: name.into(),
+            ..ContactFields::default()
+        },
+    }
+}
+
+/// What every store does with contacts. Registration is open on entry.
+async fn contacts(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("contacts-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Contacts Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.contacts(ada, 0).await.unwrap().head;
+
+    // The server assigns the id and tidies the text; a repeated key changes nothing.
+    let mut first = new_contact(TaskSpace::Personal, "  Dr. Weiss ");
+    first.fields.phone = Some(" +49 30 1234 ".into());
+    first.fields.note = Some("   ".into());
+    let made = chat.create_contact(ada, first.clone()).await.unwrap();
+    assert_eq!(made.fields.name, "Dr. Weiss");
+    assert_eq!(made.fields.phone.as_deref(), Some("+49 30 1234"));
+    assert_eq!(made.fields.note, None);
+    assert!(made.version > before && !made.deleted);
+    assert_eq!(chat.create_contact(ada, first.clone()).await.unwrap(), made);
+    assert_eq!(
+        chat.contacts(ada, before).await.unwrap().contacts,
+        std::slice::from_ref(&made)
+    );
+    // The same key from someone else is a contact of their own.
+    let theirs = chat.create_contact(ev, first).await.unwrap();
+    assert_ne!(theirs.id, made.id);
+
+    // Personal contacts are the owner's alone, and nobody else can tell they exist.
+    assert!(chat.contacts(bo, before).await.unwrap().contacts.is_empty());
+    let fields = ContactFields {
+        name: "Mine".into(),
+        ..ContactFields::default()
+    };
+    for token in [bo, ev] {
+        assert!(matches!(
+            chat.update_contact(token, made.id, fields.clone()).await,
+            Err(ServiceError::Store(StoreError::NoSuchContact))
+        ));
+        assert!(matches!(
+            chat.delete_contact(token, made.id).await,
+            Err(ServiceError::Store(StoreError::NoSuchContact))
+        ));
+    }
+
+    // Editing replaces every field; the same fields again change nothing.
+    let mut edited = fields.clone();
+    edited.email = Some("weiss@praxis.example".into());
+    let updated = chat
+        .update_contact(ada, made.id, edited.clone())
+        .await
+        .unwrap();
+    assert_eq!(updated.fields, edited);
+    assert!(updated.version > made.version);
+    assert_eq!(
+        chat.update_contact(ada, made.id, edited).await.unwrap(),
+        updated
+    );
+
+    // A refused email changes nothing.
+    for email in ["nope", "a@b", "a b@example.org"] {
+        let mut bad = fields.clone();
+        bad.email = Some(email.into());
+        assert!(matches!(
+            chat.update_contact(ada, made.id, bad.clone()).await,
+            Err(ServiceError::InvalidContactEmail)
+        ));
+        assert!(matches!(
+            chat.create_contact(
+                ada,
+                CreateContact {
+                    key: Uuid::new_v4(),
+                    space: TaskSpace::Personal,
+                    fields: bad
+                }
+            )
+            .await,
+            Err(ServiceError::InvalidContactEmail)
+        ));
+    }
+    let mut bad = fields.clone();
+    bad.phone = Some("call me".into());
+    assert!(matches!(
+        chat.update_contact(ada, made.id, bad).await,
+        Err(ServiceError::InvalidContactPhone)
+    ));
+    for name in ["", "  ", "a\nb"] {
+        assert!(matches!(
+            chat.create_contact(ada, new_contact(TaskSpace::Personal, name))
+                .await,
+            Err(ServiceError::InvalidContactName)
+        ));
+    }
+    assert_eq!(
+        chat.contacts(ada, updated.version).await.unwrap().contacts,
+        []
+    );
+
+    // A household's members all see and change its contacts; others do not.
+    let shared = chat
+        .create_contact(ada, new_contact(space, "Plumber"))
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.contacts(bo, before).await.unwrap().contacts,
+        std::slice::from_ref(&shared)
+    );
+    assert!(
+        chat.contacts(ev, 0)
+            .await
+            .unwrap()
+            .contacts
+            .iter()
+            .all(|c| c.id != shared.id)
+    );
+    let renamed = chat
+        .update_contact(
+            bo,
+            shared.id,
+            ContactFields {
+                name: "Plumber Ltd".into(),
+                ..ContactFields::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed.fields.name, "Plumber Ltd");
+    assert!(matches!(
+        chat.create_contact(ev, new_contact(space, "Sneak in"))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves an empty record that devices learn of, once.
+    let gone = chat.delete_contact(ada, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.fields == ContactFields::default());
+    assert!(gone.version > renamed.version);
+    assert_eq!(chat.delete_contact(bo, shared.id).await.unwrap(), gone);
+    assert_eq!(
+        chat.contacts(bo, renamed.version).await.unwrap().contacts,
+        std::slice::from_ref(&gone)
+    );
+    assert!(matches!(
+        chat.update_contact(ada, shared.id, fields).await,
+        Err(ServiceError::Store(StoreError::NoSuchContact))
+    ));
+    // Repeating the create with its key does not bring it back.
+    assert_eq!(chat.contacts(ada, 0).await.unwrap().head, gone.version);
 }
 
 fn new_task(space: TaskSpace, title: &str) -> CreateTask {

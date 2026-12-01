@@ -197,3 +197,41 @@ fn task_shapes() {
         json!("invalid_assignee")
     );
 }
+
+#[test]
+fn contact_shapes() {
+    use protocol::contact::{Contact, ContactFields, CreateContact, call_link, email_link};
+    use protocol::task::TaskSpace;
+    // The fields sit beside the id, empty ones are left out, and a deleted
+    // contact says so.
+    let contact = Contact {
+        id: 4,
+        space: TaskSpace::Personal,
+        fields: ContactFields {
+            name: "Dr. Weiss".into(),
+            phone: Some("+49 30 1234".into()),
+            ..ContactFields::default()
+        },
+        deleted: false,
+        version: 2,
+    };
+    let wire = serde_json::to_value(&contact).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 4, "space": {"kind": "personal"}, "name": "Dr. Weiss",
+               "phone": "+49 30 1234", "deleted": false, "version": 2})
+    );
+    assert_eq!(serde_json::from_value::<Contact>(wire).unwrap(), contact);
+    // A create with only a name is understood.
+    let key = "8d0c8f0e-6a58-4f4c-a0a6-0a1b2c3d4e5f";
+    let create: CreateContact =
+        serde_json::from_value(json!({"key": key, "space": {"kind": "personal"}, "name": "x"}))
+            .unwrap();
+    assert_eq!(create.fields.phone, None);
+    assert_eq!(call_link("+49 (30) 12-34"), "tel:+493012".to_owned() + "34");
+    assert_eq!(email_link("a&b@example.org"), "mailto:a%26b@example.org");
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InvalidContactEmail).unwrap(),
+        json!("invalid_contact_email")
+    );
+}

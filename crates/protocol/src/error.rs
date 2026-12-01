@@ -49,6 +49,12 @@ pub enum ErrorCode {
     InvalidDueDay,
     /// A task note that is too long.
     NoteTooLong,
+    /// An email address of a contact that cannot be one.
+    InvalidContactEmail,
+    /// A phone number of a contact that cannot be one.
+    InvalidContactPhone,
+    /// A role, phone number or note of a contact that is too long.
+    ContactFieldTooLong,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

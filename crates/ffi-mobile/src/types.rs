@@ -8,7 +8,9 @@ use app_core as core;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
-use crate::{JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView};
+use crate::{
+    ContactsView, JoinView, OnboardingView, ProfileView, RegionSetting, SpacesView, TasksView,
+};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum Connection {
@@ -100,6 +102,10 @@ pub struct HouseholdSnapshot {
     pub spaces: Option<SpacesView>,
     /// Present while somebody is signed in, with or without a connection.
     pub tasks: Option<TasksView>,
+    /// Present while somebody is signed in, with or without a connection.
+    pub contacts: Option<ContactsView>,
+    /// The search the contact list is filtered by.
+    pub contact_query: String,
     /// A household invite, shown instead of the app while present.
     pub join: Option<JoinView>,
     /// The connection state in words.
@@ -178,6 +184,29 @@ pub enum HouseholdEvent {
     SetTaskDone {
         id: String,
         done: bool,
+    },
+    /// Adds a contact to the current space. Works without a connection.
+    AddContact {
+        name: String,
+        role: Option<String>,
+        phone: Option<String>,
+        email: Option<String>,
+        note: Option<String>,
+    },
+    /// Replaces every field of a contact; `id` is a contact row's id.
+    EditContact {
+        id: String,
+        name: String,
+        role: Option<String>,
+        phone: Option<String>,
+        email: Option<String>,
+        note: Option<String>,
+    },
+    DeleteContact {
+        id: String,
+    },
+    SetContactSearch {
+        query: String,
     },
     SetAppearance {
         appearance: Appearance,
@@ -290,6 +319,36 @@ impl HouseholdEvent {
                 assignee: assignee.map(app_core::UserId),
             },
             Self::SetTaskDone { id, done } => Event::SetTaskDone { id, done },
+            Self::AddContact {
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => Event::AddContact {
+                name,
+                role,
+                phone,
+                email,
+                note,
+            },
+            Self::EditContact {
+                id,
+                name,
+                role,
+                phone,
+                email,
+                note,
+            } => Event::EditContact {
+                id,
+                name,
+                role,
+                phone,
+                email,
+                note,
+            },
+            Self::DeleteContact { id } => Event::DeleteContact { id },
+            Self::SetContactSearch { query } => Event::SetContactSearch { query },
             Self::SetAppearance { appearance } => Event::SetAppearance {
                 appearance: appearance.into(),
             },
@@ -466,6 +525,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             profile,
             spaces,
             tasks,
+            contacts,
+            contact_query,
             join,
             status,
             me,
@@ -493,6 +554,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             profile: profile.map(Into::into),
             spaces: spaces.map(Into::into),
             tasks: tasks.map(Into::into),
+            contacts: contacts.map(Into::into),
+            contact_query,
             join: join.map(Into::into),
             status,
             me: me.map(|core::UserRow { id, name }| UserRow { id: id.0, name }),

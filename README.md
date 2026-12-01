@@ -6,8 +6,8 @@ shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
 **Early days:** people can form [households](#households) and keep a shared
-to-do list that works [offline](#to-do-tasks), on the web and desktop apps (the
-Android and iOS apps do not show it yet). Every app has the Kiesel design,
+to-do list and [contact list](#contacts) that work [offline](#to-do-tasks), on
+the web and desktop apps (the Android and iOS apps do not show them yet). Every app has the Kiesel design,
 sign-in, the four areas (Today, Kitchen, Money, Home), a light or dark
 appearance, and English,
 German, Spanish, French and Italian ([translations](docs/TRANSLATIONS.md)). The
@@ -31,6 +31,16 @@ changes waiting to be sent are kept on the device, a notice says when the app is
 offline and how many changes wait, and they are sent in order when it is back.
 The server assigns every task's id; a retry after a lost reply creates nothing
 twice. Changes made on another device arrive live. See decisions 89 to 95.
+
+## Contacts
+
+Home also keeps contacts: a name (required), role, phone, email and note, which
+can be added, edited and deleted, and searched across all fields. A contact with
+a phone number has a Call action and one with an email address a Write action,
+which open the system's phone or mail app; an empty field has no action. An email
+address that cannot be one is refused with a message. Contacts belong to the
+current space (personal or household), follow the space switcher and work
+offline like tasks. See decisions 96 to 99.
 
 ## Status
 
