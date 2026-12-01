@@ -3,13 +3,16 @@
 mod support;
 
 use app_core::{
-    ConnectionState, DeliveryStatus, Destination, Event, OnboardingStep, RegionSetting,
+    ConnectionState, DeliveryStatus, Destination, Event, InviteStep, OnboardingStep, RegionSetting,
     RegistrationMode,
 };
 use futures::{SinkExt, StreamExt};
 use platform::{Http, HttpRequest, Method};
 use platform_native::NativeHttp;
-use protocol::rest::{LoginRequest, LoginResponse, RegisterRequest};
+use protocol::rest::{
+    CheckInviteRequest, CreatedInvite, InvitesResponse, LoginRequest, LoginResponse,
+    RegisterRequest,
+};
 use protocol::{ChannelId, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, Uuid};
 use server_core::ServiceConfig;
 use support::{Client, PASSWORD, PATIENCE, TestServer, client_config, details, step};
@@ -320,6 +323,7 @@ async fn post(
 
 async fn login(server: &TestServer, name: &str) -> String {
     let body = serde_json::to_string(&RegisterRequest {
+        invite: None,
         email: format!("{name}@example.org"),
         password: PASSWORD.into(),
     })
@@ -798,5 +802,152 @@ async fn a_profile_is_for_its_owner_alone() {
         assert_eq!(large.status, 413);
         assert!(large.body.contains("picture_too_large"));
     }
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_admin_invites_a_person_by_link() {
+    let server = TestServer::fresh().await;
+    let mut ada = Client::sign_in(&server, "ada").await;
+    ada.app.dispatch(Event::OpenAddress {
+        path: "/admin".into(),
+    });
+    ada.wait("list the invites", |vm| {
+        vm.admin.as_ref().is_some_and(|a| a.invites.list.is_some())
+    })
+    .await;
+    ada.app.dispatch(Event::CreateInvite { valid_days: 7 });
+    let vm = ada
+        .wait("show the link", |vm| {
+            vm.admin
+                .as_ref()
+                .is_some_and(|a| a.invites.new_link.is_some())
+        })
+        .await;
+    let link = vm.admin.unwrap().invites.new_link.unwrap();
+
+    let mut bob = Client::new(client_config(&server));
+    bob.app.dispatch(Event::Init);
+    bob.app.dispatch(Event::OpenAddress { path: link.clone() });
+    bob.wait("offer registration", |vm| {
+        vm.invite
+            .as_ref()
+            .is_some_and(|i| i.step == InviteStep::Register)
+    })
+    .await;
+    bob.app.dispatch(Event::Register {
+        email: "bob@example.org".into(),
+        password: PASSWORD.into(),
+    });
+    bob.wait("sign in", |vm| {
+        vm.connection == ConnectionState::Online && vm.invite.is_none()
+    })
+    .await;
+
+    let mut eve = Client::new(client_config(&server));
+    eve.app.dispatch(Event::Init);
+    eve.app.dispatch(Event::OpenAddress { path: link });
+    eve.wait("refuse the used link", |vm| {
+        vm.invite
+            .as_ref()
+            .is_some_and(|i| i.step == InviteStep::Refused)
+    })
+    .await;
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invite_endpoints_answer_only_whom_they_should() {
+    let server = TestServer::fresh().await;
+    let admin = login(&server, "ada").await;
+    let call = |method, path: &str, token: Option<&str>, body: &str| {
+        let request = HttpRequest {
+            method,
+            url: format!("{}{path}", server.url),
+            bearer: token.map(str::to_owned),
+            json_body: Some(body.to_owned()),
+        };
+        async { NativeHttp::new().unwrap().send(request).await.unwrap() }
+    };
+    let create = async || {
+        let made = call(Method::Post, "/api/admin/invites", Some(&admin), "{}").await;
+        assert_eq!(made.status, 200);
+        serde_json::from_str::<CreatedInvite>(&made.body).unwrap()
+    };
+    let join = |email: &str, invite: Option<String>| {
+        let body = serde_json::to_string(&RegisterRequest {
+            email: email.into(),
+            password: PASSWORD.into(),
+            invite,
+        })
+        .unwrap();
+        let server = &server;
+        async move { post(server, "/api/register", None, &body).await }
+    };
+    let check = |token: &str| {
+        let body = serde_json::to_string(&CheckInviteRequest {
+            token: token.into(),
+        })
+        .unwrap();
+        let server = &server;
+        async move { post(server, "/api/invite", None, &body).await }
+    };
+
+    // Without a link nobody gets in; with one, once, even when two try at once.
+    assert_eq!(join("bob@example.org", None).await.status, 403);
+    let first = create().await;
+    assert_eq!(check(&first.token).await.status, 204);
+    let (bob, carol) = tokio::join!(
+        join("bob@example.org", Some(first.token.clone())),
+        join("carol@example.org", Some(first.token.clone())),
+    );
+    let (joined, late) = if bob.status == 200 {
+        (bob, carol)
+    } else {
+        (carol, bob)
+    };
+    assert_eq!((joined.status, late.status), (200, 410));
+    assert!(late.body.contains("invite_used"));
+    let other: LoginResponse = serde_json::from_str(&joined.body).unwrap();
+
+    let second = create().await;
+    let listed = call(Method::Get, "/api/admin/invites", Some(&admin), "").await;
+    assert!(!listed.body.contains(&second.token), "no token is listed");
+    let listed: InvitesResponse = serde_json::from_str(&listed.body).unwrap();
+    assert_eq!(listed.invites, std::slice::from_ref(&second.invite));
+
+    // Anyone but the admin gets what a missing path gets, however they ask.
+    let missing = call(Method::Get, "/api/admin/nothing", Some(&admin), "").await;
+    let one = format!("/api/admin/invites/{}", second.invite.id);
+    for token in [Some(other.token.as_str()), None] {
+        for (method, path, body) in [
+            (Method::Get, "/api/admin/invites", ""),
+            (Method::Post, "/api/admin/invites", "{}"),
+            (Method::Post, "/api/admin/invites", "not json"),
+            (Method::Put, "/api/admin/invites", "{}"),
+            (Method::Delete, one.as_str(), ""),
+            (Method::Delete, "/api/admin/invites/not-a-number", ""),
+            (Method::Get, one.as_str(), ""),
+        ] {
+            let refused = call(method, path, token, body).await;
+            assert_eq!(
+                (refused.status, &refused.body),
+                (missing.status, &missing.body),
+                "{path}"
+            );
+        }
+    }
+    assert_eq!(check(&second.token).await.status, 204);
+
+    let cancelled = call(Method::Delete, &one, Some(&admin), "").await;
+    assert_eq!(cancelled.status, 204);
+    let refused = check(&second.token).await;
+    assert_eq!(refused.status, 410);
+    assert!(refused.body.contains("invite_cancelled"));
+    let late = join("dan@example.org", Some(second.token)).await;
+    assert_eq!(late.status, 410);
+    let unknown = check("made up").await;
+    assert_eq!(unknown.status, 404);
+    assert!(unknown.body.contains("invite_unknown"));
     server.stop().await;
 }

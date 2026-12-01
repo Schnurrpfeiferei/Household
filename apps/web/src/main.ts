@@ -17,6 +17,12 @@ function element<T extends HTMLElement>(selector: string): T {
 const ui = {
   notFound: element("#not-found"),
   notFoundHeading: element("#not-found-heading"),
+  invite: element("#invite"),
+  inviteHeading: element("#invite-heading"),
+  inviteNote: element("#invite-note"),
+  inviteSignOut: element("#invite-sign-out"),
+  inviteWelcome: element("#invite-welcome"),
+  firstAccount: element("#first-account"),
   login: element("#login"),
   loginForm: element<HTMLFormElement>("#login-form"),
   email: element<HTMLInputElement>("#email"),
@@ -58,10 +64,26 @@ async function main() {
     const signedIn = kind !== "logged_out" && kind !== "signing_in";
     // The same page for everyone, signed in or not.
     const inside = vm.awaiting_profile ? ui.awaiting : vm.onboarding ? ui.wizard : ui.shell;
-    const screen = vm.not_found ? ui.notFound : signedIn ? inside : ui.login;
+    // An invite link is shown instead of the app; one that works, as the form.
+    const joining = vm.invite?.step === "register";
+    const usual = vm.invite && !joining ? ui.invite : signedIn ? inside : ui.login;
+    const screen = vm.not_found ? ui.notFound : usual;
+    // A link that works offers to create the account; leaving it, to sign in.
+    if (!signedIn && joining !== (previous?.invite?.step === "register")) registering = joining;
     const screenChanged = screen !== shown;
     shown = screen;
-    for (const each of [ui.notFound, ui.awaiting, ui.wizard, ui.shell, ui.login]) each.hidden = each !== screen;
+    for (const each of [ui.notFound, ui.invite, ui.awaiting, ui.wizard, ui.shell, ui.login]) {
+      each.hidden = each !== screen;
+    }
+    const note = vm.invite?.note ?? "";
+    if (ui.inviteNote.textContent !== note) ui.inviteNote.textContent = note;
+    ui.inviteSignOut.hidden = vm.invite?.step !== "signed_in";
+    const welcome = joining ? note : "";
+    if (ui.inviteWelcome.textContent !== welcome) ui.inviteWelcome.textContent = welcome;
+    // Someone with an account may sign in instead.
+    ui.inviteWelcome.hidden = !joining || !registering;
+    // The first account needs no invite.
+    ui.firstAccount.hidden = Boolean(vm.invite);
 
     if (!ui.email.value) ui.email.value = vm.last_email;
     ui.loginButton.disabled = kind === "signing_in";
@@ -96,6 +118,7 @@ async function main() {
     if (screenChanged) {
       const targets = new Map([
         [ui.notFound, ui.notFoundHeading],
+        [ui.invite, ui.inviteHeading],
         [ui.shell, ui.heading],
         [ui.awaiting, ui.awaitingHeading],
         [ui.login, ui.email],
@@ -172,7 +195,9 @@ async function main() {
     if (event.persisted) send({ type: "foreground" });
   });
 
-  const openAddress = () => send({ type: "open_address", path: window.location.pathname });
+  // The fragment holds the token of an invite link.
+  const openAddress = () =>
+    send({ type: "open_address", path: window.location.pathname + window.location.hash });
   window.addEventListener("popstate", openAddress);
 
   send({ type: "init" });

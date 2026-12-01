@@ -33,6 +33,11 @@ pub enum ErrorCode {
     InvalidSetting,
     PictureTooLarge,
     NotAnImage,
+    /// No invite has that token.
+    InviteUnknown,
+    InviteUsed,
+    InviteExpired,
+    InviteCancelled,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

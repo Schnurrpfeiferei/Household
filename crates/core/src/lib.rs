@@ -9,6 +9,7 @@ mod actor;
 mod admin;
 mod backoff;
 mod event;
+mod invite;
 mod mascot;
 mod navigation;
 mod notice;
@@ -32,8 +33,9 @@ pub use protocol::rest::RegistrationMode;
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
     AdminView, Appearance, ChannelRow, ChoiceRow, ConnectionState, DeliveryStatus, Destination,
-    MessageRow, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
-    RegionView, SettingView, UserRow, ViewModel,
+    InviteRow, InviteStep, InviteView, InvitesView, MessageRow, OnboardingStep, OnboardingView,
+    ProfileErrors, ProfileView, RegionSetting, RegionView, SettingView, UserRow, ValidityChoice,
+    ViewModel,
 };
 
 use actor::{Actor, Msg};

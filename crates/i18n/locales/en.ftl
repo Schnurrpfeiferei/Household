@@ -51,6 +51,14 @@ error-load-settings = Could not load the server settings. { $reason }
 error-save-settings = Could not save the server settings. { $reason }
 error-session-expired = Your session has expired. Sign in again.
 error-registration-closed = This server only accepts new accounts through an invite.
+error-load-invites = Could not load the invites. { $reason }
+error-create-invite = Could not create the invite. { $reason }
+error-cancel-invite = Could not cancel the invite. { $reason }
+error-check-invite = Could not check the invite link. { $reason }
+error-invite-unknown = This invite link is not valid.
+error-invite-used = This invite link has already been used.
+error-invite-expired = This invite link has expired.
+error-invite-cancelled = This invite link was cancelled.
 error-email-taken = That email is already registered.
 error-invalid-email = That is not an email address.
 error-weak-password = The password needs 8 to 256 characters.
@@ -109,12 +117,45 @@ admin-registration-note = Who may create an account on this server.
 admin-registration-open = Open
 admin-registration-open-note = Anyone who can reach this server can create an account.
 admin-registration-invite = Invite only
-admin-registration-invite-note = New accounts need an invite link. Invites are not built yet, so nobody new can register.
+admin-registration-invite-note = New accounts need an invite link.
 admin-registration-now-open = Current setting: open.
 admin-registration-now-invite = Current setting: invite only.
 admin-registration-loading = Loading the current setting…
 admin-registration-saving = Saving…
 admin-registration-unknown = The current setting is not known.
+admin-invites = Invites
+admin-invites-note = Each link lets one person create an account, once. Send it any way you like.
+admin-invite-validity = The link works for
+# $count is a whole number of days.
+admin-invite-days = { $count ->
+    [one] { $count } day
+   *[other] { $count } days
+}
+admin-invite-create = Create invite link
+admin-invite-creating = Creating the link…
+admin-invite-new = New invite link
+admin-invite-new-note = Copy it now. It cannot be shown again.
+admin-invite-copy = Copy link
+admin-invite-copied = Link copied.
+admin-invite-copy-failed = Could not copy. Select the link and copy it yourself.
+admin-invites-open = Open invites
+admin-invites-none = There are no open invites.
+admin-invites-loading = Loading the invites…
+admin-invites-unknown = The open invites are not known.
+# $date is a formatted date and time.
+admin-invite-created = Created { $date }
+admin-invite-expires = Expires { $date }
+admin-invite-cancel = Cancel invite
+admin-invite-cancel-label = Cancel invite created { $date }
+admin-invite-cancelling = Cancelling…
+
+## An invite link that was opened: only on the web
+
+invite-title = Invitation
+invite-checking = Checking the invite link…
+invite-welcome = You are invited. Create your account.
+invite-signed-in = You are signed in. An invite link is for a new account: sign out to use it.
+invite-ask-again = Ask whoever sent it for a new one.
 
 ## An address that names no page
 

@@ -7,7 +7,10 @@ use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use protocol::profile::{Picture, Profile, ProfileUpdate};
-use protocol::rest::{HistoryQuery, HistoryResponse, LoginResponse, ServerSettings};
+use protocol::rest::{
+    CreatedInvite, DEFAULT_INVITE_DAYS, HistoryQuery, HistoryResponse, InvitesResponse,
+    LoginResponse, MAX_INVITE_DAYS, ServerSettings,
+};
 use protocol::{
     Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS,
     MAX_PAGE_SIZE, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, Sequenced, User, UserId, Uuid,
@@ -16,7 +19,9 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, broadcast};
 
 use crate::profile;
-use crate::{Account, Inserted, NewMessage, RateLimit, RateLimiter, Store, StoreError};
+use crate::{
+    Account, Inserted, InviteProblem, NewMessage, RateLimit, RateLimiter, Store, StoreError,
+};
 
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
@@ -105,7 +110,13 @@ impl ServiceError {
             Self::EmailTaken | Self::Store(StoreError::EmailTaken) => ErrorCode::EmailTaken,
             Self::InvalidEmail => ErrorCode::InvalidEmail,
             Self::WeakPassword => ErrorCode::WeakPassword,
-            Self::NotFound => ErrorCode::NotFound,
+            Self::NotFound | Self::Store(StoreError::NoSuchInvite) => ErrorCode::NotFound,
+            Self::Store(StoreError::Invite(problem)) => match problem {
+                InviteProblem::Unknown => ErrorCode::InviteUnknown,
+                InviteProblem::Used => ErrorCode::InviteUsed,
+                InviteProblem::Expired => ErrorCode::InviteExpired,
+                InviteProblem::Cancelled => ErrorCode::InviteCancelled,
+            },
             Self::Store(StoreError::HandleTaken) => ErrorCode::HandleTaken,
             Self::InvalidHandle => ErrorCode::InvalidHandle,
             Self::InvalidName => ErrorCode::InvalidName,
@@ -123,6 +134,8 @@ impl ServiceError {
         }
     }
 }
+
+const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
 
@@ -161,6 +174,12 @@ fn hash(token: &str) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+/// A new secret for a session or an invite. Only its hash is stored. Two v4
+/// UUIDs carry 244 random bits.
+fn new_token() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
 fn now_ms() -> u64 {
@@ -244,8 +263,15 @@ impl HouseholdService {
     }
 
     /// Creates an account and signs it in. The first account becomes the
-    /// admin; later ones need the registration setting to be `open`.
-    pub async fn register(&self, email: &str, password: &str) -> Result<LoginResponse> {
+    /// admin; later ones need the token of a working `invite` or the
+    /// registration setting to be `open`. A given invite must work either way,
+    /// and is used up.
+    pub async fn register(
+        &self,
+        email: &str,
+        password: &str,
+        invite: Option<&str>,
+    ) -> Result<LoginResponse> {
         let email = normalize_email(email)?;
         check_password(password)?;
         if !self.inner.logins.allow(email.clone()) {
@@ -254,7 +280,12 @@ impl HouseholdService {
         let password_hash = hash_password(password.to_owned())
             .await
             .ok_or(ServiceError::Internal)?;
-        let account = self.inner.store.register(&email, &password_hash).await?;
+        let invite = invite.map(hash);
+        let account = self
+            .inner
+            .store
+            .register(&email, &password_hash, invite.as_deref(), now_ms())
+            .await?;
         self.start_session(account).await
     }
 
@@ -276,8 +307,7 @@ impl HouseholdService {
     }
 
     async fn start_session(&self, account: Account) -> Result<LoginResponse> {
-        // Two v4 UUIDs carry 244 random bits.
-        let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+        let token = new_token();
         let now = now_ms();
         let ttl = u64::try_from(self.inner.config.session_ttl.as_millis()).unwrap_or(u64::MAX);
         self.inner
@@ -344,6 +374,52 @@ impl HouseholdService {
             .set_registration_mode(settings.registration)
             .await?;
         Ok(settings)
+    }
+
+    /// Whether the invite with this token still works; if not, the error says
+    /// why.
+    pub async fn check_invite(&self, token: &str) -> Result<()> {
+        let hash = hash(token);
+        Ok(self.inner.store.check_invite(&hash, now_ms()).await?)
+    }
+
+    /// Creates an invite that works once, for `valid_days` days. Admin only,
+    /// like [`settings`](Self::settings).
+    pub async fn create_invite(
+        &self,
+        token: &str,
+        valid_days: Option<u32>,
+    ) -> Result<CreatedInvite> {
+        self.require_admin(token).await?;
+        let days = valid_days.unwrap_or(DEFAULT_INVITE_DAYS);
+        if !(1..=MAX_INVITE_DAYS).contains(&days) {
+            return Err(ServiceError::InvalidSetting);
+        }
+        let invite_token = new_token();
+        let now = now_ms();
+        let expires = now.saturating_add(u64::from(days) * DAY_MS);
+        let invite = self
+            .inner
+            .store
+            .create_invite(&hash(&invite_token), now, expires)
+            .await?;
+        Ok(CreatedInvite {
+            token: invite_token,
+            invite,
+        })
+    }
+
+    /// The invites that still work. Admin only.
+    pub async fn invites(&self, token: &str) -> Result<InvitesResponse> {
+        self.require_admin(token).await?;
+        let invites = self.inner.store.open_invites(now_ms()).await?;
+        Ok(InvitesResponse { invites })
+    }
+
+    /// Stops an invite from working. Admin only.
+    pub async fn cancel_invite(&self, token: &str, id: u64) -> Result<()> {
+        self.require_admin(token).await?;
+        Ok(self.inner.store.cancel_invite(id, now_ms()).await?)
     }
 
     /// Every admin action starts here. Whoever is not the admin gets

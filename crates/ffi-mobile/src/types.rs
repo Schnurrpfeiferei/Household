@@ -378,6 +378,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             // Addresses and the admin page exist only on the web.
             not_found: _,
             address: _,
+            invite: _,
             admin: _,
             appearance,
             language,

@@ -1,6 +1,7 @@
 //! Which screen is shown, and the rules for addresses that open one. No I/O
 //! happens here.
 
+use crate::invite::{INVITE_ADDRESS, Joining};
 use crate::view::{Destination, ViewModel};
 
 const START_ADDRESS: &str = "/";
@@ -14,6 +15,8 @@ pub(crate) struct Navigation {
     before_admin: Destination,
     /// The address opened last names no screen.
     unknown_address: bool,
+    /// The invite link that is open, shown instead of the screen.
+    pub joining: Option<Joining>,
 }
 
 impl Navigation {
@@ -23,10 +26,14 @@ impl Navigation {
         }
         self.destination = to;
         self.unknown_address = false;
+        self.joining = None;
     }
 
-    /// Follows the path of an address, such as one typed into a browser.
-    pub fn open(&mut self, path: &str) {
+    /// Follows the path of an address, such as one typed into a browser, with
+    /// its fragment if it has one.
+    pub fn open(&mut self, address: &str) {
+        let (path, fragment) = address.split_once('#').unwrap_or((address, ""));
+        self.joining = None;
         match path.strip_suffix('/').unwrap_or(path) {
             "" | "/index.html" => {
                 if self.wants_admin() {
@@ -35,6 +42,13 @@ impl Navigation {
                 self.unknown_address = false;
             }
             ADMIN_ADDRESS => self.go(Destination::Admin),
+            INVITE_ADDRESS => {
+                if self.wants_admin() {
+                    self.destination = self.before_admin;
+                }
+                self.unknown_address = false;
+                self.joining = Some(Joining::new(fragment));
+            }
             _ => self.unknown_address = true,
         }
     }
@@ -47,7 +61,7 @@ impl Navigation {
         self.destination == Destination::Admin
     }
 
-    /// Returns to the first screen. With `keep_admin` the request for the
+    /// Returns to the first screen; an open invite link stays open. With `keep_admin` the request for the
     /// admin page stays, so that whoever opened its address and turns out to
     /// be signed out learns nothing about it.
     pub fn reset(&mut self, keep_admin: bool) {
@@ -70,7 +84,13 @@ impl Navigation {
         } else {
             self.destination
         };
-        let address = if admin { ADMIN_ADDRESS } else { START_ADDRESS };
+        let address = if self.joining.is_some() {
+            INVITE_ADDRESS
+        } else if admin {
+            ADMIN_ADDRESS
+        } else {
+            START_ADDRESS
+        };
         address.clone_into(&mut vm.address);
     }
 }

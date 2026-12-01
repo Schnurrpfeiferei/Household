@@ -1,8 +1,11 @@
 //! The state of the admin page, which only the web app draws. No I/O happens
 //! here, and nothing here grants anything: the server checks every request.
 
+use i18n::Texts;
 use protocol::rest::ServerSettings;
 
+use crate::invite::Invites;
+use crate::profile::Device;
 use crate::view::AdminView;
 
 #[derive(Debug, Default)]
@@ -14,6 +17,7 @@ pub(crate) struct Admin {
     pub settings: Option<ServerSettings>,
     pub loading: bool,
     pub saving: bool,
+    pub invites: Invites,
 }
 
 impl Admin {
@@ -27,14 +31,16 @@ impl Admin {
         if !self.saving {
             self.settings = None;
         }
+        self.invites.fresh = false;
     }
 
     /// `None` for everyone but the admin.
-    pub fn view(&self) -> Option<AdminView> {
+    pub fn view(&self, device: &Device, texts: &Texts) -> Option<AdminView> {
         (self.is_admin == Some(true)).then(|| AdminView {
             registration: self.settings.as_ref().map(|s| s.registration),
             loading: self.loading,
             saving: self.saving,
+            invites: self.invites.view(device, texts),
         })
     }
 }

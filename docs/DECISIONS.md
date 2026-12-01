@@ -187,8 +187,7 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     default `invite`), not an environment variable, so it changes without a
     restart. The settings routes check the admin flag on the server for every
     call. Anyone else, signed in or not, gets the same 404 as for a path that
-    does not exist. `invite` has no way in yet (#43), so until then only the
-    first account exists in that mode.
+    does not exist. The way in under `invite` is an invite link (74).
 56. **Sessions** expire after 30 days (`session_ttl`) and are deleted when
     they are signed out. Changing the password ends the account's other
     sessions and keeps the one that changed it. A session that expires while a
@@ -269,3 +268,22 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     desktop app asks `powershell`, `defaults` or `gsettings` once at start.
 73. **No name or connection status in the sidebar**, at the operator's request
     when approving the mock. Phones never showed them.
+
+## Invite links
+
+74. **The token is the address's fragment** (`/invite#<token>`). Browsers do
+    not send it, so no proxy or server log holds it; the app sends it only in
+    request bodies. The database keeps its SHA-256 hash, as for sessions, so a
+    link is shown once and cannot be shown again.
+75. **A link given at registration must work, even while registration is
+    open**, and is used up. It is marked in the transaction that creates the
+    account, with the row locked, so it makes one account however many try, and
+    a registration that fails, such as for a taken email, leaves it unused.
+    Used, cancelled and expired rows are kept, so that their links can say why.
+76. **`/api/invite` tells anyone who holds a token why it does not work**, under
+    the sign-in rate limit. Tokens carry 244 random bits, so they cannot be
+    guessed. The field in `RegisterRequest` and the error codes are additive:
+    the protocol version stays 2.
+77. **Invites last whole days**: 1, 7 or 30 in the web app, 1 to 365 on the
+    server, 7 if unsaid. The admin's list shows the time too, which tells apart
+    invites made on one day.

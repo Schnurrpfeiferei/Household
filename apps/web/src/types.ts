@@ -54,6 +54,21 @@ export interface AdminView {
   registration: RegistrationMode | null;
   loading: boolean;
   saving: boolean;
+  invites: InvitesView;
+}
+
+export interface InvitesView {
+  list: { id: number; created: string; expires: string; cancel_label: string }[] | null;
+  loading: boolean;
+  creating: boolean;
+  cancelling: number | null;
+  new_link: string | null;
+  validity: { days: number; label: string; is_default: boolean }[];
+}
+
+export interface InviteView {
+  step: "checking" | "register" | "signed_in" | "refused";
+  note: string;
 }
 
 export type OnboardingStep = "welcome" | "handle" | "name" | "region" | "picture" | "birthday" | "done";
@@ -102,6 +117,7 @@ export interface ViewModel {
   not_found: boolean;
   address: string;
   admin: AdminView | null;
+  invite: InviteView | null;
   appearance: Appearance;
   language: Language;
   format_locale: string;
@@ -143,6 +159,9 @@ export type Event =
   | { type: "navigate"; to: Destination }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
+  | { type: "create_invite"; valid_days: number }
+  | { type: "cancel_invite"; id: number }
+  | { type: "dismiss_invite_link" }
   | { type: "set_appearance"; appearance: Appearance }
   | { type: "set_device_languages"; languages: string[] }
   | { type: "set_device_region"; locale: string; utc_offset_minutes: number }

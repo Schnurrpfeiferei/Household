@@ -2,20 +2,21 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use protocol::profile::{self, MAX_PICTURE_BYTES, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
-    self, ChangePasswordRequest, ChannelsResponse, HistoryQuery, HistoryResponse, LoginRequest,
-    LoginResponse, RegisterRequest, ServerSettings,
+    self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
+    CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
+    RegisterRequest, ServerSettings,
 };
 use protocol::{ApiError, ChannelId, ErrorCode};
-use server_core::{ServiceError, StoreError};
+use server_core::{InviteProblem, ServiceError, StoreError};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 
@@ -43,10 +44,11 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
-    // Guessing passwords and creating accounts get a tighter limit.
+    // Guessing passwords or invites and creating accounts get a tighter limit.
     let sign_in = Router::new()
         .route(rest::LOGIN_PATH, post(login))
         .route(rest::REGISTER_PATH, post(register))
+        .route(rest::INVITE_CHECK_PATH, post(check_invite))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth_rate_limit,
@@ -60,6 +62,14 @@ pub(crate) fn router(state: AppState) -> Router {
         .route(
             rest::SETTINGS_PATH,
             get(settings).put(update_settings).fallback(not_found),
+        )
+        .route(
+            rest::INVITES_PATH,
+            get(invites).post(create_invite).fallback(not_found),
+        )
+        .route(
+            "/api/admin/invites/{invite}",
+            delete(cancel_invite).fallback(not_found),
         )
         .merge(authenticated)
         .layer(middleware::from_fn_with_state(state.clone(), rate_limit));
@@ -122,7 +132,11 @@ impl IntoResponse for Failure {
                 StatusCode::CONFLICT
             }
             ServiceError::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            ServiceError::NotFound => StatusCode::NOT_FOUND,
+            ServiceError::NotFound
+            | ServiceError::Store(
+                StoreError::NoSuchInvite | StoreError::Invite(InviteProblem::Unknown),
+            ) => StatusCode::NOT_FOUND,
+            ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
             ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::Backend(_)) | ServiceError::Internal => {
@@ -277,7 +291,7 @@ async fn register(
     Ok(Json(
         state
             .chat
-            .register(&request.email, &request.password)
+            .register(&request.email, &request.password, request.invite.as_deref())
             .await?,
     ))
 }
@@ -324,6 +338,50 @@ async fn update_settings(
         ServiceError::BadRequest
     })?;
     Ok(Json(state.chat.update_settings(token, settings).await?))
+}
+
+async fn check_invite(
+    State(state): State<AppState>,
+    body: Result<Json<CheckInviteRequest>, JsonRejection>,
+) -> Result<StatusCode, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    state.chat.check_invite(&request.token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn invites(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<InvitesResponse>, Failure> {
+    Ok(Json(
+        state.chat.invites(bearer(&headers).unwrap_or("")).await?,
+    ))
+}
+
+async fn create_invite(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Result<Json<CreateInviteRequest>, JsonRejection>,
+) -> Result<Json<CreatedInvite>, Failure> {
+    let token = bearer(&headers).unwrap_or("");
+    state.chat.require_admin(token).await?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state.chat.create_invite(token, request.valid_days).await?,
+    ))
+}
+
+async fn cancel_invite(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    id: Result<Path<u64>, PathRejection>,
+) -> Result<StatusCode, Failure> {
+    let token = bearer(&headers).unwrap_or("");
+    // Also for an id that is not a number, so that others learn nothing.
+    state.chat.require_admin(token).await?;
+    let Path(id) = id.map_err(|_| ServiceError::NotFound)?;
+    state.chat.cancel_invite(token, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn not_found() -> Failure {

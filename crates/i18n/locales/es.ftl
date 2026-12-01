@@ -47,6 +47,14 @@ error-load-settings = No se pudieron cargar los ajustes del servidor. { $reason 
 error-save-settings = No se pudieron guardar los ajustes del servidor. { $reason }
 error-session-expired = Tu sesión ha caducado. Vuelve a iniciar sesión.
 error-registration-closed = Este servidor solo acepta cuentas nuevas con una invitación.
+error-load-invites = No se pudieron cargar las invitaciones. { $reason }
+error-create-invite = No se pudo crear la invitación. { $reason }
+error-cancel-invite = No se pudo anular la invitación. { $reason }
+error-check-invite = No se pudo comprobar el enlace de invitación. { $reason }
+error-invite-unknown = Este enlace de invitación no es válido.
+error-invite-used = Este enlace de invitación ya se ha usado.
+error-invite-expired = Este enlace de invitación ha caducado.
+error-invite-cancelled = Este enlace de invitación se ha anulado.
 error-email-taken = Ese correo ya está registrado.
 error-invalid-email = Eso no es una dirección de correo.
 error-weak-password = La contraseña necesita entre 8 y 256 caracteres.
@@ -103,12 +111,45 @@ admin-registration-note = Quién puede crear una cuenta en este servidor.
 admin-registration-open = Abierto
 admin-registration-open-note = Cualquiera que llegue a este servidor puede crear una cuenta.
 admin-registration-invite = Solo con invitación
-admin-registration-invite-note = Las cuentas nuevas necesitan un enlace de invitación. Las invitaciones aún no existen, así que nadie nuevo puede registrarse.
+admin-registration-invite-note = Las cuentas nuevas necesitan un enlace de invitación.
 admin-registration-now-open = Ajuste actual: abierto.
 admin-registration-now-invite = Ajuste actual: solo con invitación.
 admin-registration-loading = Cargando el ajuste actual…
 admin-registration-saving = Guardando…
 admin-registration-unknown = No se conoce el ajuste actual.
+admin-invites = Invitaciones
+admin-invites-note = Cada enlace permite que una persona cree una cuenta, una sola vez. Envíalo como quieras.
+admin-invite-validity = El enlace funciona durante
+# $count is a whole number of days.
+admin-invite-days = { $count ->
+    [one] { $count } día
+   *[other] { $count } días
+}
+admin-invite-create = Crear enlace de invitación
+admin-invite-creating = Creando el enlace…
+admin-invite-new = Nuevo enlace de invitación
+admin-invite-new-note = Cópialo ahora. No se puede volver a mostrar.
+admin-invite-copy = Copiar enlace
+admin-invite-copied = Enlace copiado.
+admin-invite-copy-failed = No se pudo copiar. Selecciona el enlace y cópialo tú.
+admin-invites-open = Invitaciones abiertas
+admin-invites-none = No hay invitaciones abiertas.
+admin-invites-loading = Cargando las invitaciones…
+admin-invites-unknown = No se conocen las invitaciones abiertas.
+# $date is a formatted date and time.
+admin-invite-created = Creada: { $date }
+admin-invite-expires = Caduca: { $date }
+admin-invite-cancel = Anular invitación
+admin-invite-cancel-label = Anular invitación creada: { $date }
+admin-invite-cancelling = Anulando…
+
+## An invite link that was opened: only on the web
+
+invite-title = Invitación
+invite-checking = Comprobando el enlace de invitación…
+invite-welcome = Tienes una invitación. Crea tu cuenta.
+invite-signed-in = Has iniciado sesión. Un enlace de invitación es para una cuenta nueva: cierra la sesión para usarlo.
+invite-ask-again = Pide uno nuevo a quien te lo envió.
 
 not-found-title = Página no encontrada
 not-found-note = No hay nada en esta dirección.

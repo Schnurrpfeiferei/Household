@@ -7,7 +7,8 @@ use fixed_decimal::{Decimal, FloatPrecision};
 use icu_calendar::types::DateDuration;
 use icu_calendar::{Date, Gregorian};
 use icu_datetime::FixedCalendarDateTimeFormatter;
-use icu_datetime::fieldsets::{D, E, MDE, YMD};
+use icu_datetime::fieldsets::{D, E, MDE, YMD, YMDT};
+use icu_datetime::input::{DateTime, Time};
 use icu_decimal::DecimalFormatter;
 use icu_locale_core::Locale;
 
@@ -58,6 +59,7 @@ pub(crate) struct Formats {
     day: Formatter<D>,
     day_name: Formatter<MDE>,
     dates: [Formatter<YMD>; 3],
+    date_time: Formatter<YMDT>,
 }
 
 impl Formats {
@@ -82,6 +84,11 @@ impl Formats {
             day_name: FixedCalendarDateTimeFormatter::try_new(locale.clone().into(), MDE::long())
                 .ok(),
             dates: [date(YMD::short()), date(YMD::medium()), date(YMD::long())],
+            date_time: FixedCalendarDateTimeFormatter::try_new(
+                locale.clone().into(),
+                YMD::medium().with_time_hm(),
+            )
+            .ok(),
         }
     }
 
@@ -191,6 +198,16 @@ pub(crate) fn date(formats: &Formats, date: CalendarDate, length: DateLength) ->
     match (formatter, gregorian(date)) {
         (Some(formatter), Some(value)) => formatter.format(&value).to_string(),
         _ => iso(date),
+    }
+}
+
+pub(crate) fn date_time(formats: &Formats, date: CalendarDate, hour: u8, minute: u8) -> String {
+    let time = Time::try_new(hour, minute, 0, 0).ok();
+    match (&formats.date_time, gregorian(date), time) {
+        (Some(formatter), Some(date), Some(time)) => {
+            formatter.format(&DateTime { date, time }).to_string()
+        }
+        _ => format!("{} {hour:02}:{minute:02}", iso(date)),
     }
 }
 
