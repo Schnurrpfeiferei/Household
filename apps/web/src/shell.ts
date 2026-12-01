@@ -187,10 +187,11 @@ export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
 
   const heading = document.getElementById("heading")!;
   heading.textContent = text(titles[vm.destination]);
-  // An area's name is in the sidebar or tab bar, so its heading is for
-  // screen readers only.
+  const phone = document.body.dataset.layout === "phone";
   heading.className = areas.includes(vm.destination)
-    ? "sr-only"
+    ? phone
+      ? "text-display-phone"
+      : "text-display"
     : "text-title";
   document.getElementById("back")!.hidden = vm.destination !== "components";
 

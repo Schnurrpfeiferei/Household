@@ -171,7 +171,7 @@ person's devices.
 ## Households
 
 Anyone with an account can create a household and belong to several. The
-**space switcher**, the avatars of the current space's members at the top left of
+**space switcher**, the avatars of the current space's members at the top right of
 every screen, opens a list of the personal space and the households, each with
 its members' avatars, and remembers the choice on the device. Its last entry
 leads to the household screen, as does **Households** in Settings: members,

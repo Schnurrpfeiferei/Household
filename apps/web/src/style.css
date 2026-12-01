@@ -473,25 +473,11 @@ a.btn {
 }
 
 /* ---------- spaces ---------- */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 #content > header {
   position: relative;
 }
 #space-menu {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-#content > header:has(#heading:not(.sr-only)) #space-menu {
+  /* The menu is placed against the header, so that it stays on screen. */
   flex: none;
 }
 #space-trigger {
@@ -508,7 +494,7 @@ a.btn {
   position: absolute;
   z-index: 5;
   top: calc(100% + var(--s2));
-  left: 0;
+  right: 0;
   min-width: 16rem;
   max-width: calc(100vw - 2 * var(--size-gutter));
   padding: var(--s2);
@@ -630,13 +616,14 @@ body:not([data-layout="phone"]) #shell {
 }
 #content > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
 }
 #heading {
   flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  /* A word stays whole; the buttons wrap below it on a very narrow screen. */
+  min-width: min-content;
 }
 /* Focused only so that the keyboard continues from here; it is not a control. */
 #heading:focus-visible {
