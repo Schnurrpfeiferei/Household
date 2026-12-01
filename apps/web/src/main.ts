@@ -2,6 +2,7 @@
 // logic lives in the core, compiled to wasm.
 
 import { drawAdmin, setUpAdmin } from "./admin";
+import { drawJoin, drawSpaces, setUpHouseholds } from "./households";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
 import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
@@ -17,6 +18,10 @@ function element<T extends HTMLElement>(selector: string): T {
 const ui = {
   notFound: element("#not-found"),
   notFoundHeading: element("#not-found-heading"),
+  join: element("#join"),
+  joinHeading: element("#join-heading"),
+  bannerHeading: element("#join-banner-heading"),
+  joinError: element("#join-error"),
   invite: element("#invite"),
   inviteHeading: element("#invite-heading"),
   inviteNote: element("#invite-note"),
@@ -66,13 +71,17 @@ async function main() {
     const inside = vm.awaiting_profile ? ui.awaiting : vm.onboarding ? ui.wizard : ui.shell;
     // An invite link is shown instead of the app; one that works, as the form.
     const joining = vm.invite?.step === "register";
-    const usual = vm.invite && !joining ? ui.invite : signedIn ? inside : ui.login;
+    // A household invite is shown instead of the app, along with the sign-in
+    // form while nobody is signed in.
+    const asksSignIn = vm.join?.step === "sign_in";
+    const own = vm.invite && !joining ? ui.invite : vm.join && !asksSignIn ? ui.join : undefined;
+    const usual = own ?? (signedIn ? inside : ui.login);
     const screen = vm.not_found ? ui.notFound : usual;
     // A link that works offers to create the account; leaving it, to sign in.
     if (!signedIn && joining !== (previous?.invite?.step === "register")) registering = joining;
     const screenChanged = screen !== shown;
     shown = screen;
-    for (const each of [ui.notFound, ui.invite, ui.awaiting, ui.wizard, ui.shell, ui.login]) {
+    for (const each of [ui.notFound, ui.invite, ui.join, ui.awaiting, ui.wizard, ui.shell, ui.login]) {
       each.hidden = each !== screen;
     }
     const note = vm.invite?.note ?? "";
@@ -101,7 +110,9 @@ async function main() {
     drawAdmin(vm);
     drawProfile(vm, () => app.picture());
     drawWizard(vm);
-    for (const line of [ui.awaitingError, ui.wizardError]) {
+    drawSpaces(vm);
+    drawJoin(vm.join);
+    for (const line of [ui.awaitingError, ui.wizardError, ui.joinError]) {
       if (line.textContent !== (vm.error ?? "")) line.textContent = vm.error ?? "";
     }
     const busy = kind === "signing_in";
@@ -121,7 +132,8 @@ async function main() {
         [ui.invite, ui.inviteHeading],
         [ui.shell, ui.heading],
         [ui.awaiting, ui.awaitingHeading],
-        [ui.login, ui.email],
+        [ui.join, ui.joinHeading],
+        [ui.login, asksSignIn ? ui.bannerHeading : ui.email],
       ]);
       targets.get(screen)?.focus();
     }
@@ -138,6 +150,7 @@ async function main() {
   setUpAdmin(send);
   setUpProfile(send);
   setUpWizard(send);
+  setUpHouseholds(send);
   // Before the first snapshot, so that it is already in the right language.
   const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
   const deviceRegion = () =>

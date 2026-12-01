@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use app_core::{
-    App as Core, Appearance, ConnectionState, Destination, Event, Language, MascotMove, Observer,
-    OnboardingStep, RegionSetting, Texts, ViewModel,
+    App as Core, Appearance, ConnectionState, Destination, Event, JoinStep, Language, MascotMove,
+    Observer, OnboardingStep, RegionSetting, Texts, ViewModel,
 };
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -16,6 +16,7 @@ use gpui::{
 };
 
 use crate::gallery::Gallery;
+use crate::households::Forms;
 use crate::mascot::Playing;
 use crate::profile::{Fields, Picture};
 use crate::text_input::{InputEvent, TextInput};
@@ -55,6 +56,7 @@ fn title(destination: Destination) -> &'static str {
         Destination::Settings | Destination::Admin => "screen-settings",
         Destination::Profile => "screen-profile",
         Destination::Components => "screen-components",
+        Destination::Household => "screen-household",
     }
 }
 
@@ -95,16 +97,22 @@ pub struct HouseholdView {
     pub(crate) file_unreadable: bool,
     /// The mascot's move on the wizard's first or last screen.
     pub(crate) mascot: Option<Playing>,
+    pub(crate) forms: Forms,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
     _field_subscriptions: Vec<Subscription>,
+    _form_subscriptions: [Subscription; 2],
 }
 
 /// What fills the window.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
     SignIn,
+    /// The sign-in form with the household invite that led here.
+    Invited,
+    /// A household invite on its own.
+    Join,
     Loading,
     Wizard(OnboardingStep),
     Shell,
@@ -144,6 +152,8 @@ impl HouseholdView {
             surname: field("profile-surname"),
             birthday: field("profile-birthday"),
         };
+        let household_name = field("household-name");
+        let pasted_link = field("household-link-label");
         let field_subscriptions = fields
             .all()
             .map(|field| {
@@ -152,6 +162,18 @@ impl HouseholdView {
                 })
             })
             .into();
+
+        let form_subscriptions = [
+            cx.subscribe(
+                &household_name,
+                |this: &mut Self, _, event, cx| match event {
+                    InputEvent::Submitted => this.create_household(cx),
+                },
+            ),
+            cx.subscribe(&pasted_link, |this: &mut Self, _, event, cx| match event {
+                InputEvent::Submitted => this.open_pasted_link(cx),
+            }),
+        ];
 
         let (sender, mut snapshots) = unbounded();
         core.subscribe(Arc::new(Bridge(sender)));
@@ -193,9 +215,11 @@ impl HouseholdView {
             open_setting: None,
             file_unreadable: false,
             mascot: None,
+            forms: Forms::new(household_name, pasted_link),
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
+            _form_subscriptions: form_subscriptions,
         }
     }
 
@@ -228,6 +252,12 @@ impl HouseholdView {
             "profile-birthday",
         ];
         for (field, key) in self.fields.all().into_iter().zip(keys) {
+            field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
+        }
+        for (field, key) in [
+            (&self.forms.name, "household-name"),
+            (&self.forms.link, "household-link-label"),
+        ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }
         self.email.update(cx, |input, cx| {
@@ -274,12 +304,14 @@ impl HouseholdView {
         }
         self.was_changing_password = vm.changing_password;
 
+        let link_before = self.share_link().map(str::to_owned);
         self.vm = vm;
         if appearance_changed {
             self.apply_theme(window, cx);
         }
 
         self.apply_profile(revision_before, window, cx);
+        self.apply_spaces(link_before, window, cx);
 
         let signed_in = self.signed_in();
         let screen = self.current_screen();
@@ -289,7 +321,9 @@ impl HouseholdView {
             self.open_setting = None;
             self.file_unreadable = false;
             let mascot = match screen {
-                Screen::Wizard(OnboardingStep::Welcome) => Some(MascotMove::Hello),
+                Screen::Invited | Screen::Join | Screen::Wizard(OnboardingStep::Welcome) => {
+                    Some(MascotMove::Hello)
+                }
                 Screen::Wizard(OnboardingStep::Done) => Some(MascotMove::Done),
                 _ => None,
             };
@@ -321,7 +355,13 @@ impl HouseholdView {
     }
 
     fn current_screen(&self) -> Screen {
-        if !self.signed_in() {
+        if let Some(join) = &self.vm.join {
+            if join.step == JoinStep::SignIn {
+                Screen::Invited
+            } else {
+                Screen::Join
+            }
+        } else if !self.signed_in() {
             Screen::SignIn
         } else if self.vm.awaiting_profile {
             Screen::Loading
@@ -362,7 +402,7 @@ impl HouseholdView {
             .on_click(move |_, _, _| core.dispatch(event.clone()))
     }
 
-    fn login_screen(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn login_screen(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
         let busy = self.vm.connection == ConnectionState::SigningIn;
         let label = self.t(match (busy, self.registering) {
@@ -376,17 +416,25 @@ impl HouseholdView {
         } else {
             "login-to-register"
         });
+        // The invite, if one led here, above the form.
+        let invitation = self.invitation(window, cx);
+        let dismiss = self.dismiss_invite();
         div()
+            .id("sign-in-screen")
             .size_full()
             .flex()
+            .flex_col()
             .items_center()
-            .justify_center()
+            .overflow_y_scroll()
             .p(px(size::GUTTER))
             .child(
                 ui::card(palette)
+                    .my_auto()
                     .w_full()
                     .max_w(px(352.))
                     .child(text(tokens::TITLE).child(self.t("app-name")))
+                    .children(invitation)
+                    .children(dismiss)
                     .child(ui::field(
                         palette,
                         self.t("login-email"),
@@ -540,6 +588,12 @@ impl HouseholdView {
             .children(areas)
             .child(div().flex_1())
             .child(self.destination_button(
+                Destination::Household,
+                "household",
+                "screen-household",
+                false,
+            ))
+            .child(self.destination_button(
                 Destination::Profile,
                 "profile",
                 "screen-profile",
@@ -606,6 +660,15 @@ impl HouseholdView {
             )
             .when(phone, |row| {
                 row.child(
+                    ui::icon_button(
+                        palette,
+                        "open-household",
+                        "household",
+                        self.t("screen-household"),
+                    )
+                    .on_click(go(Destination::Household)),
+                )
+                .child(
                     ui::icon_button(palette, "open-profile", "profile", self.t("screen-profile"))
                         .on_click(go(Destination::Profile)),
                 )
@@ -744,6 +807,7 @@ impl HouseholdView {
             Destination::Settings | Destination::Admin => self.settings(cx),
             Destination::Profile => self.profile_page(cx),
             Destination::Components => self.gallery(cx),
+            Destination::Household => self.household_page(cx),
         }
     }
 
@@ -759,6 +823,10 @@ impl HouseholdView {
 
     fn content(&self, phone: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let screen = self.screen(cx);
+        let spaces = !matches!(
+            self.vm.destination,
+            Destination::Settings | Destination::Profile | Destination::Components
+        );
         // One readable column, centred in whatever room there is.
         let column = div()
             .w_full()
@@ -771,6 +839,7 @@ impl HouseholdView {
             .flex_none()
             .child(self.header(phone))
             .children(self.error_line())
+            .children(self.space_bar().filter(|_| spaces))
             .children(screen);
         div()
             .id("content")
@@ -797,8 +866,10 @@ impl Render for HouseholdView {
         let palette = self.theme.palette;
         let phone = window.viewport_size().width < px(size::TABLET_FROM);
         let current = self.current_screen();
-        let content = if current == Screen::SignIn {
-            self.login_screen(cx)
+        let content = if matches!(current, Screen::SignIn | Screen::Invited) {
+            self.login_screen(window, cx)
+        } else if current == Screen::Join {
+            self.join_screen(window, cx)
         } else if current == Screen::Loading {
             self.awaiting_screen()
         } else if matches!(current, Screen::Wizard(_)) {

@@ -6,12 +6,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_core::{
-    Appearance, ConnectionState, DeliveryStatus, Destination, Event, InviteStep, Language,
-    Observer, OnboardingStep, RegionSetting, RegistrationMode, ViewModel,
+    Appearance, ConnectionState, DeliveryStatus, Destination, Event, InviteStep, JoinStep,
+    Language, Observer, OnboardingStep, RegionSetting, RegistrationMode, SpacesView, ViewModel,
 };
 use common::*;
 use platform::Method;
 use platform::memory::MemoryStore;
+use protocol::household::{Member, Role};
 use protocol::profile::Profile;
 use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
 
@@ -827,6 +828,17 @@ fn json_shape_matches_the_web_types() {
                 "invites": admin_invites,
             },
             "invite": null,
+            "spaces": {
+                "spaces": [{"id": null, "name": "Personal", "selected": true}],
+                "current": "Personal",
+                "loading": false,
+                "creating": false,
+                "name_error": null,
+                "form_revision": 0,
+                "notice": null,
+                "household": null,
+            },
+            "join": null,
             "appearance": "system",
             "language": "en",
             "format_locale": "en-US",
@@ -1216,6 +1228,230 @@ fn the_admin_creates_and_cancels_invites() {
     let shown = invites(&h);
     assert_eq!(shown.list, Some(Vec::new()));
     assert!(shown.cancelling.is_none());
+}
+
+fn join_step(h: &Harness) -> Option<JoinStep> {
+    h.view().join.map(|join| join.step)
+}
+
+fn spaces(h: &Harness) -> SpacesView {
+    h.view().spaces.expect("signed in")
+}
+
+fn member(id: u64, name: &str, role: Role) -> Member {
+    Member {
+        id: UserId(id),
+        name: name.into(),
+        role,
+    }
+}
+
+/// Signed in and in the household "Maple Street", whose screen is open.
+fn at_home(role: Role, members: Vec<Member>) -> (Harness, ServerEnd) {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", role));
+    *h.http.members.lock().unwrap() = members;
+    let server = h.online(0);
+    h.dispatch(Event::SelectSpace { household: Some(7) });
+    h.dispatch(Event::Navigate {
+        to: Destination::Household,
+    });
+    (h, server)
+}
+
+fn requests_to(h: &Harness, method: Method, path: &str) -> usize {
+    let requests = h.http.requests.lock().unwrap();
+    requests
+        .iter()
+        .filter(|r| r.method == method && r.url.ends_with(path))
+        .count()
+}
+
+#[test]
+fn a_household_link_waits_through_signing_in_and_a_restart() {
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    open(&mut h, "/join#secret");
+    let vm = h.view();
+    assert_eq!(join_step(&h), Some(JoinStep::SignIn));
+    assert_eq!(vm.address, "/join", "the token is not repeated");
+    let join = vm.join.unwrap();
+    // A link for the mobile apps leads to the same invite.
+    let app_link = join.app_link.unwrap();
+    let mut phone = Harness::new();
+    phone.dispatch(Event::OpenInviteLink { link: app_link });
+    assert_eq!(join_step(&phone), Some(JoinStep::SignIn));
+    assert!(join.title.contains("Maple Street") && join.title.contains("@bo"));
+
+    // The app is closed before an account exists.
+    let mut again = Harness::with(config(), h.keychain.clone());
+    again.dispatch(Event::Init);
+    assert_eq!(join_step(&again), Some(JoinStep::SignIn));
+    again.online(0);
+    assert_eq!(join_step(&again), Some(JoinStep::Offer));
+    assert!(
+        sent_to(&again, "/api/register").is_empty(),
+        "a household link creates no account"
+    );
+
+    again.dispatch(Event::AcceptInvite);
+    assert_eq!(join_step(&again), None);
+    let spaces = spaces(&again);
+    assert_eq!(spaces.current, "Maple Street");
+    assert!(spaces.notice.is_some());
+    assert_eq!(again.view().destination, Destination::Household);
+
+    // Answered, so a restart does not ask again.
+    let mut later = Harness::with(config(), again.keychain.clone());
+    later.dispatch(Event::Init);
+    assert_eq!(join_step(&later), None);
+}
+
+#[test]
+fn a_declined_or_signed_out_link_is_forgotten() {
+    for answer in [Event::DismissInvite, Event::Logout] {
+        let mut h = Harness::new();
+        h.online(0);
+        h.dispatch(Event::OpenInviteLink {
+            link: "https://home.example/join#secret".into(),
+        });
+        assert_eq!(join_step(&h), Some(JoinStep::Offer));
+        h.dispatch(answer);
+        assert_eq!(join_step(&h), None);
+        assert_eq!(requests_to(&h, Method::Post, "/accept"), 0);
+        let mut again = Harness::with(config(), h.keychain.clone());
+        again.dispatch(Event::Init);
+        assert_eq!(join_step(&again), None);
+    }
+}
+
+#[test]
+fn a_household_link_that_does_not_work_cannot_be_accepted() {
+    let mut h = Harness::new();
+    h.online(0);
+    h.dispatch(Event::OpenInviteLink {
+        link: "https://home.example/invite#secret".into(),
+    });
+    assert!(h.view().error.is_some(), "a server invite is another thing");
+    assert_eq!(join_step(&h), None);
+
+    *h.http.force_status.lock().unwrap() = Some(410);
+    *h.http.force_body.lock().unwrap() = r#"{"code":"invite_expired","message":""}"#.into();
+    open(&mut h, "/join#secret");
+    assert_eq!(join_step(&h), Some(JoinStep::Refused));
+    h.dispatch(Event::AcceptInvite);
+    assert_eq!(requests_to(&h, Method::Post, "/accept"), 0);
+}
+
+#[test]
+fn a_removed_member_falls_back_to_the_personal_space() {
+    let (mut h, _server) = at_home(
+        Role::Member,
+        vec![
+            member(2, "bob", Role::Owner),
+            member(1, "ada", Role::Member),
+        ],
+    );
+    assert!(spaces(&h).household.is_some());
+
+    // The space is remembered on the device.
+    let mut again = Harness::with_stores(config(), h.keychain.clone(), h.store.clone());
+    again
+        .http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Member));
+    again.dispatch(Event::Init);
+    let server = again.accept();
+    again.server_send(&server, ready(false));
+    assert_eq!(spaces(&again).current, "Maple Street");
+
+    // Somebody else removes them; the next check notices.
+    h.http.households.lock().unwrap().clear();
+    h.advance(Duration::from_secs(10));
+    let shown = spaces(&h);
+    assert!(shown.household.is_none());
+    assert_eq!(shown.current, "Personal");
+    assert!(shown.notice.unwrap().contains("Maple Street"));
+}
+
+#[test]
+fn members_may_leave_but_only_owners_remove_and_invite() {
+    let (mut h, _server) = at_home(
+        Role::Member,
+        vec![
+            member(2, "bob", Role::Owner),
+            member(1, "ada", Role::Member),
+        ],
+    );
+    let shown = spaces(&h).household.unwrap();
+    assert!(shown.invites.is_none() && shown.can_leave);
+    assert!(shown.members.unwrap().iter().all(|m| !m.can_remove));
+    h.dispatch(Event::RemoveMember { user: UserId(2) });
+    h.dispatch(Event::CreateHouseholdInvite { valid_days: 7 });
+    assert!(spaces(&h).household.unwrap().confirm.is_none());
+    assert_eq!(requests_to(&h, Method::Post, "/invites"), 0);
+
+    // Leaving asks first.
+    h.dispatch(Event::LeaveHousehold);
+    assert!(spaces(&h).household.unwrap().confirm.is_some());
+    assert_eq!(requests_to(&h, Method::Delete, "/members/1"), 0);
+    h.dispatch(Event::ConfirmHousehold);
+    assert_eq!(requests_to(&h, Method::Delete, "/members/1"), 1);
+    let shown = spaces(&h);
+    assert_eq!(shown.current, "Personal");
+    assert!(shown.notice.is_none(), "leaving oneself is no news");
+}
+
+#[test]
+fn an_owner_removes_members_and_shares_links() {
+    let (mut h, _server) = at_home(
+        Role::Owner,
+        vec![
+            member(1, "ada", Role::Owner),
+            member(2, "bob", Role::Member),
+        ],
+    );
+    let shown = spaces(&h).household.unwrap();
+    assert!(!shown.can_leave, "others would be left without an owner");
+    assert!(shown.leave_note.is_some());
+
+    h.dispatch(Event::CreateHouseholdInvite { valid_days: 1 });
+    let shown = spaces(&h).household.unwrap();
+    assert_eq!(shown.share_link.as_deref(), Some("http://test/join#fresh"));
+    assert_eq!(
+        shown.invites.unwrap().new_link.as_deref(),
+        Some("/join#fresh")
+    );
+
+    h.dispatch(Event::RemoveMember { user: UserId(2) });
+    h.dispatch(Event::ConfirmHousehold);
+    let shown = spaces(&h).household.unwrap();
+    assert_eq!(shown.members.unwrap().len(), 1);
+    assert!(shown.can_leave);
+}
+
+#[test]
+fn a_new_household_needs_a_name_and_becomes_the_current_space() {
+    let mut h = Harness::new();
+    h.online(0);
+    h.dispatch(Event::CreateHousehold { name: "  ".into() });
+    assert!(spaces(&h).name_error.is_some());
+    assert_eq!(requests_to(&h, Method::Post, "/api/households"), 0);
+    let before = spaces(&h).form_revision;
+
+    for name in [" Maple Street ", "Garden"] {
+        h.dispatch(Event::CreateHousehold { name: name.into() });
+    }
+    let shown = spaces(&h);
+    assert!(shown.name_error.is_none() && shown.form_revision > before);
+    assert_eq!(shown.current, "Garden");
+    assert_eq!(shown.spaces.len(), 3, "the personal space and both");
 }
 
 #[test]

@@ -14,6 +14,10 @@ use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Socket,
     SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
 };
+use protocol::household::{
+    CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
+    Role,
+};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
@@ -105,6 +109,18 @@ pub struct FakeHttp {
     pub invites: Mutex<Vec<Invite>>,
     /// The signed-in account's profile; complete unless a test says otherwise.
     pub profile: Mutex<Profile>,
+    /// The signed-in account's households.
+    pub households: Mutex<Vec<Household>>,
+    /// The members of whichever household is read.
+    pub members: Mutex<Vec<Member>>,
+}
+
+pub fn household(id: u64, name: &str, role: Role) -> Household {
+    Household {
+        id,
+        name: name.into(),
+        role,
+    }
 }
 
 pub fn complete_profile() -> Profile {
@@ -127,6 +143,8 @@ impl Default for FakeHttp {
             }),
             invites: Mutex::default(),
             profile: Mutex::new(complete_profile()),
+            households: Mutex::default(),
+            members: Mutex::default(),
         }
     }
 }
@@ -201,6 +219,65 @@ impl FakeHttp {
                 })
             } else {
                 serde_json::to_string(&*profile)
+            }
+        } else if path == "/api/household-invite" {
+            serde_json::to_string(&InvitePreview {
+                household: "Maple Street".into(),
+                invited_by: "bo".into(),
+                registration_open: false,
+            })
+        } else if path == "/api/household-invite/accept" {
+            let joined = household(7, "Maple Street", Role::Member);
+            self.households.lock().unwrap().push(joined.clone());
+            serde_json::to_string(&joined)
+        } else if path == "/api/households" {
+            let mut households = self.households.lock().unwrap();
+            if request.method == Method::Post {
+                let body = request.json_body.as_deref().unwrap();
+                let asked: CreateHouseholdRequest = serde_json::from_str(body).unwrap();
+                let id = households.len() as u64 + 1;
+                let created = household(id, &asked.name, Role::Owner);
+                households.push(created.clone());
+                serde_json::to_string(&created)
+            } else {
+                serde_json::to_string(&HouseholdsResponse {
+                    households: households.clone(),
+                })
+            }
+        } else if path.starts_with("/api/households/") {
+            let id: u64 = path.split('/').nth(3).unwrap().parse().unwrap();
+            if path.contains("/invites") {
+                match request.method {
+                    Method::Post => serde_json::to_string(&CreatedInvite {
+                        token: "fresh".into(),
+                        invite: Invite {
+                            id: 1,
+                            created_at_ms: 0,
+                            expires_at_ms: 86_400_000,
+                        },
+                    }),
+                    _ => Ok(String::new()),
+                }
+            } else if request.method == Method::Delete {
+                let user: u64 = path.rsplit('/').next().unwrap().parse().unwrap();
+                self.members.lock().unwrap().retain(|m| m.id.0 != user);
+                if user == me().id.0 {
+                    self.households.lock().unwrap().retain(|h| h.id != id);
+                }
+                Ok(String::new())
+            } else {
+                let households = self.households.lock().unwrap();
+                let Some(found) = households.iter().find(|h| h.id == id) else {
+                    return HttpResponse {
+                        status: 404,
+                        body: r#"{"code":"not_found","message":""}"#.into(),
+                    };
+                };
+                serde_json::to_string(&HouseholdDetails {
+                    household: found.clone(),
+                    members: self.members.lock().unwrap().clone(),
+                    invites: Vec::new(),
+                })
             }
         } else if path == "/api/channels" {
             serde_json::to_string(&ChannelsResponse {

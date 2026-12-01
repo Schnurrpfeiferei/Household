@@ -55,6 +55,13 @@ error-invite-unknown = Dieser Einladungslink ist ungültig.
 error-invite-used = Dieser Einladungslink wurde bereits verwendet.
 error-invite-expired = Dieser Einladungslink ist abgelaufen.
 error-invite-cancelled = Dieser Einladungslink wurde zurückgezogen.
+error-load-households = Deine Haushalte konnten nicht geladen werden. { $reason }
+error-create-household = Der Haushalt konnte nicht erstellt werden. { $reason }
+error-remove-member = Die Mitglieder konnten nicht geändert werden. { $reason }
+error-accept-invite = Die Einladung konnte nicht angenommen werden. { $reason }
+error-not-an-invite-link = Das ist kein Einladungslink für einen Haushalt.
+error-owner-must-stay = Solange nur du den Haushalt leitest, kannst du erst austreten, wenn die anderen Mitglieder entfernt sind.
+error-not-owner = Das darf nur die Leitung des Haushalts.
 error-email-taken = Diese E-Mail-Adresse ist bereits registriert.
 error-invalid-email = Das ist keine E-Mail-Adresse.
 error-weak-password = Das Passwort braucht 8 bis 256 Zeichen.
@@ -308,3 +315,53 @@ currency-pln = Polnischer Złoty
 currency-sek = Schwedische Krone
 currency-try = Türkische Lira
 currency-zar = Südafrikanischer Rand
+
+## Households and spaces
+
+screen-household = Haushalt
+space-switch = Bereich
+space-personal = Persönlich
+space-loading = Wird geladen…
+space-manage = Haushalte verwalten
+household-create-title = Neuer Haushalt
+household-create-note = In einem Haushalt teilt ihr Dinge miteinander. Du übernimmst die Leitung.
+household-name = Name
+household-name-error = Gib einen Namen mit höchstens { $max } Zeichen ein.
+household-create = Haushalt erstellen
+household-creating = Haushalt wird erstellt…
+household-link-title = Einem Haushalt beitreten
+household-link-label = Einladungslink
+household-link-open = Einladung öffnen
+household-members = Mitglieder
+household-members-loading = Mitglieder werden geladen…
+household-member-unnamed = Jemand ohne Benutzernamen
+household-member-you = Du
+household-role-owner = Leitung
+household-role-member = Mitglied
+household-remove = Entfernen
+household-remove-label = { $name } entfernen
+household-removing = Wird entfernt…
+household-remove-title = { $name } entfernen?
+household-remove-note = Der Zugriff auf { $name } endet sofort. Eine neue Einladung macht den Beitritt wieder möglich.
+household-leave = Haushalt verlassen
+household-leaving = Wird verlassen…
+household-leave-title = { $name } verlassen?
+household-leave-note = Dein Zugriff endet sofort. Mit einer neuen Einladung kannst du wieder beitreten.
+household-leave-last-note = Du bist das einzige Mitglied, daher wird der Haushalt gelöscht. Das lässt sich nicht rückgängig machen.
+household-cancel = Abbrechen
+household-invites-note = Mit jedem Link kann eine Person mit Konto einmal beitreten. Verschicke ihn, wie du magst.
+info-joined = Du bist { $name } beigetreten.
+info-no-longer-member = Du bist kein Mitglied von { $name } mehr.
+
+## A household invite that was opened
+
+join-title = { $name } lädt dich zu { $household } ein
+join-title-unnamed = Du bist zu { $household } eingeladen
+join-note = Nimm an, um diesen Haushalt mit seinen Mitgliedern zu teilen.
+join-sign-in-open = Melde dich an oder erstelle ein Konto, um zu antworten.
+join-sign-in-invite = Melde dich an, um zu antworten. Ohne Konto bitte die Administration dieses Servers um eine Einladung und komm dann zu diesem Link zurück.
+join-accept = Annehmen
+join-decline = Ablehnen
+join-open-app = In der App öffnen
+join-joining = Beitritt läuft…
+join-unchecked = Die Einladung konnte nicht geprüft werden. Öffne den Link erneut, um es noch einmal zu versuchen.

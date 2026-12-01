@@ -2,12 +2,14 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use crate::store::{
-    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Result, Store, StoreError,
+    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Result, Store,
+    StoreError,
 };
 
 /// Keeps everything in memory: for development and tests. Data is lost when
@@ -24,6 +26,12 @@ struct State {
     mode: RegistrationMode,
     /// Index `i` holds the invite with id `i + 1`.
     invites: Vec<StoredInvite>,
+    households: HashMap<u64, StoredHousehold>,
+    /// Households ever created, so that an id is never reused.
+    households_created: u64,
+    /// Index `i` holds the household invite with id `i + 1`. Those of a
+    /// deleted household stay, out of reach.
+    household_invites: Vec<StoredHouseholdInvite>,
     channels: Vec<Channel>,
     /// Index `i` holds sequence number `i + 1`.
     messages: Vec<Message>,
@@ -42,6 +50,23 @@ impl StoredInvite {
         let expired = self.invite.expires_at_ms <= now_ms;
         InviteProblem::of(self.used, self.cancelled, expired)
     }
+}
+
+struct StoredHousehold {
+    name: String,
+    /// In the order they joined, each with whether they are an owner.
+    members: Vec<(UserId, bool)>,
+}
+
+struct StoredHouseholdInvite {
+    household: u64,
+    created_by: UserId,
+    used_by: Option<UserId>,
+    invite: StoredInvite,
+}
+
+fn role(is_owner: bool) -> Role {
+    if is_owner { Role::Owner } else { Role::Member }
 }
 
 struct Stored {
@@ -83,6 +108,53 @@ impl State {
             Some(problem) => Err(problem.into()),
             None => Ok(index),
         }
+    }
+
+    /// A household and whether `user` owns it, if they are a member.
+    fn membership(&self, user: UserId, household: u64) -> Result<(&StoredHousehold, bool)> {
+        let found = self
+            .households
+            .get(&household)
+            .ok_or(StoreError::NoSuchHousehold)?;
+        let (_, is_owner) = found
+            .members
+            .iter()
+            .find(|(member, _)| *member == user)
+            .ok_or(StoreError::NoSuchHousehold)?;
+        Ok((found, *is_owner))
+    }
+
+    fn require_owner(&self, user: UserId, household: u64) -> Result<()> {
+        match self.membership(user, household)? {
+            (_, true) => Ok(()),
+            (_, false) => Err(StoreError::NotOwner),
+        }
+    }
+
+    fn as_seen_by(&self, user: UserId, household: u64) -> Result<Household> {
+        let (found, is_owner) = self.membership(user, household)?;
+        Ok(Household {
+            id: household,
+            name: found.name.clone(),
+            role: role(is_owner),
+        })
+    }
+
+    fn public_name(&self, user: UserId) -> String {
+        self.accounts
+            .iter()
+            .find(|a| a.account.user.id == user)
+            .map(|a| a.account.user.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// The position of the household invite with this token. One whose
+    /// household is gone is unknown, as it is in Postgres.
+    fn household_invite(&self, token_hash: &str) -> Result<usize> {
+        let found = self.household_invites.iter().position(|i| {
+            i.invite.token_hash == token_hash && self.households.contains_key(&i.household)
+        });
+        Ok(found.ok_or(InviteProblem::Unknown)?)
     }
 
     fn stored_mut(&mut self, user: UserId) -> Result<&mut Stored> {
@@ -338,6 +410,196 @@ impl Store for MemoryStore {
         stored.picture = picture.map(<[u8]>::to_vec);
         stored.profile.picture = picture.map(|_| stored.pictures);
         Ok(stored.profile.clone())
+    }
+
+    async fn create_household(
+        &self,
+        owner: UserId,
+        name: &str,
+        _created_at_ms: u64,
+    ) -> Result<Household> {
+        let mut state = self.lock();
+        state.households_created += 1;
+        let id = state.households_created;
+        let stored = StoredHousehold {
+            name: name.to_owned(),
+            members: vec![(owner, true)],
+        };
+        state.households.insert(id, stored);
+        state.as_seen_by(owner, id)
+    }
+
+    async fn households(&self, user: UserId) -> Result<Vec<Household>> {
+        let state = self.lock();
+        // Households in the order they were created stand in for the order of
+        // joining, which Postgres keeps.
+        let mut ids: Vec<u64> = state.households.keys().copied().collect();
+        ids.sort_unstable();
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| state.as_seen_by(user, id).ok())
+            .collect())
+    }
+
+    async fn household(
+        &self,
+        user: UserId,
+        household: u64,
+        now_ms: u64,
+    ) -> Result<HouseholdDetails> {
+        let state = self.lock();
+        let seen = state.as_seen_by(user, household)?;
+        let (found, is_owner) = state.membership(user, household)?;
+        let members = found
+            .members
+            .iter()
+            .map(|&(id, is_owner)| Member {
+                id,
+                name: state.public_name(id),
+                role: role(is_owner),
+            })
+            .collect();
+        let invites = state
+            .household_invites
+            .iter()
+            .rev()
+            .filter(|i| is_owner && i.household == household)
+            .filter(|i| i.invite.problem(now_ms).is_none())
+            .map(|i| i.invite.invite.clone())
+            .collect();
+        Ok(HouseholdDetails {
+            household: seen,
+            members,
+            invites,
+        })
+    }
+
+    async fn remove_member(&self, actor: UserId, household: u64, member: UserId) -> Result<()> {
+        let mut state = self.lock();
+        let (found, is_owner) = state.membership(actor, household)?;
+        if member != actor && !is_owner {
+            return Err(StoreError::NotOwner);
+        }
+        if !found.members.iter().any(|(id, _)| *id == member) {
+            return Err(StoreError::NoSuchMember);
+        }
+        let rest: Vec<(UserId, bool)> = found
+            .members
+            .iter()
+            .copied()
+            .filter(|(id, _)| *id != member)
+            .collect();
+        if !rest.is_empty() && !rest.iter().any(|(_, owner)| *owner) {
+            return Err(StoreError::OwnerMustStay);
+        }
+        if rest.is_empty() {
+            state.households.remove(&household);
+        } else if let Some(stored) = state.households.get_mut(&household) {
+            stored.members = rest;
+        }
+        Ok(())
+    }
+
+    async fn create_household_invite(
+        &self,
+        actor: UserId,
+        household: u64,
+        token_hash: &str,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Invite> {
+        let mut state = self.lock();
+        state.require_owner(actor, household)?;
+        let invite = Invite {
+            id: state.household_invites.len() as u64 + 1,
+            created_at_ms,
+            expires_at_ms,
+        };
+        state.household_invites.push(StoredHouseholdInvite {
+            household,
+            created_by: actor,
+            used_by: None,
+            invite: StoredInvite {
+                token_hash: token_hash.to_owned(),
+                invite: invite.clone(),
+                used: false,
+                cancelled: false,
+            },
+        });
+        Ok(invite)
+    }
+
+    async fn cancel_household_invite(
+        &self,
+        actor: UserId,
+        household: u64,
+        invite: u64,
+        _now_ms: u64,
+    ) -> Result<()> {
+        let mut state = self.lock();
+        state.require_owner(actor, household)?;
+        let found = state
+            .household_invites
+            .iter_mut()
+            .find(|i| i.household == household && i.invite.invite.id == invite)
+            .ok_or(StoreError::NoSuchInvite)?;
+        if found.invite.used {
+            return Err(InviteProblem::Used.into());
+        }
+        found.invite.cancelled = true;
+        Ok(())
+    }
+
+    async fn household_offer(&self, token_hash: &str, now_ms: u64) -> Result<Offer> {
+        let state = self.lock();
+        let found = &state.household_invites[state.household_invite(token_hash)?];
+        if let Some(problem) = found.invite.problem(now_ms) {
+            return Err(problem.into());
+        }
+        let household = state
+            .households
+            .get(&found.household)
+            .ok_or(InviteProblem::Unknown)?;
+        Ok(Offer {
+            household: household.name.clone(),
+            invited_by: state.public_name(found.created_by),
+        })
+    }
+
+    async fn accept_household_invite(
+        &self,
+        user: UserId,
+        token_hash: &str,
+        now_ms: u64,
+    ) -> Result<Household> {
+        let mut state = self.lock();
+        let index = state.household_invite(token_hash)?;
+        let found = &state.household_invites[index];
+        let household = found.household;
+        let used_by_them = found.used_by == Some(user);
+        let problem = found.invite.problem(now_ms);
+        let member = state.as_seen_by(user, household).ok();
+        if let Some(seen) = &member
+            && used_by_them
+        {
+            return Ok(seen.clone());
+        }
+        if let Some(problem) = problem {
+            return Err(problem.into());
+        }
+        if let Some(seen) = member {
+            return Ok(seen);
+        }
+        state
+            .households
+            .get_mut(&household)
+            .ok_or(InviteProblem::Unknown)?
+            .members
+            .push((user, false));
+        let invite = &mut state.household_invites[index];
+        invite.used_by = Some(user);
+        invite.invite.used = true;
+        state.as_seen_by(user, household)
     }
 
     async fn channels(&self) -> Result<Vec<Channel>> {

@@ -18,5 +18,5 @@ pub use postgres::PostgresStore;
 pub use rate_limit::{RateLimit, RateLimiter};
 pub use service::{HouseholdService, ServiceConfig, ServiceError, Subscription};
 pub use store::{
-    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Store, StoreError,
+    Account, DEFAULT_CHANNELS, Inserted, InviteProblem, NewMessage, Offer, Store, StoreError,
 };

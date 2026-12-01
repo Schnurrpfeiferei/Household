@@ -110,7 +110,12 @@ impl ServiceError {
             Self::EmailTaken | Self::Store(StoreError::EmailTaken) => ErrorCode::EmailTaken,
             Self::InvalidEmail => ErrorCode::InvalidEmail,
             Self::WeakPassword => ErrorCode::WeakPassword,
-            Self::NotFound | Self::Store(StoreError::NoSuchInvite) => ErrorCode::NotFound,
+            Self::NotFound
+            | Self::Store(
+                StoreError::NoSuchInvite | StoreError::NoSuchHousehold | StoreError::NoSuchMember,
+            ) => ErrorCode::NotFound,
+            Self::Store(StoreError::NotOwner) => ErrorCode::NotOwner,
+            Self::Store(StoreError::OwnerMustStay) => ErrorCode::OwnerMustStay,
             Self::Store(StoreError::Invite(problem)) => match problem {
                 InviteProblem::Unknown => ErrorCode::InviteUnknown,
                 InviteProblem::Used => ErrorCode::InviteUsed,
@@ -138,6 +143,18 @@ impl ServiceError {
 const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
+
+mod household;
+
+/// When an invite created at `now` and meant to work for `valid_days` stops
+/// working.
+fn expiry(valid_days: Option<u32>, now: u64) -> Result<u64> {
+    let days = valid_days.unwrap_or(DEFAULT_INVITE_DAYS);
+    if !(1..=MAX_INVITE_DAYS).contains(&days) {
+        return Err(ServiceError::InvalidSetting);
+    }
+    Ok(now.saturating_add(u64::from(days) * DAY_MS))
+}
 
 /// A client's view of the event stream from some point on.
 pub struct Subscription {
@@ -391,13 +408,9 @@ impl HouseholdService {
         valid_days: Option<u32>,
     ) -> Result<CreatedInvite> {
         self.require_admin(token).await?;
-        let days = valid_days.unwrap_or(DEFAULT_INVITE_DAYS);
-        if !(1..=MAX_INVITE_DAYS).contains(&days) {
-            return Err(ServiceError::InvalidSetting);
-        }
-        let invite_token = new_token();
         let now = now_ms();
-        let expires = now.saturating_add(u64::from(days) * DAY_MS);
+        let expires = expiry(valid_days, now)?;
+        let invite_token = new_token();
         let invite = self
             .inner
             .store

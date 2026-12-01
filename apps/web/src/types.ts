@@ -42,7 +42,8 @@ export type Destination =
   | "settings"
   | "profile"
   | "components"
-  | "admin";
+  | "admin"
+  | "household";
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -64,6 +65,54 @@ export interface InvitesView {
   cancelling: number | null;
   new_link: string | null;
   validity: { days: number; label: string; is_default: boolean }[];
+}
+
+export interface SpaceChoice {
+  id: number | null;
+  name: string;
+  selected: boolean;
+}
+
+export interface MemberRow {
+  id: number;
+  name: string;
+  role: string;
+  you: boolean;
+  can_remove: boolean;
+  remove_label: string;
+}
+
+export interface HouseholdView {
+  id: number;
+  name: string;
+  role: string;
+  members: MemberRow[] | null;
+  loading: boolean;
+  invites: InvitesView | null;
+  share_link: string | null;
+  can_leave: boolean;
+  leave_note: string | null;
+  removing: number | null;
+  confirm: { title: string; note: string; action: string } | null;
+}
+
+export interface SpacesView {
+  spaces: SpaceChoice[];
+  current: string;
+  loading: boolean;
+  creating: boolean;
+  name_error: string | null;
+  form_revision: number;
+  notice: string | null;
+  household: HouseholdView | null;
+}
+
+export interface JoinView {
+  step: "checking" | "offer" | "sign_in" | "joining" | "unchecked" | "refused";
+  title: string;
+  note: string;
+  dismiss_label: string;
+  app_link: string | null;
 }
 
 export interface InviteView {
@@ -118,6 +167,8 @@ export interface ViewModel {
   address: string;
   admin: AdminView | null;
   invite: InviteView | null;
+  spaces: SpacesView | null;
+  join: JoinView | null;
   appearance: Appearance;
   language: Language;
   format_locale: string;
@@ -162,6 +213,18 @@ export type Event =
   | { type: "create_invite"; valid_days: number }
   | { type: "cancel_invite"; id: number }
   | { type: "dismiss_invite_link" }
+  | { type: "open_invite_link"; link: string }
+  | { type: "accept_invite" }
+  | { type: "dismiss_invite" }
+  | { type: "select_space"; household: number | null }
+  | { type: "create_household"; name: string }
+  | { type: "leave_household" }
+  | { type: "remove_member"; user: number }
+  | { type: "confirm_household" }
+  | { type: "dismiss_confirm" }
+  | { type: "create_household_invite"; valid_days: number }
+  | { type: "cancel_household_invite"; id: number }
+  | { type: "dismiss_household_invite_link" }
   | { type: "set_appearance"; appearance: Appearance }
   | { type: "set_device_languages"; languages: string[] }
   | { type: "set_device_region"; locale: string; utc_offset_minutes: number }

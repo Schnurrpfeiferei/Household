@@ -9,6 +9,8 @@ struct HouseholdApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                // A household invite link, household://join#token.
+                .onOpenURL { url in store.send(.openInviteLink(link: url.absoluteString)) }
         }
         .onChange(of: scenePhase) { _, phase in
             // The OS kills sockets of background apps, so reconnect on return.

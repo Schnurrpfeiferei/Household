@@ -17,8 +17,18 @@ pub(crate) enum Reason {
     Code(ErrorCode),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Notice {
+    LoadHouseholds(Reason),
+    CreateHousehold(Reason),
+    RemoveMember(Reason),
+    AcceptInvite(Reason),
+    /// A pasted link that is no household invite link.
+    NotAnInviteLink,
+    /// The name of the household just joined.
+    Joined(String),
+    /// The name of a household this person was removed from.
+    NoLongerMember(String),
     SavedSession,
     SignInRefused,
     SignInFailed(Reason),
@@ -44,11 +54,20 @@ pub(crate) enum Notice {
 }
 
 impl Notice {
-    pub fn text(self, texts: &Texts) -> String {
+    pub fn text(&self, texts: &Texts) -> String {
         let with_reason = |key: &str, reason: Reason| {
             texts.format(key, &[("reason", Value::Text(reason.text(texts)))])
         };
-        match self {
+        let with_name =
+            |key: &str, name: &str| texts.format(key, &[("name", Value::Text(name.to_owned()))]);
+        match *self {
+            Self::LoadHouseholds(reason) => with_reason("error-load-households", reason),
+            Self::CreateHousehold(reason) => with_reason("error-create-household", reason),
+            Self::RemoveMember(reason) => with_reason("error-remove-member", reason),
+            Self::AcceptInvite(reason) => with_reason("error-accept-invite", reason),
+            Self::NotAnInviteLink => texts.get("error-not-an-invite-link"),
+            Self::Joined(ref name) => with_name("info-joined", name),
+            Self::NoLongerMember(ref name) => with_name("info-no-longer-member", name),
             Self::SavedSession => texts.get("error-saved-session"),
             Self::SignInRefused => texts.get("error-sign-in-refused"),
             Self::SignInFailed(reason) => with_reason("error-sign-in-failed", reason),
@@ -107,6 +126,8 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InviteUsed => "error-invite-used",
         ErrorCode::InviteExpired => "error-invite-expired",
         ErrorCode::InviteCancelled => "error-invite-cancelled",
+        ErrorCode::OwnerMustStay => "error-owner-must-stay",
+        ErrorCode::NotOwner => "error-not-owner",
         ErrorCode::InvalidEmail => "error-invalid-email",
         ErrorCode::WeakPassword => "error-weak-password",
         ErrorCode::InvalidSetting => "error-bad-request",

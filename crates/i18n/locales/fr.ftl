@@ -55,6 +55,13 @@ error-invite-unknown = Ce lien d’invitation n’est pas valide.
 error-invite-used = Ce lien d’invitation a déjà été utilisé.
 error-invite-expired = Ce lien d’invitation a expiré.
 error-invite-cancelled = Ce lien d’invitation a été annulé.
+error-load-households = Impossible de charger vos foyers. { $reason }
+error-create-household = Impossible de créer le foyer. { $reason }
+error-remove-member = Impossible de modifier les membres. { $reason }
+error-accept-invite = Impossible d’accepter l’invitation. { $reason }
+error-not-an-invite-link = Ce n’est pas un lien d’invitation à un foyer.
+error-owner-must-stay = En tant que seul propriétaire, vous pourrez partir une fois les autres membres retirés.
+error-not-owner = Seul un propriétaire du foyer peut le faire.
 error-email-taken = Cet e-mail est déjà enregistré.
 error-invalid-email = Ce n’est pas une adresse e-mail.
 error-weak-password = Le mot de passe doit comporter de 8 à 256 caractères.
@@ -308,3 +315,53 @@ currency-pln = Zloty polonais
 currency-sek = Couronne suédoise
 currency-try = Livre turque
 currency-zar = Rand sud-africain
+
+## Households and spaces
+
+screen-household = Foyer
+space-switch = Espace
+space-personal = Personnel
+space-loading = Chargement…
+space-manage = Gérer les foyers
+household-create-title = Nouveau foyer
+household-create-note = Un foyer partage des choses entre ses membres. Vous en serez propriétaire.
+household-name = Nom
+household-name-error = Saisissez un nom de { $max } caractères au plus.
+household-create = Créer le foyer
+household-creating = Création du foyer…
+household-link-title = Rejoindre un foyer
+household-link-label = Lien d’invitation
+household-link-open = Ouvrir l’invitation
+household-members = Membres
+household-members-loading = Chargement des membres…
+household-member-unnamed = Une personne sans identifiant
+household-member-you = Vous
+household-role-owner = Propriétaire
+household-role-member = Membre
+household-remove = Retirer
+household-remove-label = Retirer { $name }
+household-removing = Retrait…
+household-remove-title = Retirer { $name } ?
+household-remove-note = L’accès à { $name } s’arrête aussitôt. Une nouvelle invitation permet de revenir.
+household-leave = Quitter le foyer
+household-leaving = Départ…
+household-leave-title = Quitter { $name } ?
+household-leave-note = Votre accès s’arrête aussitôt. Une nouvelle invitation vous permet de revenir.
+household-leave-last-note = Vous en êtes le seul membre : le foyer sera supprimé. C’est irréversible.
+household-cancel = Annuler
+household-invites-note = Chaque lien permet à une personne ayant un compte de rejoindre le foyer, une seule fois. Envoyez-le comme vous voulez.
+info-joined = Vous avez rejoint { $name }.
+info-no-longer-member = Vous n’êtes plus membre de { $name }.
+
+## A household invite that was opened
+
+join-title = { $name } vous invite dans { $household }
+join-title-unnamed = Vous êtes invité dans { $household }
+join-note = Acceptez pour partager ce foyer avec ses membres.
+join-sign-in-open = Connectez-vous ou créez un compte pour répondre.
+join-sign-in-invite = Connectez-vous pour répondre. Sans compte, demandez une invitation à l’administration de ce serveur, puis revenez à ce lien.
+join-accept = Accepter
+join-decline = Refuser
+join-open-app = Ouvrir dans l’application
+join-joining = Adhésion en cours…
+join-unchecked = L’invitation n’a pas pu être vérifiée. Rouvrez le lien pour réessayer.

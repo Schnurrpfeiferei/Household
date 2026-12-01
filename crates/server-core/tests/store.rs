@@ -6,9 +6,10 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
+use protocol::household::{Household, Role};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
-use protocol::{ChannelId, Uuid};
+use protocol::{ChannelId, ErrorCode, Uuid};
 use server_core::{
     HouseholdService, InviteProblem, MemoryStore, ServiceConfig, ServiceError, Store, StoreError,
 };
@@ -140,6 +141,208 @@ async fn invites(chat: &HouseholdService, store: &Arc<dyn Store>, admin: &str) {
         r,
         Ok(_) | Err(ServiceError::Store(StoreError::Invite(InviteProblem::Used)))
     )));
+}
+
+/// What every store does with households. `ada` is signed in already; the
+/// others register here.
+async fn households(chat: &HouseholdService, store: &Arc<dyn Store>, ada: &str) {
+    chat.update_settings(
+        ada,
+        ServerSettings {
+            registration: RegistrationMode::Open,
+        },
+    )
+    .await
+    .unwrap();
+    let join = async |name: &str| {
+        let email = format!("home-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, carol) = (join("bob").await, join("carol").await);
+    let (bo, cy) = (bob.token.as_str(), carol.token.as_str());
+    let me = chat.authenticate(ada).await.unwrap();
+    let ada_id = me.id;
+
+    for name in ["", "   ", &"x".repeat(61), "a\nb"] {
+        assert!(matches!(
+            chat.create_household(ada, name).await,
+            Err(ServiceError::InvalidName)
+        ));
+    }
+    let home = chat.create_household(ada, " Maple Street ").await.unwrap();
+    assert_eq!(
+        (home.name.as_str(), home.role),
+        ("Maple Street", Role::Owner)
+    );
+    let garden = chat.create_household(ada, "Garden").await.unwrap();
+    assert_eq!(
+        chat.households(ada).await.unwrap().households,
+        [home.clone(), garden.clone()]
+    );
+
+    let invite = async |days| {
+        chat.create_household_invite(ada, home.id, days)
+            .await
+            .unwrap()
+    };
+    let refused = |result: Result<Household, ServiceError>, expected: InviteProblem| match result {
+        Err(ServiceError::Store(StoreError::Invite(problem))) => assert_eq!(problem, expected),
+        other => panic!("expected {expected:?}, got {other:?}"),
+    };
+    let first = invite(None).await;
+    let second = invite(Some(1)).await;
+    assert!(first.invite.expires_at_ms > second.invite.expires_at_ms);
+    assert!(matches!(
+        chat.create_household_invite(ada, home.id, Some(0)).await,
+        Err(ServiceError::InvalidSetting)
+    ));
+
+    // A stranger learns nothing: it is as if there were no such household.
+    let hidden = |result: Result<(), ServiceError>| {
+        let error = result.expect_err("a stranger is refused");
+        assert_eq!(error.code(), ErrorCode::NotFound, "{error}");
+    };
+    for id in [home.id, 9999] {
+        hidden(chat.household(bo, id).await.map(drop));
+        hidden(chat.create_household_invite(bo, id, None).await.map(drop));
+        hidden(chat.cancel_household_invite(bo, id, first.invite.id).await);
+        hidden(chat.remove_member(bo, id, ada_id).await);
+    }
+
+    let offer = chat.preview_household_invite(&first.token).await.unwrap();
+    assert_eq!(
+        (offer.household.as_str(), offer.invited_by.as_str()),
+        ("Maple Street", me.name.as_str())
+    );
+    assert!(offer.registration_open);
+
+    // An owner's own link is not used up.
+    let own = chat.accept_household_invite(ada, &first.token).await;
+    assert_eq!(own.unwrap(), home);
+
+    // One link admits one person, however many accept at once, and again for
+    // the one who got in.
+    let (b, c) = tokio::join!(
+        chat.accept_household_invite(bo, &first.token),
+        chat.accept_household_invite(cy, &first.token),
+    );
+    let (winner, loser, late) = match (b, c) {
+        (Ok(_), Err(error)) => (bo, cy, error),
+        (Err(error), Ok(_)) => (cy, bo, error),
+        other => panic!("exactly one gets in, got {other:?}"),
+    };
+    refused(Err(late), InviteProblem::Used);
+    let joined = chat.accept_household_invite(winner, &first.token).await;
+    assert_eq!(joined.unwrap().role, Role::Member);
+    assert!(matches!(
+        chat.preview_household_invite(&first.token).await,
+        Err(ServiceError::Store(StoreError::Invite(InviteProblem::Used)))
+    ));
+    refused(
+        chat.accept_household_invite(loser, "made up").await,
+        InviteProblem::Unknown,
+    );
+    // A household invite is not a server invite, nor the other way round.
+    assert!(chat.check_invite(&second.token).await.is_err());
+
+    // Members see each other, but neither invites nor removes.
+    let seen = chat.household(winner, home.id).await.unwrap();
+    assert_eq!(seen.members.len(), 2);
+    assert_eq!(seen.members[0].name, me.name);
+    assert!(seen.invites.is_empty(), "only owners see invites");
+    for result in [
+        chat.create_household_invite(winner, home.id, None)
+            .await
+            .map(drop),
+        chat.cancel_household_invite(winner, home.id, second.invite.id)
+            .await,
+        chat.remove_member(winner, home.id, ada_id).await,
+    ] {
+        assert!(matches!(
+            result,
+            Err(ServiceError::Store(StoreError::NotOwner))
+        ));
+    }
+    let listed = chat.household(ada, home.id).await.unwrap().invites;
+    assert_eq!(listed, std::slice::from_ref(&second.invite));
+
+    // An invite of one household cannot be cancelled through another.
+    assert!(matches!(
+        chat.cancel_household_invite(ada, garden.id, second.invite.id)
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchInvite))
+    ));
+    chat.cancel_household_invite(ada, home.id, second.invite.id)
+        .await
+        .unwrap();
+    refused(
+        chat.accept_household_invite(loser, &second.token).await,
+        InviteProblem::Cancelled,
+    );
+    assert!(matches!(
+        chat.cancel_household_invite(ada, home.id, first.invite.id)
+            .await,
+        Err(ServiceError::Store(StoreError::Invite(InviteProblem::Used)))
+    ));
+
+    // The only owner stays while there are others.
+    assert!(matches!(
+        chat.remove_member(ada, home.id, ada_id).await,
+        Err(ServiceError::Store(StoreError::OwnerMustStay))
+    ));
+    assert_eq!(chat.household(ada, home.id).await.unwrap().members.len(), 2);
+
+    // A removed member is out at once, and the used link does not let them back.
+    let member = chat.authenticate(winner).await.unwrap().id;
+    chat.remove_member(ada, home.id, member).await.unwrap();
+    hidden(chat.household(winner, home.id).await.map(drop));
+    refused(
+        chat.accept_household_invite(winner, &first.token).await,
+        InviteProblem::Used,
+    );
+    assert!(matches!(
+        chat.remove_member(ada, home.id, member).await,
+        Err(ServiceError::Store(StoreError::NoSuchMember))
+    ));
+
+    // An invite past its time admits nobody and is no longer listed.
+    let stale = "0".repeat(64);
+    store
+        .create_household_invite(ada_id, home.id, &stale, 0, 1)
+        .await
+        .unwrap();
+    assert!(matches!(
+        store.accept_household_invite(member, &stale, 2).await,
+        Err(StoreError::Invite(InviteProblem::Expired))
+    ));
+    assert!(matches!(
+        store.household_offer(&stale, 2).await,
+        Err(StoreError::Invite(InviteProblem::Expired))
+    ));
+    assert!(
+        chat.household(ada, home.id)
+            .await
+            .unwrap()
+            .invites
+            .is_empty()
+    );
+
+    // A new link does. Members leave by themselves.
+    let third = invite(None).await;
+    chat.accept_household_invite(winner, &third.token)
+        .await
+        .unwrap();
+    chat.remove_member(winner, home.id, member).await.unwrap();
+    assert!(chat.households(winner).await.unwrap().households.is_empty());
+
+    // The last one to leave takes the household and its links along.
+    let open = invite(None).await;
+    chat.remove_member(ada, home.id, ada_id).await.unwrap();
+    assert_eq!(chat.households(ada).await.unwrap().households, [garden]);
+    refused(
+        chat.accept_household_invite(loser, &open.token).await,
+        InviteProblem::Unknown,
+    );
 }
 
 fn closed_settings() -> ServerSettings {
@@ -333,6 +536,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     assert_eq!(ada.user.name, "ada_l");
 
     invites(&chat, &store, &ada.token).await;
+    households(&chat, &store, &ada.token).await;
 
     // A new service over the same store carries on from the stored head.
     let restarted = HouseholdService::new(

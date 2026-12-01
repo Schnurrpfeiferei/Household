@@ -9,13 +9,17 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use protocol::household::{
+    self, CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
+    HouseholdsResponse, InvitePreview,
+};
 use protocol::profile::{self, MAX_PICTURE_BYTES, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest, ServerSettings,
 };
-use protocol::{ApiError, ChannelId, ErrorCode};
+use protocol::{ApiError, ChannelId, ErrorCode, UserId};
 use server_core::{InviteProblem, ServiceError, StoreError};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
@@ -42,6 +46,24 @@ pub(crate) fn router(state: AppState) -> Router {
                 .delete(remove_picture)
                 .layer(DefaultBodyLimit::max(MAX_PICTURE_BODY)),
         )
+        .route(
+            household::HOUSEHOLDS_PATH,
+            get(households).post(create_household),
+        )
+        .route(household::INVITE_ACCEPT_PATH, post(accept_household_invite))
+        .route("/api/households/{household}", get(read_household))
+        .route(
+            "/api/households/{household}/members/{user}",
+            delete(remove_member),
+        )
+        .route(
+            "/api/households/{household}/invites",
+            post(create_household_invite),
+        )
+        .route(
+            "/api/households/{household}/invites/{invite}",
+            delete(cancel_household_invite),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
     // Guessing passwords or invites and creating accounts get a tighter limit.
@@ -49,6 +71,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .route(rest::LOGIN_PATH, post(login))
         .route(rest::REGISTER_PATH, post(register))
         .route(rest::INVITE_CHECK_PATH, post(check_invite))
+        .route(household::INVITE_CHECK_PATH, post(preview_household_invite))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             auth_rate_limit,
@@ -134,8 +157,13 @@ impl IntoResponse for Failure {
             ServiceError::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ServiceError::NotFound
             | ServiceError::Store(
-                StoreError::NoSuchInvite | StoreError::Invite(InviteProblem::Unknown),
+                StoreError::NoSuchInvite
+                | StoreError::NoSuchHousehold
+                | StoreError::NoSuchMember
+                | StoreError::Invite(InviteProblem::Unknown),
             ) => StatusCode::NOT_FOUND,
+            ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
+            ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
             ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
@@ -382,6 +410,101 @@ async fn cancel_invite(
     let Path(id) = id.map_err(|_| ServiceError::NotFound)?;
     state.chat.cancel_invite(token, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn households(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+) -> Result<Json<HouseholdsResponse>, Failure> {
+    Ok(Json(state.chat.households(&token).await?))
+}
+
+async fn create_household(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<CreateHouseholdRequest>, JsonRejection>,
+) -> Result<Json<Household>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state.chat.create_household(&token, &request.name).await?,
+    ))
+}
+
+/// The ids of a path. Anything that is not a number names nothing.
+fn ids<T>(path: Result<Path<T>, PathRejection>) -> Result<T, ServiceError> {
+    path.map(|Path(ids)| ids)
+        .map_err(|_| ServiceError::NotFound)
+}
+
+async fn read_household(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<HouseholdDetails>, Failure> {
+    Ok(Json(state.chat.household(&token, ids(path)?).await?))
+}
+
+async fn remove_member(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<(u64, u64)>, PathRejection>,
+) -> Result<StatusCode, Failure> {
+    let (id, user) = ids(path)?;
+    state.chat.remove_member(&token, id, UserId(user)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn create_household_invite(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<CreateInviteRequest>, JsonRejection>,
+) -> Result<Json<CreatedInvite>, Failure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state
+            .chat
+            .create_household_invite(&token, id, request.valid_days)
+            .await?,
+    ))
+}
+
+async fn cancel_household_invite(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    path: Result<Path<(u64, u64)>, PathRejection>,
+) -> Result<StatusCode, Failure> {
+    let (id, invite) = ids(path)?;
+    state
+        .chat
+        .cancel_household_invite(&token, id, invite)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn preview_household_invite(
+    State(state): State<AppState>,
+    body: Result<Json<HouseholdInviteRequest>, JsonRejection>,
+) -> Result<Json<InvitePreview>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state.chat.preview_household_invite(&request.token).await?,
+    ))
+}
+
+async fn accept_household_invite(
+    State(state): State<AppState>,
+    axum::Extension(Token(token)): axum::Extension<Token>,
+    body: Result<Json<HouseholdInviteRequest>, JsonRejection>,
+) -> Result<Json<Household>, Failure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        state
+            .chat
+            .accept_household_invite(&token, &request.token)
+            .await?,
+    ))
 }
 
 async fn not_found() -> Failure {

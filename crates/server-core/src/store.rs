@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use protocol::household::{Household, HouseholdDetails};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
 use protocol::{Channel, ChannelId, Sequenced, User, UserId, Uuid};
@@ -20,6 +21,15 @@ pub enum StoreError {
     Invite(#[from] InviteProblem),
     #[error("no such invite")]
     NoSuchInvite,
+    /// Also for a household the caller is not a member of.
+    #[error("not found")]
+    NoSuchHousehold,
+    #[error("not found")]
+    NoSuchMember,
+    #[error("only an owner of the household may do that")]
+    NotOwner,
+    #[error("an owner cannot leave while others are members")]
+    OwnerMustStay,
     #[error("storage backend: {0}")]
     Backend(String),
 }
@@ -53,6 +63,15 @@ impl InviteProblem {
             None
         }
     }
+}
+
+/// What a working household invite offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// The household's name.
+    pub household: String,
+    /// The public name of whoever created the invite.
+    pub invited_by: String,
 }
 
 /// A person who can sign in.
@@ -162,6 +181,69 @@ pub trait Store: Send + Sync + 'static {
 
     /// Replaces the picture, or removes it with `None`.
     async fn set_picture(&self, user: UserId, picture: Option<&[u8]>) -> Result<Profile>;
+
+    /// Creates a household with `owner` as its first member and owner.
+    async fn create_household(
+        &self,
+        owner: UserId,
+        name: &str,
+        created_at_ms: u64,
+    ) -> Result<Household>;
+
+    /// The households `user` is a member of, in the order they joined them.
+    async fn households(&self, user: UserId) -> Result<Vec<Household>>;
+
+    /// A household as `user` sees it, with the invites that work at `now_ms`
+    /// if they are an owner. [`StoreError::NoSuchHousehold`] unless they are
+    /// a member, as for every method below that takes a user and a household.
+    async fn household(
+        &self,
+        user: UserId,
+        household: u64,
+        now_ms: u64,
+    ) -> Result<HouseholdDetails>;
+
+    /// Removes `member`, who may be `actor` themselves; anyone else only an
+    /// owner may remove. In one atomic step, so that however many requests run
+    /// at once, a household with members always keeps an owner: the only owner
+    /// cannot leave while others remain ([`StoreError::OwnerMustStay`]). A
+    /// household that loses its last member is deleted with its invites.
+    async fn remove_member(&self, actor: UserId, household: u64, member: UserId) -> Result<()>;
+
+    /// Records an invite into a household. Owners only
+    /// ([`StoreError::NotOwner`]).
+    async fn create_household_invite(
+        &self,
+        actor: UserId,
+        household: u64,
+        token_hash: &str,
+        created_at_ms: u64,
+        expires_at_ms: u64,
+    ) -> Result<Invite>;
+
+    /// Like [`cancel_invite`](Self::cancel_invite), for an invite into this
+    /// household. Owners only.
+    async fn cancel_household_invite(
+        &self,
+        actor: UserId,
+        household: u64,
+        invite: u64,
+        now_ms: u64,
+    ) -> Result<()>;
+
+    /// What the invite offers; [`StoreError::Invite`] if it does not work.
+    async fn household_offer(&self, token_hash: &str, now_ms: u64) -> Result<Offer>;
+
+    /// Makes `user` a member through an invite, which is used up. One invite
+    /// admits one person however many accept at once. A member keeps their
+    /// membership and leaves the invite unused, and accepting an invite one
+    /// has used, while still a member, succeeds again.
+    async fn accept_household_invite(
+        &self,
+        user: UserId,
+        token_hash: &str,
+        now_ms: u64,
+    ) -> Result<Household>;
 
     async fn channels(&self) -> Result<Vec<Channel>>;
 

@@ -2,9 +2,10 @@
 
 Status: draft. Chosen on 2026-12-01 as the only mascot. A cat, a kettle, a
 pebble and a family with one character per area were tried and dropped. The
-apps show Knolle only in the profile wizard: "hello" on its first screen and
-"all done" on its last. [mascot-preview.html](mascot-preview.html) holds the
-drawing and the animations (open in a browser; fonts load from Google Fonts).
+apps show Knolle in the profile wizard, "hello" on its first screen and "all
+done" on its last, and "hello" on an opened household invite.
+[mascot-preview.html](mascot-preview.html) holds the drawing and the animations
+(open in a browser; fonts load from Google Fonts).
 
 ## Character
 

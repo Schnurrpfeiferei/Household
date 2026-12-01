@@ -13,6 +13,7 @@ use platform::{
     Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
     UnboundedReceiver, UnboundedSender,
 };
+use protocol::household::InvitePreview;
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
@@ -23,6 +24,7 @@ use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, Ser
 use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
+use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
 use crate::notice::{Notice, Reason};
@@ -32,6 +34,8 @@ use crate::view::{
     Appearance, ConnectionState, Destination, OnboardingStep, RegionSetting, ViewModel,
 };
 use crate::{Config, Deps, Event, Observer, backoff};
+
+mod households;
 
 const TOKEN_KEY: &str = "session_token";
 const EMAIL_KEY: &str = "last_email";
@@ -76,6 +80,14 @@ pub(crate) enum Msg {
     InviteChecked {
         token: String,
         result: Result<(), Failure>,
+    },
+    OfferChecked {
+        token: String,
+        result: Result<InvitePreview, Failure>,
+    },
+    Households {
+        session: u64,
+        reply: households::Reply,
     },
     InvitesLoaded {
         session: u64,
@@ -162,6 +174,9 @@ pub(crate) struct Actor {
     draft_revision: u64,
     navigation: Navigation,
     admin: Admin,
+    households: Households,
+    /// The household invite waiting for an answer, signed in or not.
+    offer: Option<Offer>,
     appearance: Appearance,
     /// As the shell reported it.
     device: Device,
@@ -210,6 +225,8 @@ impl Actor {
             draft_revision: 0,
             navigation: Navigation::default(),
             admin: Admin::default(),
+            households: Households::default(),
+            offer: None,
             appearance: Appearance::default(),
             device: Device::default(),
             profile: ProfileState::default(),
@@ -272,6 +289,10 @@ impl Actor {
                 self.settings_saved(result).await;
             }
             Msg::InviteChecked { token, result } => self.invite_checked(&token, result),
+            Msg::OfferChecked { token, result } => self.offer_checked(&token, result),
+            Msg::Households { session, reply } if session == self.session => {
+                self.household_reply(reply).await;
+            }
             Msg::InvitesLoaded {
                 session,
                 writes,
@@ -354,14 +375,29 @@ impl Actor {
             status: status_text(&self.status, &texts),
             last_email: self.last_email.clone(),
             draft_revision: self.draft_revision,
-            error: self.error.map(|notice| notice.text(&texts)),
-            info: self.info.map(|notice| notice.text(&texts)),
+            error: self.error.as_ref().map(|notice| notice.text(&texts)),
+            info: self.info.as_ref().map(|notice| notice.text(&texts)),
+            spaces: self.token.is_some().then(|| {
+                let me = self.chat.me.as_ref().map(|me| me.id);
+                self.households
+                    .view(me, &self.config.server_url, &self.device, &texts)
+            }),
             changing_password: self.changing_password,
             ..ViewModel::default()
         };
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
+        // The wizard comes first, and an open server invite is its own screen.
+        let ready = !vm.awaiting_profile && vm.onboarding.is_none();
+        if ready
+            && !vm.not_found
+            && vm.invite.is_none()
+            && let Some(offer) = &self.offer
+        {
+            vm.join = Some(offer.view(self.token.is_some(), &texts));
+            JOIN_ADDRESS.clone_into(&mut vm.address);
+        }
         if vm == self.published {
             return;
         }
@@ -431,12 +467,32 @@ impl Actor {
             Event::DismissError => {
                 self.error = None;
                 self.info = None;
+                self.households.notice = None;
             }
             Event::Navigate { to } => self.navigate(|navigation| navigation.go(to)),
             Event::OpenAddress { path } => {
                 self.navigate(|navigation| navigation.open(&path));
                 self.check_invite();
+                self.open_offer(&path).await;
             }
+            Event::OpenInviteLink { link } => {
+                if !self.open_offer(&link).await {
+                    self.error = Some(Notice::NotAnInviteLink);
+                }
+            }
+            Event::AcceptInvite => self.accept_offer(),
+            Event::DismissInvite => self.drop_offer().await,
+            Event::SelectSpace { household } => self.select_space(household).await,
+            Event::CreateHousehold { name } => self.create_household(&name),
+            Event::LeaveHousehold => self.ask(Confirm::Leave),
+            Event::RemoveMember { user } => self.ask(Confirm::Remove(user)),
+            Event::ConfirmHousehold => self.confirm(),
+            Event::DismissConfirm => self.households.confirm = None,
+            Event::CreateHouseholdInvite { valid_days } => {
+                self.create_household_invite(valid_days);
+            }
+            Event::CancelHouseholdInvite { id } => self.cancel_household_invite(id),
+            Event::DismissHouseholdInviteLink => self.households.invites.new_link = None,
             Event::SetRegistration { registration } => self.set_registration(registration),
             Event::CreateInvite { valid_days } => self.create_invite(valid_days),
             Event::CancelInvite { id } => self.cancel_invite(id),
@@ -495,10 +551,20 @@ impl Actor {
         if before != self.navigation.destination() {
             // What was wrong with a form is forgotten on leaving it.
             self.profile.problems = Problems::default();
+            self.households.bad_name = false;
+            self.households.confirm = None;
+            self.households.notice = None;
             self.info = None;
         }
         if !self.navigation.wants_admin() {
             self.admin.invites.new_link = None;
+        }
+        if self.navigation.destination() != Destination::Household {
+            self.households.invites.new_link = None;
+        } else if before != Destination::Household {
+            // Members may have changed since the last visit.
+            self.refresh_households();
+            self.ensure_data();
         }
         if !was_admin && self.navigation.wants_admin() {
             self.admin.forget_settings();
@@ -689,6 +755,7 @@ impl Actor {
         if let Ok(Some(id)) = self.deps.storage.get(CHANNEL_KEY).await {
             self.preferred_channel = id.parse().ok().map(ChannelId);
         }
+        self.restore_households().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
             Ok(Some(token)) => self.start_session(token),
             Ok(None) => {}
@@ -1078,6 +1145,7 @@ impl Actor {
             let request = self.post(rest::LOGOUT_PATH, Ok(String::new()), true);
             self.call(request, |_: Result<(), Failure>| Msg::SignedOut);
         }
+        self.forget_households().await;
         self.sign_out(None).await;
     }
 
@@ -1167,6 +1235,16 @@ impl Actor {
         let admin_unanswered = self.navigation.wants_admin() && self.admin.is_admin.is_none();
         self.navigation.reset(admin_unanswered);
         self.admin = Admin::default();
+        // The chosen space stays, for the same person signing in again; for
+        // anyone else it is not on the list.
+        self.households = Households {
+            space: self.households.space,
+            form_revision: self.households.form_revision + 1,
+            ..Households::default()
+        };
+        if let Some(offer) = &mut self.offer {
+            offer.accepting = false;
+        }
         // The next person on this device starts afresh. The revision goes on
         // counting, so that no shell takes their details for the same ones.
         self.profile = ProfileState {
@@ -1366,6 +1444,7 @@ impl Actor {
                 result,
             });
         }
+        self.ensure_households();
         if self.chat.channels.is_empty() && !self.loading_channels {
             self.loading_channels = true;
             let session = self.session;
@@ -1613,6 +1692,8 @@ impl Actor {
             self.connection_lost();
         } else if self.ready {
             self.send_frame(&ClientMsg::Ping);
+            // Someone else may have changed them, or removed this person.
+            self.refresh_households();
             self.ensure_data();
         }
     }
@@ -1648,6 +1729,7 @@ impl Actor {
                 self.chat.ready(user, seq, resumed);
                 // It may have changed on another device.
                 self.profile.stale = true;
+                self.refresh_households();
                 let queued: Vec<Uuid> = self
                     .chat
                     .outbox

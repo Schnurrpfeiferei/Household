@@ -10,6 +10,13 @@
     <main id="login" hidden>
       <form id="login-form" class="card stack">
         <h1 class="text-title" data-i18n="app-name"></h1>
+        <div id="join-banner" class="stack center" hidden>
+          <div class="mascot-stage" data-mascot></div>
+          <h2 class="text-item" id="join-banner-heading" tabindex="-1" data-join-title></h2>
+          <p class="text-note" role="status" data-join-note></p>
+          <a class="btn outline small" data-join-app data-i18n="join-open-app" hidden></a>
+          <button type="button" class="btn quiet small" data-join-dismiss></button>
+        </div>
         <p id="invite-welcome" class="text-note" role="status"></p>
         <label class="field">
           <span class="text-label" data-i18n="login-email"></span>
@@ -43,6 +50,18 @@
         <p id="invite-note" class="text-note" role="status"></p>
         <button type="button" class="btn" data-to="today" data-i18n="not-found-home"></button>
         <button id="invite-sign-out" type="button" class="btn quiet" data-sign-out data-i18n="settings-sign-out"></button>
+      </div>
+    </main>
+
+    <main id="join" hidden>
+      <div class="card stack center">
+        <div class="mascot-stage" data-mascot></div>
+        <h1 class="text-title" id="join-heading" tabindex="-1" data-join-title></h1>
+        <p class="text-note" role="status" data-join-note></p>
+        <p id="join-error" class="field-error text-label" role="alert"></p>
+        <button id="join-accept" type="button" class="btn"></button>
+        <a class="btn outline" data-join-app data-i18n="join-open-app" hidden></a>
+        <button type="button" class="btn quiet" data-join-dismiss></button>
       </div>
     </main>
 
@@ -165,6 +184,7 @@
         </ul>
         <ul class="secondary">
           <li data-admin-entry hidden><button type="button" data-to="admin"><svg data-icon="admin"></svg><span data-i18n="screen-admin"></span></button></li>
+          <li><button type="button" data-to="household"><svg data-icon="household"></svg><span data-i18n="screen-household"></span></button></li>
           <li><button type="button" data-to="profile"><svg data-icon="profile"></svg><span data-i18n="screen-profile"></span></button></li>
           <li><button type="button" data-to="settings"><svg data-icon="settings"></svg><span data-i18n="screen-settings"></span></button></li>
         </ul>
@@ -191,6 +211,87 @@
           <svg data-icon="warn"></svg><span></span>
           <button type="button" class="btn quiet small" data-i18n="action-dismiss"></button>
         </p>
+
+        <div id="space-bar">
+          <label class="field">
+            <span class="text-label" data-i18n="space-switch"></span>
+            <select id="space"></select>
+          </label>
+          <button id="manage-spaces" type="button" class="btn outline" data-to="household" data-i18n="space-manage"></button>
+        </div>
+
+        <p id="space-notice" class="text-label" role="status" hidden>
+          <span></span>
+          <button type="button" class="btn quiet small" data-i18n="action-dismiss"></button>
+        </p>
+
+        <section data-screen="household" hidden>
+          <div id="household-current" class="stack" hidden>
+            <div class="card stack">
+              <div>
+                <h2 class="text-item" id="household-name"></h2>
+                <p class="text-meta" id="household-role"></p>
+              </div>
+              <h3 class="text-label" id="members-heading" tabindex="-1" data-i18n="household-members"></h3>
+              <p id="members-state" class="text-meta" role="status"></p>
+              <ul id="member-list" class="rows" aria-labelledby="members-heading"></ul>
+              <p id="leave-note" class="text-meta"></p>
+              <button id="leave-household" type="button" class="btn quiet" hidden></button>
+            </div>
+            <div id="confirm" class="card stack" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-note" hidden>
+              <h2 class="text-item" id="confirm-title" tabindex="-1"></h2>
+              <p class="text-note" id="confirm-note"></p>
+              <div class="wrap">
+                <button id="confirm-go" type="button" class="btn"></button>
+                <button id="confirm-cancel" type="button" class="btn quiet" data-i18n="household-cancel"></button>
+              </div>
+            </div>
+            <div id="household-invites" class="card stack" hidden>
+              <h2 class="text-label" data-i18n="admin-invites"></h2>
+              <p class="text-meta" data-i18n="household-invites-note"></p>
+              <form id="household-invite-form" class="stack">
+                <label class="field">
+                  <span class="text-label" data-i18n="admin-invite-validity"></span>
+                  <select id="household-invite-days"></select>
+                </label>
+                <button id="household-invite-create" type="submit" class="btn"></button>
+              </form>
+              <div id="household-new-invite" class="stack" hidden>
+                <label class="field">
+                  <span class="text-label" data-i18n="admin-invite-new"></span>
+                  <input id="household-new-invite-link" readonly aria-describedby="household-new-invite-note" />
+                </label>
+                <p id="household-new-invite-note" class="text-meta" data-i18n="admin-invite-new-note"></p>
+                <div class="wrap">
+                  <button id="household-copy-invite" type="button" class="btn outline small" data-i18n="admin-invite-copy"></button>
+                  <button id="household-dismiss-invite" type="button" class="btn quiet small" data-i18n="action-dismiss"></button>
+                </div>
+                <p id="household-copy-state" class="text-meta" role="status"></p>
+              </div>
+              <h3 class="text-label" id="household-open-invites" tabindex="-1" data-i18n="admin-invites-open"></h3>
+              <p id="household-invites-state" class="text-meta" role="status"></p>
+              <ul id="household-invite-list" class="invites" aria-labelledby="household-open-invites"></ul>
+            </div>
+          </div>
+          <form id="create-household" class="card stack" novalidate>
+            <h2 class="text-label" data-i18n="household-create-title"></h2>
+            <p class="text-meta" data-i18n="household-create-note"></p>
+            <div class="field">
+              <label class="text-label" for="household-new-name" data-i18n="household-name"></label>
+              <input id="household-new-name" maxlength="60" aria-describedby="household-name-error" />
+              <span class="field-error text-label" id="household-name-error" role="alert" hidden><svg data-icon="warn"></svg><span></span></span>
+            </div>
+            <button id="create-household-button" type="submit" class="btn"></button>
+          </form>
+          <form id="paste-invite" class="card stack">
+            <h2 class="text-label" data-i18n="household-link-title"></h2>
+            <label class="field">
+              <span class="text-label" data-i18n="household-link-label"></span>
+              <input id="pasted-link" autocomplete="off" spellcheck="false" required />
+            </label>
+            <button type="submit" class="btn outline" data-i18n="household-link-open"></button>
+          </form>
+        </section>
 
         <section data-screen="today" hidden>
           <div class="card flat stack">

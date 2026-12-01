@@ -38,6 +38,10 @@ pub enum ErrorCode {
     InviteUsed,
     InviteExpired,
     InviteCancelled,
+    /// A household's owner cannot leave while others are members of it.
+    OwnerMustStay,
+    /// Only an owner of the household may do that.
+    NotOwner,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

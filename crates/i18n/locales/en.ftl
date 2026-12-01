@@ -59,6 +59,13 @@ error-invite-unknown = This invite link is not valid.
 error-invite-used = This invite link has already been used.
 error-invite-expired = This invite link has expired.
 error-invite-cancelled = This invite link was cancelled.
+error-load-households = Could not load your households. { $reason }
+error-create-household = Could not create the household. { $reason }
+error-remove-member = Could not change the members. { $reason }
+error-accept-invite = Could not accept the invite. { $reason }
+error-not-an-invite-link = That is not a household invite link.
+error-owner-must-stay = As the only owner you can leave once the other members are removed.
+error-not-owner = Only an owner of the household can do that.
 error-email-taken = That email is already registered.
 error-invalid-email = That is not an email address.
 error-weak-password = The password needs 8 to 256 characters.
@@ -322,3 +329,53 @@ currency-pln = Polish złoty
 currency-sek = Swedish krona
 currency-try = Turkish lira
 currency-zar = South African rand
+
+## Households and spaces
+
+screen-household = Household
+space-switch = Space
+space-personal = Personal
+space-loading = Loading…
+space-manage = Manage households
+household-create-title = New household
+household-create-note = A household shares things with the people in it. You become its owner.
+household-name = Name
+household-name-error = Enter a name of at most { $max } characters.
+household-create = Create household
+household-creating = Creating the household…
+household-link-title = Join a household
+household-link-label = Invite link
+household-link-open = Open invite
+household-members = Members
+household-members-loading = Loading the members…
+household-member-unnamed = Someone without a handle
+household-member-you = You
+household-role-owner = Owner
+household-role-member = Member
+household-remove = Remove
+household-remove-label = Remove { $name }
+household-removing = Removing…
+household-remove-title = Remove { $name }?
+household-remove-note = They lose access to { $name } at once. A new invite lets them back in.
+household-leave = Leave household
+household-leaving = Leaving…
+household-leave-title = Leave { $name }?
+household-leave-note = You lose access at once. A new invite lets you back in.
+household-leave-last-note = You are its only member, so the household is deleted. This cannot be undone.
+household-cancel = Cancel
+household-invites-note = Each link lets one person with an account join, once. Send it any way you like.
+info-joined = You joined { $name }.
+info-no-longer-member = You are no longer a member of { $name }.
+
+## A household invite that was opened
+
+join-title = { $name } invites you to { $household }
+join-title-unnamed = You are invited to { $household }
+join-note = Accept to share this household with its members.
+join-sign-in-open = Sign in or create an account to answer.
+join-sign-in-invite = Sign in to answer. Without an account, ask this server's admin for an invite, then come back to this link.
+join-accept = Accept
+join-decline = Decline
+join-open-app = Open in the app
+join-joining = Joining…
+join-unchecked = The invite could not be checked. Open the link again to retry.
