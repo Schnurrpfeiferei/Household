@@ -102,12 +102,14 @@ impl Actor {
                     .collect()
             })
             .unwrap_or_default();
-        let offline = matches!(
-            self.status,
-            ConnectionState::Reconnecting { .. }
-                | ConnectionState::Offline
-                | ConnectionState::UpdateRequired
-        );
+        // Without the socket, or with a request that did not get through.
+        let offline = self.tasks.unreachable
+            || matches!(
+                self.status,
+                ConnectionState::Reconnecting { .. }
+                    | ConnectionState::Offline
+                    | ConnectionState::UpdateRequired
+            );
         let today = self.device.today(self.deps.clock.now_ms());
         self.tasks.view(
             self.task_space(),
@@ -183,6 +185,7 @@ impl Actor {
 
     pub(super) async fn task_sent(&mut self, result: Result<Task, Failure>) {
         self.tasks.sending = false;
+        self.tasks.unreachable = matches!(result, Err(Failure::Other(Reason::Unreachable)));
         match result {
             Ok(task) => {
                 self.tasks.sent(task);
@@ -203,6 +206,7 @@ impl Actor {
 
     pub(super) async fn tasks_fetched(&mut self, result: Result<TasksResponse, Failure>) {
         self.tasks.fetching = false;
+        self.tasks.unreachable = matches!(result, Err(Failure::Other(Reason::Unreachable)));
         match result {
             Ok(response) => {
                 self.tasks.fetched(response);

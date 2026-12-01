@@ -389,3 +389,20 @@ error-task-title = Eine Aufgabe braucht einen Titel mit 1 bis 200 Zeichen.
 error-task-note = Eine Notiz darf bis zu 2000 Zeichen haben.
 error-task-due = Der Fälligkeitstag ist kein Datum.
 error-task-assignee = Nur ein Mitglied des Haushalts kann eine Aufgabe bekommen, und eine persönliche Aufgabe hat niemanden, dem sie zugewiesen werden kann.
+tasks-add-heading = Neue Aufgabe
+tasks-field-title = Titel
+tasks-field-note = Notiz
+tasks-field-due = Fälligkeitstag
+tasks-field-assignee = Zugewiesen an
+tasks-assignee-nobody = Niemand
+tasks-add = Aufgabe hinzufügen
+# $date ist ein Tag, für die Region geschrieben.
+tasks-due = Fällig { $date }
+# $name ist der Handle einer Person.
+tasks-for = Für { $name }
+tasks-overdue = Überfällig
+tasks-waiting = Noch nicht gesendet
+tasks-empty-home-title = Hier gibt es noch keine Aufgaben
+tasks-empty-home-note = Füge oben die erste hinzu. Das geht auch ohne Verbindung.
+tasks-empty-today-title = Heute ist nichts fällig
+tasks-empty-today-note = Offene Aufgaben, die heute oder früher fällig sind, erscheinen hier aus allen deinen Bereichen.

@@ -6,6 +6,7 @@ import { drawJoin, drawSpaces, setUpHouseholds } from "./households";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
 import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
+import { drawTasks, setUpTasks } from "./tasks";
 import type { Event, ViewModel } from "./types";
 import { drawWizard, setUpWizard } from "./wizard";
 
@@ -111,6 +112,7 @@ async function main() {
     drawProfile(vm, () => app.picture());
     drawWizard(vm);
     drawSpaces(vm);
+    drawTasks(vm);
     drawJoin(vm.join);
     for (const line of [ui.awaitingError, ui.wizardError, ui.joinError]) {
       if (line.textContent !== (vm.error ?? "")) line.textContent = vm.error ?? "";
@@ -151,6 +153,7 @@ async function main() {
   setUpProfile(send);
   setUpWizard(send);
   setUpHouseholds(send);
+  setUpTasks(send);
   // Before the first snapshot, so that it is already in the right language.
   const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
   const deviceRegion = () =>

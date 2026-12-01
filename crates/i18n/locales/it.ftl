@@ -389,3 +389,20 @@ error-task-title = Un’attività ha bisogno di un titolo da 1 a 200 caratteri.
 error-task-note = Una nota può avere fino a 2000 caratteri.
 error-task-due = Il giorno di scadenza non è una data.
 error-task-assignee = Solo un membro della famiglia può ricevere un’attività, e un’attività personale non ha nessuno a cui assegnarla.
+tasks-add-heading = Nuova attività
+tasks-field-title = Titolo
+tasks-field-note = Nota
+tasks-field-due = Giorno di scadenza
+tasks-field-assignee = Assegnata a
+tasks-assignee-nobody = Nessuno
+tasks-add = Aggiungi attività
+# $date è un giorno, scritto secondo la regione.
+tasks-due = Scade { $date }
+# $name è il nome utente di una persona.
+tasks-for = Per { $name }
+tasks-overdue = In ritardo
+tasks-waiting = Non ancora inviata
+tasks-empty-home-title = Ancora nessuna attività qui
+tasks-empty-home-note = Aggiungi la prima qui sopra. Funziona anche senza connessione.
+tasks-empty-today-title = Niente in scadenza oggi
+tasks-empty-today-note = Qui compaiono le attività aperte in scadenza oggi o prima, di tutti i tuoi spazi.

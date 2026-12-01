@@ -389,3 +389,20 @@ error-task-title = Una tarea necesita un título de 1 a 200 caracteres.
 error-task-note = Una nota puede tener hasta 2000 caracteres.
 error-task-due = El día de vencimiento no es una fecha.
 error-task-assignee = Solo un miembro del hogar puede recibir una tarea, y una tarea personal no tiene a quién asignarse.
+tasks-add-heading = Nueva tarea
+tasks-field-title = Título
+tasks-field-note = Nota
+tasks-field-due = Día de vencimiento
+tasks-field-assignee = Asignada a
+tasks-assignee-nobody = Nadie
+tasks-add = Añadir tarea
+# $date es un día, escrito según la región.
+tasks-due = Vence { $date }
+# $name es el alias de una persona.
+tasks-for = Para { $name }
+tasks-overdue = Vencida
+tasks-waiting = Aún sin enviar
+tasks-empty-home-title = Aún no hay tareas aquí
+tasks-empty-home-note = Añade la primera arriba. Funciona sin conexión.
+tasks-empty-today-title = Nada vence hoy
+tasks-empty-today-note = Aquí aparecen las tareas abiertas que vencen hoy o antes, de todos tus espacios.

@@ -389,3 +389,20 @@ error-task-title = Une tâche a besoin d’un titre de 1 à 200 caractères.
 error-task-note = Une note peut avoir jusqu’à 2000 caractères.
 error-task-due = L’échéance n’est pas une date.
 error-task-assignee = Seul un membre du foyer peut recevoir une tâche, et une tâche personnelle n’a personne à qui l’attribuer.
+tasks-add-heading = Nouvelle tâche
+tasks-field-title = Titre
+tasks-field-note = Note
+tasks-field-due = Jour d’échéance
+tasks-field-assignee = Attribuée à
+tasks-assignee-nobody = Personne
+tasks-add = Ajouter la tâche
+# $date est un jour, écrit selon la région.
+tasks-due = Échéance : { $date }
+# $name est le pseudo d’une personne.
+tasks-for = Pour { $name }
+tasks-overdue = En retard
+tasks-waiting = Pas encore envoyée
+tasks-empty-home-title = Aucune tâche ici pour l’instant
+tasks-empty-home-note = Ajoutez la première ci-dessus. Cela fonctionne sans connexion.
+tasks-empty-today-title = Rien à faire aujourd’hui
+tasks-empty-today-note = Les tâches ouvertes dues aujourd’hui ou avant, de tous vos espaces, apparaissent ici.

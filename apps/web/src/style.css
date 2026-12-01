@@ -81,6 +81,17 @@ svg {
 .text-meta {
   color: var(--ink-soft);
 }
+.text-meta.overdue {
+  color: var(--danger);
+}
+
+/* Offline, or changes waiting to be sent. */
+#sync {
+  padding: var(--s2) var(--s4);
+  border-radius: var(--radius-small);
+  background: var(--sunken);
+  color: var(--ink);
+}
 
 /* ---------- areas ---------- */
 .recipes {

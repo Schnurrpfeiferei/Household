@@ -403,3 +403,20 @@ error-task-title = A task needs a title of 1 to 200 characters.
 error-task-note = A note can have up to 2000 characters.
 error-task-due = The due day is not a date.
 error-task-assignee = Only a member of the household can be given a task, and a personal task has no one to give it to.
+tasks-add-heading = New task
+tasks-field-title = Title
+tasks-field-note = Note
+tasks-field-due = Due day
+tasks-field-assignee = Assigned to
+tasks-assignee-nobody = Nobody
+tasks-add = Add task
+# $date is a day, written for the locale.
+tasks-due = Due { $date }
+# $name is a person's handle.
+tasks-for = For { $name }
+tasks-overdue = Overdue
+tasks-waiting = Not sent yet
+tasks-empty-home-title = No tasks here yet
+tasks-empty-home-note = Add the first one above. It works without a connection.
+tasks-empty-today-title = Nothing due today
+tasks-empty-today-note = Open tasks due today or earlier, from all your spaces, show up here.

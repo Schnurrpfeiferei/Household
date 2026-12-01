@@ -1305,6 +1305,7 @@ impl Actor {
         // again; replies to requests still on their way are dropped.
         self.tasks.sending = false;
         self.tasks.fetching = false;
+        self.tasks.unreachable = false;
         // Keep counting epochs so no old history reply can ever match.
         let epoch = self.chat.epoch + 1;
         self.chat = Chat {

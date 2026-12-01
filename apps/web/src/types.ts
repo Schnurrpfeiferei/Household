@@ -167,6 +167,38 @@ export interface ProfileView {
   region: Record<RegionSetting, SettingView>;
 }
 
+export interface TaskRow {
+  id: string;
+  title: string;
+  note: string | null;
+  due: string | null;
+  due_text: string | null;
+  overdue: boolean;
+  done: boolean;
+  waiting: boolean;
+  assignee: string | null;
+  space: string;
+  toggle_label: string;
+}
+
+export interface AssigneeChoice {
+  id: number;
+  name: string;
+}
+
+export interface SyncView {
+  offline: boolean;
+  waiting: number;
+  text: string;
+}
+
+export interface TasksView {
+  home: TaskRow[];
+  today: TaskRow[];
+  assignees: AssigneeChoice[];
+  sync: SyncView;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
@@ -175,6 +207,7 @@ export interface ViewModel {
   admin: AdminView | null;
   invite: InviteView | null;
   spaces: SpacesView | null;
+  tasks: TasksView | null;
   join: JoinView | null;
   appearance: Appearance;
   language: Language;
@@ -215,6 +248,8 @@ export type Event =
   | { type: "background" }
   | { type: "dismiss_error" }
   | { type: "navigate"; to: Destination }
+  | { type: "add_task"; title: string; note: string | null; due: string | null; assignee: number | null }
+  | { type: "set_task_done"; id: string; done: boolean }
   | { type: "open_address"; path: string }
   | { type: "set_registration"; registration: RegistrationMode }
   | { type: "create_invite"; valid_days: number }

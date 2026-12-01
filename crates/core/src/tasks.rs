@@ -60,6 +60,9 @@ pub(crate) struct Tasks {
     households: BTreeSet<u64>,
     /// The ids the server gave to tasks made here.
     aliases: BTreeMap<Uuid, u64>,
+    /// The last request to the server did not get through.
+    #[serde(skip)]
+    pub unreachable: bool,
     #[serde(skip)]
     pub sending: bool,
     #[serde(skip)]
