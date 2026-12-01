@@ -141,3 +141,4 @@ tried with a screen reader. Known from the code:
   | Figtree Regular, Medium, SemiBold, Bold | `github.com/erikdkennedy/figtree`, `fonts/ttf` | `032dfa7fe219ef3a02890d6d3add84eacc9aebfe` |
 
 - Open: "Kiesel" is a working name.
+- The mascot, Knolle, is drafted in [MASCOT.md](MASCOT.md).
