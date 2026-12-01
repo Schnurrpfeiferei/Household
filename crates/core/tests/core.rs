@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_core::{
-    Appearance, ConnectionState, DeliveryStatus, Destination, Event, Language, Observer, ViewModel,
+    AdminView, Appearance, ConnectionState, DeliveryStatus, Destination, Event, Language, Observer,
+    RegistrationMode, ViewModel,
 };
 use common::*;
 use platform::memory::MemoryStore;
@@ -80,6 +81,7 @@ fn login_connects_and_loads_the_first_channel() {
             user: me(),
             seq: 4,
             resumed: false,
+            is_admin: true,
         },
     );
     let vm = h.view();
@@ -166,6 +168,7 @@ fn reconnect_resumes_and_resends_with_the_same_nonce() {
             user: me(),
             seq: 2,
             resumed: true,
+            is_admin: true,
         },
     );
     assert_eq!(sent(&server.received()), first);
@@ -211,6 +214,7 @@ fn a_message_written_offline_is_sent_after_the_handshake() {
             user: me(),
             seq: 0,
             resumed: true,
+            is_admin: true,
         },
     );
     assert_eq!(sent(&server.received()).len(), 1);
@@ -258,6 +262,7 @@ fn a_failed_resume_reloads_history() {
             user: me(),
             seq: 90,
             resumed: false,
+            is_admin: true,
         },
     );
     assert_eq!(texts(&h.view()), ["fresh"]);
@@ -322,6 +327,7 @@ fn a_rest_401_signs_out() {
             user: me(),
             seq: 0,
             resumed: false,
+            is_admin: true,
         },
     );
     assert_eq!(h.view().connection, ConnectionState::LoggedOut);
@@ -594,6 +600,9 @@ fn json_shape_matches_the_web_types() {
         serde_json::json!({
             "connection": {"kind": "online"},
             "destination": "today",
+            "not_found": false,
+            "address": "/",
+            "admin": {"registration": null, "loading": false, "saving": false},
             "appearance": "system",
             "language": "en",
             "chosen_language": null,
@@ -631,6 +640,21 @@ fn json_shape_matches_the_web_types() {
         Event::SendMessage {
             channel: GENERAL,
             text: "y".into()
+        }
+    );
+    let event: Event =
+        serde_json::from_str(r#"{"type":"set_registration","registration":"open"}"#).unwrap();
+    assert_eq!(
+        event,
+        Event::SetRegistration {
+            registration: RegistrationMode::Open
+        }
+    );
+    let event: Event = serde_json::from_str(r#"{"type":"open_address","path":"/admin"}"#).unwrap();
+    assert_eq!(
+        event,
+        Event::OpenAddress {
+            path: "/admin".into()
         }
     );
     let event: Event =
@@ -684,4 +708,159 @@ fn signing_out_also_ends_the_session_on_the_server() {
         .find(|r| r.url.ends_with("/api/logout"))
         .unwrap();
     assert_eq!(logout.bearer.as_deref(), Some("secret"));
+}
+
+fn open(h: &mut Harness, path: &str) {
+    h.dispatch(Event::OpenAddress { path: path.into() });
+}
+
+fn settings_requests(h: &Harness) -> usize {
+    let requests = h.http.requests.lock().unwrap();
+    requests
+        .iter()
+        .filter(|r| r.url.ends_with("/api/admin/settings"))
+        .count()
+}
+
+fn registration(h: &Harness) -> Option<RegistrationMode> {
+    h.view().admin.and_then(|admin| admin.registration)
+}
+
+/// A signed-in core that restores its session and is still waiting to hear
+/// from the server.
+fn restoring_at(path: &str) -> Harness {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let mut h = Harness::with(config(), keychain);
+    h.dispatch(Event::Init);
+    open(&mut h, path);
+    h
+}
+
+fn ready(is_admin: bool) -> ServerMsg {
+    ServerMsg::Ready {
+        user: me(),
+        seq: 0,
+        resumed: false,
+        is_admin,
+    }
+}
+
+#[test]
+fn the_admin_page_does_not_exist_for_anyone_else() {
+    let seen = |vm: ViewModel| (vm.not_found, vm.destination, vm.admin);
+
+    // Signed out.
+    let mut h = Harness::new();
+    h.dispatch(Event::Init);
+    open(&mut h, "/nowhere");
+    let nowhere = seen(h.view());
+    assert!(nowhere.0);
+    open(&mut h, "/admin");
+    assert_eq!(seen(h.view()), nowhere);
+
+    // Signed in without being the admin.
+    let mut h = restoring_at("/nowhere");
+    let server = h.accept();
+    h.server_send(&server, ready(false));
+    let nowhere = seen(h.view());
+    assert!(nowhere.0);
+    open(&mut h, "/admin/");
+    assert_eq!(seen(h.view()), nowhere);
+    h.dispatch(Event::SetRegistration {
+        registration: RegistrationMode::Open,
+    });
+    assert_eq!(settings_requests(&h), 0);
+
+    h.dispatch(Event::Navigate {
+        to: Destination::Today,
+    });
+    assert!(!h.view().not_found);
+    assert_eq!(h.view().address, "/");
+}
+
+#[test]
+fn the_admin_changes_who_may_register() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    h.dispatch(Event::Navigate {
+        to: Destination::Settings,
+    });
+    assert_eq!(settings_requests(&h), 0, "fetched only when shown");
+
+    open(&mut h, "/admin");
+    assert_eq!(h.view().destination, Destination::Admin);
+    assert_eq!(h.view().address, "/admin");
+    assert_eq!(registration(&h), Some(RegistrationMode::Invite));
+
+    for mode in [RegistrationMode::Open, RegistrationMode::Invite] {
+        h.dispatch(Event::SetRegistration { registration: mode });
+        assert_eq!(h.http.settings.lock().unwrap().registration, mode);
+        assert_eq!(registration(&h), Some(mode));
+    }
+
+    // Going back returns to the screen before; arriving again asks again.
+    open(&mut h, "/");
+    assert_eq!(h.view().destination, Destination::Settings);
+    h.http.settings.lock().unwrap().registration = RegistrationMode::Open;
+    open(&mut h, "/admin");
+    assert_eq!(registration(&h), Some(RegistrationMode::Open));
+
+    h.dispatch(Event::Logout);
+    assert_eq!(h.view().admin, None);
+    assert_eq!(h.view().destination, Destination::Today);
+    assert!(!h.view().not_found);
+}
+
+#[test]
+fn a_failed_change_shows_no_setting_until_the_server_says() {
+    let mut h = Harness::new();
+    let _server = h.online(0);
+    open(&mut h, "/admin");
+    *h.http.force_status.lock().unwrap() = Some(500);
+    h.dispatch(Event::SetRegistration {
+        registration: RegistrationMode::Open,
+    });
+    assert!(h.view().error.is_some());
+    assert_eq!(
+        h.view().admin,
+        Some(AdminView {
+            registration: None,
+            loading: false,
+            saving: false,
+        })
+    );
+
+    *h.http.force_status.lock().unwrap() = None;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(registration(&h), Some(RegistrationMode::Invite));
+}
+
+#[test]
+fn a_restored_session_opens_the_admin_page_once_the_server_says_so() {
+    let mut h = restoring_at("/admin");
+    let vm = h.view();
+    assert!(!vm.not_found && vm.admin.is_none());
+    assert_ne!(vm.destination, Destination::Admin);
+
+    let server = h.accept();
+    h.server_send(&server, ready(true));
+    assert_eq!(h.view().destination, Destination::Admin);
+    assert_eq!(registration(&h), Some(RegistrationMode::Invite));
+}
+
+#[test]
+fn an_expired_session_at_the_admin_address_finds_nothing() {
+    let mut h = restoring_at("/admin");
+    let server = h.accept();
+    h.server_send(
+        &server,
+        ServerMsg::Error {
+            code: ErrorCode::Unauthorized,
+            nonce: None,
+        },
+    );
+    let vm = h.view();
+    assert_eq!(vm.connection, ConnectionState::LoggedOut);
+    assert!(vm.not_found);
 }

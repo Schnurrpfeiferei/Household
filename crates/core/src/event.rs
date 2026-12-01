@@ -1,3 +1,4 @@
+use protocol::rest::RegistrationMode;
 use protocol::{ChannelId, Uuid};
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +65,16 @@ pub enum Event {
     /// Show another screen.
     Navigate {
         to: Destination,
+    },
+    /// Show what the path of an address names. For shells with addresses:
+    /// send after `Init` and whenever the address changes.
+    OpenAddress {
+        path: String,
+    },
+    /// Change who may register. Ignored unless the admin sees the current
+    /// setting.
+    SetRegistration {
+        registration: RegistrationMode,
     },
     SetAppearance {
         appearance: Appearance,

@@ -28,6 +28,14 @@
       </form>
     </main>
 
+    <main id="not-found" hidden>
+      <div class="card stack">
+        <h1 class="text-title" id="not-found-heading" tabindex="-1" data-i18n="not-found-title"></h1>
+        <p class="text-note" data-i18n="not-found-note"></p>
+        <button type="button" class="btn" data-to="today" data-i18n="not-found-home"></button>
+      </div>
+    </main>
+
     <div id="shell" hidden>
       <nav id="sidebar" data-i18n-label="nav-areas">
         <strong class="text-item" data-i18n="app-name"></strong>
@@ -38,6 +46,7 @@
           <li><button type="button" data-to="home"><svg data-icon="home"></svg><span data-i18n="area-home"></span></button></li>
         </ul>
         <ul class="secondary">
+          <li data-admin-entry hidden><button type="button" data-to="admin"><svg data-icon="admin"></svg><span data-i18n="screen-admin"></span></button></li>
           <li><button type="button" data-to="settings"><svg data-icon="settings"></svg><span data-i18n="screen-settings"></span></button></li>
         </ul>
         <footer class="text-meta">
@@ -52,6 +61,9 @@
             <svg data-icon="back"></svg>
           </button>
           <h1 id="heading" tabindex="-1"></h1>
+          <button id="open-admin" type="button" class="icon-btn" data-i18n-label="screen-admin" data-to="admin" data-admin-entry hidden>
+            <svg data-icon="admin"></svg>
+          </button>
           <button id="open-settings" type="button" class="icon-btn" data-i18n-label="screen-settings" data-to="settings">
             <svg data-icon="settings"></svg>
           </button>
@@ -127,6 +139,19 @@
               <a href="/licences/newsreader-OFL.txt" data-i18n="licence-newsreader"></a>,
               <a href="/licences/figtree-OFL.txt" data-i18n="licence-figtree"></a>
             </p>
+          </div>
+        </section>
+
+        <section data-screen="admin" hidden>
+          <!-- One card per section, each drawn by its own file in src/admin. -->
+          <div class="card stack">
+            <h2 class="text-label" id="registration-label" data-i18n="admin-registration"></h2>
+            <p class="text-meta" data-i18n="admin-registration-note"></p>
+            <div class="segments column choices" role="group" aria-labelledby="registration-label">
+              <button type="button" data-registration="open"><span data-i18n="admin-registration-open"></span><small data-i18n="admin-registration-open-note"></small></button>
+              <button type="button" data-registration="invite"><span data-i18n="admin-registration-invite"></span><small data-i18n="admin-registration-invite-note"></small></button>
+            </div>
+            <p id="registration-state" class="text-meta" role="status"></p>
           </div>
         </section>
 

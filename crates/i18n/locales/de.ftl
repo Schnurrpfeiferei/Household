@@ -43,6 +43,8 @@ error-sign-in-refused = E-Mail oder Passwort falsch.
 error-sign-in-failed = Anmeldung fehlgeschlagen. { $reason }
 error-load-channels = Kanäle konnten nicht geladen werden. { $reason }
 error-load-messages = Nachrichten konnten nicht geladen werden. { $reason }
+error-load-settings = Die Servereinstellungen konnten nicht geladen werden. { $reason }
+error-save-settings = Die Servereinstellungen konnten nicht gespeichert werden. { $reason }
 error-session-expired = Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.
 error-registration-closed = Dieser Server nimmt neue Konten nur mit einer Einladung an.
 error-email-taken = Diese E-Mail-Adresse ist bereits registriert.
@@ -84,6 +86,7 @@ area-money = Geld
 area-home = Zuhause
 screen-settings = Einstellungen
 screen-components = Designkomponenten
+screen-admin = Verwaltung
 action-back-to-settings = Zurück zu den Einstellungen
 
 today-empty-title = Für heute steht noch nichts an
@@ -94,6 +97,22 @@ money-empty-title = Noch keine Geldsachen
 money-empty-note = Ausgaben, Budgets und Rechnungen gibt es noch nicht.
 home-empty-title = Zuhause ist noch nichts los
 home-empty-note = Aufgaben, Kalender und Notizen gibt es noch nicht.
+
+admin-registration = Registrierung
+admin-registration-note = Wer auf diesem Server ein Konto anlegen darf.
+admin-registration-open = Offen
+admin-registration-open-note = Alle, die diesen Server erreichen, können ein Konto anlegen.
+admin-registration-invite = Nur mit Einladung
+admin-registration-invite-note = Neue Konten brauchen einen Einladungslink. Einladungen gibt es noch nicht, deshalb kann sich niemand neu registrieren.
+admin-registration-now-open = Aktuelle Einstellung: offen.
+admin-registration-now-invite = Aktuelle Einstellung: nur mit Einladung.
+admin-registration-loading = Die aktuelle Einstellung wird geladen…
+admin-registration-saving = Wird gespeichert…
+admin-registration-unknown = Die aktuelle Einstellung ist nicht bekannt.
+
+not-found-title = Seite nicht gefunden
+not-found-note = Unter dieser Adresse gibt es nichts.
+not-found-home = Zur Startseite
 
 ## Settings
 

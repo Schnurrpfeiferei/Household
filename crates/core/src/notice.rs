@@ -22,6 +22,8 @@ pub(crate) enum Notice {
     SignInFailed(Reason),
     LoadChannels(Reason),
     LoadMessages(Reason),
+    LoadSettings(Reason),
+    SaveSettings(Reason),
     SessionExpired,
     PasswordChanged,
     /// A change of password that was refused.
@@ -43,6 +45,8 @@ impl Notice {
             Self::SignInFailed(reason) => with_reason("error-sign-in-failed", reason),
             Self::LoadChannels(reason) => with_reason("error-load-channels", reason),
             Self::LoadMessages(reason) => with_reason("error-load-messages", reason),
+            Self::LoadSettings(reason) => with_reason("error-load-settings", reason),
+            Self::SaveSettings(reason) => with_reason("error-save-settings", reason),
             Self::SessionExpired => texts.get("error-session-expired"),
             Self::PasswordChanged => texts.get("info-password-changed"),
             Self::PasswordRefused => texts.get("error-password-refused"),

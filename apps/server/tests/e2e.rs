@@ -2,7 +2,7 @@
 
 mod support;
 
-use app_core::{ConnectionState, DeliveryStatus, Event};
+use app_core::{ConnectionState, DeliveryStatus, Destination, Event, RegistrationMode};
 use futures::{SinkExt, StreamExt};
 use platform::{Http, HttpRequest, Method};
 use platform_native::NativeHttp;
@@ -457,6 +457,47 @@ async fn rest_requires_a_session_and_reports_health() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_the_first_account_gets_the_admin_page() {
+    let server = TestServer::fresh().await;
+    let mut ada = Client::sign_in(&server, "ada").await;
+    ada.app.dispatch(Event::OpenAddress {
+        path: "/admin".into(),
+    });
+    ada.wait("show the setting", |vm| {
+        vm.destination == Destination::Admin
+            && vm
+                .admin
+                .as_ref()
+                .is_some_and(|a| a.registration == Some(RegistrationMode::Invite))
+    })
+    .await;
+    ada.app.dispatch(Event::SetRegistration {
+        registration: RegistrationMode::Open,
+    });
+    ada.wait("open registration", |vm| {
+        vm.admin
+            .as_ref()
+            .is_some_and(|a| a.registration == Some(RegistrationMode::Open) && !a.saving)
+    })
+    .await;
+
+    let mut bob = Client::sign_in(&server, "bob").await;
+    bob.app.dispatch(Event::OpenAddress {
+        path: "/admin".into(),
+    });
+    let vm = bob.wait("find nothing", |vm| vm.not_found).await;
+    assert!(vm.admin.is_none());
+    assert!(bob.network.received().iter().any(|m| matches!(
+        m,
+        ServerMsg::Ready {
+            is_admin: false,
+            ..
+        }
+    )));
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn accounts_registration_setting_and_old_clients() {
     let server = TestServer::fresh().await;
     let credentials = |email: &str, password: &str| {
@@ -554,11 +595,49 @@ async fn accounts_registration_setting_and_old_clients() {
     assert_eq!(bob.status, 200);
     let bob: LoginResponse = serde_json::from_str(&bob.body).unwrap();
     assert!(!bob.is_admin);
-    let as_bob = get("/api/admin/settings", Some(bob.token.clone())).await;
-    assert_eq!(
-        (as_bob.status, &as_bob.body),
-        (missing.status, &missing.body)
-    );
+    // Neither reading nor changing works for anyone but the admin, whatever
+    // they send and however they ask.
+    let call = |method, token: Option<&str>, body: &str| {
+        NativeHttp::new().unwrap().send(HttpRequest {
+            method,
+            url: format!("{}/api/admin/settings", server.url),
+            bearer: token.map(str::to_owned),
+            json_body: Some(body.to_owned()),
+        })
+    };
+    let invite = r#"{"registration":"invite"}"#;
+    for token in [Some(bob.token.as_str()), None] {
+        for (method, body) in [
+            (Method::Get, ""),
+            (Method::Put, invite),
+            (Method::Put, "not settings"),
+            (Method::Post, invite),
+        ] {
+            let refused = call(method, token, body).await.unwrap();
+            assert_eq!(
+                (refused.status, &refused.body),
+                (missing.status, &missing.body)
+            );
+        }
+    }
+    let unreadable = call(Method::Put, Some(&first.token), "not settings")
+        .await
+        .unwrap();
+    assert_eq!(unreadable.status, 400);
+    let still = call(Method::Get, Some(&first.token), "").await.unwrap();
+    assert!(still.body.contains("open"));
+
+    // Closing registration takes effect at once too.
+    let closed = call(Method::Put, Some(&first.token), invite).await.unwrap();
+    assert_eq!(closed.status, 200);
+    let late = post(
+        &server,
+        "/api/register",
+        None,
+        &credentials("cy@example.org", PASSWORD),
+    )
+    .await;
+    assert_eq!(late.status, 403);
 
     // Changing the password: the old one stops working.
     let change = r#"{"current_password":"correct horse","new_password":"battery staple"}"#;

@@ -60,3 +60,23 @@ fn sign_in_shapes() {
         json!({"registration": "invite"})
     );
 }
+
+#[test]
+fn ready_says_whether_the_account_is_the_admin() {
+    let user = json!({"id": 1, "name": "ada"});
+    let frame = json!({"type": "ready", "user": user, "seq": 3, "resumed": true, "is_admin": true});
+    let msg: ServerMsg = serde_json::from_value(frame.clone()).unwrap();
+    assert!(matches!(msg, ServerMsg::Ready { is_admin: true, .. }));
+    assert_eq!(serde_json::to_value(&msg).unwrap(), frame);
+
+    // A server that does not say grants nothing.
+    let older = json!({"type": "ready", "user": user, "seq": 3, "resumed": true});
+    let msg: ServerMsg = serde_json::from_value(older).unwrap();
+    assert!(matches!(
+        msg,
+        ServerMsg::Ready {
+            is_admin: false,
+            ..
+        }
+    ));
+}

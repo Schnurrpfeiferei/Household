@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::response::Response;
 use protocol::{ClientMsg, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, ServerMsg, User};
-use server_core::{ServiceError, Subscription};
+use server_core::{Account, ServiceError, Subscription};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::{Instant, timeout};
 
@@ -86,8 +86,8 @@ impl Connection {
         }
     }
 
-    /// Performs the handshake and returns the user and their subscription.
-    async fn handshake(&mut self) -> Result<Option<(User, Subscription)>, Close> {
+    /// Performs the handshake and returns the account and its subscription.
+    async fn handshake(&mut self) -> Result<Option<(Account, Subscription)>, Close> {
         let hello = timeout(self.state.config.hello_timeout, self.next_text())
             .await
             .map_err(|_| Close(close_code::POLICY, "no hello"))?;
@@ -113,8 +113,8 @@ impl Connection {
             return Ok(None);
         };
 
-        let user = match self.state.chat.authenticate(&token).await {
-            Ok(user) => user,
+        let account = match self.state.chat.authenticate_account(&token).await {
+            Ok(account) => account,
             Err(ServiceError::Unauthorized) => {
                 self.refuse(ErrorCode::Unauthorized, "unauthorized").await?;
                 return Ok(None);
@@ -127,11 +127,11 @@ impl Connection {
             .subscribe(resume_from)
             .await
             .map_err(|e| internal(&e))?;
-        Ok(Some((user, subscription)))
+        Ok(Some((account, subscription)))
     }
 
     async fn run(&mut self) -> Outcome {
-        let Some((user, subscription)) = self.handshake().await? else {
+        let Some((Account { user, is_admin }, subscription)) = self.handshake().await? else {
             return Ok(());
         };
         let Subscription {
@@ -144,6 +144,7 @@ impl Connection {
             user: user.clone(),
             seq: head,
             resumed: replay.is_some(),
+            is_admin,
         })
         .await?;
         for event in replay.into_iter().flatten() {

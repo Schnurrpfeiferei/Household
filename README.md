@@ -8,8 +8,9 @@ shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 **Early days:** no household feature exists yet. Every app has the Kiesel design,
 sign-in, the four areas (Today, Kitchen, Money, Home), still empty, a light or
 dark appearance, and English, German, Spanish, French and Italian
-([translations](docs/TRANSLATIONS.md)). The server and core still contain the template's chat, which
-no app shows.
+([translations](docs/TRANSLATIONS.md)). The web app also has an
+[admin page](#admin-page). The server and core still contain the template's
+chat, which no app shows.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
 deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
@@ -32,6 +33,13 @@ and the web app (Chromium) and the desktop app (X11 with a software renderer)
 were used in German, Spanish, French and Italian, following the device's
 language and switching in Settings. The Android and iOS shells were changed but
 not built here; CI builds both.
+
+Admin page (2026-12-01, Windows): `cargo xtask ci`, the wasm clippy check,
+`cargo xtask web`, `cargo xtask bindings` and `cargo xtask android` passed. The
+web app was used against the in-memory server in German, light and dark, at
+desktop and phone widths, partly by keyboard. The desktop and Android apps were
+not run, iOS was not built, and Postgres was not tried.
+
 | Part | State | What was checked here |
 | --- | --- | --- |
 | Rust workspace, including desktop on Windows | **Built, tested and run** | `cargo xtask ci`: dependency rules, translations, format, clippy, tests. The desktop app was used by mouse and keyboard, at wide and phone widths. |
@@ -113,6 +121,21 @@ npm --prefix apps/web run dev
 ```
 
 Open <http://localhost:5173> and create an account. The first one is the admin.
+
+## Admin page
+
+The admin of a server, and nobody else, sees **Admin** above **Settings** in the
+web app (on a phone, a button beside the settings button), or opens
+`/admin`. For everyone else that address shows the same "Page not found" as any
+address that does not exist. The desktop, Android and iOS apps have no admin
+page. It needs a connection to the server.
+
+| Section | What it sets |
+| --- | --- |
+| Registration | Who may create an account: **Open** (anyone who can reach the server) or **Invite only** (the default). Changes apply to the next registration, without a restart. Invites are not built yet (#43), so invite only lets nobody new in. |
+
+A new section is a card in `apps/web/index.html` with its own file in
+`apps/web/src/admin`.
 
 ## Server
 
@@ -321,11 +344,12 @@ anything.
 
 ## Known limitations
 
-- No password reset by email, account deletion, invites (#43), admin page (#42)
-  or channel management or uploads. Sessions last 30 days.
+- No password reset by email, account deletion, invites (#43) or channel
+  management or uploads. Sessions last 30 days.
 - Sign-in, registration and password change were exercised through the core and
-  the server tests, and the desktop app type-checks; none of the four apps was run
-  against an account here, and the Android and iOS shells were not built.
+  the server tests. Of the four apps, only the web app was run against an account
+  here (registration, sign-in and sign-out); the iOS shell was never built.
+- Only the web app has addresses, and only `/` and `/admin` name a page.
 - Unsent messages and history are lost when an app restarts.
 - One server instance only.
 - Clients trust only the bundled web root certificates.

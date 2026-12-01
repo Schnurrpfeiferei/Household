@@ -62,6 +62,8 @@ pub enum ServiceError {
     WeakPassword,
     #[error("not found")]
     NotFound,
+    #[error("the request could not be read")]
+    BadRequest,
     #[error("the message is empty")]
     EmptyMessage,
     #[error("the message is longer than {MAX_MESSAGE_CHARS} characters")]
@@ -86,6 +88,7 @@ impl ServiceError {
             Self::InvalidEmail => ErrorCode::InvalidEmail,
             Self::WeakPassword => ErrorCode::WeakPassword,
             Self::NotFound => ErrorCode::NotFound,
+            Self::BadRequest => ErrorCode::BadRequest,
             Self::EmptyMessage => ErrorCode::EmptyMessage,
             Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
@@ -322,7 +325,9 @@ impl HouseholdService {
         Ok(settings)
     }
 
-    async fn require_admin(&self, token: &str) -> Result<()> {
+    /// Every admin action starts here. Whoever is not the admin gets
+    /// [`ServiceError::NotFound`], signed in or not.
+    pub async fn require_admin(&self, token: &str) -> Result<()> {
         match self.authenticate_account(token).await {
             Ok(account) if account.is_admin => Ok(()),
             Ok(_) | Err(ServiceError::Unauthorized) => Err(ServiceError::NotFound),

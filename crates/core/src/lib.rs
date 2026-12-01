@@ -6,8 +6,10 @@
 //! I/O through the [`platform`] traits.
 
 mod actor;
+mod admin;
 mod backoff;
 mod event;
+mod navigation;
 mod notice;
 mod state;
 mod view;
@@ -22,10 +24,11 @@ use platform::{
 
 pub use event::Event;
 pub use i18n::{CalendarDate, DateLength, Language, Texts, Value, WeekDay};
+pub use protocol::rest::RegistrationMode;
 pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
-    Appearance, ChannelRow, ConnectionState, DeliveryStatus, Destination, MessageRow, UserRow,
-    ViewModel,
+    AdminView, Appearance, ChannelRow, ConnectionState, DeliveryStatus, Destination, MessageRow,
+    UserRow, ViewModel,
 };
 
 use actor::{Actor, Msg};

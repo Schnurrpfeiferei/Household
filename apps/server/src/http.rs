@@ -41,7 +41,11 @@ pub(crate) fn router(state: AppState) -> Router {
         .merge(sign_in)
         // Not behind `authenticate`: a caller who is not the admin must get
         // the answer for a path that does not exist, signed in or not.
-        .route(rest::SETTINGS_PATH, get(settings).put(update_settings))
+        // The method fallback hides the path from other methods too.
+        .route(
+            rest::SETTINGS_PATH,
+            get(settings).put(update_settings).fallback(not_found),
+        )
         .merge(authenticated)
         .layer(middleware::from_fn_with_state(state.clone(), rate_limit));
 
@@ -85,7 +89,8 @@ impl IntoResponse for Failure {
             ServiceError::Unauthorized | ServiceError::InvalidCredentials => {
                 StatusCode::UNAUTHORIZED
             }
-            ServiceError::InvalidEmail
+            ServiceError::BadRequest
+            | ServiceError::InvalidEmail
             | ServiceError::WeakPassword
             | ServiceError::EmptyMessage
             | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
@@ -286,9 +291,15 @@ async fn settings(
 async fn update_settings(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(settings): Json<ServerSettings>,
+    body: Result<Json<ServerSettings>, JsonRejection>,
 ) -> Result<Json<ServerSettings>, Failure> {
     let token = bearer(&headers).unwrap_or("");
+    // Who is asking comes first: only the admin learns that a body is wrong.
+    state.chat.require_admin(token).await?;
+    let Json(settings) = body.map_err(|rejection| {
+        tracing::debug!(%rejection, "unreadable settings");
+        ServiceError::BadRequest
+    })?;
     Ok(Json(state.chat.update_settings(token, settings).await?))
 }
 

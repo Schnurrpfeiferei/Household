@@ -207,3 +207,23 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 60. The desktop `--user NAME` flag is gone: a password does not belong on a
     command line, where other users' `ps` shows it.
 61. The platform `Http` trait gained `Put`, for the settings route.
+
+## Admin page
+
+62. **Web only**, by the ticket (#42). The core holds its state and rules, but
+    the desktop and mobile shells never navigate to it, and `ffi-mobile` has no
+    name for the screen: it maps it to Settings, which no app can reach that
+    way.
+63. The core learns who is the admin from the sign-in reply and, for a restored
+    session, from `is_admin` in the WebSocket `Ready`. The field is additive, so
+    the protocol version stays 2. It is not saved on the device. Until the server
+    has said, the admin address shows the previous screen.
+64. **Addresses and "not found".** The web app sends the path to the core
+    (`OpenAddress`), which answers with the screen, its path and `not_found`.
+    Only `/` and `/admin` exist. Anyone who may not see `/admin`, signed out
+    included, gets the page that every unknown path gets. Before this, any path
+    showed the app. The other screens have no address of their own yet.
+65. `/api/admin/settings` checks who is asking before it reads the body, and
+    answers other methods like a missing path, so that neither a malformed
+    request nor a wrong method shows that the path exists.
+
