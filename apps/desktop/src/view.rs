@@ -19,6 +19,7 @@ use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;
 use crate::profile::{Fields, Picture};
+use crate::tasks::TaskForms;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
 use crate::theme::tokens::{self, radius, size, space};
@@ -98,11 +99,13 @@ pub struct HouseholdView {
     /// The mascot's move on the wizard's first or last screen.
     pub(crate) mascot: Option<Playing>,
     pub(crate) forms: Forms,
+    pub(crate) task_forms: TaskForms,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
     _field_subscriptions: Vec<Subscription>,
     _form_subscriptions: [Subscription; 2],
+    _task_subscriptions: Vec<Subscription>,
 }
 
 /// What fills the window.
@@ -152,8 +155,24 @@ impl HouseholdView {
             surname: field("profile-surname"),
             birthday: field("profile-birthday"),
         };
+        let task_forms = TaskForms::new(
+            field("tasks-field-title"),
+            field("tasks-field-note"),
+            field("tasks-field-due"),
+        );
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
+        let task_subscriptions =
+            task_forms
+                .fields()
+                .map(|input| {
+                    cx.subscribe_in(input, window, |this: &mut Self, _, event, window, cx| {
+                        match event {
+                            InputEvent::Submitted => this.add_task(window, cx),
+                        }
+                    })
+                })
+                .into();
         let field_subscriptions = fields
             .all()
             .map(|field| {
@@ -216,10 +235,12 @@ impl HouseholdView {
             file_unreadable: false,
             mascot: None,
             forms: Forms::new(household_name, pasted_link),
+            task_forms,
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
             _form_subscriptions: form_subscriptions,
+            _task_subscriptions: task_subscriptions,
         }
     }
 
@@ -257,6 +278,9 @@ impl HouseholdView {
         for (field, key) in [
             (&self.forms.name, "household-name"),
             (&self.forms.link, "household-link-label"),
+            (&self.task_forms.title, "tasks-field-title"),
+            (&self.task_forms.note, "tasks-field-note"),
+            (&self.task_forms.due, "tasks-field-due"),
         ] {
             field.update(cx, |input, cx| input.set_placeholder(texts.get(key), cx));
         }
@@ -800,10 +824,10 @@ impl HouseholdView {
 
     fn screen(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         match self.vm.destination {
-            Destination::Today => vec![self.empty("today-empty-title", "today-empty-note")],
+            Destination::Today => self.today_screen(cx),
             Destination::Kitchen => vec![self.empty("kitchen-empty-title", "kitchen-empty-note")],
             Destination::Money => vec![self.empty("money-empty-title", "money-empty-note")],
-            Destination::Home => vec![self.empty("home-empty-title", "home-empty-note")],
+            Destination::Home => self.home_screen(cx),
             Destination::Settings | Destination::Admin => self.settings(cx),
             Destination::Profile => self.profile_page(cx),
             Destination::Components => self.gallery(cx),

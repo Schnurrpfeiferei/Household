@@ -5,9 +5,11 @@ home and life. One Rust core holds logic, state and networking, with thin UI
 shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
-**Early days:** people can form [households](#households), but nothing is kept in
-one yet. Every app has the Kiesel design, sign-in, the four areas (Today,
-Kitchen, Money, Home), still empty, a light or dark appearance, and English,
+**Early days:** people can form [households](#households) and keep a shared
+to-do list that works [offline](#to-do-tasks), on the web and desktop apps (the
+Android and iOS apps do not show it yet). Every app has the Kiesel design,
+sign-in, the four areas (Today, Kitchen, Money, Home), a light or dark
+appearance, and English,
 German, Spanish, French and Italian ([translations](docs/TRANSLATIONS.md)). The
 web app also has an [admin page](#admin-page). The server and core still contain
 the template's chat, which no app shows.
@@ -19,6 +21,16 @@ deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
 > Accounts have an email and a password. The first account to register is the
 > admin and decides whether others may join (open or by invitation). The server
 > speaks plain HTTP: put HTTPS in front of it before exposing it.
+
+## To-do tasks
+
+Home lists the current space's tasks and adds one (a title, an optional note,
+due day and, in a household, assignee); Today lists open tasks due today or
+earlier from every space. Both work without a connection: tasks and the
+changes waiting to be sent are kept on the device, a notice says when the app is
+offline and how many changes wait, and they are sent in order when it is back.
+The server assigns every task's id; a retry after a lost reply creates nothing
+twice. Changes made on another device arrive live. See decisions 89 to 95.
 
 ## Status
 

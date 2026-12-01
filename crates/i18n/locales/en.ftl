@@ -407,6 +407,7 @@ tasks-add-heading = New task
 tasks-field-title = Title
 tasks-field-note = Note
 tasks-field-due = Due day
+tasks-due-hint = Write the day like 2026-12-24
 tasks-field-assignee = Assigned to
 tasks-assignee-nobody = Nobody
 tasks-add = Add task

@@ -20,10 +20,10 @@ pub use ws::{ClientMsg, ServerMsg};
 /// Version of the wire protocol, sent in the WebSocket handshake.
 ///
 /// Bump it on any change an older peer cannot understand.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Oldest client version the server still accepts.
-pub const MIN_PROTOCOL_VERSION: u32 = 3;
+pub const MIN_PROTOCOL_VERSION: u32 = 2;
 
 /// Longest message body, in Unicode scalar values.
 pub const MAX_MESSAGE_CHARS: usize = 4000;

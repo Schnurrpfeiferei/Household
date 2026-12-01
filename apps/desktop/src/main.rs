@@ -16,6 +16,7 @@ mod mascot;
 mod motion;
 mod options;
 mod profile;
+mod tasks;
 mod text_input;
 mod theme;
 mod ui;

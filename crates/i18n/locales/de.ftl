@@ -393,6 +393,7 @@ tasks-add-heading = Neue Aufgabe
 tasks-field-title = Titel
 tasks-field-note = Notiz
 tasks-field-due = Fälligkeitstag
+tasks-due-hint = Schreibe den Tag so: 2026-12-24
 tasks-field-assignee = Zugewiesen an
 tasks-assignee-nobody = Niemand
 tasks-add = Aufgabe hinzufügen

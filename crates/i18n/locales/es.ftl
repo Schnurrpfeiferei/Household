@@ -393,6 +393,7 @@ tasks-add-heading = Nueva tarea
 tasks-field-title = Título
 tasks-field-note = Nota
 tasks-field-due = Día de vencimiento
+tasks-due-hint = Escribe el día así: 2026-12-24
 tasks-field-assignee = Asignada a
 tasks-assignee-nobody = Nadie
 tasks-add = Añadir tarea
