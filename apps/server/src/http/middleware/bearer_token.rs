@@ -1,6 +1,6 @@
 //! Checks that run before the REST handlers.
 
-use super::error::ApiFailure;
+use crate::http::error::ApiFailure;
 use crate::services::{HouseholdService, ServiceError};
 use laravel::container::Inject;
 use laravel::http::{IntoResponse, Next, Request, Response, middleware};

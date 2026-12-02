@@ -553,3 +553,24 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      (`REQUESTS_PER_MINUTE`, `SIGN_INS_PER_MINUTE`) instead of our token buckets;
      the per-email sign-in limit stays ours. Proxies are listed in
      `TRUSTED_PROXIES` instead of counted in `PROXY_HOPS`.
+108. **The server has the layout `laravel new` makes, and a frontend of its own**
+     (operator, 2026-12-02), so that the admin settings can move there from the
+     web app. It was merged into `apps/server`, not generated beside it: one
+     manifest, one environment, one `src/app.rs`. Taken from the starter
+     (`laravel/rust`): `src/{app,routes,http,config,testing}`, `routes/web.rs`
+     and `routes/api.rs`, `database/{migrations,schema}`, `storage/`, and the
+     Inertia, React, TypeScript, Tailwind and Vite Plus frontend with its
+     `package.json`, `vite.config.ts` and `tsconfig.json`. Left out: the sample
+     `User` model and its `users` and `sessions` tables (ours differ, and the
+     admin's sign-in is still to be designed), Redis, SQS, Reverb, queues, the
+     example event and command, the WebGPU welcome page and its `vgpu`
+     packages, the starter's agent files, `.cargo/config.toml`, `rustfmt.toml`
+     and `mimalloc`. Web fonts are not loaded from a third party.
+109. **API paths stay as `protocol` spells them.** The API group adds `/api`,
+     so `routes/api.rs` takes it off the constants. The `web` group adds
+     sessions, encrypted cookies and CSRF checks, so **`APP_KEY` is now
+     required** (without it `/` and any unknown path answer 500, even under
+     `/api`); the compose file refuses to start without one. The pages are at
+     the server's own address. Through the compose file nginx still serves the
+     web app at `/`, so moving the admin there means choosing which paths nginx
+     sends to the server, and retiring the web app's own admin page.

@@ -143,8 +143,11 @@ it. Nothing is deployed.
   (texts in every language, locale formats), then `platform-native` (tokio
   implementations) and `core` (package `app-core`), then the wrappers
   `ffi-mobile` and `ffi-web`. The server is not a crate of its own: it is the
-  Laravel for Rust application in `apps/server`, with its services and
-  repositories inside it.
+  Laravel for Rust application in `apps/server`, laid out as `laravel new`
+  makes it (`src/routes`, `src/http`, `src/config`, `database/migrations`,
+  `resources/` for its Inertia and React frontend), with its services and
+  repositories inside it. The REST API is for the apps; the Inertia pages are
+  the server's own and are not an app.
 - `apps/`: `server`, `desktop`, `web`, `ios`, `android`.
 - `design/`: design tokens and fonts. `crates/design-gen`: build tool that
   generates each app's design values. `xtask/`:
@@ -203,4 +206,7 @@ Documentation-only changes need none. Also, when they apply:
 - `apps/server` (services, repositories, routes, migrations):
   `cargo test -p server` with `TEST_DATABASE_URL` set to a Postgres role that
   may create databases
+- `apps/server/resources` (its frontend): `npm --prefix apps/server install`
+  once, then `npm --prefix apps/server run check`, `run types:check` and
+  `run build`
 - Anything visible: run the app and look at it

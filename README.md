@@ -172,8 +172,10 @@ crates/core             client state machine (package app-core)
 crates/design-gen       build tool: design tokens to code for each app
 crates/ffi-mobile       UniFFI wrapper for Swift and Kotlin
 crates/ffi-web          wasm-bindgen wrapper for the browser
-apps/server             Laravel for Rust application: REST API, services, repositories
-                        and `database/migrations` (Postgres schema)
+apps/server             Laravel for Rust application, laid out as `laravel new` makes it:
+                        `src/{routes,http,config,services,repositories}`,
+                        `database/migrations` (Postgres schema), and the server's own
+                        frontend (Inertia, React, Tailwind) in `resources/`
 apps/desktop            GPUI app (all GPUI code lives here)
 apps/web  apps/ios  apps/android
 design/                 design tokens and fonts, the source of every app's look
@@ -314,7 +316,8 @@ several instances, run it from one.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SERVER_HOST`, `SERVER_PORT` | `127.0.0.1`, `8080` | Listen address |
-| `DATABASE_URL` | required | Postgres connection string. Only Postgres is supported |
+| `DATABASE_URL` | `postgres://household:household@127.0.0.1:5432/household` | Postgres connection string. Only Postgres is supported |
+| `APP_KEY` | none | Encrypts the cookies of the server's own pages. Needed for `/` and for the 404 answer of unknown paths; the API itself works without. `server key:generate --show` makes one |
 | `TRUSTED_PROXIES` | none | Addresses or networks of the reverse proxies in front of the server, separated by commas, so that rate limits see client addresses |
 | `REQUESTS_PER_MINUTE` | `1200` | API requests per client address |
 | `SIGN_INS_PER_MINUTE` | `30` | Signing in, registering and checking invites, per client address |
@@ -322,8 +325,23 @@ several instances, run it from one.
 | `BCRYPT_ROUNDS` | `12` | Cost of password hashes |
 | `APP_DEBUG` | `false` | Keep it off in production: debug mode shows errors to anyone |
 
-Other settings of the framework are in its
+Settings can also go in `apps/server/.env` (copy `.env.example`; it is not
+committed). Real environment variables win. Other settings of the framework are in its
 [configuration guide](https://laravel.com/rust/docs/configuration).
+
+The server also has pages of its own, built with Inertia, React and Tailwind in
+`apps/server/resources`. Today there is one, `/`, which only says the server is
+running; the admin settings will move there. Build them once for the server to
+serve (the container image does it):
+
+```powershell
+npm --prefix apps/server install
+npm --prefix apps/server run build
+```
+
+While working on them, `npm --prefix apps/server run dev` runs the server and
+Vite together, with reloads (this needs `APP_KEY`). `run check` formats and
+lints, and `run types:check` checks the types.
 
 Endpoints: `GET /health`, `POST /api/register`, `POST /api/login`,
 `GET /api/session?version=` (the account behind the token; `426` if the

@@ -1,6 +1,7 @@
-//! Household's REST API, built on Laravel for Rust.
+//! Household's server, built on Laravel for Rust: the REST API for the apps and
+//! the pages of its own frontend.
 
-pub mod app;
+mod app;
 pub mod config;
 pub mod http;
 pub mod rate_limit;
@@ -9,5 +10,5 @@ pub mod routes;
 pub mod services;
 pub mod testing;
 
-pub use app::configure;
+pub use app::{configure, create};
 pub use services::{HouseholdService, ServiceConfig, ServiceError};

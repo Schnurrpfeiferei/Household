@@ -25,8 +25,8 @@ use protocol::task::{
 };
 use protocol::{ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId};
 
-use super::error::{ApiFailure, error_response};
-use super::extract::{Bearer, Maybe};
+use crate::http::error::{ApiFailure, error_response};
+use crate::http::extract::{Bearer, Maybe};
 use crate::services::{HouseholdService, ServiceError};
 
 /// Why a sign-in or registration failed.

@@ -401,9 +401,6 @@ async fn suite(chat: Arc<HouseholdService>) {
             Err(ServiceError::WeakPassword)
         ));
     }
-    chat.register("long@example.org", &"x".repeat(72), None)
-        .await
-        .unwrap();
 
     // Registration follows the setting, which only the admin sees and changes.
     assert!(matches!(
@@ -477,6 +474,19 @@ async fn suite(chat: Arc<HouseholdService>) {
             .is_err()
     );
     chat.login("bob@example.org", "another password")
+        .await
+        .unwrap();
+    // The longest password bcrypt reads whole is accepted, and one more is not.
+    let longest = "x".repeat(72);
+    chat.change_password(&first.token, "another password", &longest)
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.change_password(&first.token, &longest, &"x".repeat(73))
+            .await,
+        Err(ServiceError::WeakPassword)
+    ));
+    chat.change_password(&first.token, &longest, "another password")
         .await
         .unwrap();
 

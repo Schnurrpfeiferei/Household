@@ -1,18 +1,21 @@
 //! Configures the application: migrations, services, routes and middleware.
 
-use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Response, StatusCode};
+use laravel::{Application, inertia};
 use protocol::ErrorCode;
 
 use crate::config::{ApiLimits, TrustedProxies};
 use crate::http::error::error_response;
+use crate::http::handlers::api as handlers;
+use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
 use crate::services::{HouseholdService, ServiceConfig};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
             app.singleton(async |_app| {
                 HouseholdService::new(ServiceConfig::default())
@@ -22,11 +25,13 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_routing(|routing, config| {
             let limits = config.section::<ApiLimits>().clone();
-            routing.api_prefix("");
-            routing.routes(|route| {
-                route.get(protocol::rest::HEALTH_PATH, crate::http::handlers::health);
-            });
-            routing.api(move |route| routes::api::routes(route, &limits));
+            routing
+                .web(routes::web::routes)
+                .api(move |route| routes::api::routes(route, &limits))
+                .routes(|route| {
+                    route.get(protocol::rest::HEALTH_PATH, handlers::health);
+                })
+                .health("/up");
         })
         .with_errors(|errors, _| {
             errors.respond(|response, _error, request| api_error(response, request.path()));
@@ -42,12 +47,22 @@ pub fn configure() -> ApplicationBuilder {
                     limits.requests_per_minute,
                 ));
             });
+            middleware.web(|web| {
+                web.append(inertia::middleware(HandleInertiaRequests));
+            });
         })
 }
 
-/// Errors the framework answers by itself, such as a path that does not exist,
-/// get the body every other error has.
+pub fn create() -> Application {
+    configure().create()
+}
+
+/// Errors the framework answers by itself on the API, such as a path that does
+/// not exist, get the body every other error has.
 fn api_error(response: Response, path: &str) -> Response {
+    if !path.starts_with("/api") {
+        return response;
+    }
     let (status, code, message) = match response.status() {
         StatusCode::NOT_FOUND => (StatusCode::NOT_FOUND, ErrorCode::NotFound, "not found"),
         // The admin paths do not admit to existing, whatever the method.

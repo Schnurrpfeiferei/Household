@@ -23,6 +23,9 @@ services:
       dockerfile: apps/server/Dockerfile
     environment:
       DATABASE_URL: postgres://household:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/household
+      # Encrypts the cookies of the server's own pages. Make one with
+      # `server key:generate --show` and keep it; changing it signs those pages out.
+      APP_KEY: ${APP_KEY:?set APP_KEY, see README}
       # nginx in the web service is the proxy in front of the server. It reaches
       # the server over the private network of this file.
       TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
