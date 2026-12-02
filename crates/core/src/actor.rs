@@ -9,27 +9,24 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::StreamExt;
 use i18n::{Language, Texts};
-use platform::{
-    Http, HttpRequest, Method, Result as PlatformResult, SocketConnection, SocketEvent,
-    UnboundedReceiver, UnboundedSender,
-};
-use protocol::contact::{Contact, ContactFields, ContactsResponse};
+use platform::{Http, HttpRequest, Method, UnboundedReceiver, UnboundedSender};
 use protocol::calendar::{CalendarEntry, CalendarResponse};
+use protocol::contact::{Contact, ContactFields, ContactsResponse};
 use protocol::household::InvitePreview;
 use protocol::note::{Note, NotesResponse};
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     self, ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
     CreatedInvite, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse, RegisterRequest,
-    RegistrationMode, ServerSettings,
+    RegistrationMode, SendRequest, ServerSettings, SessionResponse,
 };
 use protocol::task::{Task, TasksResponse};
-use protocol::{ApiError, ChannelId, ClientMsg, ErrorCode, MAX_MESSAGE_CHARS, ServerMsg, Uuid, ws};
+use protocol::{ApiError, ChannelId, ErrorCode, MAX_MESSAGE_CHARS, Sequenced, Uuid};
 use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
-use crate::contacts::Contacts;
 use crate::calendar::{Calendar, Entered as EntryEntered};
+use crate::contacts::Contacts;
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
@@ -44,8 +41,8 @@ use crate::view::{
 use crate::{Config, Deps, Event, Observer, backoff};
 use protocol::task::NewRepeat;
 
-mod contacts;
 mod calendar;
+mod contacts;
 mod households;
 mod notes;
 mod tasks;
@@ -118,13 +115,17 @@ pub(crate) enum Msg {
         id: u64,
         result: Result<(), Failure>,
     },
+    /// The server answered a check of the session: when connecting, and at
+    /// every tick after.
     Connected {
         generation: u64,
-        result: PlatformResult<SocketConnection>,
+        result: Result<SessionResponse, Failure>,
     },
-    Socket {
-        generation: u64,
-        event: SocketEvent,
+    /// The server answered a send.
+    MessageSent {
+        session: u64,
+        nonce: Uuid,
+        result: Result<Sequenced, Failure>,
     },
     ProfileLoaded {
         session: u64,
@@ -195,6 +196,8 @@ pub(crate) enum Msg {
         epoch: u64,
         channel: ChannelId,
         older: bool,
+        /// Asked at a tick, to learn of messages sent since.
+        poll: bool,
         result: Result<HistoryResponse, Failure>,
     },
 }
@@ -240,13 +243,11 @@ pub(crate) struct Actor {
 
     /// Bumped on every sign-in and sign-out; stale REST replies are dropped.
     session: u64,
-    /// Bumped on every connection attempt; stale socket messages are dropped.
+    /// Bumped on every connection attempt; stale replies are dropped.
     generation: u64,
-    socket: Option<UnboundedSender<String>>,
-    /// The handshake on the current socket has completed.
+    /// The server has accepted the session since the last attempt.
     ready: bool,
     attempt: u32,
-    last_rx_ms: u64,
 }
 
 impl Actor {
@@ -292,10 +293,8 @@ impl Actor {
             background: false,
             session: 0,
             generation: 0,
-            socket: None,
             ready: false,
             attempt: 0,
-            last_rx_ms: 0,
         };
         // The very first snapshot already has its texts.
         actor.publish();
@@ -328,15 +327,13 @@ impl Actor {
                 self.password_changed(result).await;
             }
             Msg::Connected { generation, result } if generation == self.generation => {
-                self.connected(result);
+                self.connected(result).await;
             }
-            Msg::Socket { generation, event } if generation == self.generation => match event {
-                SocketEvent::Text(text) => self.frame(&text).await,
-                SocketEvent::Closed(reason) => {
-                    tracing::debug!(?reason, "socket closed");
-                    self.connection_lost();
-                }
-            },
+            Msg::MessageSent {
+                session,
+                nonce,
+                result,
+            } if session == self.session => self.message_sent(nonce, result).await,
             Msg::SettingsLoaded { session, result } if session == self.session => {
                 self.settings_loaded(result).await;
             }
@@ -417,9 +414,10 @@ impl Actor {
                 epoch,
                 channel,
                 older,
+                poll,
                 result,
             } if session == self.session && epoch == self.chat.epoch => {
-                self.history_loaded(channel, older, result).await;
+                self.history_loaded(channel, older, poll, result).await;
             }
             // Replies that belong to an abandoned session or connection.
             _ => {}
@@ -1554,17 +1552,48 @@ impl Actor {
     }
 
     /// Sends a queued message if the connection is usable. Otherwise the next
-    /// `Ready` sends it.
-    fn transmit(&self, nonce: Uuid) {
+    /// successful connection sends it.
+    fn transmit(&mut self, nonce: Uuid) {
         if !self.ready {
             return;
         }
-        if let Some(p) = self.chat.outbox.iter().find(|p| p.nonce == nonce) {
-            self.send_frame(&ClientMsg::Send {
-                channel: p.channel,
-                text: p.text.clone(),
-                nonce,
-            });
+        let Some(pending) = self.chat.outbox.iter().find(|p| p.nonce == nonce) else {
+            return;
+        };
+        let channel = pending.channel;
+        let body = serde_json::to_string(&SendRequest {
+            text: pending.text.clone(),
+            nonce,
+        });
+        let path = format!("{}/{channel}/messages", rest::CHANNELS_PATH);
+        let session = self.session;
+        let request = self.post(&path, body, true);
+        self.call(request, move |result| Msg::MessageSent {
+            session,
+            nonce,
+            result,
+        });
+    }
+
+    async fn message_sent(&mut self, nonce: Uuid, result: Result<Sequenced, Failure>) {
+        match result {
+            Ok(Sequenced { seq, msg }) => {
+                self.chat.message_created(seq, msg);
+                self.chat.ack(nonce);
+            }
+            Err(Failure::Unauthorized) => self.session_expired().await,
+            Err(Failure::Other(Reason::Unreachable)) => {
+                // Sent again once the server can be reached.
+                self.connection_lost();
+            }
+            Err(Failure::Other(reason)) => {
+                let code = match reason {
+                    Reason::Code(code) => code,
+                    _ => ErrorCode::Internal,
+                };
+                self.chat.reject(nonce, code);
+                self.error = Some(Notice::Server(code));
+            }
         }
     }
 
@@ -1726,6 +1755,10 @@ impl Actor {
     }
 
     fn fetch_history(&self, channel: ChannelId, before: Option<u64>) {
+        self.request_history(channel, before, false);
+    }
+
+    fn request_history(&self, channel: ChannelId, before: Option<u64>, poll: bool) {
         let session = self.session;
         let epoch = self.chat.epoch;
         let older = before.is_some();
@@ -1735,6 +1768,7 @@ impl Actor {
             epoch,
             channel,
             older,
+            poll,
             result,
         });
     }
@@ -1763,8 +1797,18 @@ impl Actor {
         &mut self,
         channel: ChannelId,
         older: bool,
+        poll: bool,
         result: Result<HistoryResponse, Failure>,
     ) {
+        if poll {
+            // Only what is new; the rest of the log stays as it is.
+            if let Ok(page) = result {
+                for item in page.messages {
+                    self.chat.message_created(item.seq, item.msg);
+                }
+            }
+            return;
+        }
         match result {
             Ok(page) => {
                 self.chat.history(channel, page.messages, page.has_more);
@@ -1801,77 +1845,93 @@ impl Actor {
         self.token.is_some() && self.status != ConnectionState::UpdateRequired
     }
 
-    /// Abandons the current socket or attempt.
+    /// Abandons the current attempt.
     fn drop_connection(&mut self) {
         self.generation += 1;
-        self.socket = None;
         self.ready = false;
     }
 
+    /// Asks the server about the session after `delay`. An answer means the
+    /// server is there and accepts the token.
     fn connect(&mut self, delay: Duration) {
         self.drop_connection();
-        // The idle timeout also bounds the connection attempt.
-        self.last_rx_ms = self.deps.clock.now_ms() + delay.as_millis() as u64;
+        self.check_session(delay);
+    }
 
+    fn check_session(&self, delay: Duration) {
         let generation = self.generation;
-        let base = self.config.server_url.trim_end_matches('/');
-        // `http` becomes `ws` and `https` becomes `wss`.
-        let base = match base.strip_prefix("http") {
-            Some(rest) => format!("ws{rest}"),
-            None => base.to_owned(),
-        };
-        let url = format!("{base}{}", ws::PATH);
-        let socket = self.deps.socket.clone();
+        let path = format!(
+            "{}?version={}",
+            rest::SESSION_PATH,
+            self.config.protocol_version
+        );
+        let request = self.get(&path);
+        let http = self.deps.http.clone();
         let clock = self.deps.clock.clone();
         let tx = self.tx.clone();
         self.deps.spawner.spawn(Box::pin(async move {
             if !delay.is_zero() {
                 clock.sleep(delay).await;
             }
-            let result = socket.connect(url).await;
+            let result = match request {
+                Ok(request) => fetch(http, request).await,
+                Err(failure) => Err(failure),
+            };
             let _ = tx.unbounded_send(Msg::Connected { generation, result });
         }));
     }
 
-    fn connected(&mut self, result: PlatformResult<SocketConnection>) {
-        let connection = match result {
-            Ok(connection) => connection,
-            Err(e) => {
-                tracing::debug!(error = %e, "connect failed");
+    async fn connected(&mut self, result: Result<SessionResponse, Failure>) {
+        let SessionResponse { user, is_admin } = match result {
+            Ok(session) => session,
+            Err(Failure::Unauthorized) => return self.session_expired().await,
+            Err(Failure::Other(Reason::Code(ErrorCode::VersionMismatch))) => {
+                self.drop_connection();
+                self.status = ConnectionState::UpdateRequired;
+                self.error = Some(Notice::UpdateRequired);
+                return;
+            }
+            Err(Failure::Other(reason)) => {
+                tracing::debug!(?reason, "the server did not accept the session");
                 return self.connection_lost();
             }
         };
-        let Some(token) = self.token.clone() else {
+        if self.ready {
+            // Still there. What others changed comes with the next fetches.
             return;
-        };
-        let SocketConnection {
-            outgoing,
-            mut incoming,
-        } = connection;
-        self.socket = Some(outgoing);
-        self.last_rx_ms = self.deps.clock.now_ms();
-        self.send_frame(&ClientMsg::Hello {
-            token,
-            version: self.config.protocol_version,
-            resume_from: self.chat.last_seq,
-        });
-
-        let generation = self.generation;
-        let tx = self.tx.clone();
-        self.deps.spawner.spawn(Box::pin(async move {
-            while let Some(event) = incoming.next().await {
-                let closed = matches!(event, SocketEvent::Closed(_));
-                if tx
-                    .unbounded_send(Msg::Socket { generation, event })
-                    .is_err()
-                    || closed
-                {
-                    return;
-                }
-            }
-            let event = SocketEvent::Closed(None);
-            let _ = tx.unbounded_send(Msg::Socket { generation, event });
-        }));
+        }
+        self.admin.is_admin = Some(is_admin);
+        self.ready = true;
+        self.attempt = 0;
+        self.status = ConnectionState::Online;
+        self.error = None;
+        self.tasks_for(user.id);
+        self.tasks.fetch_due = true;
+        self.contacts_for(user.id);
+        self.contacts.fetch_due = true;
+        self.notes_for(user.id);
+        self.notes.fetch_due = true;
+        self.calendar_for(user.id);
+        self.calendar.fetch_due = true;
+        self.chat.ready(user);
+        // It may have changed on another device.
+        self.profile.stale = true;
+        self.refresh_households();
+        let queued: Vec<Uuid> = self
+            .chat
+            .outbox
+            .iter()
+            .filter(|p| p.delivery == Delivery::Queued)
+            .map(|p| p.nonce)
+            .collect();
+        for nonce in queued {
+            self.transmit(nonce);
+        }
+        self.ensure_data();
+        self.sync_tasks();
+        self.sync_contacts();
+        self.sync_notes();
+        self.sync_calendar();
     }
 
     fn connection_lost(&mut self) {
@@ -1895,7 +1955,7 @@ impl Actor {
     fn start_ticker(&self) {
         let clock = self.deps.clock.clone();
         let tx = self.tx.clone();
-        let interval = self.config.ping_interval;
+        let interval = self.config.poll_interval;
         self.deps.spawner.spawn(Box::pin(async move {
             loop {
                 clock.sleep(interval).await;
@@ -1906,6 +1966,8 @@ impl Actor {
         }));
     }
 
+    /// Nothing is pushed to the app, so each tick asks the server whether the
+    /// session still works and what changed.
     fn tick(&mut self) {
         self.sync_tasks();
         self.sync_contacts();
@@ -1914,98 +1976,26 @@ impl Actor {
         if !self.may_connect() || self.background {
             return;
         }
-        let silent = self.deps.clock.now_ms().saturating_sub(self.last_rx_ms);
-        if u128::from(silent) > self.config.idle_timeout.as_millis() {
-            self.connection_lost();
-        } else if self.ready {
-            self.send_frame(&ClientMsg::Ping);
+        if self.ready {
+            self.check_session(Duration::ZERO);
             // Someone else may have changed them, or removed this person.
             self.refresh_households();
+            self.tasks.fetch_due = true;
+            self.contacts.fetch_due = true;
+            self.notes.fetch_due = true;
+            self.calendar.fetch_due = true;
+            self.refresh_chat();
             self.ensure_data();
         }
     }
 
-    fn send_frame(&self, msg: &ClientMsg) {
-        let Some(socket) = &self.socket else { return };
-        match serde_json::to_string(msg) {
-            // A closed socket reports itself through `Msg::Socket`.
-            Ok(text) => drop(socket.unbounded_send(text)),
-            Err(e) => tracing::error!(error = %e, "could not encode a frame"),
-        }
-    }
-
-    async fn frame(&mut self, text: &str) {
-        self.last_rx_ms = self.deps.clock.now_ms();
-        let msg = match serde_json::from_str::<ServerMsg>(text) {
-            Ok(msg) => msg,
-            // Probably a message type added by a newer server.
-            Err(e) => return tracing::warn!(error = %e, "ignoring an unknown frame"),
-        };
-        match msg {
-            ServerMsg::Ready {
-                user,
-                seq,
-                resumed,
-                is_admin,
-            } => {
-                self.admin.is_admin = Some(is_admin);
-                self.ready = true;
-                self.attempt = 0;
-                self.status = ConnectionState::Online;
-                self.error = None;
-                self.tasks_for(user.id);
-                self.tasks.fetch_due = true;
-                self.contacts_for(user.id);
-                self.contacts.fetch_due = true;
-                self.notes_for(user.id);
-                self.notes.fetch_due = true;
-                self.calendar_for(user.id);
-                self.calendar.fetch_due = true;
-                self.chat.ready(user, seq, resumed);
-                // It may have changed on another device.
-                self.profile.stale = true;
-                self.refresh_households();
-                let queued: Vec<Uuid> = self
-                    .chat
-                    .outbox
-                    .iter()
-                    .filter(|p| p.delivery == Delivery::Queued)
-                    .map(|p| p.nonce)
-                    .collect();
-                for nonce in queued {
-                    self.transmit(nonce);
-                }
-                self.ensure_data();
-                self.sync_tasks();
-                self.sync_contacts();
-                self.sync_notes();
-                self.sync_calendar();
-            }
-            ServerMsg::TaskChanged { task } => self.task_changed(task).await,
-            ServerMsg::ContactChanged { contact } => self.contact_changed(contact).await,
-            ServerMsg::NoteChanged { note } => self.note_changed(note).await,
-            ServerMsg::EntryChanged { entry } => self.entry_changed(entry).await,
-            ServerMsg::MessageCreated { seq, msg } => self.chat.message_created(seq, msg),
-            ServerMsg::Ack { nonce, seq: _ } => self.chat.ack(nonce),
-            ServerMsg::Error { code, nonce } => self.server_error(code, nonce).await,
-            ServerMsg::Pong => {}
-        }
-    }
-
-    async fn server_error(&mut self, code: ErrorCode, nonce: Option<Uuid>) {
-        match code {
-            ErrorCode::Unauthorized => self.session_expired().await,
-            ErrorCode::VersionMismatch => {
-                self.drop_connection();
-                self.status = ConnectionState::UpdateRequired;
-                self.error = Some(Notice::UpdateRequired);
-            }
-            code => {
-                if let Some(nonce) = nonce {
-                    self.chat.reject(nonce, code);
-                }
-                self.error = Some(Notice::Server(code));
-            }
+    /// Fetches the newest messages of the selected channel again, which is the
+    /// only way to learn of messages others sent.
+    fn refresh_chat(&mut self) {
+        if let Some(channel) = self.chat.selected
+            && self.chat.log(channel).history == History::Loaded
+        {
+            self.request_history(channel, None, true);
         }
     }
 }

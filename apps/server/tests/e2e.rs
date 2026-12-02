@@ -1,4 +1,4 @@
-//! The real server and real cores over loopback.
+//! The real application and real cores over loopback.
 
 mod support;
 
@@ -6,7 +6,7 @@ use app_core::{
     ConnectionState, DeliveryStatus, Destination, Event, InviteStep, JoinStep, OnboardingStep,
     RegionSetting, RegistrationMode,
 };
-use futures::{SinkExt, StreamExt};
+use laravel::testing::prelude::*;
 use platform::{Http, HttpRequest, Method};
 use platform_native::NativeHttp;
 use protocol::household::{self, Household, HouseholdInviteRequest};
@@ -14,294 +14,20 @@ use protocol::rest::{
     CheckInviteRequest, CreatedInvite, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest,
 };
-use protocol::{ChannelId, ClientMsg, ErrorCode, PROTOCOL_VERSION, ServerMsg, Uuid};
-use server_core::ServiceConfig;
-use support::{Client, PASSWORD, PATIENCE, TestServer, client_config, details, step};
-use tokio::net::TcpStream;
-use tokio::time::{Duration, sleep, timeout};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+use protocol::{ErrorCode, PROTOCOL_VERSION, Uuid};
+use support::{Client, PASSWORD, TestServer, client_config, details, step};
 
-const GENERAL: ChannelId = ChannelId(1);
-
-/// Polls until `done` holds.
-async fn eventually(what: &str, done: impl Fn() -> bool) {
-    timeout(PATIENCE, async {
-        while !done() {
-            sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("timed out waiting to {what}"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_from_a_reaches_b_with_the_right_sequence_number() {
-    let server = TestServer::start().await;
-    let mut ada = Client::sign_in(&server, "ada").await;
-    let mut bob = Client::sign_in(&server, "bob").await;
-
-    ada.send("hello bob");
-    let seen = bob.wait_for_messages(&[("hello bob", 1)]).await;
-    assert_eq!(seen.messages[0].author, "ada");
-    assert!(!seen.messages[0].mine);
-    let own = ada.wait_for_messages(&[("hello bob", 1)]).await;
-    assert!(own.messages[0].mine);
-    assert_eq!(own.messages[0].status, DeliveryStatus::Sent);
-    assert_eq!(own.messages[0].key, seen.messages[0].key);
-
-    bob.send("hi ada");
-    let expected = [("hello bob", 1), ("hi ada", 2)];
-    ada.wait_for_messages(&expected).await;
-    bob.wait_for_messages(&expected).await;
-
-    // A latecomer reads the same sequence over REST.
-    let mut carol = Client::sign_in(&server, "carol").await;
-    carol.wait_for_messages(&expected).await;
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn reconnect_resumes_with_only_the_missed_messages() {
-    let server = TestServer::start().await;
-    let mut ada = Client::sign_in(&server, "ada").await;
-    let mut bob = Client::sign_in(&server, "bob").await;
-    ada.send("one");
-    bob.wait_for_messages(&[("one", 1)]).await;
-
-    bob.network.go_offline();
-    bob.wait("notice the drop", |vm| {
-        matches!(vm.connection, ConnectionState::Reconnecting { .. })
-    })
-    .await;
-    ada.send("two");
-    ada.send("three");
-    ada.wait("confirm both", |vm| {
-        vm.messages.len() == 3 && vm.messages.iter().all(|m| m.seq.is_some())
-    })
-    .await;
-    assert_eq!(bob.app.view().messages.len(), 1);
-
-    let before = bob.network.received().len();
-    bob.network.go_online();
-    let view = bob
-        .wait("catch up", |vm| {
-            vm.connection == ConnectionState::Online && vm.messages.len() == 3
-        })
-        .await;
-    let seqs: Vec<_> = view.messages.iter().map(|m| m.seq.unwrap()).collect();
-    assert_eq!(seqs, [1, 2, 3]);
-
-    let last_hello = bob
-        .network
-        .sent()
-        .into_iter()
-        .rev()
-        .find(|m| matches!(m, ClientMsg::Hello { .. }))
-        .unwrap();
-    assert!(matches!(
-        last_hello,
-        ClientMsg::Hello {
-            resume_from: Some(1),
-            ..
-        }
-    ));
-    let after = bob.network.received().split_off(before);
-    assert!(matches!(
-        after[0],
-        ServerMsg::Ready {
-            resumed: true,
-            seq: 3,
-            ..
-        }
-    ));
-    // Only what was missed: the first message was not sent again.
-    let replayed: Vec<_> = after
-        .iter()
-        .filter_map(|m| match m {
-            ServerMsg::MessageCreated { seq, .. } => Some(*seq),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(replayed, [2, 3]);
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_too_far_behind_resyncs_over_rest() {
-    let server = TestServer::with(ServiceConfig {
-        replay_limit: 2,
-        ..ServiceConfig::default()
-    })
-    .await;
-    let mut ada = Client::sign_in(&server, "ada").await;
-    let mut bob = Client::sign_in(&server, "bob").await;
-    ada.send("1");
-    bob.wait_for_messages(&[("1", 1)]).await;
-
-    bob.network.go_offline();
-    for text in ["2", "3", "4", "5"] {
-        ada.send(text);
-    }
-    ada.wait("confirm", |vm| {
-        vm.messages.len() == 5 && vm.messages.iter().all(|m| m.seq.is_some())
-    })
-    .await;
-
-    bob.network.go_online();
-    bob.wait_for_messages(&[("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5", 5)])
-        .await;
-    assert!(bob.network.received().iter().any(|m| matches!(
-        m,
-        ServerMsg::Ready {
-            resumed: false,
-            seq: 5,
-            ..
-        }
-    )));
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_retry_after_a_lost_ack_creates_no_duplicate() {
-    let server = TestServer::start().await;
-    let mut ada = Client::sign_in(&server, "ada").await;
-    let mut bob = Client::sign_in(&server, "bob").await;
-
-    // The server stores the message, but Ada hears nothing back.
-    ada.network.set_deaf(true);
-    ada.send("once");
-    bob.wait_for_messages(&[("once", 1)]).await;
-    // Both replies must have been lost before Ada can hear again.
-    eventually("lose the ack and the echo", || {
-        let lost = ada.network.lost();
-        lost.iter().any(|m| matches!(m, ServerMsg::Ack { .. }))
-            && lost
-                .iter()
-                .any(|m| matches!(m, ServerMsg::MessageCreated { .. }))
-    })
-    .await;
-    assert_eq!(ada.app.view().messages[0].status, DeliveryStatus::Sending);
-
-    ada.network.set_deaf(false);
-    ada.network.cut();
-    ada.wait_for_messages(&[("once", 1)]).await;
-
-    // Ada did send it twice, with one nonce.
-    let nonces = || -> Vec<Uuid> {
-        ada.network
-            .sent()
-            .iter()
-            .filter_map(|m| match m {
-                ClientMsg::Send { nonce, .. } => Some(*nonce),
-                _ => None,
-            })
-            .collect()
-    };
-    eventually("acknowledge the retry with the original number", || {
-        ada.network
-            .received()
-            .iter()
-            .any(|m| matches!(m, ServerMsg::Ack { seq: 1, .. }))
-    })
-    .await;
-    let sent = nonces();
-    assert_eq!(sent.len(), 2);
-    assert_eq!(sent[0], sent[1]);
-
-    // The next number is 2, so the retry consumed none.
-    bob.send("next");
-    let expected = [("once", 1), ("next", 2)];
-    ada.wait_for_messages(&expected).await;
-    bob.wait_for_messages(&expected).await;
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_message_written_offline_arrives_after_reconnecting() {
-    let server = TestServer::start().await;
-    let mut ada = Client::sign_in(&server, "ada").await;
-    let mut bob = Client::sign_in(&server, "bob").await;
-    ada.network.go_offline();
-    ada.wait("notice the drop", |vm| {
-        vm.connection != ConnectionState::Online
-    })
-    .await;
-    ada.send("from the tunnel");
-    ada.network.go_online();
-    bob.wait_for_messages(&[("from the tunnel", 1)]).await;
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn background_and_foreground_resume() {
-    let server = TestServer::start().await;
-    let mut ada = Client::sign_in(&server, "ada").await;
-    let mut bob = Client::sign_in(&server, "bob").await;
-    bob.app.dispatch(Event::Background);
-    bob.wait("go offline", |vm| vm.connection == ConnectionState::Offline)
-        .await;
-    ada.send("while you were away");
-    ada.wait_for_messages(&[("while you were away", 1)]).await;
-    bob.app.dispatch(Event::Foreground);
-    bob.wait_for_messages(&[("while you were away", 1)]).await;
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_outdated_core_is_told_to_update() {
-    let server = TestServer::start().await;
-    let mut config = client_config(&server);
-    config.protocol_version = PROTOCOL_VERSION + 1;
-    let mut old = Client::new(config);
-    old.app.dispatch(Event::Register {
-        email: "ada@example.org".into(),
-        password: PASSWORD.into(),
-    });
-    old.wait("require an update", |vm| {
-        vm.connection == ConnectionState::UpdateRequired
-    })
-    .await;
-
-    // Several backoff periods later it has not tried again.
-    sleep(Duration::from_millis(500)).await;
-    assert_eq!(old.network.sent().len(), 1);
-    assert_eq!(old.app.view().connection, ConnectionState::UpdateRequired);
-    server.stop().await;
-}
-
-type Raw = WebSocketStream<MaybeTlsStream<TcpStream>>;
-
-async fn open(server: &TestServer) -> Raw {
-    tokio_tungstenite::connect_async(&server.ws_url)
-        .await
-        .unwrap()
-        .0
-}
-
-async fn write(socket: &mut Raw, text: String) {
-    socket.send(Message::text(text)).await.unwrap();
-}
-
-async fn next(socket: &mut Raw) -> Message {
-    timeout(PATIENCE, socket.next())
-        .await
-        .expect("a frame in time")
-        .expect("an open stream")
-        .unwrap()
-}
-
-async fn read(socket: &mut Raw) -> ServerMsg {
-    let message = next(socket).await;
-    serde_json::from_str(message.to_text().unwrap()).unwrap()
-}
-
-async fn close_code(socket: &mut Raw) -> CloseCode {
-    match next(socket).await {
-        Message::Close(Some(frame)) => frame.code,
-        other => panic!("expected a close frame, got {other:?}"),
-    }
+#[laravel::test]
+async fn a_message_from_a_reaches_b_with_the_right_sequence_number(app: Application) {
+    let server = TestServer::start(app).await;
+    let mut a = Client::sign_in(&server, "ada").await;
+    let mut b = Client::sign_in(&server, "bob").await;
+    a.send("hello");
+    a.wait_for_messages(&[("hello", 1)]).await;
+    // Nobody pushes to b; it learns at its next poll.
+    b.wait_for_messages(&[("hello", 1)]).await;
+    assert_eq!(a.app.view().connection, ConnectionState::Online);
+    assert_eq!(a.app.view().messages[0].status, DeliveryStatus::Sent);
 }
 
 async fn post(
@@ -336,106 +62,9 @@ async fn login(server: &TestServer, name: &str) -> String {
         .token
 }
 
-fn hello(token: &str, version: u32) -> String {
-    serde_json::to_string(&ClientMsg::Hello {
-        token: token.into(),
-        version,
-        resume_from: None,
-    })
-    .unwrap()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_handshake_rejects_other_versions_and_bad_tokens() {
-    let server = TestServer::start().await;
-    let token = login(&server, "ada").await;
-    let refused = [
-        (
-            hello(&token, PROTOCOL_VERSION + 1),
-            ErrorCode::VersionMismatch,
-        ),
-        (hello(&token, 0), ErrorCode::VersionMismatch),
-        // A future `Hello` with a different shape.
-        (
-            r#"{"type":"hello","version":99,"credentials":{}}"#.to_owned(),
-            ErrorCode::VersionMismatch,
-        ),
-        (hello("forged", PROTOCOL_VERSION), ErrorCode::Unauthorized),
-        (r#"{"type":"ping"}"#.to_owned(), ErrorCode::BadRequest),
-    ];
-    for (frame, expected) in refused {
-        let mut socket = open(&server).await;
-        write(&mut socket, frame).await;
-        assert_eq!(
-            read(&mut socket).await,
-            ServerMsg::Error {
-                code: expected,
-                nonce: None
-            }
-        );
-        assert_eq!(close_code(&mut socket).await, CloseCode::Policy);
-    }
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_repeated_nonce_is_acked_but_broadcast_once() {
-    let server = TestServer::start().await;
-    let token = login(&server, "ada").await;
-    let mut socket = open(&server).await;
-    write(&mut socket, hello(&token, PROTOCOL_VERSION)).await;
-    assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
-
-    let nonce = Uuid::new_v4();
-    let send = serde_json::to_string(&ClientMsg::Send {
-        channel: GENERAL,
-        text: "twice".into(),
-        nonce,
-    })
-    .unwrap();
-    write(&mut socket, send.clone()).await;
-    write(&mut socket, send).await;
-    write(&mut socket, r#"{"type":"ping"}"#.to_owned()).await;
-
-    let mut acks = Vec::new();
-    let mut created = 0;
-    // The broadcast and the replies may interleave in any order.
-    let mut pong = false;
-    while !(pong && created == 1) {
-        match read(&mut socket).await {
-            ServerMsg::Ack { nonce: n, seq } => acks.push((n, seq)),
-            ServerMsg::MessageCreated { seq, msg } => {
-                assert_eq!((seq, msg.nonce), (1, nonce));
-                created += 1;
-            }
-            ServerMsg::Pong => pong = true,
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-    assert_eq!(acks, [(nonce, 1), (nonce, 1)]);
-    let extra = timeout(Duration::from_millis(200), socket.next()).await;
-    assert!(extra.is_err(), "no second broadcast: {extra:?}");
-    server.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn shutdown_closes_websockets_with_going_away() {
-    let server = TestServer::start().await;
-    let token = login(&server, "ada").await;
-    let mut socket = open(&server).await;
-    write(&mut socket, hello(&token, PROTOCOL_VERSION)).await;
-    assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
-
-    let stopping = tokio::spawn(server.stop());
-    assert_eq!(close_code(&mut socket).await, CloseCode::Away);
-    // Completes the closing handshake so the server can finish draining.
-    while socket.next().await.is_some() {}
-    stopping.await.unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn rest_requires_a_session_and_reports_health() {
-    let server = TestServer::start().await;
+#[laravel::test]
+async fn rest_requires_a_session_and_reports_health(app: Application) {
+    let server = TestServer::start(app).await;
     let http = NativeHttp::new().unwrap();
     let get = |path: &str, bearer: Option<&str>| {
         http.send(HttpRequest {
@@ -461,12 +90,11 @@ async fn rest_requires_a_session_and_reports_health() {
         .unwrap();
     assert_eq!(missing.status, 404);
     assert!(missing.body.contains("unknown_channel"));
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn only_the_first_account_gets_the_admin_page() {
-    let server = TestServer::fresh().await;
+#[laravel::test]
+async fn only_the_first_account_gets_the_admin_page(app: Application) {
+    let server = TestServer::fresh(app).await;
     let mut ada = Client::sign_in(&server, "ada").await;
     ada.app.dispatch(Event::OpenAddress {
         path: "/admin".into(),
@@ -495,19 +123,60 @@ async fn only_the_first_account_gets_the_admin_page() {
     });
     let vm = bob.wait("find nothing", |vm| vm.not_found).await;
     assert!(vm.admin.is_none());
-    assert!(bob.network.received().iter().any(|m| matches!(
-        m,
-        ServerMsg::Ready {
-            is_admin: false,
-            ..
-        }
-    )));
-    server.stop().await;
+    // The server tells a client that is not the admin so, too.
+    let dan = login(&server, "dan").await;
+    let session = call(&server, Method::Get, "/api/session", &dan, None).await;
+    assert_eq!(session.status, 200);
+    assert!(
+        session.body.contains(r#""is_admin":false"#),
+        "{}",
+        session.body
+    );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn accounts_registration_setting_and_old_clients() {
-    let server = TestServer::fresh().await;
+#[laravel::test]
+async fn the_session_check_names_the_account_and_refuses_other_versions(app: Application) {
+    let server = TestServer::start(app).await;
+    let ada = login(&server, "ada").await;
+    let path = |version: u32| format!("{}?version={version}", protocol::rest::SESSION_PATH);
+
+    let ok = call(&server, Method::Get, &path(PROTOCOL_VERSION), &ada, None).await;
+    assert_eq!(ok.status, 200);
+    let session: protocol::rest::SessionResponse = serde_json::from_str(&ok.body).unwrap();
+    assert!(!session.is_admin);
+
+    // A client from the future, or from before the oldest the server knows.
+    for version in [PROTOCOL_VERSION + 1, 0] {
+        let refused = call(&server, Method::Get, &path(version), &ada, None).await;
+        assert_eq!(refused.status, 426);
+        assert!(refused.body.contains("version_mismatch"));
+    }
+    // Without a token, or with one nobody holds, there is no session.
+    let anonymous = NativeHttp::new()
+        .unwrap()
+        .send(HttpRequest {
+            method: Method::Get,
+            url: format!("{}{}", server.url, protocol::rest::SESSION_PATH),
+            bearer: None,
+            json_body: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status, 401);
+    let stranger = call(
+        &server,
+        Method::Get,
+        protocol::rest::SESSION_PATH,
+        "nope",
+        None,
+    )
+    .await;
+    assert_eq!(stranger.status, 401);
+}
+
+#[laravel::test]
+async fn accounts_registration_setting_and_old_clients(app: Application) {
+    let server = TestServer::fresh(app).await;
     let credentials = |email: &str, password: &str| {
         serde_json::to_string(&LoginRequest {
             email: email.into(),
@@ -685,16 +354,15 @@ async fn accounts_registration_setting_and_old_clients() {
     let old_client = post(&server, "/api/login", None, r#"{"username":"ada"}"#).await;
     assert_eq!(old_client.status, 426);
     assert!(old_client.body.contains("version_mismatch"));
-    server.stop().await;
 }
 
 /// A 1 by 1 PNG file in base64.
 const PIXEL: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4sy4DAARcAfPkn5wvAAAAAElFTkSuQmCC";
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_profile_follows_its_owner_to_another_device() {
-    let server = TestServer::start().await;
+#[laravel::test]
+async fn a_profile_follows_its_owner_to_another_device(app: Application) {
+    let server = TestServer::start(app).await;
     let ada = Client::sign_in(&server, "ada").await;
     ada.app.dispatch(Event::SetRegion {
         setting: RegionSetting::Currency,
@@ -723,12 +391,11 @@ async fn a_profile_follows_its_owner_to_another_device() {
         .await;
     assert_eq!(vm.onboarding, None, "a complete profile needs no wizard");
     assert!(phone.app.picture().is_some());
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_second_claim_on_a_handle_is_refused() {
-    let server = TestServer::start().await;
+#[laravel::test]
+async fn a_second_claim_on_a_handle_is_refused(app: Application) {
+    let server = TestServer::start(app).await;
     let _ada = Client::sign_in(&server, "ada").await;
     let mut eve = Client::new(client_config(&server));
     eve.app.dispatch(Event::Register {
@@ -749,12 +416,11 @@ async fn a_second_claim_on_a_handle_is_refused() {
         })
         .await;
     assert_eq!(step(&vm), Some(OnboardingStep::Handle));
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_profile_is_for_its_owner_alone() {
-    let server = TestServer::start().await;
+#[laravel::test]
+async fn a_profile_is_for_its_owner_alone(app: Application) {
+    let server = TestServer::start(app).await;
     let token = login(&server, "ada").await;
     let call = |method, path: &str, bearer: Option<&str>, body: Option<String>| {
         NativeHttp::new().unwrap().send(HttpRequest {
@@ -803,12 +469,11 @@ async fn a_profile_is_for_its_owner_alone() {
         assert_eq!(large.status, 413);
         assert!(large.body.contains("picture_too_large"));
     }
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_household_is_shared_by_link_and_closed_to_the_removed() {
-    let server = TestServer::start().await;
+#[laravel::test]
+async fn a_household_is_shared_by_link_and_closed_to_the_removed(app: Application) {
+    let server = TestServer::start(app).await;
     let mut ada = Client::sign_in(&server, "ada").await;
     let mut bob = Client::sign_in(&server, "bob").await;
     ada.app.dispatch(Event::CreateHousehold {
@@ -897,12 +562,11 @@ async fn a_household_is_shared_by_link_and_closed_to_the_removed() {
     })
     .await;
     assert!(household.invites.is_none(), "a member gets no invites");
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn household_endpoints_answer_only_whom_they_should() {
-    let server = TestServer::fresh().await;
+#[laravel::test]
+async fn household_endpoints_answer_only_whom_they_should(app: Application) {
+    let server = TestServer::fresh(app).await;
     let owner = login(&server, "ada").await;
     let call = |method, path: String, token: Option<&str>, body: &str| {
         let request = HttpRequest {
@@ -1016,7 +680,6 @@ async fn household_endpoints_answer_only_whom_they_should() {
     let used = call(Method::Post, accept.into(), Some(&other), &body).await;
     assert_eq!(used.status, 410);
     assert!(used.body.contains("invite_used"));
-    server.stop().await;
 }
 
 /// A new server invite, as the admin makes it.
@@ -1043,9 +706,9 @@ async fn login_with(server: &TestServer, admin: &str, name: &str) -> String {
         .token
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_admin_invites_a_person_by_link() {
-    let server = TestServer::fresh().await;
+#[laravel::test]
+async fn the_admin_invites_a_person_by_link(app: Application) {
+    let server = TestServer::fresh(app).await;
     let mut ada = Client::sign_in(&server, "ada").await;
     ada.app.dispatch(Event::OpenAddress {
         path: "/admin".into(),
@@ -1091,12 +754,11 @@ async fn the_admin_invites_a_person_by_link() {
             .is_some_and(|i| i.step == InviteStep::Refused)
     })
     .await;
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn invite_endpoints_answer_only_whom_they_should() {
-    let server = TestServer::fresh().await;
+#[laravel::test]
+async fn invite_endpoints_answer_only_whom_they_should(app: Application) {
+    let server = TestServer::fresh(app).await;
     let admin = login(&server, "ada").await;
     let call = |method, path: &str, token: Option<&str>, body: &str| {
         let request = HttpRequest {
@@ -1187,7 +849,6 @@ async fn invite_endpoints_answer_only_whom_they_should() {
     let unknown = check("made up").await;
     assert_eq!(unknown.status, 404);
     assert!(unknown.body.contains("invite_unknown"));
-    server.stop().await;
 }
 
 async fn call(
@@ -1209,10 +870,10 @@ async fn call(
         .unwrap()
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
+#[laravel::test]
+async fn tasks_get_server_ids_reach_the_household_and_survive_a_retry(app: Application) {
     use protocol::task::{self, CreateTask, SetTaskDone, Task, TaskSpace, TasksResponse};
-    let server = TestServer::start().await;
+    let server = TestServer::start(app).await;
     let ada = login(&server, "ada").await;
     let bob = login(&server, "bob").await;
     let eve = login(&server, "eve").await;
@@ -1239,17 +900,6 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
     let joined = post(&server, household::INVITE_ACCEPT_PATH, Some(&bob), &accept).await;
     assert_eq!(joined.status, 200);
 
-    // Bob and Eve listen.
-    let mut sockets = Vec::new();
-    for token in [&bob, &eve] {
-        let mut socket = open(&server).await;
-        write(&mut socket, hello(token, PROTOCOL_VERSION)).await;
-        assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
-        sockets.push(socket);
-    }
-    let mut eve_socket = sockets.pop().unwrap();
-    let mut bob_socket = sockets.pop().unwrap();
-
     let new = CreateTask {
         key: Uuid::new_v4(),
         space: TaskSpace::Household(home.id),
@@ -1267,16 +917,21 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
     let made: Task = serde_json::from_str(&first.body).unwrap();
     assert_eq!(serde_json::from_str::<Task>(&retry.body).unwrap(), made);
 
-    let ServerMsg::TaskChanged { task } = read(&mut bob_socket).await else {
-        panic!("expected the task");
-    };
-    assert_eq!(task, made);
-    // Exactly one announcement, and none to someone outside the household.
-    let ping = r#"{"type":"ping"}"#.to_owned();
-    write(&mut bob_socket, ping.clone()).await;
-    assert_eq!(read(&mut bob_socket).await, ServerMsg::Pong);
-    write(&mut eve_socket, ping).await;
-    assert_eq!(read(&mut eve_socket).await, ServerMsg::Pong);
+    // Bob finds exactly that one task, and Eve, outside the household, none.
+    let bobs: TasksResponse = serde_json::from_str(
+        &call(&server, Method::Get, task::TASKS_PATH, &bob, None)
+            .await
+            .body,
+    )
+    .unwrap();
+    assert_eq!(bobs.tasks, std::slice::from_ref(&made));
+    let eves: TasksResponse = serde_json::from_str(
+        &call(&server, Method::Get, task::TASKS_PATH, &eve, None)
+            .await
+            .body,
+    )
+    .unwrap();
+    assert!(eves.tasks.is_empty());
 
     // Bob ticks it; Ada's list from her last version shows it.
     let tick = serde_json::to_string(&SetTaskDone { done: true }).unwrap();
@@ -1360,24 +1015,13 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
             .body,
     )
     .unwrap();
-    // Bob has not yet read the tick of the plain task.
-    assert!(matches!(
-        read(&mut bob_socket).await,
-        ServerMsg::TaskChanged { .. }
-    ));
-    assert_eq!(
-        read(&mut bob_socket).await,
-        ServerMsg::TaskChanged { task: made.clone() }
-    );
     let check = serde_json::to_string(&task::CheckTask {
         day: Some("2026-03-02".into()),
     })
     .unwrap();
     let checked = post(&server, &task::check_path(made.id), Some(&bob), &check).await;
     assert_eq!(checked.status, 200);
-    let ServerMsg::TaskChanged { task: told } = read(&mut bob_socket).await else {
-        panic!("expected the check");
-    };
+    let told: Task = serde_json::from_str(&checked.body).unwrap();
     assert_eq!(told.repeat.unwrap().checked.as_deref(), Some("2026-03-02"));
     let edit = serde_json::to_string(&task::UpdateTask {
         title: "Cat".into(),
@@ -1424,16 +1068,15 @@ async fn tasks_get_server_ids_arrive_live_and_survive_a_retry() {
             .status,
         400
     );
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn contacts_arrive_live_refuse_bad_email_and_hide_from_outsiders() {
+#[laravel::test]
+async fn contacts_refuse_bad_email_and_hide_from_outsiders(app: Application) {
     use protocol::contact::{
         self, Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact,
     };
     use protocol::task::TaskSpace;
-    let server = TestServer::start().await;
+    let server = TestServer::start(app).await;
     let ada = login(&server, "ada").await;
     let bob = login(&server, "bob").await;
     let eve = login(&server, "eve").await;
@@ -1463,16 +1106,6 @@ async fn contacts_arrive_live_refuse_bad_email_and_hide_from_outsiders() {
             .status,
         200
     );
-    let mut sockets = Vec::new();
-    for token in [&bob, &eve] {
-        let mut socket = open(&server).await;
-        write(&mut socket, hello(token, PROTOCOL_VERSION)).await;
-        assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
-        sockets.push(socket);
-    }
-    let mut eve_socket = sockets.pop().unwrap();
-    let mut bob_socket = sockets.pop().unwrap();
-
     let fields = ContactFields {
         name: "Dr. Weiss".into(),
         phone: Some("+49 30 1234".into()),
@@ -1490,16 +1123,21 @@ async fn contacts_arrive_live_refuse_bad_email_and_hide_from_outsiders() {
     assert_eq!((first.status, retry.status), (200, 200));
     let made: Contact = serde_json::from_str(&first.body).unwrap();
     assert_eq!(serde_json::from_str::<Contact>(&retry.body).unwrap(), made);
-    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
-        panic!("expected the contact");
-    };
-    assert_eq!(contact, made);
-    // Exactly one announcement, and none to someone outside the household.
-    let ping = r#"{"type":"ping"}"#.to_owned();
-    write(&mut bob_socket, ping.clone()).await;
-    assert_eq!(read(&mut bob_socket).await, ServerMsg::Pong);
-    write(&mut eve_socket, ping).await;
-    assert_eq!(read(&mut eve_socket).await, ServerMsg::Pong);
+    // Bob finds exactly that one contact, and Eve, outside the household, none.
+    let bobs: ContactsResponse = serde_json::from_str(
+        &call(&server, Method::Get, contact::CONTACTS_PATH, &bob, None)
+            .await
+            .body,
+    )
+    .unwrap();
+    assert_eq!(bobs.contacts, std::slice::from_ref(&made));
+    let eves: ContactsResponse = serde_json::from_str(
+        &call(&server, Method::Get, contact::CONTACTS_PATH, &eve, None)
+            .await
+            .body,
+    )
+    .unwrap();
+    assert!(eves.contacts.is_empty());
 
     // An invalid email is refused with its own code, and changes nothing.
     let path = contact::contact_path(made.id);
@@ -1570,35 +1208,35 @@ async fn contacts_arrive_live_refuse_bad_email_and_hide_from_outsiders() {
         404
     );
 
-    // Deleting is announced and leaves an empty record.
+    // Deleting leaves an empty record that other devices learn of.
     let deleted = call(&server, Method::Delete, &path, &ada, None).await;
     assert_eq!(deleted.status, 200);
-    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
-        panic!("expected the edit");
-    };
-    assert!(!contact.deleted);
-    let ServerMsg::ContactChanged { contact } = read(&mut bob_socket).await else {
-        panic!("expected the deletion");
-    };
-    assert!(contact.deleted && contact.fields == ContactFields::default());
+    let list = call(
+        &server,
+        Method::Get,
+        &contact::contacts_since_path(0),
+        &bob,
+        None,
+    )
+    .await;
+    let list: ContactsResponse = serde_json::from_str(&list.body).unwrap();
+    assert_eq!(list.contacts.len(), 1);
+    let gone = &list.contacts[0];
+    assert!(gone.deleted && gone.fields == ContactFields::default());
     assert_eq!(
         post(&server, contact::CONTACTS_PATH, None, &body)
             .await
             .status,
         401
     );
-    server.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn notes_arrive_live_and_deleting_tells_other_devices() {
+#[laravel::test]
+async fn deleting_a_note_leaves_a_record_for_other_devices(app: Application) {
     use protocol::note::{self, CreateNote, Note, NotesResponse, UpdateNote};
     use protocol::task::TaskSpace;
-    let server = TestServer::start().await;
+    let server = TestServer::start(app).await;
     let ada = login(&server, "ada").await;
-    let mut socket = open(&server).await;
-    write(&mut socket, hello(&ada, PROTOCOL_VERSION)).await;
-    assert!(matches!(read(&mut socket).await, ServerMsg::Ready { .. }));
 
     let new = CreateNote {
         key: Uuid::new_v4(),
@@ -1611,10 +1249,6 @@ async fn notes_arrive_live_and_deleting_tells_other_devices() {
     let made = post(&server, note::NOTES_PATH, Some(&ada), &body).await;
     assert_eq!(made.status, 200);
     let made: Note = serde_json::from_str(&made.body).unwrap();
-    let ServerMsg::NoteChanged { note } = read(&mut socket).await else {
-        panic!("expected the note");
-    };
-    assert_eq!(note, made);
 
     // Nothing to save is refused with its own code.
     let empty = serde_json::to_string(&UpdateNote {
@@ -1634,10 +1268,6 @@ async fn notes_arrive_live_and_deleting_tells_other_devices() {
 
     let deleted = call(&server, Method::Delete, &path, &ada, None).await;
     assert_eq!(deleted.status, 200);
-    let ServerMsg::NoteChanged { note } = read(&mut socket).await else {
-        panic!("expected the deletion");
-    };
-    assert!(note.deleted && note.text.is_none());
     let list = call(
         &server,
         Method::Get,
@@ -1647,6 +1277,7 @@ async fn notes_arrive_live_and_deleting_tells_other_devices() {
     )
     .await;
     let list: NotesResponse = serde_json::from_str(&list.body).unwrap();
-    assert_eq!(list.notes, [note]);
-    server.stop().await;
+    assert_eq!(list.notes.len(), 1);
+    let note = &list.notes[0];
+    assert!(note.deleted && note.text.is_none() && note.id == made.id);
 }

@@ -1,0 +1,95 @@
+//! The REST API. Laravel puts `/api` in front of these paths. They come from
+//! `protocol`, which spells it out, so it is taken off here.
+
+use laravel::http::middleware::{LimitBody, Throttle};
+use laravel::routing::Router;
+use protocol::{calendar, contact, household, note, profile, rest, task};
+
+use crate::config::ApiLimits;
+use crate::http::handlers::api as h;
+use crate::http::middleware::authenticate;
+
+/// A path of `protocol` as the API group wants it.
+fn path(full: &'static str) -> &'static str {
+    full.strip_prefix("/api").unwrap_or(full)
+}
+
+pub fn routes(route: &mut Router, limits: &ApiLimits) {
+    // Guessing passwords or invites and creating accounts get a tighter limit.
+    route
+        .middleware(Throttle::per_minute(limits.sign_ins_per_minute).bucket("sign-in"))
+        .group(|route| {
+            route.post(path(rest::LOGIN_PATH), h::login);
+            route.post(path(rest::REGISTER_PATH), h::register);
+            route.post(path(rest::INVITE_CHECK_PATH), h::check_invite);
+            route.post(
+                path(household::INVITE_CHECK_PATH),
+                h::preview_household_invite,
+            );
+        });
+
+    // Not behind `authenticate`: a caller who is not the admin must get the
+    // answer for a path that does not exist, signed in or not.
+    route.get(path(rest::SETTINGS_PATH), h::settings);
+    route.put(path(rest::SETTINGS_PATH), h::update_settings);
+    route.get(path(rest::INVITES_PATH), h::invites);
+    route.post(path(rest::INVITES_PATH), h::create_invite);
+    route.delete("/admin/invites/{invite}", h::cancel_invite);
+
+    route.middleware(authenticate).group(|route| {
+        route.get(path(rest::SESSION_PATH), h::session);
+        route.get(path(rest::CHANNELS_PATH), h::channels);
+        route.post(path(rest::LOGOUT_PATH), h::logout);
+        route.post(path(rest::PASSWORD_PATH), h::change_password);
+        route.get("/channels/{channel}/messages", h::history);
+        route.post("/channels/{channel}/messages", h::send_message);
+
+        route.get(path(profile::PROFILE_PATH), h::read_profile);
+        route.post(path(profile::PROFILE_PATH), h::update_profile);
+        // Room for the largest picture in base64 and the JSON around it.
+        route.middleware(LimitBody::megabytes(8)).group(|route| {
+            route.get(path(profile::PICTURE_PATH), h::picture);
+            route.put(path(profile::PICTURE_PATH), h::set_picture);
+            route.delete(path(profile::PICTURE_PATH), h::remove_picture);
+        });
+
+        route.get(path(household::HOUSEHOLDS_PATH), h::households);
+        route.post(path(household::HOUSEHOLDS_PATH), h::create_household);
+        route.post(
+            path(household::INVITE_ACCEPT_PATH),
+            h::accept_household_invite,
+        );
+        route.get("/households/{household}", h::read_household);
+        route.delete("/households/{household}/members/{user}", h::remove_member);
+        route.post(
+            "/households/{household}/invites",
+            h::create_household_invite,
+        );
+        route.delete(
+            "/households/{household}/invites/{invite}",
+            h::cancel_household_invite,
+        );
+
+        route.get(path(contact::CONTACTS_PATH), h::contacts);
+        route.post(path(contact::CONTACTS_PATH), h::create_contact);
+        route.put("/contacts/{contact}", h::update_contact);
+        route.delete("/contacts/{contact}", h::delete_contact);
+
+        route.get(path(task::TASKS_PATH), h::tasks);
+        route.post(path(task::TASKS_PATH), h::create_task);
+        route.put("/tasks/{task}", h::set_task_done);
+        route.delete("/tasks/{task}", h::delete_task);
+        route.put("/tasks/{task}/edit", h::update_task);
+        route.post("/tasks/{task}/check", h::check_task);
+
+        route.get(path(note::NOTES_PATH), h::notes);
+        route.post(path(note::NOTES_PATH), h::create_note);
+        route.put("/notes/{note}", h::update_note);
+        route.delete("/notes/{note}", h::delete_note);
+
+        route.get(path(calendar::CALENDAR_PATH), h::calendar_entries);
+        route.post(path(calendar::CALENDAR_PATH), h::create_entry);
+        route.put("/calendar/{entry}", h::update_entry);
+        route.delete("/calendar/{entry}", h::delete_entry);
+    });
+}

@@ -286,12 +286,6 @@ impl Actor {
         }
     }
 
-    /// A task changed elsewhere, or here on another device.
-    pub(super) async fn task_changed(&mut self, task: Task) {
-        self.tasks.merge(task);
-        self.save_tasks().await;
-    }
-
     /// The households were listed or changed: forget what belonged to those
     /// left, and fetch the tasks of those joined.
     pub(super) async fn tasks_households(&mut self) {

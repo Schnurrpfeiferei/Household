@@ -179,12 +179,6 @@ impl Actor {
         }
     }
 
-    /// A note changed elsewhere, or here on another device.
-    pub(super) async fn note_changed(&mut self, note: Note) {
-        self.notes.merge(note);
-        self.save_notes().await;
-    }
-
     /// The households were listed or changed: forget what belonged to those
     /// left, and fetch the notes of those joined.
     pub(super) async fn notes_households(&mut self) {

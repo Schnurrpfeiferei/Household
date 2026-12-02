@@ -3,8 +3,8 @@
 //! Observer callbacks arrive on a core thread. Shells must hop to their UI
 //! thread before touching UI state.
 
-mod contacts;
 mod calendar;
+mod contacts;
 mod households;
 mod mascot;
 mod notes;
@@ -18,10 +18,10 @@ use std::sync::Arc;
 
 use app_core::{App, Config, Deps, Observer, ViewModel};
 use platform::{BoxFuture, Keychain, PlatformError};
-use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
+use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime};
 
-pub use contacts::{ContactRow, ContactsView};
 pub use calendar::{CalendarView, ColorChoice, DayCell, DayDetail, EntryRow, EntrySpaceChoice};
+pub use contacts::{ContactRow, ContactsView};
 pub use households::{
     AvatarView, ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow,
     SpaceChoice, SpacesView, ValidityChoice,
@@ -140,7 +140,6 @@ impl MobileApp {
         let app = App::new(
             Deps {
                 http: Arc::new(NativeHttp::new().map_err(start_error)?),
-                socket: Arc::new(NativeSocket),
                 storage: Arc::new(FileStore::new(settings)),
                 keychain: Arc::new(ForeignKeychain(secure_store)),
                 clock: Arc::new(NativeClock),

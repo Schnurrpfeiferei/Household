@@ -1,0 +1,88 @@
+//! Errors as the clients receive them: a status and an [`ApiError`] body.
+
+use laravel::axum::Json;
+use laravel::http::{IntoResponse, Response, StatusCode};
+use protocol::{ApiError, ErrorCode};
+
+use crate::repositories::{InviteProblem, StoreError};
+use crate::services::ServiceError;
+
+/// A [`ServiceError`] as an HTTP response with an [`ApiError`] body.
+pub struct ApiFailure(pub ServiceError);
+
+impl From<ServiceError> for ApiFailure {
+    fn from(error: ServiceError) -> Self {
+        Self(error)
+    }
+}
+
+pub fn error_response(status: StatusCode, code: ErrorCode, message: String) -> Response {
+    (status, Json(ApiError { code, message })).into_response()
+}
+
+impl IntoResponse for ApiFailure {
+    fn into_response(self) -> Response {
+        let status = match &self.0 {
+            ServiceError::Unauthorized | ServiceError::InvalidCredentials => {
+                StatusCode::UNAUTHORIZED
+            }
+            ServiceError::BadRequest
+            | ServiceError::InvalidEmail
+            | ServiceError::WeakPassword
+            | ServiceError::InvalidHandle
+            | ServiceError::InvalidName
+            | ServiceError::NoteTooLong
+            | ServiceError::InvalidContactName
+            | ServiceError::InvalidContactEmail
+            | ServiceError::InvalidContactPhone
+            | ServiceError::ContactFieldTooLong
+            | ServiceError::NoteEmpty
+            | ServiceError::NoteTextTooLong
+            | ServiceError::InvalidDueDay
+            | ServiceError::InvalidInterval
+            | ServiceError::Store(StoreError::NotRecurring)
+            | ServiceError::InvalidColor
+            | ServiceError::InvalidBirthday
+            | ServiceError::BirthdayInFuture
+            | ServiceError::InvalidSetting
+            | ServiceError::NotAnImage
+            | ServiceError::EmptyMessage
+            | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
+            ServiceError::RegistrationClosed
+            | ServiceError::Store(StoreError::RegistrationClosed) => StatusCode::FORBIDDEN,
+            ServiceError::EmailTaken
+            | ServiceError::Store(StoreError::EmailTaken | StoreError::HandleTaken) => {
+                StatusCode::CONFLICT
+            }
+            ServiceError::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ServiceError::NotFound
+            | ServiceError::Store(
+                StoreError::NoSuchInvite
+                | StoreError::NoSuchHousehold
+                | StoreError::NoSuchMember
+                | StoreError::NoSuchTask
+                | StoreError::NoSuchContact
+                | StoreError::NoSuchNote
+                | StoreError::NoSuchEntry
+                | StoreError::Invite(InviteProblem::Unknown),
+            ) => StatusCode::NOT_FOUND,
+            ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
+            ServiceError::Store(StoreError::InvalidAssignee) => StatusCode::BAD_REQUEST,
+            ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
+            ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
+            ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
+            ServiceError::Store(StoreError::Backend(_)) | ServiceError::Internal => {
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+        };
+        let message = if status == StatusCode::INTERNAL_SERVER_ERROR {
+            // Details go to the log, not to the client.
+            tracing::error!(error = %self.0, "request failed");
+            "internal error".to_owned()
+        } else {
+            self.0.to_string()
+        };
+        error_response(status, self.0.code(), message)
+    }
+}

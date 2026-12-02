@@ -21,3 +21,7 @@ node_modules/
 .claude/settings.local.json
 graft-out/
 .graft/
+/apps/server/public/build/
+/apps/server/public/hot
+/apps/server/bootstrap/ssr/
+/apps/server/.vite/

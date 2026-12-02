@@ -8,8 +8,8 @@
 mod actor;
 mod admin;
 mod backoff;
-mod contacts;
 mod calendar;
+mod contacts;
 mod event;
 mod households;
 mod invite;
@@ -26,8 +26,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use platform::{
-    Clock, Http, Keychain, MaybeSend, MaybeSync, Socket, Spawner, Storage, UnboundedSender,
-    unbounded,
+    Clock, Http, Keychain, MaybeSend, MaybeSync, Spawner, Storage, UnboundedSender, unbounded,
 };
 
 pub use event::Event;
@@ -52,7 +51,6 @@ use actor::{Actor, Msg};
 /// Platform implementations, injected at startup.
 pub struct Deps {
     pub http: Arc<dyn Http>,
-    pub socket: Arc<dyn Socket>,
     pub storage: Arc<dyn Storage>,
     pub keychain: Arc<dyn Keychain>,
     pub clock: Arc<dyn Clock>,
@@ -63,12 +61,11 @@ pub struct Deps {
 pub struct Config {
     /// Base HTTP(S) URL of the server, for example `http://127.0.0.1:8080`.
     pub server_url: String,
-    /// Version announced in the handshake. Only tests change it.
+    /// Version announced when checking the session. Only tests change it.
     pub protocol_version: u32,
-    /// How often to ping the server and check that it is still there.
-    pub ping_interval: Duration,
-    /// Reconnect if nothing arrives for this long.
-    pub idle_timeout: Duration,
+    /// How often to check that the server is still there and fetch what
+    /// changed.
+    pub poll_interval: Duration,
     /// First reconnect delay. It doubles on each further failure.
     pub backoff_base: Duration,
     pub backoff_max: Duration,
@@ -81,8 +78,7 @@ impl Config {
         Self {
             server_url: server_url.into(),
             protocol_version: protocol::PROTOCOL_VERSION,
-            ping_interval: Duration::from_secs(20),
-            idle_timeout: Duration::from_secs(45),
+            poll_interval: Duration::from_secs(20),
             backoff_base: Duration::from_millis(500),
             backoff_max: Duration::from_secs(30),
             page_size: protocol::DEFAULT_PAGE_SIZE,

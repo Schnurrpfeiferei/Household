@@ -6,7 +6,6 @@ const server = "http://127.0.0.1:8080";
 const proxy = {
   "/api": { target: server },
   "/health": { target: server },
-  "/ws": { target: server, ws: true },
 };
 
 export default defineConfig({

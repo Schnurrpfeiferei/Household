@@ -5,17 +5,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_core::{App, Config, Deps, Event, ViewModel};
-use futures::channel::mpsc::TryRecvError;
 use futures::channel::oneshot;
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use platform::memory::MemoryStore;
 use platform::{
-    BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Socket,
-    SocketConnection, SocketEvent, Spawner, UnboundedReceiver, UnboundedSender, unbounded,
+    BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Spawner,
 };
-use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
 use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
 use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
@@ -24,13 +22,13 @@ use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     ChannelsResponse, CreatedInvite, HistoryResponse, Invite, InvitesResponse, LoginResponse,
-    RegistrationMode, ServerSettings,
+    RegistrationMode, SendRequest, ServerSettings, SessionResponse,
 };
 use protocol::task::{
     CheckTask, CreateTask, Repeat, SetTaskDone, Task, TaskSpace, TasksResponse, UpdateTask,
 };
 use protocol::{
-    Channel, ChannelId, ClientMsg, Message, MessageId, Sequenced, ServerMsg, User, UserId, Uuid,
+    ApiError, Channel, ChannelId, ErrorCode, Message, MessageId, Sequenced, User, UserId, Uuid,
 };
 
 pub const GENERAL: ChannelId = ChannelId(1);
@@ -109,6 +107,15 @@ pub struct FakeHttp {
     pub force_status: Mutex<Option<u16>>,
     /// The body that goes with `force_status`.
     pub force_body: Mutex<String>,
+    /// The session check fails with this status and error code while set.
+    pub session_error: Mutex<Option<(u16, ErrorCode)>>,
+    /// Sending a message fails with this status and error code while set.
+    pub send_error: Mutex<Option<(u16, ErrorCode)>>,
+    /// Whether the signed-in account is the admin, as the session says.
+    pub session_admin: Mutex<bool>,
+    /// Session checks wait for [`Harness::release_session`] while set.
+    pub hold_session: Mutex<bool>,
+    held: Mutex<Vec<(oneshot::Sender<HttpResponse>, HttpRequest)>>,
     /// The server settings, as the admin endpoint holds them.
     pub settings: Mutex<ServerSettings>,
     /// The open invites, as the admin endpoint lists them.
@@ -286,6 +293,11 @@ impl Default for FakeHttp {
             history: Mutex::default(),
             force_status: Mutex::default(),
             force_body: Mutex::default(),
+            session_error: Mutex::default(),
+            send_error: Mutex::default(),
+            session_admin: Mutex::new(true),
+            hold_session: Mutex::default(),
+            held: Mutex::default(),
             settings: Mutex::new(ServerSettings {
                 registration: RegistrationMode::Invite,
             }),
@@ -304,7 +316,7 @@ impl Default for FakeHttp {
 }
 
 impl FakeHttp {
-    fn reply(&self, request: &HttpRequest) -> HttpResponse {
+    pub fn reply(&self, request: &HttpRequest) -> HttpResponse {
         if let Some(status) = *self.force_status.lock().unwrap() {
             return HttpResponse {
                 status,
@@ -312,6 +324,58 @@ impl FakeHttp {
             };
         }
         let path = request.url.strip_prefix("http://test").unwrap();
+        let failure = |status, code| HttpResponse {
+            status,
+            body: serde_json::to_string(&ApiError {
+                code,
+                message: String::new(),
+            })
+            .unwrap(),
+        };
+        if path.starts_with("/api/session") {
+            if let Some((status, code)) = *self.session_error.lock().unwrap() {
+                return failure(status, code);
+            }
+            return HttpResponse {
+                status: 200,
+                body: serde_json::to_string(&SessionResponse {
+                    user: me(),
+                    is_admin: *self.session_admin.lock().unwrap(),
+                })
+                .unwrap(),
+            };
+        }
+        if request.method == Method::Post
+            && path.starts_with("/api/channels/")
+            && path.ends_with("/messages")
+        {
+            if let Some((status, code)) = *self.send_error.lock().unwrap() {
+                return failure(status, code);
+            }
+            let channel: u64 = path.split('/').nth(3).unwrap().parse().unwrap();
+            let SendRequest { text, nonce } =
+                serde_json::from_str(request.json_body.as_deref().unwrap()).unwrap();
+            let mut history = self.history.lock().unwrap();
+            let sent = match history
+                .iter()
+                .find(|item| item.msg.author.id == me().id && item.msg.nonce == nonce)
+            {
+                Some(first) => first.clone(),
+                None => {
+                    let seq = history.iter().map(|item| item.seq).max().unwrap_or(0) + 1;
+                    let created = Sequenced {
+                        seq,
+                        msg: message(seq, ChannelId(channel), me(), &text, nonce),
+                    };
+                    history.push(created.clone());
+                    created
+                }
+            };
+            return HttpResponse {
+                status: 200,
+                body: serde_json::to_string(&sent).unwrap(),
+            };
+        }
         let body = if path == "/api/login" || path == "/api/register" {
             serde_json::to_string(&LoginResponse {
                 token: "secret".into(),
@@ -875,6 +939,16 @@ impl Http for FakeHttp {
             return Box::pin(async { Err(PlatformError::Network("unreachable".into())) });
         }
         let response = self.reply(&request);
+        if request.url.contains("/api/session") && *self.hold_session.lock().unwrap() {
+            let (sender, receiver) = oneshot::channel();
+            self.held.lock().unwrap().push((sender, request.clone()));
+            self.requests.lock().unwrap().push(request);
+            return Box::pin(async move {
+                receiver
+                    .await
+                    .map_err(|_| PlatformError::Network("dropped".into()))
+            });
+        }
         self.requests.lock().unwrap().push(request);
         let lost = *self.lose_replies.lock().unwrap();
         Box::pin(async move {
@@ -906,74 +980,9 @@ fn apply(profile: &mut Profile, change: ProfileUpdate) {
     }
 }
 
-/// The server's end of one fake connection.
-pub struct ServerEnd {
-    pub url: String,
-    from_client: UnboundedReceiver<String>,
-    to_client: UnboundedSender<SocketEvent>,
-}
-
-impl ServerEnd {
-    pub fn send(&self, msg: ServerMsg) {
-        let text = serde_json::to_string(&msg).unwrap();
-        self.to_client
-            .unbounded_send(SocketEvent::Text(text))
-            .unwrap();
-    }
-
-    pub fn close(&self) {
-        let _ = self.to_client.unbounded_send(SocketEvent::Closed(None));
-    }
-
-    /// Every frame received so far, without pings.
-    pub fn received(&mut self) -> Vec<ClientMsg> {
-        let mut frames = Vec::new();
-        while let Ok(text) = self.from_client.try_recv() {
-            let msg = serde_json::from_str(&text).unwrap();
-            if msg != ClientMsg::Ping {
-                frames.push(msg);
-            }
-        }
-        frames
-    }
-
-    /// The client has dropped its end. Discards unread frames.
-    pub fn is_abandoned(&mut self) -> bool {
-        loop {
-            match self.from_client.try_recv() {
-                Ok(_) => {}
-                Err(error) => return matches!(error, TryRecvError::Closed),
-            }
-        }
-    }
-}
-
-#[derive(Default)]
-pub struct FakeSocket {
-    pub connections: Mutex<Vec<ServerEnd>>,
-    pub refuse: Mutex<bool>,
-}
-
-impl Socket for FakeSocket {
-    fn connect(&self, url: String) -> BoxFuture<'static, Result<SocketConnection>> {
-        if *self.refuse.lock().unwrap() {
-            return Box::pin(async { Err(PlatformError::Network("refused".into())) });
-        }
-        let (outgoing, from_client) = unbounded();
-        let (to_client, incoming) = unbounded();
-        self.connections.lock().unwrap().push(ServerEnd {
-            url,
-            from_client,
-            to_client,
-        });
-        Box::pin(async move { Ok(SocketConnection { outgoing, incoming }) })
-    }
-}
-
 pub struct Harness {
     pub app: App,
     pub http: Arc<FakeHttp>,
-    pub socket: Arc<FakeSocket>,
     pub clock: Arc<FakeClock>,
     pub store: MemoryStore,
     pub keychain: MemoryStore,
@@ -983,8 +992,7 @@ pub struct Harness {
 
 pub fn config() -> Config {
     Config {
-        ping_interval: Duration::from_secs(10),
-        idle_timeout: Duration::from_secs(25),
+        poll_interval: Duration::from_secs(10),
         backoff_base: Duration::from_secs(1),
         backoff_max: Duration::from_secs(8),
         page_size: 3,
@@ -1003,13 +1011,11 @@ impl Harness {
 
     pub fn with_stores(config: Config, keychain: MemoryStore, store: MemoryStore) -> Self {
         let http = Arc::new(FakeHttp::default());
-        let socket = Arc::new(FakeSocket::default());
         let clock = Arc::new(FakeClock::default());
         let spawner = Arc::new(FakeSpawner::default());
         let app = App::new(
             Deps {
                 http: http.clone(),
-                socket: socket.clone(),
                 storage: Arc::new(store.clone()),
                 keychain: Arc::new(keychain.clone()),
                 clock: clock.clone(),
@@ -1020,7 +1026,6 @@ impl Harness {
         let mut harness = Self {
             app,
             http,
-            socket,
             clock,
             store,
             keychain,
@@ -1060,39 +1065,127 @@ impl Harness {
         self.app.view()
     }
 
-    /// Takes the oldest unclaimed connection.
-    pub fn accept(&mut self) -> ServerEnd {
-        let mut connections = self.socket.connections.lock().unwrap();
-        assert!(!connections.is_empty(), "the client has not connected");
-        connections.remove(0)
+    /// How many times the client has asked the server about its session.
+    pub fn session_checks(&self) -> usize {
+        self.http
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.url.contains("/api/session"))
+            .count()
     }
 
-    pub fn connection_count(&self) -> usize {
-        self.socket.connections.lock().unwrap().len()
+    /// The messages the client has sent, with the nonce of each attempt.
+    pub fn sent(&self) -> Vec<(String, Uuid)> {
+        self.http
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.method == Method::Post && request.url.ends_with("/messages"))
+            .map(|request| {
+                let SendRequest { text, nonce } =
+                    serde_json::from_str(request.json_body.as_deref().unwrap()).unwrap();
+                (text, nonce)
+            })
+            .collect()
     }
 
-    pub fn server_send(&mut self, server: &ServerEnd, msg: ServerMsg) {
-        server.send(msg);
+    /// Answers the session checks held back, and stops holding them.
+    pub fn release_session(&mut self) {
+        *self.http.hold_session.lock().unwrap() = false;
+        let held: Vec<_> = self.http.held.lock().unwrap().drain(..).collect();
+        for (sender, request) in held {
+            // Answered as the server stands now.
+            let _ = sender.send(self.http.reply(&request));
+        }
         self.settle();
     }
 
-    /// Signs in and completes a fresh handshake at sequence number `seq`.
-    pub fn online(&mut self, seq: u64) -> ServerEnd {
+    /// The server can no longer be reached.
+    pub fn server_down(&mut self) {
+        *self.http.unreachable.lock().unwrap() = true;
+    }
+
+    pub fn server_up(&mut self) {
+        *self.http.unreachable.lock().unwrap() = false;
+    }
+
+    /// Another device changed a task; the client finds it at its next tick.
+    pub fn server_has_task(&mut self, mut task: Task) {
+        {
+            let mut tasks = self.http.tasks.lock().unwrap();
+            tasks.head += 1;
+            task.version = tasks.head;
+            tasks.list.retain(|t| t.id != task.id);
+            tasks.list.push(task);
+        }
+        self.tick();
+    }
+
+    pub fn server_has_contact(&mut self, mut contact: Contact) {
+        {
+            let mut contacts = self.http.contacts.lock().unwrap();
+            contacts.head += 1;
+            contact.version = contacts.head;
+            contacts.list.retain(|c| c.id != contact.id);
+            contacts.list.push(contact);
+        }
+        self.tick();
+    }
+
+    pub fn server_has_note(&mut self, mut note: Note) {
+        {
+            let mut notes = self.http.notes.lock().unwrap();
+            notes.head += 1;
+            note.version = notes.head;
+            notes.list.retain(|n| n.id != note.id);
+            notes.list.push(note);
+        }
+        self.tick();
+    }
+
+    pub fn server_has_entry(&mut self, mut entry: CalendarEntry) {
+        {
+            let mut calendar = self.http.calendar.lock().unwrap();
+            calendar.head += 1;
+            entry.version = calendar.head;
+            calendar.list.retain(|e| e.id != entry.id);
+            calendar.list.push(entry);
+        }
+        self.tick();
+    }
+
+    /// Lets one polling interval pass.
+    pub fn tick(&mut self) {
+        let interval = config().poll_interval;
+        self.advance(interval);
+    }
+
+    /// Someone else sent a message, which the client finds at its next tick.
+    pub fn message_arrives(&mut self, seq: u64, channel: ChannelId, text: &str) {
+        self.http.history.lock().unwrap().push(Sequenced {
+            seq,
+            msg: message(
+                seq,
+                channel,
+                User {
+                    id: UserId(2),
+                    name: "bob".into(),
+                },
+                text,
+                Uuid::from_u128(seq.into()),
+            ),
+        });
+        self.tick();
+    }
+
+    /// Signs in and completes the session check.
+    pub fn online(&mut self) {
         self.dispatch(Event::Login {
             email: "ada@example.org".into(),
             password: "correct horse".into(),
         });
-        let mut server = self.accept();
-        server.received();
-        self.server_send(
-            &server,
-            ServerMsg::Ready {
-                user: me(),
-                seq,
-                resumed: false,
-                is_admin: true,
-            },
-        );
-        server
     }
 }

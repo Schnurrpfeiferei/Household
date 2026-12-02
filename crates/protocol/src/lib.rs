@@ -4,8 +4,8 @@
 //! compile on both sides. The crate depends only on `serde` and `uuid` and
 //! compiles to every target, including wasm.
 
-pub mod contact;
 pub mod calendar;
+pub mod contact;
 pub mod error;
 pub mod household;
 pub mod note;
@@ -13,14 +13,12 @@ pub mod profile;
 pub mod rest;
 pub mod task;
 pub mod types;
-pub mod ws;
 
 pub use error::{ApiError, ErrorCode};
 pub use types::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId};
 pub use uuid::Uuid;
-pub use ws::{ClientMsg, ServerMsg};
 
-/// Version of the wire protocol, sent in the WebSocket handshake.
+/// Version of the wire protocol, sent when a client checks its session.
 ///
 /// Bump it on any change an older peer cannot understand.
 pub const PROTOCOL_VERSION: u32 = 2;
@@ -37,8 +35,10 @@ pub const MAX_EMAIL_CHARS: usize = 254;
 /// Fewest characters in a password.
 pub const MIN_PASSWORD_CHARS: usize = 8;
 
-/// Most characters in a password, so hashing cannot be used to burn CPU.
-pub const MAX_PASSWORD_CHARS: usize = 256;
+/// Most characters in a password. Bcrypt reads 72 bytes at most, so the server
+/// refuses a longer password, which with characters of several bytes may have
+/// fewer characters than this.
+pub const MAX_PASSWORD_CHARS: usize = 72;
 
 /// Default size of a history page.
 pub const DEFAULT_PAGE_SIZE: u32 = 50;

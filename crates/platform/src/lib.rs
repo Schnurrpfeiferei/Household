@@ -64,27 +64,6 @@ pub trait Http: MaybeSend + MaybeSync {
     fn send(&self, request: HttpRequest) -> BoxFuture<'static, Result<HttpResponse>>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SocketEvent {
-    Text(String),
-    /// The connection is gone. Nothing follows.
-    Closed(Option<String>),
-}
-
-/// An open WebSocket, expressed as a pair of channels.
-///
-/// The implementation owns the actual socket. Dropping `outgoing` closes it.
-/// The implementation closing `incoming` is equivalent to
-/// [`SocketEvent::Closed`].
-pub struct SocketConnection {
-    pub outgoing: UnboundedSender<String>,
-    pub incoming: UnboundedReceiver<SocketEvent>,
-}
-
-pub trait Socket: MaybeSend + MaybeSync {
-    fn connect(&self, url: String) -> BoxFuture<'static, Result<SocketConnection>>;
-}
-
 /// Small non-secret settings.
 pub trait Storage: MaybeSend + MaybeSync {
     fn get(&self, key: &str) -> BoxFuture<'static, Result<Option<String>>>;

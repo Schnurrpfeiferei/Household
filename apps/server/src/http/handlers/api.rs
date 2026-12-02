@@ -1,0 +1,529 @@
+//! The REST handlers. Each is a thin wrapper over a [`HouseholdService`] method.
+
+use laravel::axum::Json;
+use laravel::axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use laravel::axum::extract::{Path, Query};
+use laravel::container::Inject;
+use laravel::http::{IntoResponse, Response, StatusCode};
+use protocol::calendar::{
+    CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
+};
+use protocol::contact::{Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact};
+use protocol::household::{
+    CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
+    HouseholdsResponse, InvitePreview,
+};
+use protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
+use protocol::profile::{Picture, Profile, ProfileUpdate};
+use protocol::rest::{
+    ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
+    CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
+    RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
+};
+use protocol::task::{
+    CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
+};
+use protocol::{ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId};
+
+use crate::http::error::{ApiFailure, error_response};
+use crate::http::extract::{Bearer, Maybe};
+use crate::services::{HouseholdService, ServiceError};
+
+/// Why a sign-in or registration failed.
+pub enum SignInFailure {
+    /// Clients before protocol version 2 sign in with a user name only. Their
+    /// request does not parse; tell them to update instead of failing silently.
+    Outdated,
+    Service(ServiceError),
+}
+
+impl From<ServiceError> for SignInFailure {
+    fn from(error: ServiceError) -> Self {
+        Self::Service(error)
+    }
+}
+
+impl From<JsonRejection> for SignInFailure {
+    fn from(rejection: JsonRejection) -> Self {
+        tracing::debug!(%rejection, "unreadable sign-in request");
+        Self::Outdated
+    }
+}
+
+impl IntoResponse for SignInFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Outdated => error_response(
+                StatusCode::UPGRADE_REQUIRED,
+                ErrorCode::VersionMismatch,
+                "this app is too old for this server, please update it".to_owned(),
+            ),
+            Self::Service(error) => ApiFailure(error).into_response(),
+        }
+    }
+}
+
+pub async fn login(
+    chat: Inject<HouseholdService>,
+    request: Result<Json<LoginRequest>, JsonRejection>,
+) -> Result<Json<LoginResponse>, SignInFailure> {
+    let Json(request) = request?;
+    Ok(Json(chat.login(&request.email, &request.password).await?))
+}
+
+pub async fn register(
+    chat: Inject<HouseholdService>,
+    request: Result<Json<RegisterRequest>, JsonRejection>,
+) -> Result<Json<LoginResponse>, SignInFailure> {
+    let Json(request) = request?;
+    Ok(Json(
+        chat.register(&request.email, &request.password, request.invite.as_deref())
+            .await?,
+    ))
+}
+
+pub async fn logout(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<StatusCode, ApiFailure> {
+    chat.logout(&token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn change_password(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    Json(request): Json<ChangePasswordRequest>,
+) -> Result<StatusCode, ApiFailure> {
+    chat.change_password(&token, &request.current_password, &request.new_password)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn settings(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<ServerSettings>, ApiFailure> {
+    Ok(Json(chat.settings(&token).await?))
+}
+
+pub async fn update_settings(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    body: Result<Json<ServerSettings>, JsonRejection>,
+) -> Result<Json<ServerSettings>, ApiFailure> {
+    // Who is asking comes first: only the admin learns that a body is wrong.
+    chat.require_admin(&token).await?;
+    let Json(settings) = body.map_err(|rejection| {
+        tracing::debug!(%rejection, "unreadable settings");
+        ServiceError::BadRequest
+    })?;
+    Ok(Json(chat.update_settings(&token, settings).await?))
+}
+
+pub async fn check_invite(
+    chat: Inject<HouseholdService>,
+    body: Result<Json<CheckInviteRequest>, JsonRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    chat.check_invite(&request.token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn invites(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<InvitesResponse>, ApiFailure> {
+    Ok(Json(chat.invites(&token).await?))
+}
+
+pub async fn create_invite(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    body: Result<Json<CreateInviteRequest>, JsonRejection>,
+) -> Result<Json<CreatedInvite>, ApiFailure> {
+    chat.require_admin(&token).await?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_invite(&token, request.valid_days).await?))
+}
+
+pub async fn cancel_invite(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    id: Result<Path<u64>, PathRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    // Also for an id that is not a number, so that others learn nothing.
+    chat.require_admin(&token).await?;
+    let Path(id) = id.map_err(|_| ServiceError::NotFound)?;
+    chat.cancel_invite(&token, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn households(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<HouseholdsResponse>, ApiFailure> {
+    Ok(Json(chat.households(&token).await?))
+}
+
+pub async fn create_household(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateHouseholdRequest>, JsonRejection>,
+) -> Result<Json<Household>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_household(&token, &request.name).await?))
+}
+
+/// The ids of a path. Anything that is not a number names nothing.
+fn ids<T>(path: Result<Path<T>, PathRejection>) -> Result<T, ServiceError> {
+    path.map(|Path(ids)| ids)
+        .map_err(|_| ServiceError::NotFound)
+}
+
+pub async fn read_household(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<HouseholdDetails>, ApiFailure> {
+    Ok(Json(chat.household(&token, ids(path)?).await?))
+}
+
+pub async fn remove_member(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<(u64, u64)>, PathRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    let (id, user) = ids(path)?;
+    chat.remove_member(&token, id, UserId(user)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn create_household_invite(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<CreateInviteRequest>, JsonRejection>,
+) -> Result<Json<CreatedInvite>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.create_household_invite(&token, id, request.valid_days)
+            .await?,
+    ))
+}
+
+pub async fn cancel_household_invite(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<(u64, u64)>, PathRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    let (id, invite) = ids(path)?;
+    chat.cancel_household_invite(&token, id, invite).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn preview_household_invite(
+    chat: Inject<HouseholdService>,
+    body: Result<Json<HouseholdInviteRequest>, JsonRejection>,
+) -> Result<Json<InvitePreview>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.preview_household_invite(&request.token).await?))
+}
+
+pub async fn accept_household_invite(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<HouseholdInviteRequest>, JsonRejection>,
+) -> Result<Json<Household>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.accept_household_invite(&token, &request.token).await?,
+    ))
+}
+
+pub async fn not_found() -> ApiFailure {
+    ApiFailure(ServiceError::NotFound)
+}
+
+pub async fn read_profile(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Profile>, ApiFailure> {
+    Ok(Json(chat.profile(&token).await?))
+}
+
+/// A body that cannot be read is a bad request, not an outdated client.
+fn unreadable(rejection: &JsonRejection) -> ServiceError {
+    tracing::debug!(status = %rejection.status(), "unreadable request");
+    ServiceError::BadRequest
+}
+
+pub async fn update_profile(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<ProfileUpdate>, JsonRejection>,
+) -> Result<Json<Profile>, ApiFailure> {
+    let Json(change) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_profile(&token, change).await?))
+}
+
+pub async fn picture(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Picture>, ApiFailure> {
+    Ok(Json(chat.picture(&token).await?))
+}
+
+pub async fn set_picture(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<Picture>, JsonRejection>,
+) -> Result<Json<Profile>, ApiFailure> {
+    let Json(picture) = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ServiceError::PictureTooLarge
+        } else {
+            unreadable(&rejection)
+        }
+    })?;
+    Ok(Json(chat.set_picture(&token, picture).await?))
+}
+
+pub async fn remove_picture(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Profile>, ApiFailure> {
+    Ok(Json(chat.remove_picture(&token).await?))
+}
+
+pub async fn channels(
+    chat: Inject<HouseholdService>,
+) -> Result<Json<ChannelsResponse>, ApiFailure> {
+    let channels = chat.channels().await?;
+    Ok(Json(ChannelsResponse { channels }))
+}
+
+pub async fn history(
+    chat: Inject<HouseholdService>,
+    Path(channel): Path<u64>,
+    Query(query): Query<HistoryQuery>,
+) -> Result<Json<HistoryResponse>, ApiFailure> {
+    Ok(Json(chat.history(ChannelId(channel), query).await?))
+}
+
+pub async fn tasks(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<TasksQuery>, QueryRejection>,
+) -> Result<Json<TasksResponse>, ApiFailure> {
+    let Query(TasksQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.tasks(&token, since).await?))
+}
+
+pub async fn create_task(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateTask>, JsonRejection>,
+) -> Result<Json<Task>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_task(&token, request).await?))
+}
+
+pub async fn set_task_done(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<SetTaskDone>, JsonRejection>,
+) -> Result<Json<Task>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_task_done(&token, id, request.done).await?))
+}
+
+pub async fn contacts(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<ContactsQuery>, QueryRejection>,
+) -> Result<Json<ContactsResponse>, ApiFailure> {
+    let Query(ContactsQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.contacts(&token, since).await?))
+}
+
+pub async fn create_contact(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateContact>, JsonRejection>,
+) -> Result<Json<Contact>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_contact(&token, request).await?))
+}
+
+pub async fn update_contact(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateContact>, JsonRejection>,
+) -> Result<Json<Contact>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_contact(&token, id, request.fields).await?))
+}
+
+pub async fn delete_contact(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Contact>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_contact(&token, id).await?))
+}
+
+pub async fn notes(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<NotesQuery>, QueryRejection>,
+) -> Result<Json<NotesResponse>, ApiFailure> {
+    let Query(NotesQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.notes(&token, since).await?))
+}
+
+pub async fn create_note(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateNote>, JsonRejection>,
+) -> Result<Json<Note>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_note(&token, request).await?))
+}
+
+pub async fn update_note(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateNote>, JsonRejection>,
+) -> Result<Json<Note>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_note(&token, id, request).await?))
+}
+
+pub async fn delete_note(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Note>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_note(&token, id).await?))
+}
+
+pub async fn update_task(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateTask>, JsonRejection>,
+) -> Result<Json<Task>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_task(&token, id, request).await?))
+}
+
+pub async fn check_task(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<CheckTask>, JsonRejection>,
+) -> Result<Json<Task>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.check_task(&token, id, request.day).await?))
+}
+
+pub async fn delete_task(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Task>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_task(&token, id).await?))
+}
+
+pub async fn calendar_entries(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<CalendarQuery>, QueryRejection>,
+) -> Result<Json<CalendarResponse>, ApiFailure> {
+    let Query(CalendarQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.calendar(&token, since).await?))
+}
+
+pub async fn create_entry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateEntry>, JsonRejection>,
+) -> Result<Json<CalendarEntry>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_entry(&token, request).await?))
+}
+
+pub async fn update_entry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateEntry>, JsonRejection>,
+) -> Result<Json<CalendarEntry>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_entry(&token, id, request).await?))
+}
+
+pub async fn delete_entry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<CalendarEntry>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_entry(&token, id).await?))
+}
+
+/// The account behind the request's token, once the client's protocol version
+/// is known to be supported.
+pub async fn session(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SessionQuery>, QueryRejection>,
+) -> Result<Json<SessionResponse>, SignInFailure> {
+    let Query(SessionQuery { version }) = query.map_err(|_| ServiceError::BadRequest)?;
+    let supported = MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION;
+    if version.is_some_and(|version| !supported.contains(&version)) {
+        return Err(SignInFailure::Outdated);
+    }
+    let account = chat.authenticate_account(&token).await?;
+    Ok(Json(SessionResponse {
+        user: account.user,
+        is_admin: account.is_admin,
+    }))
+}
+
+/// Whether the database answers.
+pub async fn health(chat: Inject<HouseholdService>) -> StatusCode {
+    if chat.healthy().await {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
+}
+
+pub async fn send_message(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<SendRequest>, JsonRejection>,
+) -> Result<Json<Sequenced>, ApiFailure> {
+    let channel = ChannelId(ids(path)?);
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.send(&token, channel, request.text, request.nonce)
+            .await?,
+    ))
+}

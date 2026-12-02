@@ -57,8 +57,6 @@ pub(crate) struct Chat {
     pub selected: Option<ChannelId>,
     /// Messages written here that the server has not echoed back, oldest first.
     pub outbox: Vec<Pending>,
-    /// Highest event sequence number applied. Sent as `resume_from`.
-    pub last_seq: Option<u64>,
     /// Counts full resyncs, so that older history responses are ignored.
     pub epoch: u64,
 }
@@ -68,15 +66,10 @@ impl Chat {
         self.logs.entry(channel).or_default()
     }
 
-    /// Applies the sequence information of a `Ready` frame.
-    pub fn ready(&mut self, user: User, seq: u64, resumed: bool) {
+    /// The connection to the server was made, or made again. What was cached
+    /// may be stale, so it is dropped and fetched again.
+    pub fn ready(&mut self, user: User) {
         self.me = Some(user);
-        if resumed {
-            // `last_seq` advances only as the replayed events arrive, so a
-            // second disconnect during replay loses nothing.
-            return;
-        }
-        self.last_seq = Some(seq);
         self.epoch += 1;
         for log in self.logs.values_mut() {
             log.messages.clear();
@@ -87,12 +80,9 @@ impl Chat {
         }
     }
 
-    /// Applies a realtime message event. Replays and duplicates are ignored.
+    /// Stores a message that arrived, from a history page or as the reply to a
+    /// send. A message already cached is ignored.
     pub fn message_created(&mut self, seq: u64, msg: Message) {
-        if self.last_seq.is_some_and(|last| seq <= last) {
-            return;
-        }
-        self.last_seq = Some(seq);
         let channel = msg.channel;
         let mine = self.is_mine(&msg);
         let selected = self.selected == Some(channel);
@@ -266,7 +256,7 @@ mod tests {
 
     fn chat() -> Chat {
         let mut chat = Chat::default();
-        chat.ready(user(1), 0, false);
+        chat.ready(user(1));
         chat.selected = Some(GENERAL);
         chat
     }
@@ -288,12 +278,11 @@ mod tests {
     }
 
     #[test]
-    fn ignores_replayed_events() {
+    fn ignores_a_message_seen_before() {
         let mut chat = chat();
         chat.message_created(1, message(1, RANDOM, 2));
         chat.message_created(1, message(1, RANDOM, 2));
         assert_eq!(chat.logs[&RANDOM].unread, 1);
-        assert_eq!(chat.last_seq, Some(1));
     }
 
     #[test]
@@ -337,20 +326,10 @@ mod tests {
         chat.message_created(1, message(1, GENERAL, 2));
         chat.log(GENERAL).draft = "half typed".into();
         chat.outbox.push(pending(9));
-        chat.ready(user(1), 40, false);
+        chat.ready(user(1));
         assert!(chat.logs[&GENERAL].messages.is_empty());
         assert_eq!(chat.logs[&GENERAL].draft, "half typed");
         assert_eq!(chat.outbox.len(), 1);
-        assert_eq!(chat.last_seq, Some(40));
-    }
-
-    #[test]
-    fn resume_keeps_cache_and_position() {
-        let mut chat = chat();
-        chat.message_created(1, message(1, GENERAL, 2));
-        chat.ready(user(1), 5, true);
-        assert_eq!(chat.last_seq, Some(1));
-        assert_eq!(chat.logs[&GENERAL].messages.len(), 1);
     }
 
     #[test]

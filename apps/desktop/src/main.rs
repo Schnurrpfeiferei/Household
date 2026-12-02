@@ -9,8 +9,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod contacts;
 mod calendar;
+mod contacts;
 mod gallery;
 mod households;
 mod keychain;
@@ -33,7 +33,7 @@ use app_core::{App as Core, Config, Deps, Event};
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 use platform::memory::MemoryStore;
 use platform::{Keychain, Storage};
-use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime, NativeSocket};
+use platform_native::{FileStore, NativeClock, NativeHttp, NativeRuntime};
 use tracing_subscriber::EnvFilter;
 
 use crate::options::Options;
@@ -102,7 +102,6 @@ fn start_core(options: &Options, runtime: &NativeRuntime) -> anyhow::Result<Core
     let core = Core::new(
         Deps {
             http: Arc::new(NativeHttp::new()?),
-            socket: Arc::new(NativeSocket),
             storage,
             keychain,
             clock: Arc::new(NativeClock),

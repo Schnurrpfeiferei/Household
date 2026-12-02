@@ -27,7 +27,7 @@ server {
     listen 80;
     root /usr/share/nginx/html;
 
-    # The server counts one proxy hop (PROXY_HOPS in compose.yaml) and reads
+    # The server trusts this proxy (TRUSTED_PROXIES in compose.yaml) and reads
     # the client address nginx appends here.
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
@@ -38,14 +38,6 @@ server {
     }
     location = /health {
         proxy_pass http://server:8080;
-    }
-    location = /ws {
-        proxy_pass http://server:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        # Longer than the server's own 90 s idle timeout.
-        proxy_read_timeout 120s;
     }
     location / {
         try_files $uri /index.html;

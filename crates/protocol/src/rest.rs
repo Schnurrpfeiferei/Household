@@ -9,6 +9,10 @@ pub const LOGIN_PATH: &str = "/api/login";
 pub const REGISTER_PATH: &str = "/api/register";
 pub const LOGOUT_PATH: &str = "/api/logout";
 pub const PASSWORD_PATH: &str = "/api/password";
+/// Who the token in the request belongs to. Lets a client that saved its token
+/// learn its account and whether it is the admin, and also tells it whether
+/// the server speaks its protocol version.
+pub const SESSION_PATH: &str = "/api/session";
 /// Admin only. Everyone else gets the answer for a path that does not exist.
 pub const SETTINGS_PATH: &str = "/api/admin/settings";
 /// Admin only, like [`SETTINGS_PATH`]: lists and creates server invites.
@@ -74,6 +78,24 @@ pub struct LoginResponse {
     pub is_admin: bool,
 }
 
+/// Query parameters of a session request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionQuery {
+    /// The protocol version the client speaks. A server that does not support
+    /// it answers `426` with [`crate::ErrorCode::VersionMismatch`].
+    pub version: Option<u32>,
+}
+
+/// The account behind a session token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionResponse {
+    pub user: User,
+    /// Decided by the server, like [`LoginResponse::is_admin`]. A server that
+    /// does not say grants nothing.
+    #[serde(default)]
+    pub is_admin: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChangePasswordRequest {
     pub current_password: String,
@@ -122,6 +144,15 @@ pub struct CheckInviteRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChannelsResponse {
     pub channels: Vec<Channel>,
+}
+
+/// Body of a request to send a message to a channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendRequest {
+    pub text: String,
+    /// Idempotency key: sending the same nonce again never creates a second
+    /// message, and returns the first.
+    pub nonce: crate::Uuid,
 }
 
 /// Query parameters of a history request.
