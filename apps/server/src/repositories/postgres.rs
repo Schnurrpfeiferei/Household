@@ -1,8 +1,8 @@
 use laravel::db::sqlx::postgres::{PgQueryResult, PgRow};
 use laravel::db::sqlx::{AssertSqlSafe, Postgres, Row};
 use laravel::db::{self, Connection, Query, Transaction};
-use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
 use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
@@ -159,14 +159,15 @@ fn household(row: &PgRow) -> core::result::Result<Household, laravel::db::sqlx::
 /// Fills in the members of households read without them.
 async fn load_members(connection: &mut Tx<'_>, households: &mut [Household]) -> Result<()> {
     let ids: Vec<i64> = households.iter().map(|h| to_db(h.id)).collect();
-    let rows = connection.query(
-        "SELECT m.household_id, u.id, u.public_name AS name, m.is_owner
+    let rows = connection
+        .query(
+            "SELECT m.household_id, u.id, u.public_name AS name, m.is_owner
          FROM household_members m JOIN users u ON u.id = m.user_id
          WHERE m.household_id = ANY($1) ORDER BY m.joined",
-    )
-    .bind(ids)
-    .fetch_all()
-    .await?;
+        )
+        .bind(ids)
+        .fetch_all()
+        .await?;
     for row in &rows {
         let id = from_db(row.try_get("household_id")?);
         if let Some(found) = households.iter_mut().find(|h| h.id == id) {
@@ -183,7 +184,8 @@ async fn load_members(connection: &mut Tx<'_>, households: &mut [Household]) -> 
 /// A household as `user` sees it, if they are a member of it.
 async fn membership(connection: &mut Tx<'_>, user: UserId, id: i64) -> Result<Household> {
     let query = format!("{MEMBERSHIPS} AND h.id = $2");
-    let row = connection.query(AssertSqlSafe(query))
+    let row = connection
+        .query(AssertSqlSafe(query))
         .bind(to_db(user.0))
         .bind(id)
         .fetch_optional()
@@ -245,7 +247,8 @@ fn repeat(row: &PgRow) -> core::result::Result<Option<Repeat>, laravel::db::sqlx
     };
     Ok(Some(Repeat {
         kind,
-        every_days: u16::try_from(every).map_err(|e| laravel::db::sqlx::Error::Decode(Box::new(e)))?,
+        every_days: u16::try_from(every)
+            .map_err(|e| laravel::db::sqlx::Error::Decode(Box::new(e)))?,
         checked: row.try_get("repeat_checked")?,
         previous: row.try_get("repeat_previous")?,
     }))
@@ -253,11 +256,7 @@ fn repeat(row: &PgRow) -> core::result::Result<Option<Repeat>, laravel::db::sqlx
 
 /// Locks and reads a task `user` can see, with the version to give it if it
 /// changes. A deleted one is returned too; callers decide.
-async fn visible_task(
-    connection: &mut Tx<'_>,
-    user: UserId,
-    task_id: u64,
-) -> Result<(Task, i64)> {
+async fn visible_task(connection: &mut Tx<'_>, user: UserId, task_id: u64) -> Result<(Task, i64)> {
     let row = connection.query(AssertSqlSafe(format!(
         "SELECT {TASK_COLUMNS}, t.owner_id FROM tasks t WHERE t.id = $2 AND {VISIBLE_TO} FOR UPDATE OF t"
     )))
@@ -270,22 +269,17 @@ async fn visible_task(
 }
 
 /// Everyone who can see something of `owner` in `space`.
-async fn audience(
-    connection: &mut Tx<'_>,
-    space: TaskSpace,
-    owner: i64,
-) -> Result<Vec<UserId>> {
+async fn audience(connection: &mut Tx<'_>, space: TaskSpace, owner: i64) -> Result<Vec<UserId>> {
     let ids: Vec<i64> = match space {
         TaskSpace::Personal => vec![owner],
-        TaskSpace::Household(id) => connection.query(
-            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
-        )
-        .bind(to_db(id))
-        .fetch_all()
-        .await?
-        .iter()
-        .map(|row| row.try_get("user_id"))
-        .collect::<core::result::Result<_, _>>()?,
+        TaskSpace::Household(id) => connection
+            .query("SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined")
+            .bind(to_db(id))
+            .fetch_all()
+            .await?
+            .iter()
+            .map(|row| row.try_get("user_id"))
+            .collect::<core::result::Result<_, _>>()?,
     };
     Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
 }
@@ -293,7 +287,8 @@ async fn audience(
 /// Takes the next task version. Holds the head row until the transaction
 /// ends, which orders task changes by commit.
 async fn next_task_version(connection: &mut Tx<'_>) -> Result<i64> {
-    let head: i64 = connection.query("UPDATE task_head SET head = head + 1 WHERE id = 1 RETURNING head")
+    let head: i64 = connection
+        .query("UPDATE task_head SET head = head + 1 WHERE id = 1 RETURNING head")
         .fetch_one()
         .await?
         .try_get("head")?;
@@ -329,15 +324,14 @@ async fn contact_audience(
 ) -> Result<Vec<UserId>> {
     let ids: Vec<i64> = match contact.space {
         TaskSpace::Personal => vec![owner],
-        TaskSpace::Household(id) => connection.query(
-            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
-        )
-        .bind(to_db(id))
-        .fetch_all()
-        .await?
-        .iter()
-        .map(|row| row.try_get("user_id"))
-        .collect::<core::result::Result<_, _>>()?,
+        TaskSpace::Household(id) => connection
+            .query("SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined")
+            .bind(to_db(id))
+            .fetch_all()
+            .await?
+            .iter()
+            .map(|row| row.try_get("user_id"))
+            .collect::<core::result::Result<_, _>>()?,
     };
     Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
 }
@@ -345,28 +339,25 @@ async fn contact_audience(
 /// Takes the next contact version, holding the head row until the transaction
 /// ends; see [`next_task_version`].
 async fn next_contact_version(connection: &mut Tx<'_>) -> Result<i64> {
-    let head: i64 =
-        connection.query("UPDATE contact_head SET head = head + 1 WHERE id = 1 RETURNING head")
-            .fetch_one()
-            .await?
-            .try_get("head")?;
+    let head: i64 = connection
+        .query("UPDATE contact_head SET head = head + 1 WHERE id = 1 RETURNING head")
+        .fetch_one()
+        .await?
+        .try_get("head")?;
     Ok(head)
 }
 
 /// A contact `user` can see, with its owner.
-async fn visible_contact(
-    connection: &mut Tx<'_>,
-    user: UserId,
-    id: u64,
-) -> Result<(Contact, i64)> {
-    let row = connection.query(AssertSqlSafe(format!(
-        "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contacts t WHERE t.id = $2 AND {VISIBLE_TO}"
-    )))
-    .bind(to_db(user.0))
-    .bind(to_db(id))
-    .fetch_optional()
-    .await?
-    .ok_or(StoreError::NoSuchContact)?;
+async fn visible_contact(connection: &mut Tx<'_>, user: UserId, id: u64) -> Result<(Contact, i64)> {
+    let row = connection
+        .query(AssertSqlSafe(format!(
+            "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contacts t WHERE t.id = $2 AND {VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional()
+        .await?
+        .ok_or(StoreError::NoSuchContact)?;
     Ok((contact(&row)?, row.try_get("owner_id")?))
 }
 
@@ -393,7 +384,8 @@ fn note(row: &PgRow) -> core::result::Result<Note, laravel::db::sqlx::Error> {
 /// Takes the next note version. Holds the head row until the transaction
 /// ends, which orders note changes by commit.
 async fn next_note_version(connection: &mut Tx<'_>) -> Result<i64> {
-    let head: i64 = connection.query("UPDATE note_head SET head = head + 1 WHERE id = 1 RETURNING head")
+    let head: i64 = connection
+        .query("UPDATE note_head SET head = head + 1 WHERE id = 1 RETURNING head")
         .fetch_one()
         .await?
         .try_get("head")?;
@@ -422,21 +414,17 @@ fn entry(row: &PgRow) -> core::result::Result<CalendarEntry, laravel::db::sqlx::
     })
 }
 
-async fn entry_audience(
-    connection: &mut Tx<'_>,
-    entry: &CalendarEntry,
-) -> Result<Vec<UserId>> {
+async fn entry_audience(connection: &mut Tx<'_>, entry: &CalendarEntry) -> Result<Vec<UserId>> {
     let ids: Vec<i64> = match entry.space {
         TaskSpace::Personal => vec![to_db(entry.owner.0)],
-        TaskSpace::Household(id) => connection.query(
-            "SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined",
-        )
-        .bind(to_db(id))
-        .fetch_all()
-        .await?
-        .iter()
-        .map(|row| row.try_get("user_id"))
-        .collect::<core::result::Result<_, _>>()?,
+        TaskSpace::Household(id) => connection
+            .query("SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined")
+            .bind(to_db(id))
+            .fetch_all()
+            .await?
+            .iter()
+            .map(|row| row.try_get("user_id"))
+            .collect::<core::result::Result<_, _>>()?,
     };
     Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
 }
@@ -444,11 +432,11 @@ async fn entry_audience(
 /// Takes the next calendar version, holding the head row until the
 /// transaction ends, as for tasks.
 async fn next_entry_version(connection: &mut Tx<'_>) -> Result<i64> {
-    let head: i64 =
-        connection.query("UPDATE calendar_head SET head = head + 1 WHERE id = 1 RETURNING head")
-            .fetch_one()
-            .await?
-            .try_get("head")?;
+    let head: i64 = connection
+        .query("UPDATE calendar_head SET head = head + 1 WHERE id = 1 RETURNING head")
+        .fetch_one()
+        .await?
+        .try_get("head")?;
     Ok(head)
 }
 
@@ -463,7 +451,8 @@ async fn complete(connection: &mut Tx<'_>, household: Household) -> Result<House
 /// Holds a household's row until the transaction ends. Every change to its
 /// members or invites starts with this, so that they happen one at a time.
 async fn lock_household(connection: &mut Tx<'_>, id: i64) -> Result<()> {
-    connection.query("SELECT id FROM households WHERE id = $1 FOR UPDATE")
+    connection
+        .query("SELECT id FROM households WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional()
         .await?
@@ -491,7 +480,9 @@ const HOUSEHOLD_INVITE_STATE: &str = "SELECT i.id, i.used_by,
  JOIN users u ON u.id = i.created_by
  WHERE i.token_hash = $1";
 
-fn invite_problem(row: &PgRow) -> core::result::Result<Option<InviteProblem>, laravel::db::sqlx::Error> {
+fn invite_problem(
+    row: &PgRow,
+) -> core::result::Result<Option<InviteProblem>, laravel::db::sqlx::Error> {
     Ok(InviteProblem::of(
         row.try_get("used")?,
         row.try_get("cancelled")?,
@@ -576,7 +567,8 @@ impl Repository {
     }
 
     async fn channel_exists(&self, channel: ChannelId) -> Result<bool> {
-        Ok(conn()?.query("SELECT 1 FROM channels WHERE id = $1")
+        Ok(conn()?
+            .query("SELECT 1 FROM channels WHERE id = $1")
             .bind(to_db(channel.0))
             .fetch_optional()
             .await?
@@ -598,17 +590,18 @@ impl Repository {
         tx.query("SELECT pg_advisory_xact_lock(7001)")
             .execute()
             .await?;
-        let first =
-            tx.query("SELECT NOT EXISTS (SELECT 1 FROM users WHERE email IS NOT NULL) AS first")
-                .fetch_one()
-                .await?
-                .try_get::<bool, _>("first")?;
+        let first = tx
+            .query("SELECT NOT EXISTS (SELECT 1 FROM users WHERE email IS NOT NULL) AS first")
+            .fetch_one()
+            .await?
+            .try_get::<bool, _>("first")?;
         // The row lock holds off a cancellation until the account is stored.
         let invite = match invite_hash {
             Some(hash) => {
                 // The statement is made of constants only.
                 let query = format!("{INVITE_STATE} FOR UPDATE");
-                let row = tx.query(AssertSqlSafe(query))
+                let row = tx
+                    .query(AssertSqlSafe(query))
                     .bind(hash)
                     .bind(now_ms as f64)
                     .fetch_optional()
@@ -618,7 +611,8 @@ impl Repository {
             None => None,
         };
         if invite.is_none() && !first {
-            let mode = tx.query("SELECT value FROM server_settings WHERE key = 'registration'")
+            let mode = tx
+                .query("SELECT value FROM server_settings WHERE key = 'registration'")
                 .fetch_optional()
                 .await?;
             let open = match mode {
@@ -629,15 +623,16 @@ impl Repository {
                 return Err(StoreError::RegistrationClosed);
             }
         }
-        let inserted = tx.query(
-            "INSERT INTO users (name, email, password_hash, is_admin)
+        let inserted = tx
+            .query(
+                "INSERT INTO users (name, email, password_hash, is_admin)
              VALUES ('', $1, $2, $3) RETURNING id",
-        )
-        .bind(email)
-        .bind(password_hash)
-        .bind(first)
-        .fetch_one()
-        .await;
+            )
+            .bind(email)
+            .bind(password_hash)
+            .bind(first)
+            .fetch_one()
+            .await;
         let row = match inserted {
             Ok(row) => row,
             Err(e) if db::is_unique_violation(&e) => {
@@ -679,7 +674,8 @@ impl Repository {
                      to_timestamp($3::double precision / 1000))
              RETURNING {INVITE}"
         );
-        let row = conn()?.query(AssertSqlSafe(query))
+        let row = conn()?
+            .query(AssertSqlSafe(query))
             .bind(token_hash)
             .bind(created_at_ms as f64)
             .bind(expires_at_ms as f64)
@@ -697,7 +693,8 @@ impl Repository {
                AND expires_at > to_timestamp($1::double precision / 1000)
              ORDER BY id DESC"
         );
-        let rows = conn()?.query(AssertSqlSafe(query))
+        let rows = conn()?
+            .query(AssertSqlSafe(query))
             .bind(now_ms as f64)
             .fetch_all()
             .await?;
@@ -709,7 +706,8 @@ impl Repository {
 
     /// Fails with [`StoreError::Invite`] if the invite does not work.
     pub async fn check_invite(&self, token_hash: &str, now_ms: u64) -> Result<()> {
-        let row = conn()?.query(INVITE_STATE)
+        let row = conn()?
+            .query(INVITE_STATE)
             .bind(token_hash)
             .bind(now_ms as f64)
             .fetch_optional()
@@ -723,19 +721,21 @@ impl Repository {
     /// [`StoreError::NoSuchInvite`].
     pub async fn cancel_invite(&self, id: u64, now_ms: u64) -> Result<()> {
         // Waits for a registration that holds the row, and then sees it used.
-        let cancelled = conn()?.query(
-            "UPDATE invites SET cancelled_at =
+        let cancelled = conn()?
+            .query(
+                "UPDATE invites SET cancelled_at =
                  coalesce(cancelled_at, to_timestamp($2::double precision / 1000))
              WHERE id = $1 AND used_at IS NULL",
-        )
-        .bind(to_db(id))
-        .bind(now_ms as f64)
-        .execute()
-        .await?;
+            )
+            .bind(to_db(id))
+            .bind(now_ms as f64)
+            .execute()
+            .await?;
         if cancelled.rows_affected() > 0 {
             return Ok(());
         }
-        let exists = conn()?.query("SELECT 1 FROM invites WHERE id = $1")
+        let exists = conn()?
+            .query("SELECT 1 FROM invites WHERE id = $1")
             .bind(to_db(id))
             .fetch_optional()
             .await?
@@ -749,19 +749,21 @@ impl Repository {
 
     /// The account and password hash for a lower-case email.
     pub async fn credentials(&self, email: &str) -> Result<Option<(Account, String)>> {
-        let row = conn()?.query(
-            "SELECT id, public_name AS name, is_admin, password_hash FROM users
+        let row = conn()?
+            .query(
+                "SELECT id, public_name AS name, is_admin, password_hash FROM users
              WHERE email = $1 AND password_hash IS NOT NULL",
-        )
-        .bind(email)
-        .fetch_optional()
-        .await?;
+            )
+            .bind(email)
+            .fetch_optional()
+            .await?;
         row.map(|row| Ok((account(&row)?, row.try_get("password_hash")?)))
             .transpose()
     }
 
     pub async fn password_hash(&self, user: UserId) -> Result<Option<String>> {
-        let row = conn()?.query("SELECT password_hash FROM users WHERE id = $1")
+        let row = conn()?
+            .query("SELECT password_hash FROM users WHERE id = $1")
             .bind(to_db(user.0))
             .fetch_optional()
             .await?;
@@ -821,7 +823,11 @@ impl Repository {
     }
 
     /// The account of a session that has not expired at `now_ms`.
-    pub async fn account_for_token(&self, token_hash: &str, now_ms: u64) -> Result<Option<Account>> {
+    pub async fn account_for_token(
+        &self,
+        token_hash: &str,
+        now_ms: u64,
+    ) -> Result<Option<Account>> {
         let row = conn()?.query(
             "SELECT u.id, u.public_name AS name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = $1 AND s.expires_at > to_timestamp($2::double precision / 1000)",
@@ -834,7 +840,8 @@ impl Repository {
     }
 
     pub async fn end_session(&self, token_hash: &str) -> Result<()> {
-        conn()?.query("DELETE FROM sessions WHERE token_hash = $1")
+        conn()?
+            .query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(token_hash)
             .execute()
             .await?;
@@ -842,7 +849,8 @@ impl Repository {
     }
 
     pub async fn registration_mode(&self) -> Result<RegistrationMode> {
-        let row = conn()?.query("SELECT value FROM server_settings WHERE key = 'registration'")
+        let row = conn()?
+            .query("SELECT value FROM server_settings WHERE key = 'registration'")
             .fetch_optional()
             .await?;
         Ok(match row {
@@ -856,18 +864,20 @@ impl Repository {
             RegistrationMode::Open => "open",
             RegistrationMode::Invite => "invite",
         };
-        conn()?.query(
-            "INSERT INTO server_settings (key, value) VALUES ('registration', $1)
+        conn()?
+            .query(
+                "INSERT INTO server_settings (key, value) VALUES ('registration', $1)
              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-        )
-        .bind(value)
-        .execute()
-        .await?;
+            )
+            .bind(value)
+            .execute()
+            .await?;
         Ok(())
     }
 
     pub async fn profile(&self, user: UserId) -> Result<Profile> {
-        let row = conn()?.query(PROFILE)
+        let row = conn()?
+            .query(PROFILE)
             .bind(to_db(user.0))
             .fetch_one()
             .await?;
@@ -881,8 +891,9 @@ impl Repository {
     pub async fn update_profile(&self, user: UserId, change: &ProfileUpdate) -> Result<Profile> {
         // For each column, a NULL parameter keeps the value and an empty one
         // removes it. The unique index decides between claims of one handle.
-        let updated = conn()?.query(
-            "UPDATE users SET
+        let updated = conn()?
+            .query(
+                "UPDATE users SET
                 handle        = nullif(coalesce($2, handle), ''),
                 first_name    = nullif(coalesce($3, first_name), ''),
                 middle_name   = nullif(coalesce($4, middle_name), ''),
@@ -893,31 +904,30 @@ impl Repository {
                 currency      = nullif(coalesce($9, currency), ''),
                 first_weekday = nullif(coalesce($10, first_weekday), '')
              WHERE id = $1",
-        )
-        .bind(to_db(user.0))
-        .bind(&change.handle)
-        .bind(&change.first_name)
-        .bind(&change.middle_name)
-        .bind(&change.surname)
-        .bind(&change.birthday)
-        .bind(&change.language)
-        .bind(&change.format_locale)
-        .bind(&change.currency)
-        .bind(&change.first_weekday)
-        .execute()
-        .await;
+            )
+            .bind(to_db(user.0))
+            .bind(&change.handle)
+            .bind(&change.first_name)
+            .bind(&change.middle_name)
+            .bind(&change.surname)
+            .bind(&change.birthday)
+            .bind(&change.language)
+            .bind(&change.format_locale)
+            .bind(&change.currency)
+            .bind(&change.first_weekday)
+            .execute()
+            .await;
         match updated {
             Ok(_) => self.profile(user).await,
-            Err(e) if db::is_unique_violation(&e) => {
-                Err(StoreError::HandleTaken)
-            }
+            Err(e) if db::is_unique_violation(&e) => Err(StoreError::HandleTaken),
             Err(e) => Err(e.into()),
         }
     }
 
     /// The profile picture file.
     pub async fn picture(&self, user: UserId) -> Result<Option<Vec<u8>>> {
-        let row = conn()?.query("SELECT data FROM profile_pictures WHERE user_id = $1")
+        let row = conn()?
+            .query("SELECT data FROM profile_pictures WHERE user_id = $1")
             .bind(to_db(user.0))
             .fetch_optional()
             .await?;
@@ -928,19 +938,21 @@ impl Repository {
     pub async fn set_picture(&self, user: UserId, picture: Option<&[u8]>) -> Result<Profile> {
         match picture {
             Some(data) => {
-                conn()?.query(
-                    "INSERT INTO profile_pictures (user_id, data, version)
+                conn()?
+                    .query(
+                        "INSERT INTO profile_pictures (user_id, data, version)
                      VALUES ($1, $2, nextval('profile_picture_version'))
                      ON CONFLICT (user_id)
                      DO UPDATE SET data = EXCLUDED.data, version = EXCLUDED.version",
-                )
-                .bind(to_db(user.0))
-                .bind(data)
-                .execute()
-                .await?;
+                    )
+                    .bind(to_db(user.0))
+                    .bind(data)
+                    .execute()
+                    .await?;
             }
             None => {
-                conn()?.query("DELETE FROM profile_pictures WHERE user_id = $1")
+                conn()?
+                    .query("DELETE FROM profile_pictures WHERE user_id = $1")
                     .bind(to_db(user.0))
                     .execute()
                     .await?;
@@ -957,15 +969,16 @@ impl Repository {
         created_at_ms: u64,
     ) -> Result<Household> {
         let mut tx = conn()?.begin().await?;
-        let id: i64 = tx.query(
-            "INSERT INTO households (name, created_at)
+        let id: i64 = tx
+            .query(
+                "INSERT INTO households (name, created_at)
              VALUES ($1, to_timestamp($2::double precision / 1000)) RETURNING id",
-        )
-        .bind(name)
-        .bind(to_db(created_at_ms))
-        .fetch_one()
-        .await?
-        .try_get("id")?;
+            )
+            .bind(name)
+            .bind(to_db(created_at_ms))
+            .fetch_one()
+            .await?
+            .try_get("id")?;
         tx.query(
             "INSERT INTO household_members (household_id, user_id, is_owner)
              VALUES ($1, $2, true)",
@@ -989,7 +1002,8 @@ impl Repository {
     pub async fn households(&self, user: UserId) -> Result<Vec<Household>> {
         let query = format!("{MEMBERSHIPS} ORDER BY m.joined");
         let mut connection = conn()?.begin().await?;
-        let rows = connection.query(AssertSqlSafe(query))
+        let rows = connection
+            .query(AssertSqlSafe(query))
             .bind(to_db(user.0))
             .fetch_all()
             .await?;
@@ -1016,20 +1030,23 @@ impl Repository {
         // members and invites fit the role they are shown with. (A snapshot
         // would do too, but a transaction cannot choose one inside the outer
         // transaction that tests run in.)
-        tx.query("SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2 FOR SHARE")
-            .bind(id)
-            .bind(to_db(user.0))
-            .fetch_optional()
-            .await?;
-        let mut seen = membership(&mut tx, user, id).await?;
-        let rows = tx.query(
-            "SELECT u.id, u.public_name AS name, m.is_owner
-             FROM household_members m JOIN users u ON u.id = m.user_id
-             WHERE m.household_id = $1 ORDER BY m.joined",
+        tx.query(
+            "SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2 FOR SHARE",
         )
         .bind(id)
-        .fetch_all()
+        .bind(to_db(user.0))
+        .fetch_optional()
         .await?;
+        let mut seen = membership(&mut tx, user, id).await?;
+        let rows = tx
+            .query(
+                "SELECT u.id, u.public_name AS name, m.is_owner
+             FROM household_members m JOIN users u ON u.id = m.user_id
+             WHERE m.household_id = $1 ORDER BY m.joined",
+            )
+            .bind(id)
+            .fetch_all()
+            .await?;
         let members = rows
             .iter()
             .map(|row| {
@@ -1048,7 +1065,8 @@ impl Repository {
                    AND expires_at > to_timestamp($2::double precision / 1000)
                  ORDER BY id DESC"
             );
-            let rows = tx.query(AssertSqlSafe(query))
+            let rows = tx
+                .query(AssertSqlSafe(query))
                 .bind(id)
                 .bind(to_db(now_ms))
                 .fetch_all()
@@ -1080,22 +1098,23 @@ impl Repository {
         if member != actor && acting.role != Role::Owner {
             return Err(StoreError::NotOwner);
         }
-        let removed =
-            tx.query("DELETE FROM household_members WHERE household_id = $1 AND user_id = $2")
-                .bind(id)
-                .bind(to_db(member.0))
-                .execute()
-                .await?;
+        let removed = tx
+            .query("DELETE FROM household_members WHERE household_id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(to_db(member.0))
+            .execute()
+            .await?;
         if removed.rows_affected() == 0 {
             return Err(StoreError::NoSuchMember);
         }
-        let row = tx.query(
-            "SELECT count(*) AS members, count(*) FILTER (WHERE is_owner) AS owners
+        let row = tx
+            .query(
+                "SELECT count(*) AS members, count(*) FILTER (WHERE is_owner) AS owners
              FROM household_members WHERE household_id = $1",
-        )
-        .bind(id)
-        .fetch_one()
-        .await?;
+            )
+            .bind(id)
+            .fetch_one()
+            .await?;
         if row.try_get::<i64, _>("members")? == 0 {
             tx.query("DELETE FROM households WHERE id = $1")
                 .bind(id)
@@ -1129,7 +1148,8 @@ impl Repository {
                      to_timestamp($5::double precision / 1000))
              RETURNING {INVITE}"
         );
-        let row = tx.query(AssertSqlSafe(query))
+        let row = tx
+            .query(AssertSqlSafe(query))
             .bind(id)
             .bind(token_hash)
             .bind(to_db(actor.0))
@@ -1154,15 +1174,16 @@ impl Repository {
         let mut tx = conn()?.begin().await?;
         let id = to_db(household);
         require_owner(&mut tx, actor, id).await?;
-        let row = tx.query(
-            "SELECT used_at IS NOT NULL AS used FROM household_invites
+        let row = tx
+            .query(
+                "SELECT used_at IS NOT NULL AS used FROM household_invites
              WHERE id = $1 AND household_id = $2",
-        )
-        .bind(to_db(invite))
-        .bind(id)
-        .fetch_optional()
-        .await?
-        .ok_or(StoreError::NoSuchInvite)?;
+            )
+            .bind(to_db(invite))
+            .bind(id)
+            .fetch_optional()
+            .await?
+            .ok_or(StoreError::NoSuchInvite)?;
         if row.try_get("used")? {
             return Err(InviteProblem::Used.into());
         }
@@ -1182,7 +1203,8 @@ impl Repository {
 
     /// What the invite offers; [`StoreError::Invite`] if it does not work.
     pub async fn household_offer(&self, token_hash: &str, now_ms: u64) -> Result<Offer> {
-        let row = conn()?.query(HOUSEHOLD_INVITE_STATE)
+        let row = conn()?
+            .query(HOUSEHOLD_INVITE_STATE)
             .bind(token_hash)
             .bind(to_db(now_ms))
             .fetch_optional()
@@ -1209,20 +1231,21 @@ impl Repository {
     ) -> Result<Household> {
         let mut tx = conn()?.begin().await?;
         // The household first, as everywhere, so that nothing can deadlock.
-        let household: i64 =
-            tx.query("SELECT household_id FROM household_invites WHERE token_hash = $1")
-                .bind(token_hash)
-                .fetch_optional()
-                .await?
-                .ok_or(InviteProblem::Unknown)?
-                .try_get("household_id")?;
+        let household: i64 = tx
+            .query("SELECT household_id FROM household_invites WHERE token_hash = $1")
+            .bind(token_hash)
+            .fetch_optional()
+            .await?
+            .ok_or(InviteProblem::Unknown)?
+            .try_get("household_id")?;
         match lock_household(&mut tx, household).await {
             // Deleted just now, and the invite with it.
             Err(StoreError::NoSuchHousehold) => return Err(InviteProblem::Unknown.into()),
             other => other?,
         }
         // Read after the lock, so that it shows what others have just done.
-        let row = tx.query(HOUSEHOLD_INVITE_STATE)
+        let row = tx
+            .query(HOUSEHOLD_INVITE_STATE)
             .bind(token_hash)
             .bind(to_db(now_ms))
             .fetch_optional()
@@ -1270,7 +1293,8 @@ impl Repository {
     }
 
     pub async fn channels(&self) -> Result<Vec<Channel>> {
-        let rows = conn()?.query("SELECT id, name FROM channels ORDER BY id")
+        let rows = conn()?
+            .query("SELECT id, name FROM channels ORDER BY id")
             .fetch_all()
             .await?;
         rows.iter()
@@ -1294,14 +1318,15 @@ impl Repository {
         // Locks the head first, so that creates with one key run one at a time
         // and versions follow commit order.
         let version = next_task_version(&mut tx).await?;
-        let existing = tx.query(AssertSqlSafe(format!(
-            "SELECT {TASK_COLUMNS}, t.owner_id FROM task_keys k
+        let existing = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {TASK_COLUMNS}, t.owner_id FROM task_keys k
              JOIN tasks t ON t.id = k.task_id WHERE k.user_id = $1 AND k.key = $2"
-        )))
-        .bind(me)
-        .bind(new.key)
-        .fetch_optional()
-        .await?;
+            )))
+            .bind(me)
+            .bind(new.key)
+            .fetch_optional()
+            .await?;
         if let Some(row) = existing {
             let found = task(&row)?;
             let owner: i64 = row.try_get("owner_id")?;
@@ -1373,17 +1398,23 @@ impl Repository {
     /// change to arrive wins: it takes the next version. Setting the state a
     /// task is already in changes nothing. [`StoreError::NoSuchTask`] for a
     /// task `user` cannot see.
-    pub async fn set_task_done(&self, user: UserId, task_id: u64, done: bool) -> Result<TaskChange> {
+    pub async fn set_task_done(
+        &self,
+        user: UserId,
+        task_id: u64,
+        done: bool,
+    ) -> Result<TaskChange> {
         let mut tx = conn()?.begin().await?;
         let version = next_task_version(&mut tx).await?;
-        let row = tx.query(AssertSqlSafe(format!(
-            "SELECT {TASK_COLUMNS}, t.owner_id FROM tasks t WHERE t.id = $2 AND {VISIBLE_TO}"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(task_id))
-        .fetch_optional()
-        .await?
-        .ok_or(StoreError::NoSuchTask)?;
+        let row = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {TASK_COLUMNS}, t.owner_id FROM tasks t WHERE t.id = $2 AND {VISIBLE_TO}"
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(task_id))
+            .fetch_optional()
+            .await?
+            .ok_or(StoreError::NoSuchTask)?;
         let mut found = task(&row)?;
         let owner: i64 = row.try_get("owner_id")?;
         let changed = found.done != done;
@@ -1479,19 +1510,21 @@ impl Repository {
         let mut tx = conn()?.begin().await?;
         // The head first, and only versions up to it: a change that commits
         // between the two reads is then neither missed nor skipped past.
-        let head: i64 = tx.query("SELECT head FROM task_head WHERE id = 1")
+        let head: i64 = tx
+            .query("SELECT head FROM task_head WHERE id = 1")
             .fetch_one()
             .await?
             .try_get("head")?;
-        let rows = tx.query(AssertSqlSafe(format!(
-            "SELECT {TASK_COLUMNS} FROM tasks t
+        let rows = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {TASK_COLUMNS} FROM tasks t
              WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(since))
-        .bind(head)
-        .fetch_all()
-        .await?;
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(since))
+            .bind(head)
+            .fetch_all()
+            .await?;
         let tasks = rows
             .iter()
             .map(task)
@@ -1511,14 +1544,15 @@ impl Repository {
         let me = to_db(user.0);
         // Locks the head first, as for tasks.
         let version = next_contact_version(&mut tx).await?;
-        let existing = tx.query(AssertSqlSafe(format!(
-            "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contact_keys k
+        let existing = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {CONTACT_COLUMNS}, t.owner_id FROM contact_keys k
              JOIN contacts t ON t.id = k.contact_id WHERE k.user_id = $1 AND k.key = $2"
-        )))
-        .bind(me)
-        .bind(new.key)
-        .fetch_optional()
-        .await?;
+            )))
+            .bind(me)
+            .bind(new.key)
+            .fetch_optional()
+            .await?;
         if let Some(row) = existing {
             let found = contact(&row)?;
             let owner: i64 = row.try_get("owner_id")?;
@@ -1649,19 +1683,21 @@ impl Repository {
     /// `since`, lowest version first, and the highest version assigned.
     pub async fn contacts_since(&self, user: UserId, since: u64) -> Result<ContactsResponse> {
         let mut tx = conn()?.begin().await?;
-        let head: i64 = tx.query("SELECT head FROM contact_head WHERE id = 1")
+        let head: i64 = tx
+            .query("SELECT head FROM contact_head WHERE id = 1")
             .fetch_one()
             .await?
             .try_get("head")?;
-        let rows = tx.query(AssertSqlSafe(format!(
-            "SELECT {CONTACT_COLUMNS} FROM contacts t
+        let rows = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {CONTACT_COLUMNS} FROM contacts t
              WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(since))
-        .bind(head)
-        .fetch_all()
-        .await?;
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(since))
+            .bind(head)
+            .fetch_all()
+            .await?;
         let contacts = rows
             .iter()
             .map(contact)
@@ -1682,14 +1718,15 @@ impl Repository {
         // Locks the head first, so that creates with one key run one at a time
         // and versions follow commit order.
         let version = next_note_version(&mut tx).await?;
-        let existing = tx.query(AssertSqlSafe(format!(
-            "SELECT {NOTE_COLUMNS}, t.owner_id FROM note_keys k
+        let existing = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {NOTE_COLUMNS}, t.owner_id FROM note_keys k
              JOIN notes t ON t.id = k.note_id WHERE k.user_id = $1 AND k.key = $2"
-        )))
-        .bind(me)
-        .bind(new.key)
-        .fetch_optional()
-        .await?;
+            )))
+            .bind(me)
+            .bind(new.key)
+            .fetch_optional()
+            .await?;
         if let Some(row) = existing {
             let found = note(&row)?;
             let owner: i64 = row.try_get("owner_id")?;
@@ -1707,18 +1744,19 @@ impl Repository {
                 Some(to_db(id))
             }
         };
-        let row = tx.query(AssertSqlSafe(format!(
-            "INSERT INTO notes AS t (owner_id, household_id, title, body, created, version)
+        let row = tx
+            .query(AssertSqlSafe(format!(
+                "INSERT INTO notes AS t (owner_id, household_id, title, body, created, version)
              VALUES ($1, $2, $3, $4, $5, $6) RETURNING {NOTE_COLUMNS}"
-        )))
-        .bind(me)
-        .bind(household)
-        .bind(&new.title)
-        .bind(&new.text)
-        .bind(to_db(new.created))
-        .bind(version)
-        .fetch_one()
-        .await?;
+            )))
+            .bind(me)
+            .bind(household)
+            .bind(&new.title)
+            .bind(&new.text)
+            .bind(to_db(new.created))
+            .bind(version)
+            .fetch_one()
+            .await?;
         let created = note(&row)?;
         tx.query("INSERT INTO note_keys (user_id, key, note_id) VALUES ($1, $2, $3)")
             .bind(me)
@@ -1826,19 +1864,21 @@ impl Repository {
     pub async fn notes_since(&self, user: UserId, since: u64) -> Result<NotesResponse> {
         let mut tx = conn()?.begin().await?;
         // The head first, and only versions up to it, as for tasks.
-        let head: i64 = tx.query("SELECT head FROM note_head WHERE id = 1")
+        let head: i64 = tx
+            .query("SELECT head FROM note_head WHERE id = 1")
             .fetch_one()
             .await?
             .try_get("head")?;
-        let rows = tx.query(AssertSqlSafe(format!(
-            "SELECT {NOTE_COLUMNS} FROM notes t
+        let rows = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {NOTE_COLUMNS} FROM notes t
              WHERE t.version > $2 AND t.version <= $3 AND {NOTE_VISIBLE_TO} ORDER BY t.version"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(since))
-        .bind(head)
-        .fetch_all()
-        .await?;
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(since))
+            .bind(head)
+            .fetch_all()
+            .await?;
         let notes = rows
             .iter()
             .map(note)
@@ -1856,14 +1896,15 @@ impl Repository {
         let mut tx = conn()?.begin().await?;
         let me = to_db(user.0);
         let version = next_entry_version(&mut tx).await?;
-        let existing = tx.query(AssertSqlSafe(format!(
-            "SELECT {ENTRY_COLUMNS} FROM calendar_keys k
+        let existing = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {ENTRY_COLUMNS} FROM calendar_keys k
              JOIN calendar_entries e ON e.id = k.entry_id WHERE k.user_id = $1 AND k.key = $2"
-        )))
-        .bind(me)
-        .bind(new.key)
-        .fetch_optional()
-        .await?;
+            )))
+            .bind(me)
+            .bind(new.key)
+            .fetch_optional()
+            .await?;
         if let Some(row) = existing {
             let found = entry(&row)?;
             let audience = entry_audience(&mut tx, &found).await?;
@@ -1880,18 +1921,19 @@ impl Repository {
                 Some(to_db(id))
             }
         };
-        let row = tx.query(AssertSqlSafe(format!(
+        let row = tx
+            .query(AssertSqlSafe(format!(
             "INSERT INTO calendar_entries AS e (owner_id, household_id, title, color, day, version)
              VALUES ($1, $2, $3, $4, $5, $6) RETURNING {ENTRY_COLUMNS}"
         )))
-        .bind(me)
-        .bind(household)
-        .bind(&new.title)
-        .bind(&new.color)
-        .bind(&new.day)
-        .bind(version)
-        .fetch_one()
-        .await?;
+            .bind(me)
+            .bind(household)
+            .bind(&new.title)
+            .bind(&new.color)
+            .bind(&new.day)
+            .bind(version)
+            .fetch_one()
+            .await?;
         let created = entry(&row)?;
         tx.query("INSERT INTO calendar_keys (user_id, key, entry_id) VALUES ($1, $2, $3)")
             .bind(me)
@@ -1911,18 +1953,24 @@ impl Repository {
     /// Changes title, colour and day, for whoever can see the entry. The last
     /// change to arrive wins. [`StoreError::NoSuchEntry`] for an entry `user`
     /// cannot see, and for a deleted one.
-    pub async fn update_entry(&self, user: UserId, id: u64, to: &UpdateEntry) -> Result<EntryChange> {
+    pub async fn update_entry(
+        &self,
+        user: UserId,
+        id: u64,
+        to: &UpdateEntry,
+    ) -> Result<EntryChange> {
         let mut tx = conn()?.begin().await?;
         let version = next_entry_version(&mut tx).await?;
-        let row = tx.query(AssertSqlSafe(format!(
-            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
+        let row = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
              WHERE e.id = $2 AND NOT e.deleted AND {ENTRY_VISIBLE_TO}"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(id))
-        .fetch_optional()
-        .await?
-        .ok_or(StoreError::NoSuchEntry)?;
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(id))
+            .fetch_optional()
+            .await?
+            .ok_or(StoreError::NoSuchEntry)?;
         let mut found = entry(&row)?;
         let changed = (&found.title, &found.color, &found.day) != (&to.title, &to.color, &to.day);
         if changed {
@@ -1997,19 +2045,21 @@ impl Repository {
     /// included, lowest version first, and the highest version assigned.
     pub async fn entries_since(&self, user: UserId, since: u64) -> Result<CalendarResponse> {
         let mut tx = conn()?.begin().await?;
-        let head: i64 = tx.query("SELECT head FROM calendar_head WHERE id = 1")
+        let head: i64 = tx
+            .query("SELECT head FROM calendar_head WHERE id = 1")
             .fetch_one()
             .await?
             .try_get("head")?;
-        let rows = tx.query(AssertSqlSafe(format!(
-            "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
+        let rows = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {ENTRY_COLUMNS} FROM calendar_entries e
              WHERE e.version > $2 AND e.version <= $3 AND {ENTRY_VISIBLE_TO} ORDER BY e.version"
-        )))
-        .bind(to_db(user.0))
-        .bind(to_db(since))
-        .bind(head)
-        .fetch_all()
-        .await?;
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(since))
+            .bind(head)
+            .fetch_all()
+            .await?;
         let entries = rows
             .iter()
             .map(entry)
@@ -2025,26 +2075,29 @@ impl Repository {
     pub async fn insert_message(&self, message: NewMessage) -> Result<Inserted> {
         let mut tx = conn()?.begin().await?;
         // Locks the row until commit, which serialises every insert.
-        let head: i64 = tx.query("SELECT head FROM event_head WHERE id = 1 FOR UPDATE")
+        let head: i64 = tx
+            .query("SELECT head FROM event_head WHERE id = 1 FOR UPDATE")
             .fetch_one()
             .await?
             .try_get("head")?;
 
-        let existing = tx.query(
-            "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
+        let existing = tx
+            .query(
+                "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
                     m.nonce, m.body, m.sent_at_ms
              FROM messages m JOIN users u ON u.id = m.author_id
              WHERE m.author_id = $1 AND m.nonce = $2",
-        )
-        .bind(to_db(message.author.id.0))
-        .bind(message.nonce)
-        .fetch_optional()
-        .await?;
+            )
+            .bind(to_db(message.author.id.0))
+            .bind(message.nonce)
+            .fetch_optional()
+            .await?;
         if let Some(row) = existing {
             return Ok(Inserted::Duplicate(sequenced(&row)?));
         }
 
-        let channel = tx.query("SELECT 1 FROM channels WHERE id = $1")
+        let channel = tx
+            .query("SELECT 1 FROM channels WHERE id = $1")
             .bind(to_db(message.channel.0))
             .fetch_optional()
             .await?;
@@ -2071,7 +2124,8 @@ impl Repository {
         .await?;
         // The author goes by the current handle, which may be newer than the
         // one their connection started with.
-        let name: String = tx.query("SELECT public_name FROM users WHERE id = $1")
+        let name: String = tx
+            .query("SELECT public_name FROM users WHERE id = $1")
             .bind(to_db(message.author.id.0))
             .fetch_one()
             .await?
@@ -2097,7 +2151,8 @@ impl Repository {
 
     /// Highest sequence number assigned, or 0.
     pub async fn head(&self) -> Result<u64> {
-        let row = conn()?.query("SELECT head FROM event_head WHERE id = 1")
+        let row = conn()?
+            .query("SELECT head FROM event_head WHERE id = 1")
             .fetch_one()
             .await?;
         Ok(from_db(row.try_get("head")?))
@@ -2115,18 +2170,19 @@ impl Repository {
             return Err(StoreError::UnknownChannel);
         }
         // One extra row reveals whether older messages exist.
-        let rows = conn()?.query(
-            "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
+        let rows = conn()?
+            .query(
+                "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
                     m.nonce, m.body, m.sent_at_ms
              FROM messages m JOIN users u ON u.id = m.author_id
              WHERE m.channel_id = $1 AND m.seq < $2
              ORDER BY m.seq DESC LIMIT $3",
-        )
-        .bind(to_db(channel.0))
-        .bind(before.map_or(i64::MAX, to_db))
-        .bind(i64::from(limit) + 1)
-        .fetch_all()
-        .await?;
+            )
+            .bind(to_db(channel.0))
+            .bind(before.map_or(i64::MAX, to_db))
+            .bind(i64::from(limit) + 1)
+            .fetch_all()
+            .await?;
         let mut page = all(&rows)?;
         let has_more = page.len() > limit as usize;
         page.truncate(limit as usize);
@@ -2137,17 +2193,18 @@ impl Repository {
     /// Up to `limit` messages of any channel with a sequence number above
     /// `after`, oldest first.
     pub async fn events_after(&self, after: u64, limit: u32) -> Result<Vec<Sequenced>> {
-        let rows = conn()?.query(
-            "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
+        let rows = conn()?
+            .query(
+                "SELECT m.seq, m.channel_id, m.author_id, u.public_name AS author_name,
                     m.nonce, m.body, m.sent_at_ms
              FROM messages m JOIN users u ON u.id = m.author_id
              WHERE m.seq > $1
              ORDER BY m.seq LIMIT $2",
-        )
-        .bind(to_db(after))
-        .bind(i64::from(limit))
-        .fetch_all()
-        .await?;
+            )
+            .bind(to_db(after))
+            .bind(i64::from(limit))
+            .fetch_all()
+            .await?;
         all(&rows)
     }
 }

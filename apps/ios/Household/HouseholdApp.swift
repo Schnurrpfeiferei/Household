@@ -13,7 +13,7 @@ struct HouseholdApp: App {
                 .onOpenURL { url in store.send(.openInviteLink(link: url.absoluteString)) }
         }
         .onChange(of: scenePhase) { _, phase in
-            // The OS kills sockets of background apps, so reconnect on return.
+            // The app stops asking the server in the background, so check on return.
             switch phase {
             case .active:
                 // The distance from UTC may have changed while away.

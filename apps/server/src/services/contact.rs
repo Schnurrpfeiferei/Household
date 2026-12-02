@@ -32,10 +32,7 @@ impl HouseholdService {
     ) -> Result<Contact> {
         let user = self.authenticate(token).await?;
         tidy(&mut fields)?;
-        let change = self
-            .store
-            .update_contact(user.id, contact, &fields)
-            .await?;
+        let change = self.store.update_contact(user.id, contact, &fields).await?;
         Ok(change.contact)
     }
 
@@ -51,5 +48,4 @@ impl HouseholdService {
         let user = self.authenticate(token).await?;
         Ok(self.store.contacts_since(user.id, since).await?)
     }
-
 }

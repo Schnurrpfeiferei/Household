@@ -286,7 +286,6 @@ impl Actor {
         }
     }
 
-
     /// The households were listed or changed: forget what belonged to those
     /// left, and fetch the tasks of those joined.
     pub(super) async fn tasks_households(&mut self) {

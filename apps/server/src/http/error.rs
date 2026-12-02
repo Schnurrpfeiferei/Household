@@ -86,4 +86,3 @@ impl IntoResponse for ApiFailure {
         error_response(status, self.0.code(), message)
     }
 }
-

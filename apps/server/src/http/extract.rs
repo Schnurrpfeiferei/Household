@@ -28,7 +28,11 @@ impl<S: Send + Sync> FromRequestParts<S> for Bearer {
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
         bearer(&parts.headers)
             .map(|token| Self(token.to_owned()))
-            .ok_or_else(|| ApiFailure(ServiceError::Unauthorized).into_response().into_http())
+            .ok_or_else(|| {
+                ApiFailure(ServiceError::Unauthorized)
+                    .into_response()
+                    .into_http()
+            })
     }
 }
 

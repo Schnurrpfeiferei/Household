@@ -7,7 +7,7 @@ use protocol::household::{
 };
 use protocol::rest::{CreatedInvite, RegistrationMode};
 
-use super::{HouseholdService, Result, ServiceError, expiry, token_hash, new_token, now_ms};
+use super::{HouseholdService, Result, ServiceError, expiry, new_token, now_ms, token_hash};
 
 /// Trims a household's name and checks it.
 fn check_name(name: &str) -> Result<&str> {

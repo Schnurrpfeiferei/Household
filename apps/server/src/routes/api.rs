@@ -1,8 +1,8 @@
 //! The REST API. Paths come from `protocol`, which spells out the `/api`
 //! prefix, so the application's API prefix is empty.
 
+use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
-use laravel::http::middleware::Throttle;
 use protocol::{calendar, contact, household, note, profile, rest, task};
 
 use crate::config::ApiLimits;
@@ -38,16 +38,25 @@ pub fn routes(route: &mut Router, limits: &ApiLimits) {
 
         route.get(profile::PROFILE_PATH, h::read_profile);
         route.post(profile::PROFILE_PATH, h::update_profile);
-        route.get(profile::PICTURE_PATH, h::picture);
-        route.put(profile::PICTURE_PATH, h::set_picture);
-        route.delete(profile::PICTURE_PATH, h::remove_picture);
+        // Room for the largest picture in base64 and the JSON around it.
+        route.middleware(LimitBody::megabytes(8)).group(|route| {
+            route.get(profile::PICTURE_PATH, h::picture);
+            route.put(profile::PICTURE_PATH, h::set_picture);
+            route.delete(profile::PICTURE_PATH, h::remove_picture);
+        });
 
         route.get(household::HOUSEHOLDS_PATH, h::households);
         route.post(household::HOUSEHOLDS_PATH, h::create_household);
         route.post(household::INVITE_ACCEPT_PATH, h::accept_household_invite);
         route.get("/api/households/{household}", h::read_household);
-        route.delete("/api/households/{household}/members/{user}", h::remove_member);
-        route.post("/api/households/{household}/invites", h::create_household_invite);
+        route.delete(
+            "/api/households/{household}/members/{user}",
+            h::remove_member,
+        );
+        route.post(
+            "/api/households/{household}/invites",
+            h::create_household_invite,
+        );
         route.delete(
             "/api/households/{household}/invites/{invite}",
             h::cancel_household_invite,

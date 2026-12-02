@@ -1,17 +1,12 @@
 //! Platform traits over browser APIs.
 
-use std::cell::Cell;
-use std::rc::Rc;
 use std::time::Duration;
 
-use futures::StreamExt;
-use futures::channel::oneshot;
 use gloo_net::http::Request;
 use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Keychain, Method, PlatformError, Result,
     Spawner, Storage,
 };
-use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
@@ -37,10 +32,6 @@ impl Clock for BrowserPlatform {
 
 fn network(error: impl std::fmt::Display) -> PlatformError {
     PlatformError::Network(error.to_string())
-}
-
-fn js_network(error: JsValue) -> PlatformError {
-    PlatformError::Network(format!("{error:?}"))
 }
 
 impl Http for BrowserPlatform {

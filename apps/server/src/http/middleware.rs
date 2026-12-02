@@ -1,9 +1,9 @@
 //! Checks that run before the REST handlers.
 
-use laravel::container::Inject;
-use laravel::http::{IntoResponse, Next, Request, Response, middleware};
 use super::error::ApiFailure;
 use crate::services::{HouseholdService, ServiceError};
+use laravel::container::Inject;
+use laravel::http::{IntoResponse, Next, Request, Response, middleware};
 
 /// Requires a valid bearer token. Who the user is stays with the handler.
 #[middleware]

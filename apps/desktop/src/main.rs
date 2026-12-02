@@ -9,8 +9,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod contacts;
 mod calendar;
+mod contacts;
 mod gallery;
 mod households;
 mod keychain;

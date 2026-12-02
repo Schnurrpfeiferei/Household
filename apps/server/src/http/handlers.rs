@@ -1,11 +1,13 @@
 //! The REST handlers. Each is a thin wrapper over a [`HouseholdService`] method.
 
+use laravel::axum::Json;
 use laravel::axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use laravel::axum::extract::{Path, Query};
 use laravel::container::Inject;
-use laravel::axum::Json;
 use laravel::http::{IntoResponse, Response, StatusCode};
-use protocol::calendar::{CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry};
+use protocol::calendar::{
+    CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
+};
 use protocol::contact::{Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact};
 use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
@@ -66,9 +68,7 @@ pub async fn login(
     request: Result<Json<LoginRequest>, JsonRejection>,
 ) -> Result<Json<LoginResponse>, SignInFailure> {
     let Json(request) = request?;
-    Ok(Json(
-        chat.login(&request.email, &request.password).await?,
-    ))
+    Ok(Json(chat.login(&request.email, &request.password).await?))
 }
 
 pub async fn register(
@@ -77,8 +77,7 @@ pub async fn register(
 ) -> Result<Json<LoginResponse>, SignInFailure> {
     let Json(request) = request?;
     Ok(Json(
-        chat
-            .register(&request.email, &request.password, request.invite.as_deref())
+        chat.register(&request.email, &request.password, request.invite.as_deref())
             .await?,
     ))
 }
@@ -96,8 +95,7 @@ pub async fn change_password(
     Bearer(token): Bearer,
     Json(request): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, ApiFailure> {
-    chat
-        .change_password(&token, &request.current_password, &request.new_password)
+    chat.change_password(&token, &request.current_password, &request.new_password)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -106,9 +104,7 @@ pub async fn settings(
     chat: Inject<HouseholdService>,
     Maybe(token): Maybe,
 ) -> Result<Json<ServerSettings>, ApiFailure> {
-    Ok(Json(
-        chat.settings(&token).await?,
-    ))
+    Ok(Json(chat.settings(&token).await?))
 }
 
 pub async fn update_settings(
@@ -138,9 +134,7 @@ pub async fn invites(
     chat: Inject<HouseholdService>,
     Maybe(token): Maybe,
 ) -> Result<Json<InvitesResponse>, ApiFailure> {
-    Ok(Json(
-        chat.invites(&token).await?,
-    ))
+    Ok(Json(chat.invites(&token).await?))
 }
 
 pub async fn create_invite(
@@ -150,9 +144,7 @@ pub async fn create_invite(
 ) -> Result<Json<CreatedInvite>, ApiFailure> {
     chat.require_admin(&token).await?;
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
-    Ok(Json(
-        chat.create_invite(&token, request.valid_days).await?,
-    ))
+    Ok(Json(chat.create_invite(&token, request.valid_days).await?))
 }
 
 pub async fn cancel_invite(
@@ -180,9 +172,7 @@ pub async fn create_household(
     body: Result<Json<CreateHouseholdRequest>, JsonRejection>,
 ) -> Result<Json<Household>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
-    Ok(Json(
-        chat.create_household(&token, &request.name).await?,
-    ))
+    Ok(Json(chat.create_household(&token, &request.name).await?))
 }
 
 /// The ids of a path. Anything that is not a number names nothing.
@@ -218,8 +208,7 @@ pub async fn create_household_invite(
     let id = ids(path)?;
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(
-        chat
-            .create_household_invite(&token, id, request.valid_days)
+        chat.create_household_invite(&token, id, request.valid_days)
             .await?,
     ))
 }
@@ -230,9 +219,7 @@ pub async fn cancel_household_invite(
     path: Result<Path<(u64, u64)>, PathRejection>,
 ) -> Result<StatusCode, ApiFailure> {
     let (id, invite) = ids(path)?;
-    chat
-        .cancel_household_invite(&token, id, invite)
-        .await?;
+    chat.cancel_household_invite(&token, id, invite).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -241,9 +228,7 @@ pub async fn preview_household_invite(
     body: Result<Json<HouseholdInviteRequest>, JsonRejection>,
 ) -> Result<Json<InvitePreview>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
-    Ok(Json(
-        chat.preview_household_invite(&request.token).await?,
-    ))
+    Ok(Json(chat.preview_household_invite(&request.token).await?))
 }
 
 pub async fn accept_household_invite(
@@ -253,9 +238,7 @@ pub async fn accept_household_invite(
 ) -> Result<Json<Household>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(
-        chat
-            .accept_household_invite(&token, &request.token)
-            .await?,
+        chat.accept_household_invite(&token, &request.token).await?,
     ))
 }
 
@@ -314,7 +297,9 @@ pub async fn remove_picture(
     Ok(Json(chat.remove_picture(&token).await?))
 }
 
-pub async fn channels(chat: Inject<HouseholdService>) -> Result<Json<ChannelsResponse>, ApiFailure> {
+pub async fn channels(
+    chat: Inject<HouseholdService>,
+) -> Result<Json<ChannelsResponse>, ApiFailure> {
     let channels = chat.channels().await?;
     Ok(Json(ChannelsResponse { channels }))
 }
@@ -353,9 +338,7 @@ pub async fn set_task_done(
 ) -> Result<Json<Task>, ApiFailure> {
     let id = ids(path)?;
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
-    Ok(Json(
-        chat.set_task_done(&token, id, request.done).await?,
-    ))
+    Ok(Json(chat.set_task_done(&token, id, request.done).await?))
 }
 
 pub async fn contacts(
@@ -384,11 +367,7 @@ pub async fn update_contact(
 ) -> Result<Json<Contact>, ApiFailure> {
     let id = ids(path)?;
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
-    Ok(Json(
-        chat
-            .update_contact(&token, id, request.fields)
-            .await?,
-    ))
+    Ok(Json(chat.update_contact(&token, id, request.fields).await?))
 }
 
 pub async fn delete_contact(
@@ -513,7 +492,6 @@ pub async fn session(
     chat: Inject<HouseholdService>,
     Bearer(token): Bearer,
     query: Result<Query<SessionQuery>, QueryRejection>,
-
 ) -> Result<Json<SessionResponse>, SignInFailure> {
     let Query(SessionQuery { version }) = query.map_err(|_| ServiceError::BadRequest)?;
     let supported = MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION;
@@ -545,6 +523,7 @@ pub async fn send_message(
     let channel = ChannelId(ids(path)?);
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(
-        chat.send(&token, channel, request.text, request.nonce).await?,
+        chat.send(&token, channel, request.text, request.nonce)
+            .await?,
     ))
 }

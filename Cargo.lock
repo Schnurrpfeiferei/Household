@@ -6841,10 +6841,14 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "app-core",
  "base64 0.22.1",
+ "futures",
  "image",
  "jiff 0.2.46",
  "laravel-rust",
+ "platform",
+ "platform-native",
  "protocol",
  "serde",
  "serde_json",

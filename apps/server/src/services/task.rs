@@ -91,10 +91,7 @@ impl HouseholdService {
         if day.as_deref().is_some_and(|d| !is_day(d)) {
             return Err(ServiceError::InvalidDueDay);
         }
-        let change = self
-            .store
-            .check_task(user.id, task, day.as_deref())
-            .await?;
+        let change = self.store.check_task(user.id, task, day.as_deref()).await?;
         Ok(change.task)
     }
 
@@ -109,5 +106,4 @@ impl HouseholdService {
         let user = self.authenticate(token).await?;
         Ok(self.store.tasks_since(user.id, since).await?)
     }
-
 }

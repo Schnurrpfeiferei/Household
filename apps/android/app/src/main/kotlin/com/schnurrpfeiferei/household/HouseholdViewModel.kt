@@ -29,7 +29,7 @@ class HouseholdViewModel(application: Application) : AndroidViewModel(applicatio
     /** Collected on the main thread by Compose. */
     val snapshot: StateFlow<HouseholdSnapshot> = state.asStateFlow()
 
-    // The OS kills sockets of background apps, so reconnect on return.
+    // The app stops asking the server in the background, so check on return.
     private val lifecycle = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
             // The distance from UTC may have changed while away.

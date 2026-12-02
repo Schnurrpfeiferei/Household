@@ -179,7 +179,6 @@ impl Actor {
         }
     }
 
-
     /// The households were listed or changed: forget what belonged to those
     /// left, and fetch the notes of those joined.
     pub(super) async fn notes_households(&mut self) {

@@ -120,7 +120,11 @@ fn a_message_sent_while_unreachable_goes_with_the_same_nonce_later() {
     h.server_up();
     h.advance(Duration::from_secs(1));
     assert_eq!(h.view().connection, ConnectionState::Online);
-    assert_eq!(h.sent().len(), 1, "the failed attempt never reached the server");
+    assert_eq!(
+        h.sent().len(),
+        1,
+        "the failed attempt never reached the server"
+    );
     let vm = h.view();
     assert_eq!(vm.messages.len(), 1);
     assert_eq!(vm.messages[0].status, DeliveryStatus::Sent);

@@ -214,8 +214,8 @@ async function main() {
     .querySelector("button")!
     .addEventListener("click", () => send({ type: "dismiss_error" }));
 
-  // The socket is probably dead after losing the network or being restored
-  // from the back-forward cache, so reconnect at once.
+  // After losing the network or being restored from the back-forward cache,
+  // check the session and fetch what changed at once.
   window.addEventListener("online", () => send({ type: "foreground" }));
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) send({ type: "foreground" });

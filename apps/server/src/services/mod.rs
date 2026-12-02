@@ -3,16 +3,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use laravel::hash;
+use protocol::note::MAX_NOTE_TEXT_CHARS;
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     CreatedInvite, DEFAULT_INVITE_DAYS, HistoryQuery, HistoryResponse, InvitesResponse,
     LoginResponse, MAX_INVITE_DAYS, ServerSettings,
 };
-use protocol::note::MAX_NOTE_TEXT_CHARS;
 use protocol::task::MAX_TASK_NOTE_CHARS;
 use protocol::{
-    Channel, ChannelId, DEFAULT_PAGE_SIZE, Sequenced, UserId, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS, MAX_PAGE_SIZE,
-    MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, User, Uuid,
+    Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS,
+    MAX_PAGE_SIZE, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, Sequenced, User, UserId, Uuid,
 };
 use sha2::{Digest, Sha256};
 
@@ -301,7 +301,9 @@ impl HouseholdService {
         let found = self.store.credentials(&email).await?;
         // Checked when the email is unknown, so that the answer takes as long
         // as for a wrong password.
-        let stored = found.as_ref().map_or(self.decoy_hash.as_str(), |(_, hash)| hash.as_str());
+        let stored = found
+            .as_ref()
+            .map_or(self.decoy_hash.as_str(), |(_, hash)| hash.as_str());
         let matches = hash::check(password, stored).await;
         match found {
             Some((account, _)) if matches => self.start_session(account).await,
@@ -314,7 +316,12 @@ impl HouseholdService {
         let now = now_ms();
         let ttl = u64::try_from(self.config.session_ttl.as_millis()).unwrap_or(u64::MAX);
         self.store
-            .create_session(account.user.id, &token_hash(&token), now.saturating_add(ttl), now)
+            .create_session(
+                account.user.id,
+                &token_hash(&token),
+                now.saturating_add(ttl),
+                now,
+            )
             .await?;
         Ok(LoginResponse {
             token,
@@ -344,9 +351,7 @@ impl HouseholdService {
         if !hash::check(current, &stored).await {
             return Err(ServiceError::InvalidCredentials);
         }
-        let new_hash = hash_password(new)
-            .await
-            .ok_or(ServiceError::Internal)?;
+        let new_hash = hash_password(new).await.ok_or(ServiceError::Internal)?;
         self.store
             .change_password(account.user.id, &new_hash, &token_hash(token))
             .await?;
@@ -486,10 +491,7 @@ impl HouseholdService {
             .limit
             .unwrap_or(DEFAULT_PAGE_SIZE)
             .clamp(1, MAX_PAGE_SIZE);
-        let (messages, has_more) = self
-            .store
-            .history(channel, query.before, limit)
-            .await?;
+        let (messages, has_more) = self.store.history(channel, query.before, limit).await?;
         Ok(HistoryResponse { messages, has_more })
     }
 

@@ -12,8 +12,8 @@ use platform::memory::MemoryStore;
 use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Method, PlatformError, Result, Spawner,
 };
-use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
 use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
+use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact, UpdateContact};
 use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
@@ -1083,9 +1083,7 @@ impl Harness {
             .lock()
             .unwrap()
             .iter()
-            .filter(|request| {
-                request.method == Method::Post && request.url.ends_with("/messages")
-            })
+            .filter(|request| request.method == Method::Post && request.url.ends_with("/messages"))
             .map(|request| {
                 let SendRequest { text, nonce } =
                     serde_json::from_str(request.json_body.as_deref().unwrap()).unwrap();

@@ -30,7 +30,12 @@ tracing.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+app-core.workspace = true
+platform.workspace = true
+platform-native.workspace = true
+
+futures.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "sync"] }
 
 [lints]
 workspace = true

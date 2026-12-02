@@ -10,8 +10,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use futures::StreamExt;
 use i18n::{Language, Texts};
 use platform::{Http, HttpRequest, Method, UnboundedReceiver, UnboundedSender};
-use protocol::contact::{Contact, ContactFields, ContactsResponse};
 use protocol::calendar::{CalendarEntry, CalendarResponse};
+use protocol::contact::{Contact, ContactFields, ContactsResponse};
 use protocol::household::InvitePreview;
 use protocol::note::{Note, NotesResponse};
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
@@ -25,8 +25,8 @@ use protocol::{ApiError, ChannelId, ErrorCode, MAX_MESSAGE_CHARS, Sequenced, Uui
 use serde::de::DeserializeOwned;
 
 use crate::admin::Admin;
-use crate::contacts::Contacts;
 use crate::calendar::{Calendar, Entered as EntryEntered};
+use crate::contacts::Contacts;
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
@@ -41,8 +41,8 @@ use crate::view::{
 use crate::{Config, Deps, Event, Observer, backoff};
 use protocol::task::NewRepeat;
 
-mod contacts;
 mod calendar;
+mod contacts;
 mod households;
 mod notes;
 mod tasks;

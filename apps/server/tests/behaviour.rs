@@ -9,6 +9,8 @@ use laravel::testing::prelude::*;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
+use app::repositories::{Inserted, InviteProblem, NewMessage, Repository, StoreError};
+use app::{HouseholdService, ServiceConfig, ServiceError};
 use protocol::contact::{ContactFields, CreateContact};
 use protocol::household::{Household, Role};
 use protocol::note::{CreateNote, UpdateNote};
@@ -16,8 +18,6 @@ use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
 use protocol::{ChannelId, ErrorCode, Uuid};
-use app::repositories::{Inserted, InviteProblem, NewMessage, Repository, StoreError};
-use app::{HouseholdService, ServiceConfig, ServiceError};
 
 /// What every store does with invites, once `admin` has registered.
 async fn invites(chat: &Arc<HouseholdService>, store: &Repository, admin: &str) {
@@ -486,19 +486,45 @@ async fn suite(chat: Arc<HouseholdService>) {
         Inserted::Created(event) => event.seq,
         Inserted::Duplicate(_) => panic!("a duplicate"),
     };
-    assert_eq!(created(store.insert_message(message(general, "one", 1)).await.unwrap()), 1);
-    assert_eq!(created(store.insert_message(message(random, "two", 2)).await.unwrap()), 2);
+    assert_eq!(
+        created(
+            store
+                .insert_message(message(general, "one", 1))
+                .await
+                .unwrap()
+        ),
+        1
+    );
+    assert_eq!(
+        created(
+            store
+                .insert_message(message(random, "two", 2))
+                .await
+                .unwrap()
+        ),
+        2
+    );
     // A duplicate nonce returns the original and stores nothing.
     assert!(matches!(
         store.insert_message(message(general, "one", 1)).await.unwrap(),
         Inserted::Duplicate(original) if original.seq == 1
     ));
     assert!(matches!(
-        store.insert_message(message(ChannelId(999), "lost", 3)).await,
+        store
+            .insert_message(message(ChannelId(999), "lost", 3))
+            .await,
         Err(StoreError::UnknownChannel)
     ));
     // The failed insert consumed no sequence number.
-    assert_eq!(created(store.insert_message(message(general, "three", 5)).await.unwrap()), 3);
+    assert_eq!(
+        created(
+            store
+                .insert_message(message(general, "three", 5))
+                .await
+                .unwrap()
+        ),
+        3
+    );
 
     let query = |before, limit| HistoryQuery {
         before,

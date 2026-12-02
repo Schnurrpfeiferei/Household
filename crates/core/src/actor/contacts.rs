@@ -187,7 +187,6 @@ impl Actor {
         }
     }
 
-
     /// The households were listed or changed: forget what belonged to those
     /// left, and fetch the contacts of those joined.
     pub(super) async fn contacts_households(&mut self) {

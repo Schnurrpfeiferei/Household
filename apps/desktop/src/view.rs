@@ -15,8 +15,8 @@ use gpui::{
     prelude::*, px, rgb,
 };
 
-use crate::contacts::ContactForms;
 use crate::calendar::EntryForms;
+use crate::contacts::ContactForms;
 use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;

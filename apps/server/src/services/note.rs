@@ -58,5 +58,4 @@ impl HouseholdService {
         let user = self.authenticate(token).await?;
         Ok(self.store.notes_since(user.id, since).await?)
     }
-
 }

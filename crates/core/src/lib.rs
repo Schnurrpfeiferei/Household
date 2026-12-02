@@ -8,8 +8,8 @@
 mod actor;
 mod admin;
 mod backoff;
-mod contacts;
 mod calendar;
+mod contacts;
 mod event;
 mod households;
 mod invite;
@@ -26,8 +26,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use platform::{
-    Clock, Http, Keychain, MaybeSend, MaybeSync, Spawner, Storage, UnboundedSender,
-    unbounded,
+    Clock, Http, Keychain, MaybeSend, MaybeSync, Spawner, Storage, UnboundedSender, unbounded,
 };
 
 pub use event::Event;
