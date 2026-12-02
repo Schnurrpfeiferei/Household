@@ -318,6 +318,7 @@ several instances, run it from one.
 | `SERVER_HOST`, `SERVER_PORT` | `127.0.0.1`, `8080` | Listen address |
 | `DATABASE_URL` | `postgres://household:household@127.0.0.1:5432/household` | Postgres connection string. Only Postgres is supported |
 | `APP_KEY` | none | Encrypts the cookies of the server's own pages. Needed for `/` and for the 404 answer of unknown paths; the API itself works without. `server key:generate --show` makes one |
+| `APP_URL` | `http://localhost:8080` | Public address. The server answers only for this host and its subdomains and sends a 400 for any other `Host` |
 | `TRUSTED_PROXIES` | none | Addresses or networks of the reverse proxies in front of the server, separated by commas, so that rate limits see client addresses |
 | `REQUESTS_PER_MINUTE` | `1200` | API requests per client address |
 | `SIGN_INS_PER_MINUTE` | `30` | Signing in, registering and checking invites, per client address |
@@ -389,7 +390,12 @@ and add the proxy to `TRUSTED_PROXIES`.
    `cargo run -p server -- key:generate --show` (or `server key:generate --show`
    in any built image) and keep it: changing it signs the server's own pages
    out. `compose.yaml` refuses to start without it.
-4. Check that `SERVICE_PASSWORD_POSTGRES` is listed under the environment
+4. Add an environment variable `APP_URL`, the public address, such as
+   `https://example.com`. The server answers only for this host and its
+   subdomains and sends every other request a 400, so `app.example.com` and
+   `api.example.com` work with `https://example.com`. For the SSH tunnel below,
+   use `http://localhost`.
+5. Check that `SERVICE_PASSWORD_POSTGRES` is listed under the environment
    variables, then deploy.
 
 Reach it through an SSH tunnel from your own machine, with your SSH user and
