@@ -1011,11 +1011,16 @@ impl Repository {
         now_ms: u64,
     ) -> Result<HouseholdDetails> {
         let mut tx = conn()?.begin().await?;
-        // One snapshot, so that members and invites fit the caller's role.
-        tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            .execute()
-            .await?;
         let id = to_db(household);
+        // Holds the caller's membership while the reads below run, so that the
+        // members and invites fit the role they are shown with. (A snapshot
+        // would do too, but a transaction cannot choose one inside the outer
+        // transaction that tests run in.)
+        tx.query("SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2 FOR SHARE")
+            .bind(id)
+            .bind(to_db(user.0))
+            .fetch_optional()
+            .await?;
         let mut seen = membership(&mut tx, user, id).await?;
         let rows = tx.query(
             "SELECT u.id, u.public_name AS name, m.is_owner

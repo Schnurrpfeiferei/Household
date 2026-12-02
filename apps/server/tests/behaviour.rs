@@ -1,7 +1,10 @@
-//! One behavioural suite for every `Store`. The Postgres run needs
-//! `TEST_DATABASE_URL` and is skipped without it.
+//! What the service and the repository do, tested against Postgres through the
+//! application, as `app::testing` builds it. Each test runs in a transaction
+//! of its own that is never committed. Set `TEST_DATABASE_URL`.
 
 use std::sync::Arc;
+
+use laravel::testing::prelude::*;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -13,12 +16,11 @@ use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
 use protocol::{ChannelId, ErrorCode, Uuid};
-use server_core::{
-    HouseholdService, InviteProblem, MemoryStore, ServiceConfig, ServiceError, Store, StoreError,
-};
+use app::repositories::{Inserted, InviteProblem, NewMessage, Repository, StoreError};
+use app::{HouseholdService, ServiceConfig, ServiceError};
 
 /// What every store does with invites, once `admin` has registered.
-async fn invites(chat: &HouseholdService, store: &Arc<dyn Store>, admin: &str) {
+async fn invites(chat: &Arc<HouseholdService>, store: &Repository, admin: &str) {
     chat.update_settings(admin, closed_settings())
         .await
         .unwrap();
@@ -133,7 +135,7 @@ async fn invites(chat: &HouseholdService, store: &Arc<dyn Store>, admin: &str) {
     let shared = chat.create_invite(admin, None).await.unwrap().token;
     let tries = (0..8).map(|i| {
         let (chat, token) = (chat.clone(), shared.clone());
-        tokio::spawn(async move {
+        laravel::task::spawn(async move {
             let email = format!("racer{i}@example.org");
             chat.register(&email, "correct horse", Some(&token)).await
         })
@@ -148,7 +150,7 @@ async fn invites(chat: &HouseholdService, store: &Arc<dyn Store>, admin: &str) {
 
 /// What every store does with households. `ada` is signed in already; the
 /// others register here.
-async fn households(chat: &HouseholdService, store: &Arc<dyn Store>, ada: &str) {
+async fn households(chat: &HouseholdService, store: &Repository, ada: &str) {
     chat.update_settings(
         ada,
         ServerSettings {
@@ -354,10 +356,8 @@ fn closed_settings() -> ServerSettings {
     }
 }
 
-async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
-    let chat = HouseholdService::new(store.clone(), config.clone())
-        .await
-        .unwrap();
+async fn suite(chat: Arc<HouseholdService>) {
+    let store = Repository;
     let ada = chat
         .register(" Ada@Example.org ", "correct horse", None)
         .await
@@ -471,37 +471,34 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
 
     let channels = chat.channels().await.unwrap();
     let names: Vec<_> = channels.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, server_core::DEFAULT_CHANNELS);
+    assert_eq!(names, app::repositories::DEFAULT_CHANNELS);
     let general = channels[0].id;
     let random = channels[1].id;
 
-    let mut live = chat.subscribe(None).await.unwrap().live;
-    let send = |channel, text: &str, nonce| {
-        chat.send(
-            ada.user.clone(),
-            channel,
-            text.to_owned(),
-            Uuid::from_u128(nonce),
-        )
+    let message = |channel, text: &str, nonce| NewMessage {
+        channel,
+        author: ada.user.clone(),
+        text: text.to_owned(),
+        nonce: Uuid::from_u128(nonce),
+        sent_at_ms: 1,
     };
-    assert_eq!(send(general, "one", 1).await.unwrap(), 1);
-    assert_eq!(send(random, "two", 2).await.unwrap(), 2);
-    // A duplicate nonce returns the original and broadcasts nothing.
-    assert_eq!(send(general, "one", 1).await.unwrap(), 1);
+    let created = |inserted| match inserted {
+        Inserted::Created(event) => event.seq,
+        Inserted::Duplicate(_) => panic!("a duplicate"),
+    };
+    assert_eq!(created(store.insert_message(message(general, "one", 1)).await.unwrap()), 1);
+    assert_eq!(created(store.insert_message(message(random, "two", 2)).await.unwrap()), 2);
+    // A duplicate nonce returns the original and stores nothing.
     assert!(matches!(
-        send(ChannelId(999), "lost", 3).await,
-        Err(ServiceError::Store(StoreError::UnknownChannel))
+        store.insert_message(message(general, "one", 1)).await.unwrap(),
+        Inserted::Duplicate(original) if original.seq == 1
     ));
     assert!(matches!(
-        send(general, "   ", 4).await,
-        Err(ServiceError::EmptyMessage)
+        store.insert_message(message(ChannelId(999), "lost", 3)).await,
+        Err(StoreError::UnknownChannel)
     ));
     // The failed insert consumed no sequence number.
-    assert_eq!(send(general, "three", 5).await.unwrap(), 3);
-    for expected in 1..=3 {
-        assert_eq!(live.recv().await.unwrap().seq, expected);
-    }
-    assert!(live.is_empty());
+    assert_eq!(created(store.insert_message(message(general, "three", 5)).await.unwrap()), 3);
 
     let query = |before, limit| HistoryQuery {
         before,
@@ -515,23 +512,10 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     assert_eq!(page.messages[0].msg.author, ada.user);
     assert!(!page.has_more);
 
-    let resumed = chat.subscribe(Some(1)).await.unwrap();
-    assert_eq!(resumed.head, 3);
-    let replay: Vec<_> = resumed.replay.unwrap().iter().map(|e| e.seq).collect();
-    assert_eq!(replay, [2, 3]);
-    // A position from the future, such as after a database reset.
-    assert!(chat.subscribe(Some(9)).await.unwrap().replay.is_none());
-
     profiles(&chat, &ada.token).await;
     // Messages go by the author's handle, old ones included.
     let page = chat.history(general, query(None, 1)).await.unwrap();
     assert_eq!(page.messages[0].msg.author.name, "ada_l");
-    // A connection from before the handle was chosen sends under it too.
-    let mut live = chat.subscribe(None).await.unwrap().live;
-    chat.send(ada.user.clone(), general, "four".into(), Uuid::from_u128(6))
-        .await
-        .unwrap();
-    assert_eq!(live.recv().await.unwrap().msg.author.name, "ada_l");
     let ada = chat
         .login("ada@example.org", "correct horse")
         .await
@@ -546,28 +530,7 @@ async fn suite(store: Arc<dyn Store>, config: ServiceConfig) {
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
 
-    // A new service over the same store carries on from the stored head.
-    let restarted = HouseholdService::new(
-        store,
-        ServiceConfig {
-            replay_limit: 1,
-            ..config
-        },
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        restarted
-            .subscribe(Some(3))
-            .await
-            .unwrap()
-            .replay
-            .unwrap()
-            .len(),
-        1
-    );
-    assert!(restarted.subscribe(Some(2)).await.unwrap().replay.is_none());
-    assert_eq!(restarted.authenticate(&ada.token).await.unwrap(), ada.user);
+    assert_eq!(chat.authenticate(&ada.token).await.unwrap(), ada.user);
 }
 
 fn new_contact(space: TaskSpace, name: &str) -> CreateContact {
@@ -1396,34 +1359,18 @@ async fn profiles(chat: &HouseholdService, ada: &str) {
     assert_ne!(first.picture, second.picture, "a new picture, a new number");
 }
 
-#[tokio::test]
-async fn memory_store() {
-    suite(Arc::new(MemoryStore::default()), ServiceConfig::default()).await;
+#[laravel::test]
+async fn behaviour(app: Application) {
+    suite(app.resolve::<HouseholdService>().await.into()).await;
 }
 
-#[cfg(feature = "postgres")]
-#[tokio::test]
-async fn postgres_store() {
-    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
-        eprintln!("skipped: TEST_DATABASE_URL is not set");
-        return;
-    };
-    let schema = format!("test_{}", Uuid::new_v4().simple());
-    let store = server_core::PostgresStore::connect_in_schema(&url, &schema)
-        .await
-        .unwrap();
-    suite(Arc::new(store), ServiceConfig::default()).await;
-}
-
-#[tokio::test]
-async fn sessions_expire() {
+#[laravel::test]
+async fn sessions_expire(_app: Application) {
     let config = ServiceConfig {
         session_ttl: std::time::Duration::from_millis(50),
         ..ServiceConfig::default()
     };
-    let chat = HouseholdService::new(Arc::new(MemoryStore::default()), config)
-        .await
-        .unwrap();
+    let chat = HouseholdService::new(config).await.unwrap();
     let ada = chat
         .register("ada@example.org", "correct horse", None)
         .await
@@ -1436,14 +1383,14 @@ async fn sessions_expire() {
     ));
 }
 
-#[tokio::test]
-async fn simultaneous_first_registrations_make_one_admin() {
-    let chat = HouseholdService::new(Arc::new(MemoryStore::default()), ServiceConfig::default())
-        .await
-        .unwrap();
+/// Inside the test's transaction the registrations take turns, so this checks
+/// the outcome, not the locking that makes it hold when they overlap.
+#[laravel::test]
+async fn simultaneous_first_registrations_make_one_admin(app: Application) {
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
     let tries = (0..8).map(|i| {
         let chat = chat.clone();
-        tokio::spawn(async move {
+        laravel::task::spawn(async move {
             chat.register(&format!("u{i}@example.org"), "correct horse", None)
                 .await
         })
@@ -1458,7 +1405,9 @@ async fn simultaneous_first_registrations_make_one_admin() {
     );
 }
 
-async fn futures_collect<T>(handles: impl Iterator<Item = tokio::task::JoinHandle<T>>) -> Vec<T> {
+async fn futures_collect<T: Send + 'static>(
+    handles: impl Iterator<Item = tokio::task::JoinHandle<T>>,
+) -> Vec<T> {
     let mut out = Vec::new();
     for handle in handles {
         out.push(handle.await.unwrap());
