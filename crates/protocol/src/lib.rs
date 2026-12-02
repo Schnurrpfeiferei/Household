@@ -35,8 +35,10 @@ pub const MAX_EMAIL_CHARS: usize = 254;
 /// Fewest characters in a password.
 pub const MIN_PASSWORD_CHARS: usize = 8;
 
-/// Most characters in a password, so hashing cannot be used to burn CPU.
-pub const MAX_PASSWORD_CHARS: usize = 256;
+/// Most characters in a password. Bcrypt reads 72 bytes at most, so the server
+/// refuses a longer password, which with characters of several bytes may have
+/// fewer characters than this.
+pub const MAX_PASSWORD_CHARS: usize = 72;
 
 /// Default size of a history page.
 pub const DEFAULT_PAGE_SIZE: u32 = 50;

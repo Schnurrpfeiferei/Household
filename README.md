@@ -12,7 +12,10 @@ sign-in, the four areas (Today, Kitchen, Money, Home), a light or dark
 appearance, and English,
 German, Spanish, French and Italian ([translations](docs/TRANSLATIONS.md)). The
 web app also has an [admin page](#admin-page). The server and core still contain
-the template's chat, which no app shows.
+the template's chat, which no app shows. The server is a
+[Laravel for Rust](https://laravel.com/rust) application with a REST API only;
+the apps ask it for what changed every 20 seconds instead of holding a
+connection open.
 
 The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), choices and
 deviations in [docs/DECISIONS.md](docs/DECISIONS.md), rules for agents in
@@ -155,26 +158,25 @@ not built here; CI builds it.
 | Desktop on Linux | **Built and run** | In five languages, by mouse; not by keyboard. |
 | Desktop on macOS | **Never built** | |
 | Screen readers | **Not tried** | Known desktop gaps are in the design system document. |
-| Server, Postgres store | **Tested** | The store suite and the end-to-end tests ran against Postgres 16 on Windows. No deployment. |
+| Server (Laravel for Rust, Postgres) | **Tested** | The behaviour suite and the end-to-end tests ran against Postgres 16 on Linux, as did `server migrate --force` and the migrated schema compared with the SQL it replaced. No deployment. |
 | Dockerfiles, `compose.yaml` | **Written** | Compose file validates. No image was built, nothing was deployed. |
 
 ## Layout
 
 ```text
 crates/protocol         wire types shared by server and clients
-crates/platform         Http, Storage, Socket, Clock, Keychain, Spawner traits
+crates/platform         Http, Storage, Clock, Keychain, Spawner traits
 crates/platform-native  their tokio implementations
 crates/i18n             every visible text in each language, and locale formats
 crates/core             client state machine (package app-core)
-crates/server-core      server logic and storage, no HTTP types
 crates/design-gen       build tool: design tokens to code for each app
 crates/ffi-mobile       UniFFI wrapper for Swift and Kotlin
 crates/ffi-web          wasm-bindgen wrapper for the browser
-apps/server             axum REST and WebSocket gateway
+apps/server             Laravel for Rust application: REST API, services, repositories
+                        and `database/migrations` (Postgres schema)
 apps/desktop            GPUI app (all GPUI code lives here)
 apps/web  apps/ios  apps/android
 design/                 design tokens and fonts, the source of every app's look
-migrations/             Postgres schema
 xtask/                  build orchestration
 ```
 
@@ -198,11 +200,11 @@ xtask/                  build orchestration
 
 ## Quick start
 
-Start the server with throwaway data kept in memory (a real install needs
-`DATABASE_URL`):
+Start Postgres (see [Server](#server)), then the server, which needs
+`DATABASE_URL`:
 
 ```powershell
-$env:ALLOW_MEMORY_STORE = "1"; cargo run -p server
+$env:DATABASE_URL = "postgres://household:household@localhost:5432/household"; cargo run -p server -- migrate --force; cargo run -p server
 ```
 
 Start a desktop client in a second terminal:
@@ -305,28 +307,39 @@ A new section is a card in `apps/web/index.html` with its own file in
 cargo run -p server
 ```
 
+The first command applies the migrations, which are part of the binary, and
+must run again after each update (the container image does it at start). With
+several instances, run it from one.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `BIND_ADDR` | `127.0.0.1:8080` | Listen address |
-| `DATABASE_URL` | required | Postgres connection string; migrations run at start. The server refuses to start without it |
-| `ALLOW_MEMORY_STORE` | unset | `1` keeps data in memory, lost on exit. For trying it out only |
-| `PROXY_HOPS` | `0` | Reverse proxies in front of the server that append to `X-Forwarded-For`, so rate limits see client addresses |
+| `SERVER_HOST`, `SERVER_PORT` | `127.0.0.1`, `8080` | Listen address |
+| `DATABASE_URL` | required | Postgres connection string. Only Postgres is supported |
+| `TRUSTED_PROXIES` | none | Addresses or networks of the reverse proxies in front of the server, separated by commas, so that rate limits see client addresses |
+| `REQUESTS_PER_MINUTE` | `1200` | API requests per client address |
+| `SIGN_INS_PER_MINUTE` | `30` | Signing in, registering and checking invites, per client address |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma separated browser origins |
-| `RUST_LOG` | `info` | Log filter |
+| `BCRYPT_ROUNDS` | `12` | Cost of password hashes |
+| `APP_DEBUG` | `false` | Keep it off in production: debug mode shows errors to anyone |
+
+Other settings of the framework are in its
+[configuration guide](https://laravel.com/rust/docs/configuration).
 
 Endpoints: `GET /health`, `POST /api/register`, `POST /api/login`,
-`POST /api/logout`, `POST /api/password`, `POST /api/invite` (whether an invite
+`GET /api/session?version=` (the account behind the token; `426` if the
+protocol version is not supported), `POST /api/logout`, `POST /api/password`,
+`POST /api/invite` (whether an invite
 works), `GET`/`PUT /api/admin/settings` (registration `open` or `invite`),
 `GET`/`POST /api/admin/invites`, `DELETE /api/admin/invites/{id}` (the
 `/api/admin` routes are admin only; anyone else gets 404), `GET /api/channels`,
-`GET /api/channels/{id}/messages?before=&limit=`, WebSocket `/ws`. For
+`GET`/`POST /api/channels/{id}/messages`. For
 households: `GET`/`POST /api/households`, `GET /api/households/{id}`,
 `DELETE /api/households/{id}/members/{user}`,
 `POST /api/households/{id}/invites`,
 `DELETE /api/households/{id}/invites/{invite}`, `POST /api/household-invite`
 (what a link offers, open to anyone who has it) and
-`POST /api/household-invite/accept`. Ctrl-C or
-SIGTERM closes every WebSocket and drains before exit.
+`POST /api/household-invite/accept`. Ctrl-C or SIGTERM lets requests in
+progress finish before exit.
 
 With Postgres, through Docker (**untested here**):
 
@@ -347,9 +360,9 @@ docker build -f apps/server/Dockerfile -t household-server .
 ## Coolify (never deployed)
 
 `compose.yaml` is the deployment: Postgres, the server, and nginx serving the
-web app and forwarding `/api`, `/health` and `/ws`. It speaks plain HTTP, so it
+web app and forwarding `/api` and `/health`. It speaks plain HTTP, so it
 publishes only `127.0.0.1:8765` on the host; add HTTPS before giving it a domain
-and raise `PROXY_HOPS` for each proxy added.
+and add the proxy to `TRUSTED_PROXIES`.
 
 1. Add a resource from the Git repository with the **Docker Compose** build
    pack, base directory `/` and compose file `/compose.yaml`.
@@ -400,7 +413,7 @@ Production bundle, in `apps/web/dist`:
 cargo xtask web
 ```
 
-The development server proxies `/api` and `/ws` to port 8080. A bundle expects
+The development server proxies `/api` and `/health` to port 8080. A bundle expects
 the API on its own origin; otherwise set `VITE_SERVER_URL` when building and
 `CORS_ORIGINS` on the server.
 
@@ -495,22 +508,23 @@ cargo build -p app-core -p ffi-web --target wasm32-unknown-unknown
 
 - `crates/core/tests`: the core against fake platforms, with a manual clock. No
   network, threads or UI.
-- `apps/server/tests/e2e.rs`: the real server in-process and real cores over
-  loopback: delivery with sequence numbers, reconnect, resume, resync, lost
-  acknowledgements and duplicate nonces, offline sends, background and
-  foreground, version mismatch, shutdown drain.
-- `crates/server-core/tests`: one behaviour suite for both stores.
+- `apps/server/tests/behaviour.rs`: what the services and repositories do, on
+  Postgres, through the application. Each test runs in a transaction that is
+  never committed, so the locking that keeps concurrent registrations and
+  invites exact is not exercised there: the tests check the outcome only.
+- `apps/server/tests/e2e.rs`: the real application on a loopback port and real
+  cores talking to it: sign-in and the session check, version mismatch, polling
+  for what others changed, profiles, households, invites, tasks, contacts and
+  notes over HTTP.
 - `crates/i18n`: the catalogs agree, English fills in for missing texts, and
   numbers, amounts, durations, dates and plurals differ per language.
 
-To run the store and end-to-end tests against Postgres:
+The server tests need Postgres, and a role that may create databases, because
+every test gets a copy of the database:
 
 ```powershell
-$env:TEST_DATABASE_URL = "postgres://household:household@localhost:5432/household"; cargo test -p server-core -p server
+$env:TEST_DATABASE_URL = "postgres://household:household@localhost:5432/household"; cargo test -p server
 ```
-
-Without that variable the Postgres store test reports success without doing
-anything.
 
 ## Known limitations
 

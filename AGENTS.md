@@ -141,11 +141,13 @@ it. Nothing is deployed.
 
 - `crates/`: `protocol` (wire types), `platform` (I/O traits) and `i18n`
   (texts in every language, locale formats), then `platform-native` (tokio
-  implementations), `core` (package `app-core`) and `server-core`, then the
-  wrappers `ffi-mobile` and `ffi-web`.
+  implementations) and `core` (package `app-core`), then the wrappers
+  `ffi-mobile` and `ffi-web`. The server is not a crate of its own: it is the
+  Laravel for Rust application in `apps/server`, with its services and
+  repositories inside it.
 - `apps/`: `server`, `desktop`, `web`, `ios`, `android`.
 - `design/`: design tokens and fonts. `crates/design-gen`: build tool that
-  generates each app's design values. `migrations/`: Postgres schema. `xtask/`:
+  generates each app's design values. `xtask/`:
   build orchestration.
 - Docs: `README.md` (how to run, what is verified),
   `docs/ARCHITECTURE.md` (design), `docs/DECISIONS.md` (choices and deviations).
@@ -198,6 +200,7 @@ Documentation-only changes need none. Also, when they apply:
   `npm --prefix apps/web install` once)
 - `ffi-mobile`: `cargo xtask bindings`, and update the Swift and Kotlin shells
 - `apps/android`: `cargo xtask android`; `apps/ios`: `cargo xtask ios` (Mac)
-- Postgres storage or `migrations/`: `cargo test -p server-core -p server` with
-  `TEST_DATABASE_URL` set
+- `apps/server` (services, repositories, routes, migrations):
+  `cargo test -p server` with `TEST_DATABASE_URL` set to a Postgres role that
+  may create databases
 - Anything visible: run the app and look at it

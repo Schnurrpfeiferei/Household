@@ -38,7 +38,7 @@ title: Order Service
 type: component        # overview | component | database | decision | runbook | glossary
 status: current        # draft | current | deprecated
 updated: 2026-11-23
-sources: [crates/server-core/, migrations/]
+sources: [apps/server/src/, apps/server/database/migrations/]
 tags: [architecture, backend]
 ---
 ```

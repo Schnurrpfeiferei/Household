@@ -393,6 +393,17 @@ async fn suite(chat: Arc<HouseholdService>) {
         chat.register("b@example.org", "short", None).await,
         Err(ServiceError::WeakPassword)
     ));
+    // Bcrypt reads 72 bytes: a longer password would be cut short silently, so
+    // it is refused, and so is one whose letters take more bytes than that.
+    for password in ["x".repeat(73), "é".repeat(40)] {
+        assert!(matches!(
+            chat.register("b@example.org", &password, None).await,
+            Err(ServiceError::WeakPassword)
+        ));
+    }
+    chat.register("long@example.org", &"x".repeat(72), None)
+        .await
+        .unwrap();
 
     // Registration follows the setting, which only the admin sees and changes.
     assert!(matches!(

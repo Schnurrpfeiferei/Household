@@ -497,3 +497,59 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     default), and is not changeable afterwards. Editing an entry whose create
     has not been sent changes the queued create; deleting one drops it.
 
+
+## The server on Laravel for Rust (#60)
+
+100. **The server is a Laravel for Rust application** (operator, 2026-12-02).
+     It is built on axum and tokio, so routing, middleware, rate limiting,
+     configuration, the database layer, password hashing and the test helpers
+     come from the framework. The crate is MIT licensed (the operator checked
+     it), and in beta: releases before 1.0 may break its API, so the version is
+     pinned by `Cargo.lock` and moving it is a change of its own.
+101. **`server-core` is gone.** The services and repositories are modules of
+     `apps/server` (`src/services`, `src/repositories`). The service container
+     holds one `HouseholdService`, which owns configuration and rate limiters;
+     everything else is plain functions, as the framework's container guide
+     advises. Repositories are one struct with no state that runs its queries on
+     Laravel's default connection, so every query of a request or a test joins
+     its transaction. The raw SQL of the old Postgres store was kept; only the
+     calls around it changed.
+102. **No in-memory store.** Tests run on Postgres through the framework's test
+     helpers: each test gets a copy of the database and a transaction that is
+     never committed. The price is that a test cannot make two requests
+     overlap, so the locks that keep concurrent registrations and invites exact
+     (`pg_advisory_xact_lock`, `FOR UPDATE`) are not exercised, only their
+     outcome. `SET TRANSACTION ISOLATION LEVEL` cannot run inside the test's
+     outer transaction either, so a household is read with its membership held
+     `FOR SHARE` instead.
+103. **Migrations are Rust files**, forward only, tracked by file name in a
+     `migrations` table. The ten SQL files became ten Rust files that run the
+     same SQL (`2026_12_02_000001_init` to `_000010_calendar`); a database
+     migrated by them has the schema of the old files plus that table. Nothing
+     was deployed, so they were renamed rather than carried over: a database
+     the old runner migrated would run all ten again.
+104. **No WebSocket.** Nothing needs the server to push, and the framework's
+     WebSocket support is a Pusher-compatible development server. The wire
+     types in `ws.rs` are gone and `Socket` left the platform traits. The core
+     checks `GET /api/session?version=` when it connects and at every tick
+     (`poll_interval`, 20 s), which replaces the handshake's version check and
+     `Ready` (the account and `is_admin`) and doubles as the ping, and it
+     fetches what changed since the last version it has. A change made on
+     another device therefore shows within one interval instead of at once. The
+     protocol stays at version 2: the request paths and bodies are additive.
+105. **The chat stand-in has no push either.** Sending a message is
+     `POST /api/channels/{id}/messages` with the nonce, answered with the stored
+     message; the selected channel is fetched again at each tick. Unread counts
+     of other channels are no longer kept. No app shows the chat.
+106. **Passwords are hashed with bcrypt** (the framework's, cost 12), not
+     argon2 (operator, 2026-12-02). Bcrypt reads at most 72 bytes, so a password
+     is 8 characters or more and 72 bytes or fewer, and a longer one is refused
+     as too weak. Hashes made by the argon2 code
+     do not verify; nothing was deployed.
+107. **The framework's own errors have our body.** An unknown path, a method
+     not allowed, a body that is too large and a rate limit answer with an
+     `ApiError`, as every other error does (`errors.respond` in `app.rs`).
+     Rate limits are the framework's fixed windows per minute and client address
+     (`REQUESTS_PER_MINUTE`, `SIGN_INS_PER_MINUTE`) instead of our token buckets;
+     the per-email sign-in limit stays ours. Proxies are listed in
+     `TRUSTED_PROXIES` instead of counted in `PROXY_HOPS`.

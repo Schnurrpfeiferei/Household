@@ -5,7 +5,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Response, StatusCode};
 use protocol::ErrorCode;
 
-use crate::config::ApiLimits;
+use crate::config::{ApiLimits, TrustedProxies};
 use crate::http::error::error_response;
 use crate::routes;
 use crate::services::{HouseholdService, ServiceConfig};
@@ -33,6 +33,10 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, config| {
             let limits = config.section::<ApiLimits>().clone();
+            let proxies = config.section::<TrustedProxies>().list.clone();
+            if !proxies.is_empty() {
+                middleware.trust_proxies(proxies.iter().map(String::as_str));
+            }
             middleware.api(|api| {
                 api.prepend(laravel::http::middleware::Throttle::per_minute(
                     limits.requests_per_minute,

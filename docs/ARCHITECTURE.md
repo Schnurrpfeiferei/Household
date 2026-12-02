@@ -33,12 +33,12 @@ text
        |                |                |                  |
  +-----------------------------------------------------------------+
  | Rust core: events in, view models out                           |
- | state machine, business logic, reconnect + resume               |
- | Http, Storage, Socket, Clock, Keychain injected per platform    |
+ | state machine, business logic, polling + reconnect                 |
+ | Http, Storage, Clock, Keychain, Spawner injected per platform   |
  +-----------------------------------------------------------------+
-        |  REST + WebSocket                      ^ compiled into the core
+        |  REST                                  ^ compiled into the core
         v                                        |
- Server (axum, Postgres)  <----------------  protocol crate (shared message types)
+ Server (Laravel for Rust, Postgres) <------  protocol crate (shared message types)
 
 The core is the only place logic lives: shells send events down and draw the view models that come back up. The server shares the protocol crate with the core.
 
@@ -51,10 +51,9 @@ myapp/
 ├─ Cargo.toml                 # workspace
 ├─ rust-toolchain.toml
 ├─ crates/
-│  ├─ protocol/               # request/response + WebSocket message types, versions, error codes
+│  ├─ protocol/               # request/response types, versions, error codes
 │  ├─ core/                   # client state machine, events, view models
-│  ├─ platform/               # traits: Http, Storage, Socket, Clock, Keychain
-│  ├─ server-core/            # server business logic + DB access, no HTTP types (optional)
+│  ├─ platform/               # traits: Http, Storage, Clock, Keychain, Spawner
 │  ├─ ffi-mobile/             # UniFFI wrapper -> Swift and Kotlin bindings
 │  └─ ffi-web/                # wasm-bindgen wrapper -> TypeScript bindings
 ├─ apps/
@@ -62,12 +61,11 @@ myapp/
 │  ├─ ios/                    # Xcode project, SwiftUI
 │  ├─ android/                # Gradle project, Jetpack Compose
 │  ├─ web/                    # Vite + TypeScript, consumes ffi-web wasm package
-│  └─ server/                 # axum binary: REST + WebSocket gateway
-├─ migrations/                # SQL migrations (sqlx)
+│  └─ server/                 # Laravel for Rust application: REST, services, repositories, migrations
 ├─ xtask/                     # build orchestration
 └─ .github/workflows/         # CI matrix: linux, windows, macos, ios, android
 
-Dependencies point one way: desktop, ffi-mobile, ffi-web and server depend on core or server-core, which depend on protocol and platform. core never depends on gpui, UniFFI, or a specific async runtime's types.
+Dependencies point one way: desktop, ffi-mobile, ffi-web and server depend on core, which depends on protocol and platform. core never depends on gpui, UniFFI, or a specific async runtime's types.
 
 ffi-mobile and ffi-web stay separate crates because the binding tools differ (UniFFI for Swift and Kotlin, wasm-bindgen for the browser).
 
@@ -94,7 +92,7 @@ pub trait Observer: Send + Sync {
     fn changed(&self, vm: ViewModel);
 }
 
-pub struct App { /* state + Arc<dyn Http>, Arc<dyn Storage>, Arc<dyn Socket> */ }
+pub struct App { /* state + Arc<dyn Http>, Arc<dyn Storage>, ... */ }
 
 impl App {
     pub fn new(deps: Deps) -> Self { todo!() }
@@ -106,7 +104,7 @@ impl App {
 Rules:
 
 View models are plain data (strings, numbers, enums, vectors). No GPUI types, no callbacks. This keeps them cheap across FFI and easy to snapshot-test.
-Platform traits (Http, Storage, Socket, Clock, Keychain) are implemented once per platform and injected at startup.
+Platform traits (Http, Storage, Clock, Keychain, Spawner) are implemented once per platform and injected at startup.
 The core owns its async work. Callbacks into shells can arrive on any thread, so each shell hops to its UI thread before touching UI state.
 Large lists are not sent whole on every change. The core sends diffs or windows, and the shell asks for ranges.
 Crux uses this same pattern and is worth evaluating before hand-rolling the effect system.
@@ -115,33 +113,24 @@ Protocol and server
 The protocol crate defines every message once; both the server and the client core depend on it, so a breaking change fails compilation instead of failing at runtime. It must stay free of server and UI dependencies (only serde and small utilities) so it compiles to wasm and mobile.
 
 rust
-// crates/protocol/src/ws.rs (sketch)
+// crates/protocol/src/rest.rs (sketch)
 #[derive(Serialize, Deserialize)]
-pub enum ClientMsg {
-    Hello { token: String, version: u32, resume_from: Option<u64> },
-    Send { channel: ChannelId, text: String, nonce: Uuid },
-    Ping,
-}
+pub struct SessionResponse { pub user: User, pub is_admin: bool }
 
 #[derive(Serialize, Deserialize)]
-pub enum ServerMsg {
-    Ready { user: User, seq: u64 },
-    MessageCreated { seq: u64, msg: Message },
-    Ack { nonce: Uuid },
-    Error { code: ErrorCode },
-}
+pub struct SendRequest { pub text: String, pub nonce: Uuid }
 
-Server stack: axum on tokio for REST and WebSocket upgrades, sqlx with Postgres and migrations in migrations/, tracing for logs, tower middleware for auth and rate limiting. Add Redis or NATS only once more than one server instance must fan out messages.
+Server stack: Laravel for Rust (axum and tokio underneath) for routing, middleware, rate limiting, configuration, the database layer and the test helpers, with Postgres and migrations written as Rust files in apps/server/database/migrations. The services and repositories are modules of the application, not a crate of their own.
 
 Design decisions that are cheap now and costly later:
 
-Sequence numbers on server events, so a reconnecting client sends resume_from and gets only what it missed, with a full resync as the fallback.
-Client nonces on sends, so a retry after a dropped connection does not create a duplicate.
-A protocol version in the handshake, because old mobile builds stay in use for months.
-REST for request/response work (login, history pages, uploads) and WebSocket for realtime events, using the same protocol types.
+Version numbers on records, so a client that asks for what changed since the last version it has gets only that.
+Client keys and nonces on creates, so a retry after a lost reply does not create a duplicate.
+A protocol version sent when the client checks its session, because old mobile builds stay in use for months.
+REST only. Clients ask what changed every few seconds; there is no realtime channel. Add one when a feature needs it.
 JSON first for easy debugging. Switching to postcard or protobuf later is a localized change because the types are shared.
 
-Client side: the core drives the connection (reconnect with backoff, resume, event reduction), and only the Socket trait implementation differs per platform. Native shells use tokio-tungstenite; web uses the browser WebSocket via web-sys or gloo-net. Mobile shells must reconnect when the app returns to the foreground, since the OS kills background sockets.
+Client side: the core checks its session and fetches what changed at every tick, reconnects with backoff when the server cannot be reached, and stops while the app is in the background. Mobile shells send Foreground when the app returns.
 
 Platform shells
 
@@ -168,7 +157,7 @@ xtask wraps every multi-step build: cargo xtask ios, cargo xtask android, cargo 
 iOS: build aarch64-apple-ios and aarch64-apple-ios-sim, run uniffi-bindgen in library mode for the Swift bindings, package an XCFramework with xcodebuild, then build and sign the SwiftUI app.
 Android: build with cargo-ndk for the target ABIs (such as arm64-v8a), copy the .so files into jniLibs, generate the Kotlin bindings, then run Gradle.
 Web: build ffi-web with wasm-pack or wasm-bindgen, then bundle with Vite.
-Server: build a small container image with a health endpoint and graceful shutdown that drains WebSockets.
+Server: build a small container image with a health endpoint and graceful shutdown.
 
 Without a Mac: the iOS Simulator only runs on macOS, so test on a real device or TestFlight, or use a hosted or rented Mac. Hosted runners (GitHub Actions macos-*, Codemagic, Bitrise, Xcode Cloud) build iOS from any dev machine. The paid Apple Developer Program is needed for device installs and TestFlight. The macOS desktop build also needs a Mac or macOS runner, because GPUI renders with Metal and compiles with Xcode.
 

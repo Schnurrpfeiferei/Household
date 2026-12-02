@@ -1,7 +1,6 @@
 # Deployment through Coolify's Docker Compose build pack. See "Coolify" in
 # README.md. Accounts have passwords, but the web service speaks plain HTTP: it is
-# published on loopback only. Put HTTPS in front of it before giving it a domain,
-# and raise PROXY_HOPS by one for each proxy added.
+# published on loopback only. Put HTTPS in front of it before giving it a domain.
 services:
   postgres:
     image: postgres:17-alpine
@@ -24,8 +23,9 @@ services:
       dockerfile: apps/server/Dockerfile
     environment:
       DATABASE_URL: postgres://household:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/household
-      # nginx in the web service is the one proxy in front of the server.
-      PROXY_HOPS: "1"
+      # nginx in the web service is the proxy in front of the server. It reaches
+      # the server over the private network of this file.
+      TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
     depends_on:
       postgres:
         condition: service_healthy
