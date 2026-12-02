@@ -385,7 +385,11 @@ and add the proxy to `TRUSTED_PROXIES`.
 1. Add a resource from the Git repository with the **Docker Compose** build
    pack, base directory `/` and compose file `/compose.yaml`.
 2. Leave every domain field empty, including generated ones.
-3. Check that `SERVICE_PASSWORD_POSTGRES` is listed under the environment
+3. Add an environment variable `APP_KEY`. Make the value with
+   `cargo run -p server -- key:generate --show` (or `server key:generate --show`
+   in any built image) and keep it: changing it signs the server's own pages
+   out. `compose.yaml` refuses to start without it.
+4. Check that `SERVICE_PASSWORD_POSTGRES` is listed under the environment
    variables, then deploy.
 
 Reach it through an SSH tunnel from your own machine, with your SSH user and
