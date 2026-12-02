@@ -1,0 +1,163 @@
+use protocol::calendar::CalendarEntry;
+use protocol::contact::Contact;
+use protocol::note::Note;
+use protocol::task::Task;
+use protocol::{ChannelId, Sequenced, User, UserId, Uuid};
+
+/// Channels every new database starts with. `migrations/` seeds the same ones.
+pub const DEFAULT_CHANNELS: &[&str] = &["general", "random"];
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("unknown channel")]
+    UnknownChannel,
+    #[error("that email is already registered")]
+    EmailTaken,
+    #[error("registration needs an invite")]
+    RegistrationClosed,
+    #[error("that handle is taken")]
+    HandleTaken,
+    #[error(transparent)]
+    Invite(#[from] InviteProblem),
+    #[error("no such invite")]
+    NoSuchInvite,
+    /// Also for a household the caller is not a member of.
+    #[error("not found")]
+    NoSuchHousehold,
+    #[error("not found")]
+    NoSuchMember,
+    #[error("only an owner of the household may do that")]
+    NotOwner,
+    #[error("an owner cannot leave while others are members")]
+    OwnerMustStay,
+    /// Also for a task the caller may not see.
+    #[error("not found")]
+    NoSuchTask,
+    /// Also for a contact the caller may not see.
+    #[error("not found")]
+    NoSuchContact,
+    /// Also for a note the caller may not see, and for one already deleted
+    /// when it is to be changed.
+    #[error("not found")]
+    NoSuchNote,
+    /// The task does not recur, or the request asks for it to.
+    #[error("the task does not recur")]
+    NotRecurring,
+    /// Also for an entry the caller may not see, and a deleted one.
+    #[error("not found")]
+    NoSuchEntry,
+    #[error("the assignee is not a member of the household")]
+    InvalidAssignee,
+    #[error("storage backend: {0}")]
+    Backend(String),
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Why an invite link does not work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum InviteProblem {
+    #[error("this invite link is not valid")]
+    Unknown,
+    #[error("this invite link was already used")]
+    Used,
+    #[error("this invite link has expired")]
+    Expired,
+    #[error("this invite link was cancelled")]
+    Cancelled,
+}
+
+impl InviteProblem {
+    /// What is wrong with an invite that exists. Being used outweighs being
+    /// cancelled, which outweighs having expired.
+    pub(crate) fn of(used: bool, cancelled: bool, expired: bool) -> Option<Self> {
+        if used {
+            Some(Self::Used)
+        } else if cancelled {
+            Some(Self::Cancelled)
+        } else if expired {
+            Some(Self::Expired)
+        } else {
+            None
+        }
+    }
+}
+
+/// What a working household invite offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// The household's name.
+    pub household: String,
+    /// The public name of whoever created the invite.
+    pub invited_by: String,
+}
+
+/// A person who can sign in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub user: User,
+    pub is_admin: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewMessage {
+    pub channel: ChannelId,
+    pub author: User,
+    pub text: String,
+    pub nonce: Uuid,
+    pub sent_at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Inserted {
+    Created(Sequenced),
+    /// This author already used this nonce. Holds the original message.
+    Duplicate(Sequenced),
+}
+
+/// A task as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskChange {
+    pub task: Task,
+    /// Everyone who can see the task now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing: a create key used again, or
+    /// a task already in the state asked for. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// A contact as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactChange {
+    pub contact: Contact,
+    /// Everyone who can see the contact now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// A note as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteChange {
+    pub note: Note,
+    /// Everyone who can see the note now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing: a create key used again, the
+    /// same text again, or a note already deleted. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// A calendar entry as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryChange {
+    pub entry: CalendarEntry,
+    /// Everyone who can see the entry.
+    pub audience: Vec<UserId>,
+    /// `false` when nothing changed: a create key used again, an update that
+    /// matches, or a deletion of what is already deleted.
+    pub changed: bool,
+}
+
+mod postgres;
+
+pub use postgres::Repository;

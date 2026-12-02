@@ -1,0 +1,19 @@
+//! The application as tests run it: the one we ship, on a database of its own
+//! per test.
+
+use laravel::Application;
+use laravel::foundation::ApplicationBuilder;
+
+/// `TEST_DATABASE_URL` names the Postgres server to test on. Each test gets a
+/// copy of its database, so the role needs to be allowed to create databases.
+pub fn configure() -> ApplicationBuilder {
+    let mut app = crate::configure().for_testing(env!("CARGO_MANIFEST_DIR"));
+    if let Ok(url) = std::env::var("TEST_DATABASE_URL") {
+        app = app.with_env("DATABASE_URL", url);
+    }
+    app.refresh_database()
+}
+
+pub fn create() -> Application {
+    configure().create()
+}

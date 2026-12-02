@@ -9,6 +9,12 @@ pub const LOGIN_PATH: &str = "/api/login";
 pub const REGISTER_PATH: &str = "/api/register";
 pub const LOGOUT_PATH: &str = "/api/logout";
 pub const PASSWORD_PATH: &str = "/api/password";
+/// Who the token in the request belongs to. Lets a client that saved its token
+/// learn its account and whether it is the admin.
+pub const SESSION_PATH: &str = "/api/session";
+/// Request header in which a client states the protocol version it speaks. A
+/// request without it is taken to speak the current one.
+pub const VERSION_HEADER: &str = "x-protocol-version";
 /// Admin only. Everyone else gets the answer for a path that does not exist.
 pub const SETTINGS_PATH: &str = "/api/admin/settings";
 /// Admin only, like [`SETTINGS_PATH`]: lists and creates server invites.
@@ -71,6 +77,14 @@ pub struct LoginResponse {
     pub user: User,
     /// Decided by the server. Shells may use it to show admin pages, never to
     /// grant anything.
+    pub is_admin: bool,
+}
+
+/// The account behind a session token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionResponse {
+    pub user: User,
+    /// Decided by the server, like [`LoginResponse::is_admin`].
     pub is_admin: bool,
 }
 
