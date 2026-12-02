@@ -403,7 +403,7 @@ Then open <http://localhost:8080>. The desktop app works through the same tunnel
 with `--server http://127.0.0.1:8080`.
 
 Both images compile Rust and fetch the desktop app's large Git dependencies, so
-the build needs ample memory and disk. Data is kept in the `postgres-data`
+the build needs ample memory and disk. Data is kept in the `household-db`
 volume; backups are not set up. All users share the per-address request limit.
 
 ## Desktop
