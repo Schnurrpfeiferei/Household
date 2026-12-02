@@ -2,10 +2,8 @@
 
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
-use laravel::http::StatusCode;
 
 use crate::config::ApiLimits;
-use crate::http::{handlers, middleware::protocol_version};
 use crate::routes;
 use crate::services::{HouseholdService, ServiceConfig};
 
@@ -22,7 +20,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, config| {
             let limits = config.section::<ApiLimits>().clone();
             routing.api_prefix("");
-            routing.health(protocol::rest::HEALTH_PATH);
+            routing.routes(|route| {
+                route.get(protocol::rest::HEALTH_PATH, crate::http::handlers::health);
+            });
             routing.api(move |route| routes::api::routes(route, &limits));
         })
         .with_middleware(|middleware, config| {
@@ -31,12 +31,6 @@ pub fn configure() -> ApplicationBuilder {
                 api.prepend(laravel::http::middleware::Throttle::per_minute(
                     limits.requests_per_minute,
                 ));
-                api.prepend(protocol_version);
             });
         })
-}
-
-#[allow(dead_code)]
-fn _unused(_: StatusCode) {
-    let _ = handlers::health;
 }

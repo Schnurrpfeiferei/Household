@@ -9,14 +9,13 @@ use futures::channel::oneshot;
 use gloo_net::http::Request;
 use platform::{
     BoxFuture, Clock, Http, HttpRequest, HttpResponse, Keychain, Method, PlatformError, Result,
-    Socket, SocketConnection, SocketEvent, Spawner, Storage, unbounded,
+    Spawner, Storage,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
-use web_sys::{CloseEvent, MessageEvent, WebSocket};
 
-/// Tasks, timers, fetch and WebSocket.
+/// Tasks, timers and fetch.
 pub struct BrowserPlatform;
 
 impl Spawner for BrowserPlatform {
@@ -68,84 +67,6 @@ impl Http for BrowserPlatform {
             let body = response.text().await.map_err(network)?;
             Ok(HttpResponse { status, body })
         })
-    }
-}
-
-impl Socket for BrowserPlatform {
-    fn connect(&self, url: String) -> BoxFuture<'static, Result<SocketConnection>> {
-        Box::pin(connect(url))
-    }
-}
-
-async fn connect(url: String) -> Result<SocketConnection> {
-    let socket = WebSocket::new(&url).map_err(js_network)?;
-    let (outgoing, mut from_core) = unbounded::<String>();
-    let (to_core, incoming) = unbounded();
-    // Resolved by whichever comes first: the socket opening or closing.
-    let (opened, open) = oneshot::channel::<bool>();
-    let opened = Rc::new(Cell::new(Some(opened)));
-    let resolve = |slot: &Cell<Option<oneshot::Sender<bool>>>, value| {
-        if let Some(sender) = slot.take() {
-            let _ = sender.send(value);
-        }
-    };
-
-    let slot = opened.clone();
-    let on_open = Closure::<dyn FnMut()>::new(move || resolve(&slot, true));
-    let messages = to_core.clone();
-    let on_message = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
-        // Binary frames are unused.
-        if let Some(text) = event.data().as_string() {
-            let _ = messages.unbounded_send(SocketEvent::Text(text));
-        }
-    });
-    // An error is always followed by a close, so only the close is handled.
-    let on_close = Closure::<dyn FnMut(CloseEvent)>::new(move |event: CloseEvent| {
-        resolve(&opened, false);
-        let _ = to_core.unbounded_send(SocketEvent::Closed(Some(event.reason())));
-        // Ends the receiving side.
-        to_core.close_channel();
-    });
-    socket.set_onopen(Some(on_open.as_ref().unchecked_ref()));
-    socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-    socket.set_onclose(Some(on_close.as_ref().unchecked_ref()));
-
-    // Owns the socket and its callbacks, and releases them when dropped.
-    let guard = Guard {
-        socket,
-        _on_open: on_open,
-        _on_message: on_message,
-        _on_close: on_close,
-    };
-    if open.await != Ok(true) {
-        return Err(PlatformError::Network("could not connect".into()));
-    }
-
-    spawn_local(async move {
-        while let Some(text) = from_core.next().await {
-            // Fails only on a closing socket, which `on_close` reports.
-            let _ = guard.socket.send_with_str(&text);
-        }
-        // The core dropped the connection: dropping `guard` closes it.
-        drop(guard);
-    });
-    Ok(SocketConnection { outgoing, incoming })
-}
-
-struct Guard {
-    socket: WebSocket,
-    _on_open: Closure<dyn FnMut()>,
-    _on_message: Closure<dyn FnMut(MessageEvent)>,
-    _on_close: Closure<dyn FnMut(CloseEvent)>,
-}
-
-impl Drop for Guard {
-    fn drop(&mut self) {
-        // Detach first, so the browser never calls a freed closure.
-        self.socket.set_onopen(None);
-        self.socket.set_onmessage(None);
-        self.socket.set_onclose(None);
-        let _ = self.socket.close();
     }
 }
 

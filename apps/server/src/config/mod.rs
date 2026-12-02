@@ -36,7 +36,7 @@ fn cors(env: &Env) -> Cors {
         methods: Allowed::only(["GET", "POST", "PUT", "DELETE"]),
         origins: Allowed::only(origins),
         origin_patterns: Vec::new(),
-        headers: Allowed::only(["authorization", "content-type", "x-protocol-version"]),
+        headers: Allowed::only(["authorization", "content-type"]),
         exposed_headers: Vec::new(),
         max_age: None,
         credentials: false,

@@ -187,11 +187,6 @@ impl Actor {
         }
     }
 
-    /// A contact changed elsewhere, or here on another device.
-    pub(super) async fn contact_changed(&mut self, contact: Contact) {
-        self.contacts.merge(contact);
-        self.save_contacts().await;
-    }
 
     /// The households were listed or changed: forget what belonged to those
     /// left, and fetch the contacts of those joined.

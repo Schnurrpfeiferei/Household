@@ -11,16 +11,18 @@ use protocol::rest::{
 use protocol::note::MAX_NOTE_TEXT_CHARS;
 use protocol::task::MAX_TASK_NOTE_CHARS;
 use protocol::{
-    Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_PAGE_SIZE,
+    Channel, ChannelId, DEFAULT_PAGE_SIZE, Sequenced, UserId, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS, MAX_PAGE_SIZE,
     MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, User, Uuid,
 };
 use sha2::{Digest, Sha256};
 
 use crate::rate_limit::{RateLimit, RateLimiter};
-use crate::repositories::{Account, InviteProblem, Repository, StoreError};
+use crate::repositories::{Account, Inserted, InviteProblem, NewMessage, Repository, StoreError};
 
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
+    /// Per-user limit on sent messages.
+    pub send_limit: RateLimit,
     /// Per-email limit on sign-in attempts, whatever address they come from.
     pub login_limit: RateLimit,
     /// How long a session lasts.
@@ -30,6 +32,10 @@ pub struct ServiceConfig {
 impl Default for ServiceConfig {
     fn default() -> Self {
         Self {
+            send_limit: RateLimit {
+                burst: 30,
+                per_second: 5.0,
+            },
             login_limit: RateLimit {
                 burst: 10,
                 per_second: 0.1,
@@ -91,6 +97,10 @@ pub enum ServiceError {
     InvalidDueDay,
     #[error("a recurring task repeats every 1 to 365 days, and has no due day or assignee")]
     InvalidInterval,
+    #[error("the message is empty")]
+    EmptyMessage,
+    #[error("the message is longer than {MAX_MESSAGE_CHARS} characters")]
+    MessageTooLong,
     #[error("too many attempts, slow down")]
     RateLimited,
     #[error(transparent)]
@@ -148,6 +158,8 @@ impl ServiceError {
             Self::PictureTooLarge => ErrorCode::PictureTooLarge,
             Self::NotAnImage => ErrorCode::NotAnImage,
             Self::BadRequest => ErrorCode::BadRequest,
+            Self::EmptyMessage => ErrorCode::EmptyMessage,
+            Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
             Self::Store(StoreError::UnknownChannel) => ErrorCode::UnknownChannel,
             Self::Store(StoreError::Backend(_)) | Self::Internal => ErrorCode::Internal,
@@ -181,6 +193,7 @@ fn expiry(valid_days: Option<u32>, now: u64) -> Result<u64> {
 pub struct HouseholdService {
     store: Repository,
     config: ServiceConfig,
+    sends: RateLimiter<UserId>,
     logins: RateLimiter<String>,
     /// A valid hash nobody knows the password of.
     decoy_hash: String,
@@ -243,6 +256,7 @@ async fn hash_password(password: &str) -> Option<String> {
 impl HouseholdService {
     pub async fn new(config: ServiceConfig) -> Result<Self> {
         Ok(Self {
+            sends: RateLimiter::new(config.send_limit),
             logins: RateLimiter::new(config.login_limit),
             decoy_hash: hash_password(&Uuid::new_v4().to_string())
                 .await
@@ -477,6 +491,37 @@ impl HouseholdService {
             .history(channel, query.before, limit)
             .await?;
         Ok(HistoryResponse { messages, has_more })
+    }
+
+    /// Stores a message from `author`. Sending the same nonce again returns the
+    /// first message and stores nothing.
+    pub async fn send(
+        &self,
+        token: &str,
+        channel: ChannelId,
+        text: String,
+        nonce: Uuid,
+    ) -> Result<Sequenced> {
+        let author = self.authenticate(token).await?;
+        if text.trim().is_empty() {
+            return Err(ServiceError::EmptyMessage);
+        }
+        if text.chars().count() > MAX_MESSAGE_CHARS {
+            return Err(ServiceError::MessageTooLong);
+        }
+        if !self.sends.allow(author.id) {
+            return Err(ServiceError::RateLimited);
+        }
+        let message = NewMessage {
+            channel,
+            author,
+            text,
+            nonce,
+            sent_at_ms: now_ms(),
+        };
+        Ok(match self.store.insert_message(message).await? {
+            Inserted::Created(event) | Inserted::Duplicate(event) => event,
+        })
     }
 
     /// Whether the store answers.

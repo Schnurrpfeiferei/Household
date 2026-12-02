@@ -55,10 +55,10 @@ pub enum Event {
         skip_newest: u32,
         limit: u32,
     },
-    /// The app returned to the foreground. Reconnects at once, because the OS
-    /// may have killed the socket without telling anyone.
+    /// The app returned to the foreground. Checks the session at once and
+    /// fetches what changed meanwhile.
     Foreground,
-    /// The app moved to the background. Closes the socket.
+    /// The app moved to the background. Stops polling the server.
     Background,
     DismissError,
     /// Show another screen.

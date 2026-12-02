@@ -48,7 +48,7 @@ extern "C" {
 
 #[wasm_bindgen]
 impl HouseholdApp {
-    /// `server_url` is the HTTP base URL; the WebSocket URL derives from it.
+    /// `server_url` is the HTTP base URL.
     #[wasm_bindgen(constructor)]
     pub fn new(server_url: &str) -> Result<HouseholdApp, JsError> {
         let platform = Arc::new(BrowserPlatform);
@@ -59,7 +59,6 @@ impl HouseholdApp {
         let app = App::new(
             Deps {
                 http: platform.clone(),
-                socket: platform.clone(),
                 storage,
                 keychain,
                 clock: platform.clone(),

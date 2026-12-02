@@ -15,7 +15,7 @@ use platform::memory::MemoryStore;
 use protocol::contact::{Contact, ContactFields};
 use protocol::household::{Member, Role};
 use protocol::profile::Profile;
-use protocol::{ClientMsg, ErrorCode, PROTOCOL_VERSION, Sequenced, ServerMsg, User, UserId, Uuid};
+use protocol::{ErrorCode, PROTOCOL_VERSION, Sequenced, User, UserId, Uuid};
 
 fn bob() -> User {
     User {
@@ -26,23 +26,6 @@ fn bob() -> User {
 
 fn texts(vm: &ViewModel) -> Vec<&str> {
     vm.messages.iter().map(|m| m.text.as_str()).collect()
-}
-
-fn created(seq: u64, text: &str) -> ServerMsg {
-    ServerMsg::MessageCreated {
-        seq,
-        msg: message(seq, GENERAL, bob(), text, Uuid::from_u128(seq.into())),
-    }
-}
-
-fn sent(frames: &[ClientMsg]) -> Vec<(String, Uuid)> {
-    frames
-        .iter()
-        .filter_map(|f| match f {
-            ClientMsg::Send { text, nonce, .. } => Some((text.clone(), *nonce)),
-            _ => None,
-        })
-        .collect()
 }
 
 fn send(h: &mut Harness, text: &str) {
@@ -66,28 +49,7 @@ fn login_connects_and_loads_the_first_channel() {
         email: "  ada@example.org ".into(),
         password: "correct horse".into(),
     });
-    let mut server = h.accept();
-    assert_eq!(server.url, "ws://test/ws");
-    assert_eq!(
-        server.received(),
-        [ClientMsg::Hello {
-            token: "secret".into(),
-            version: PROTOCOL_VERSION,
-            resume_from: None,
-        }]
-    );
-    assert_eq!(h.view().connection, ConnectionState::Connecting);
     assert_eq!(h.keychain.peek("session_token").as_deref(), Some("secret"));
-
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 4,
-            resumed: false,
-            is_admin: true,
-        },
-    );
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::Online);
     assert_eq!(vm.me.as_ref().unwrap().name, "ada");
@@ -95,8 +57,15 @@ fn login_connects_and_loads_the_first_channel() {
     assert_eq!(vm.channels.len(), 2);
     assert_eq!(texts(&vm), ["earlier"]);
     assert!(!vm.loading);
+
+    // The session check carries the token and the protocol version.
     let requests = h.http.requests.lock().unwrap();
-    assert_eq!(requests[1].bearer.as_deref(), Some("secret"));
+    let check = requests
+        .iter()
+        .find(|r| r.url.contains("/api/session"))
+        .unwrap();
+    assert_eq!(check.bearer.as_deref(), Some("secret"));
+    assert!(check.url.ends_with(&format!("?version={PROTOCOL_VERSION}")));
 }
 
 #[test]
@@ -105,17 +74,19 @@ fn init_restores_a_saved_session() {
     keychain.insert("session_token", "saved");
     let mut h = Harness::with(config(), keychain);
     h.dispatch(Event::Init);
-    let mut server = h.accept();
-    assert!(matches!(
-        &server.received()[..],
-        [ClientMsg::Hello { token, .. }] if token == "saved"
-    ));
+    assert_eq!(h.view().connection, ConnectionState::Online);
+    let requests = h.http.requests.lock().unwrap();
+    let check = requests
+        .iter()
+        .find(|r| r.url.contains("/api/session"))
+        .unwrap();
+    assert_eq!(check.bearer.as_deref(), Some("saved"));
 }
 
 #[test]
-fn a_send_goes_from_sending_to_sent_to_sequenced() {
+fn a_send_goes_from_sending_to_sequenced() {
     let mut h = Harness::new();
-    let mut server = h.online(0);
+    h.online();
     h.dispatch(Event::SetDraft { text: "hi".into() });
     assert_eq!(h.view().draft, "hi");
     let revision = h.view().draft_revision;
@@ -124,70 +95,64 @@ fn a_send_goes_from_sending_to_sent_to_sequenced() {
     let vm = h.view();
     assert_eq!(vm.draft, "");
     assert!(vm.draft_revision > revision);
-    assert_eq!(vm.messages[0].status, DeliveryStatus::Sending);
-    let (text, nonce) = sent(&server.received()).remove(0);
-    assert_eq!(text, "hi");
-
-    h.server_send(&server, ServerMsg::Ack { nonce, seq: 1 });
-    assert_eq!(h.view().messages[0].status, DeliveryStatus::Sent);
-    assert_eq!(h.view().messages[0].seq, None);
-
-    let msg = message(1, GENERAL, me(), "hi", nonce);
-    h.server_send(&server, ServerMsg::MessageCreated { seq: 1, msg });
-    let vm = h.view();
+    assert_eq!(h.sent().len(), 1);
+    assert_eq!(h.sent()[0].0, "hi");
+    // The reply carries the message, so it is already in the log.
     assert_eq!(vm.messages.len(), 1);
     assert_eq!(vm.messages[0].seq, Some(1));
     assert!(vm.messages[0].mine);
+    assert_eq!(vm.messages[0].status, DeliveryStatus::Sent);
 }
 
 #[test]
-fn reconnect_resumes_and_resends_with_the_same_nonce() {
+fn a_message_sent_while_unreachable_goes_with_the_same_nonce_later() {
     let mut h = Harness::new();
-    let mut server = h.online(0);
-    h.server_send(&server, created(1, "one"));
+    h.online();
+    h.server_down();
     send(&mut h, "unconfirmed");
-    let first = sent(&server.received());
-
-    server.close();
-    h.settle();
+    assert_eq!(h.view().messages[0].status, DeliveryStatus::Sending);
     assert_eq!(
         h.view().connection,
         ConnectionState::Reconnecting { attempt: 1 }
     );
-    assert_eq!(h.connection_count(), 0, "waits before reconnecting");
+    assert_eq!(h.session_checks(), 1, "waits before asking again");
 
+    h.server_up();
     h.advance(Duration::from_secs(1));
-    let mut server = h.accept();
-    assert!(matches!(
-        server.received()[..],
-        [ClientMsg::Hello {
-            resume_from: Some(1),
-            ..
-        }]
-    ));
+    assert_eq!(h.view().connection, ConnectionState::Online);
+    assert_eq!(h.sent().len(), 1, "the failed attempt never reached the server");
+    let vm = h.view();
+    assert_eq!(vm.messages.len(), 1);
+    assert_eq!(vm.messages[0].status, DeliveryStatus::Sent);
+}
 
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 2,
-            resumed: true,
-            is_admin: true,
-        },
-    );
-    assert_eq!(sent(&server.received()), first);
-
-    h.server_send(&server, created(2, "two"));
-    assert_eq!(texts(&h.view()), ["one", "two", "unconfirmed"]);
+#[test]
+fn a_reply_lost_on_the_way_is_sent_again_without_duplicating() {
+    let mut h = Harness::new();
+    h.online();
+    *h.http.lose_replies.lock().unwrap() = true;
+    send(&mut h, "twice");
+    assert_eq!(h.sent().len(), 1);
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(1));
+    let sent = h.sent();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0], sent[1], "same text and nonce");
+    assert_eq!(texts(&h.view()), ["twice"]);
+    assert_eq!(h.http.history.lock().unwrap().len(), 1, "stored once");
 }
 
 #[test]
 fn backoff_grows_while_the_server_is_unreachable() {
     let mut h = Harness::new();
-    let server = h.online(0);
-    *h.socket.refuse.lock().unwrap() = true;
-    server.close();
-    h.settle();
+    h.online();
+    h.server_down();
+    // The next tick finds the server gone.
+    h.advance(Duration::from_secs(10));
+    assert_eq!(
+        h.view().connection,
+        ConnectionState::Reconnecting { attempt: 1 }
+    );
     for attempt in 2..=4 {
         h.advance(Duration::from_secs(8));
         assert_eq!(
@@ -195,146 +160,83 @@ fn backoff_grows_while_the_server_is_unreachable() {
             ConnectionState::Reconnecting { attempt }
         );
     }
-    *h.socket.refuse.lock().unwrap() = false;
+    h.server_up();
     h.advance(Duration::from_secs(8));
-    assert_eq!(h.connection_count(), 1);
-}
-
-#[test]
-fn a_message_written_offline_is_sent_after_the_handshake() {
-    let mut h = Harness::new();
-    let server = h.online(0);
-    server.close();
-    h.settle();
-    send(&mut h, "later");
-    assert_eq!(h.view().messages[0].status, DeliveryStatus::Sending);
-
-    h.advance(Duration::from_secs(1));
-    let mut server = h.accept();
-    assert_eq!(server.received().len(), 1, "nothing before Ready");
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: true,
-            is_admin: true,
-        },
-    );
-    assert_eq!(sent(&server.received()).len(), 1);
+    assert_eq!(h.view().connection, ConnectionState::Online);
 }
 
 #[test]
 fn a_rejected_send_can_be_retried_or_discarded() {
     let mut h = Harness::new();
-    let mut server = h.online(0);
+    h.online();
+    *h.http.send_error.lock().unwrap() = Some((429, ErrorCode::RateLimited));
     send(&mut h, "spam");
-    let (_, nonce) = sent(&server.received()).remove(0);
-    let rejection = ServerMsg::Error {
-        code: ErrorCode::RateLimited,
-        nonce: Some(nonce),
-    };
-    h.server_send(&server, rejection.clone());
+    let (_, nonce) = h.sent().remove(0);
     assert_eq!(h.view().messages[0].status, DeliveryStatus::Failed);
     assert!(h.view().error.is_some());
 
     h.dispatch(Event::RetryMessage { nonce });
-    assert_eq!(sent(&server.received()), [("spam".to_owned(), nonce)]);
+    assert_eq!(h.sent().len(), 2);
+    assert_eq!(h.sent()[1], ("spam".to_owned(), nonce));
+    assert_eq!(h.view().messages[0].status, DeliveryStatus::Failed);
 
-    h.server_send(&server, rejection);
     h.dispatch(Event::DiscardMessage { nonce });
     assert!(h.view().messages.is_empty());
 }
 
 #[test]
-fn a_failed_resume_reloads_history() {
+fn messages_from_others_arrive_at_the_next_tick() {
     let mut h = Harness::new();
-    let server = h.online(0);
-    h.server_send(&server, created(1, "stale"));
-    server.close();
-    h.settle();
+    h.online();
+    assert!(h.view().messages.is_empty());
+    h.message_arrives(1, GENERAL, "one");
+    h.message_arrives(2, GENERAL, "two");
+    assert_eq!(texts(&h.view()), ["one", "two"]);
+}
 
+#[test]
+fn reconnecting_reloads_history() {
+    let mut h = Harness::new();
+    h.online();
+    h.message_arrives(1, GENERAL, "stale");
+    h.server_down();
+    h.advance(Duration::from_secs(10));
+
+    h.http.history.lock().unwrap().clear();
     h.http.history.lock().unwrap().push(Sequenced {
         seq: 90,
         msg: message(90, GENERAL, bob(), "fresh", Uuid::from_u128(90)),
     });
+    h.server_up();
     h.advance(Duration::from_secs(1));
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 90,
-            resumed: false,
-            is_admin: true,
-        },
-    );
     assert_eq!(texts(&h.view()), ["fresh"]);
 }
 
 #[test]
 fn version_mismatch_stops_reconnecting() {
     let mut h = Harness::new();
-    h.dispatch(Event::Login {
-        email: "ada@example.org".into(),
-        password: "correct horse".into(),
-    });
-    let mut server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Error {
-            code: ErrorCode::VersionMismatch,
-            nonce: None,
-        },
-    );
-    server.close();
-    h.settle();
+    *h.http.session_error.lock().unwrap() = Some((426, ErrorCode::VersionMismatch));
+    h.online();
     assert_eq!(h.view().connection, ConnectionState::UpdateRequired);
-    assert!(server.is_abandoned());
+    let checks = h.session_checks();
 
     h.advance(Duration::from_secs(120));
     h.dispatch(Event::Foreground);
-    assert_eq!(h.connection_count(), 0);
+    assert_eq!(h.session_checks(), checks);
     assert_eq!(h.view().connection, ConnectionState::UpdateRequired);
 }
 
 #[test]
 fn an_expired_session_signs_out() {
     let mut h = Harness::new();
-    let server = h.online(0);
-    h.server_send(
-        &server,
-        ServerMsg::Error {
-            code: ErrorCode::Unauthorized,
-            nonce: None,
-        },
-    );
+    h.online();
+    *h.http.session_error.lock().unwrap() = Some((401, ErrorCode::Unauthorized));
+    h.advance(Duration::from_secs(10));
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::LoggedOut);
     assert!(vm.channels.is_empty() && vm.me.is_none() && vm.error.is_some());
     assert_eq!(vm.last_email, "ada@example.org");
     assert_eq!(h.keychain.peek("session_token"), None);
-}
-
-#[test]
-fn a_rest_401_signs_out() {
-    let mut h = Harness::new();
-    h.dispatch(Event::Login {
-        email: "ada@example.org".into(),
-        password: "correct horse".into(),
-    });
-    let server = h.accept();
-    *h.http.force_status.lock().unwrap() = Some(401);
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: false,
-            is_admin: true,
-        },
-    );
-    assert_eq!(h.view().connection, ConnectionState::LoggedOut);
 }
 
 #[test]
@@ -351,54 +253,27 @@ fn a_failed_login_reports_an_error() {
 }
 
 #[test]
-fn background_closes_the_socket_and_foreground_reopens_it() {
+fn background_stops_asking_and_foreground_checks_at_once() {
     let mut h = Harness::new();
-    let mut server = h.online(0);
+    h.online();
     h.dispatch(Event::Background);
     assert_eq!(h.view().connection, ConnectionState::Offline);
-    assert!(server.is_abandoned());
+    let checks = h.session_checks();
     h.advance(Duration::from_secs(120));
-    assert_eq!(h.connection_count(), 0);
+    assert_eq!(h.session_checks(), checks);
 
     h.dispatch(Event::Foreground);
-    let mut server = h.accept();
-    assert!(matches!(
-        server.received()[..],
-        [ClientMsg::Hello {
-            resume_from: Some(0),
-            ..
-        }]
-    ));
-}
-
-#[test]
-fn foreground_replaces_a_socket_that_looks_alive() {
-    let mut h = Harness::new();
-    let mut old = h.online(0);
-    h.dispatch(Event::Foreground);
-    assert!(old.is_abandoned());
-    assert_eq!(h.connection_count(), 1);
-}
-
-#[test]
-fn a_silent_server_is_reconnected() {
-    let mut h = Harness::new();
-    let mut server = h.online(0);
-    // Pings keep flowing while the server answers.
-    for _ in 0..5 {
-        h.advance(Duration::from_secs(10));
-        h.server_send(&server, ServerMsg::Pong);
-    }
+    assert_eq!(h.session_checks(), checks + 1);
     assert_eq!(h.view().connection, ConnectionState::Online);
+}
 
-    for _ in 0..3 {
-        h.advance(Duration::from_secs(10));
-    }
-    assert_eq!(
-        h.view().connection,
-        ConnectionState::Reconnecting { attempt: 1 }
-    );
-    assert!(server.is_abandoned());
+#[test]
+fn foreground_checks_a_connection_that_looks_alive() {
+    let mut h = Harness::new();
+    h.online();
+    let checks = h.session_checks();
+    h.dispatch(Event::Foreground);
+    assert_eq!(h.session_checks(), checks + 1);
 }
 
 #[test]
@@ -416,7 +291,7 @@ fn older_history_is_fetched_page_by_page() {
             ),
         });
     }
-    let _server = h.online(8);
+    h.online();
     assert_eq!(texts(&h.view()), ["6", "7", "8"]);
     assert!(h.view().has_older);
 
@@ -436,19 +311,19 @@ fn older_history_is_fetched_page_by_page() {
 }
 
 #[test]
-fn unread_counts_and_drafts_are_per_channel() {
+fn drafts_are_per_channel() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     h.dispatch(Event::SetDraft {
         text: "for general".into(),
     });
-    let msg = message(1, RANDOM, bob(), "psst", Uuid::from_u128(1));
-    h.server_send(&server, ServerMsg::MessageCreated { seq: 1, msg });
-    assert_eq!(h.view().channels[1].unread, 1);
+    h.http.history.lock().unwrap().push(Sequenced {
+        seq: 1,
+        msg: message(1, RANDOM, bob(), "psst", Uuid::from_u128(1)),
+    });
 
     h.dispatch(Event::SelectChannel { channel: RANDOM });
     let vm = h.view();
-    assert_eq!(vm.channels[1].unread, 0);
     assert_eq!(vm.draft, "");
     assert_eq!(texts(&vm), ["psst"]);
     assert_eq!(h.store.peek("selected_channel").as_deref(), Some("2"));
@@ -478,19 +353,10 @@ fn observers_get_the_current_view_then_each_change_once() {
     h.dispatch(Event::DismissError);
     assert_eq!(recorder.0.lock().unwrap().len(), 1);
 
-    h.online(0);
+    h.online();
     let seen = recorder.0.lock().unwrap();
     assert!(seen.windows(2).all(|pair| pair[0] != pair[1]));
     assert_eq!(seen.last(), Some(&h.view()));
-}
-
-#[test]
-fn dropping_the_app_closes_the_socket() {
-    let mut h = Harness::new();
-    let mut server = h.online(0);
-    drop(std::mem::replace(&mut h.app, Harness::new().app));
-    h.settle();
-    assert!(server.is_abandoned());
 }
 
 /// The JSON that crosses the wasm boundary. `apps/web/src/types.ts` mirrors it.
@@ -510,7 +376,7 @@ fn appearance_is_restored_after_a_restart() {
 #[test]
 fn signing_out_returns_to_today_and_keeps_the_appearance() {
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     h.dispatch(Event::SetAppearance {
         appearance: Appearance::Light,
     });
@@ -550,7 +416,7 @@ fn austrian(h: &mut Harness) {
 fn region_settings_follow_the_device_until_one_is_chosen() {
     let mut h = Harness::new();
     austrian(&mut h);
-    h.online(0);
+    h.online();
     let shown = h.view().profile.unwrap().region;
     assert_eq!(shown.language.selected, "de");
     assert_eq!(shown.format.selected, "de-AT");
@@ -590,7 +456,7 @@ fn a_device_language_without_texts_shows_english() {
 #[test]
 fn a_refused_region_choice_is_shown_as_before() {
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     *h.http.force_status.lock().unwrap() = Some(500);
     h.dispatch(region(RegionSetting::Language, Some("fr")));
     assert_eq!(h.view().language, Language::En);
@@ -600,7 +466,7 @@ fn a_refused_region_choice_is_shown_as_before() {
 #[test]
 fn the_account_s_language_is_used_at_the_next_start_until_sign_out() {
     let mut first = Harness::new();
-    first.online(0);
+    first.online();
     first.dispatch(region(RegionSetting::Language, Some("es")));
 
     let mut second = Harness::with_stores(config(), MemoryStore::default(), first.store.clone());
@@ -664,7 +530,7 @@ fn profile_writes(h: &Harness) -> Vec<String> {
 fn newcomer() -> Harness {
     let mut h = Harness::new();
     *h.http.profile.lock().unwrap() = Profile::default();
-    h.online(0);
+    h.online();
     h
 }
 
@@ -729,7 +595,7 @@ fn a_taken_handle_stays_on_its_step() {
 fn a_birthday_after_the_device_s_today_is_refused() {
     // The fake clock starts at midnight UTC on 1 January 1970.
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     h.dispatch(save(None, None, Some("1970-01-02")));
     assert!(h.view().profile.unwrap().errors.birthday.is_some());
     assert!(profile_writes(&h).is_empty());
@@ -746,7 +612,7 @@ fn a_birthday_after_the_device_s_today_is_refused() {
 #[test]
 fn saving_the_profile_sends_only_what_changed() {
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     h.dispatch(Event::SaveProfile {
         handle: Some("ada".into()),
         first_name: Some("Ada".into()),
@@ -762,7 +628,7 @@ fn saving_the_profile_sends_only_what_changed() {
 #[test]
 fn a_picture_is_checked_before_it_is_sent_and_kept_after() {
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     // "text" is no picture.
     h.dispatch(Event::UploadPicture {
         data: "dGV4dA==".into(),
@@ -788,8 +654,8 @@ fn a_picture_is_checked_before_it_is_sent_and_kept_after() {
 #[test]
 fn json_shape_matches_the_web_types() {
     let mut h = Harness::new();
-    let server = h.online(0);
-    h.server_send(&server, created(1, "x"));
+    h.online();
+    h.message_arrives(1, GENERAL, "x");
     let vm = serde_json::to_value(h.view()).unwrap();
     // The option lists are long; their shape is what matters.
     let profile = vm["profile"].clone();
@@ -974,7 +840,7 @@ fn json_shape_matches_the_web_types() {
 #[test]
 fn a_wrong_current_password_keeps_the_session() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     *h.http.force_status.lock().unwrap() = Some(401);
     *h.http.force_body.lock().unwrap() =
         r#"{"code":"invalid_credentials","message":"wrong email or password"}"#.into();
@@ -985,13 +851,12 @@ fn a_wrong_current_password_keeps_the_session() {
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::Online);
     assert!(vm.error.is_some() && vm.info.is_none() && !vm.changing_password);
-    drop(server);
 }
 
 #[test]
 fn a_changed_password_is_reported() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     h.dispatch(Event::ChangePassword {
         current_password: "correct horse".into(),
         new_password: "another password".into(),
@@ -1003,7 +868,7 @@ fn a_changed_password_is_reported() {
 #[test]
 fn signing_out_also_ends_the_session_on_the_server() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     h.dispatch(Event::Logout);
     assert_eq!(h.view().connection, ConnectionState::LoggedOut);
     let requests = h.http.requests.lock().unwrap();
@@ -1036,18 +901,10 @@ fn restoring_at(path: &str) -> Harness {
     let keychain = MemoryStore::default();
     keychain.insert("session_token", "saved");
     let mut h = Harness::with(config(), keychain);
+    *h.http.hold_session.lock().unwrap() = true;
     h.dispatch(Event::Init);
     open(&mut h, path);
     h
-}
-
-fn ready(is_admin: bool) -> ServerMsg {
-    ServerMsg::Ready {
-        user: me(),
-        seq: 0,
-        resumed: false,
-        is_admin,
-    }
 }
 
 #[test]
@@ -1065,8 +922,8 @@ fn the_admin_page_does_not_exist_for_anyone_else() {
 
     // Signed in without being the admin.
     let mut h = restoring_at("/nowhere");
-    let server = h.accept();
-    h.server_send(&server, ready(false));
+    *h.http.session_admin.lock().unwrap() = false;
+    h.release_session();
     let nowhere = seen(h.view());
     assert!(nowhere.0);
     open(&mut h, "/admin/");
@@ -1086,7 +943,7 @@ fn the_admin_page_does_not_exist_for_anyone_else() {
 #[test]
 fn the_admin_changes_who_may_register() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     h.dispatch(Event::Navigate {
         to: Destination::Settings,
     });
@@ -1119,7 +976,7 @@ fn the_admin_changes_who_may_register() {
 #[test]
 fn a_failed_change_shows_no_setting_until_the_server_says() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     open(&mut h, "/admin");
     *h.http.force_status.lock().unwrap() = Some(500);
     h.dispatch(Event::SetRegistration {
@@ -1141,8 +998,7 @@ fn a_restored_session_opens_the_admin_page_once_the_server_says_so() {
     assert!(!vm.not_found && vm.admin.is_none());
     assert_ne!(vm.destination, Destination::Admin);
 
-    let server = h.accept();
-    h.server_send(&server, ready(true));
+    h.release_session();
     assert_eq!(h.view().destination, Destination::Admin);
     assert_eq!(registration(&h), Some(RegistrationMode::Invite));
 }
@@ -1150,14 +1006,8 @@ fn a_restored_session_opens_the_admin_page_once_the_server_says_so() {
 #[test]
 fn an_expired_session_at_the_admin_address_finds_nothing() {
     let mut h = restoring_at("/admin");
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Error {
-            code: ErrorCode::Unauthorized,
-            nonce: None,
-        },
-    );
+    *h.http.session_error.lock().unwrap() = Some((401, ErrorCode::Unauthorized));
+    h.release_session();
     let vm = h.view();
     assert_eq!(vm.connection, ConnectionState::LoggedOut);
     assert!(vm.not_found);
@@ -1269,7 +1119,7 @@ fn a_signed_in_person_must_sign_out_to_use_a_link() {
 #[test]
 fn the_admin_creates_and_cancels_invites() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     let invites = |h: &Harness| h.view().admin.unwrap().invites;
     open(&mut h, "/admin");
     assert_eq!(invites(&h).list, Some(Vec::new()));
@@ -1310,7 +1160,7 @@ fn member(id: u64, name: &str, role: Role) -> Member {
 }
 
 /// Signed in and in the household "Maple Street", whose screen is open.
-fn at_home(role: Role, members: Vec<Member>) -> (Harness, ServerEnd) {
+fn at_home(role: Role, members: Vec<Member>) -> Harness {
     let mut h = Harness::new();
     h.http
         .households
@@ -1318,12 +1168,12 @@ fn at_home(role: Role, members: Vec<Member>) -> (Harness, ServerEnd) {
         .unwrap()
         .push(household(7, "Maple Street", role));
     *h.http.members.lock().unwrap() = members;
-    let server = h.online(0);
+    h.online();
     h.dispatch(Event::SelectSpace { household: Some(7) });
     h.dispatch(Event::Navigate {
         to: Destination::Household,
     });
-    (h, server)
+    h
 }
 
 fn requests_to(h: &Harness, method: Method, path: &str) -> usize {
@@ -1354,7 +1204,7 @@ fn a_household_link_waits_through_signing_in_and_a_restart() {
     let mut again = Harness::with(config(), h.keychain.clone());
     again.dispatch(Event::Init);
     assert_eq!(join_step(&again), Some(JoinStep::SignIn));
-    again.online(0);
+    again.online();
     assert_eq!(join_step(&again), Some(JoinStep::Offer));
     assert!(
         sent_to(&again, "/api/register").is_empty(),
@@ -1378,7 +1228,7 @@ fn a_household_link_waits_through_signing_in_and_a_restart() {
 fn a_declined_or_signed_out_link_is_forgotten() {
     for answer in [Event::DismissInvite, Event::Logout] {
         let mut h = Harness::new();
-        h.online(0);
+        h.online();
         h.dispatch(Event::OpenInviteLink {
             link: "https://home.example/join#secret".into(),
         });
@@ -1395,7 +1245,7 @@ fn a_declined_or_signed_out_link_is_forgotten() {
 #[test]
 fn a_household_link_that_does_not_work_cannot_be_accepted() {
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     h.dispatch(Event::OpenInviteLink {
         link: "https://home.example/invite#secret".into(),
     });
@@ -1412,7 +1262,7 @@ fn a_household_link_that_does_not_work_cannot_be_accepted() {
 
 #[test]
 fn a_removed_member_falls_back_to_the_personal_space() {
-    let (mut h, _server) = at_home(
+    let mut h = at_home(
         Role::Member,
         vec![
             member(2, "bob", Role::Owner),
@@ -1430,8 +1280,8 @@ fn a_removed_member_falls_back_to_the_personal_space() {
         .unwrap()
         .push(household(7, "Maple Street", Role::Member));
     again.dispatch(Event::Init);
-    let server = again.accept();
-    again.server_send(&server, ready(false));
+    *again.http.session_admin.lock().unwrap() = false;
+    again.release_session();
     assert_eq!(spaces(&again).current, "Maple Street");
 
     // Somebody else removes them; the next check notices.
@@ -1445,7 +1295,7 @@ fn a_removed_member_falls_back_to_the_personal_space() {
 
 #[test]
 fn members_may_leave_but_only_owners_remove_and_invite() {
-    let (mut h, _server) = at_home(
+    let mut h = at_home(
         Role::Member,
         vec![
             member(2, "bob", Role::Owner),
@@ -1473,7 +1323,7 @@ fn members_may_leave_but_only_owners_remove_and_invite() {
 
 #[test]
 fn an_owner_removes_members_and_shares_links() {
-    let (mut h, _server) = at_home(
+    let mut h = at_home(
         Role::Owner,
         vec![
             member(1, "ada", Role::Owner),
@@ -1502,7 +1352,7 @@ fn an_owner_removes_members_and_shares_links() {
 #[test]
 fn a_new_household_needs_a_name_and_becomes_the_current_space() {
     let mut h = Harness::new();
-    h.online(0);
+    h.online();
     h.dispatch(Event::CreateHousehold { name: "  ".into() });
     assert!(spaces(&h).name_error.is_some());
     assert_eq!(requests_to(&h, Method::Post, "/api/households"), 0);
@@ -1520,8 +1370,8 @@ fn a_new_household_needs_a_name_and_becomes_the_current_space() {
 #[test]
 fn nobody_else_asks_for_invites() {
     let mut h = restoring_at("/admin");
-    let server = h.accept();
-    h.server_send(&server, ready(false));
+    *h.http.session_admin.lock().unwrap() = false;
+    h.release_session();
     h.dispatch(Event::CreateInvite { valid_days: 7 });
     h.dispatch(Event::CancelInvite { id: 1 });
     let requests = h.http.requests.lock().unwrap();
@@ -1570,9 +1420,9 @@ fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
     keychain.insert("session_token", "saved");
     let store = MemoryStore::default();
     let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
-    *h.http.unreachable.lock().unwrap() = true;
-    *h.socket.refuse.lock().unwrap() = true;
+    // Seen online once, so the device knows whose data it holds.
     h.dispatch(Event::Init);
+    h.server_down();
     add(&mut h, "  Buy milk ");
     let tasks = h.view().tasks.unwrap();
     assert_eq!(titles(&tasks.home), ["Buy milk"]);
@@ -1587,7 +1437,6 @@ fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
 
     // The app starts again, still without a network: the task is there.
     let mut h = Harness::with_stores(config(), keychain, store);
-    *h.socket.refuse.lock().unwrap() = true;
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
     let tasks = h.view().tasks.unwrap();
@@ -1595,19 +1444,9 @@ fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
 
     // Back online: both changes go to the server in order, as one task.
     *h.http.unreachable.lock().unwrap() = false;
-    *h.socket.refuse.lock().unwrap() = false;
-    h.advance(Duration::from_secs(10));
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: false,
-            is_admin: true,
-        },
-    );
-    h.advance(Duration::from_secs(10));
+    for _ in 0..6 {
+        h.advance(Duration::from_secs(10));
+    }
     let stored = h.http.tasks.lock().unwrap().list.clone();
     assert_eq!(stored.len(), 1);
     assert!(stored[0].done && stored[0].title == "Buy milk");
@@ -1620,7 +1459,7 @@ fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
 #[test]
 fn a_lost_reply_followed_by_a_retry_leaves_one_task() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     *h.http.lose_replies.lock().unwrap() = true;
     add(&mut h, "Pay rent");
     assert_eq!(h.http.tasks.lock().unwrap().list.len(), 1, "it arrived");
@@ -1640,7 +1479,7 @@ fn a_change_the_server_refuses_for_good_is_dropped_and_reported() {
         .lock()
         .unwrap()
         .put("Old", TaskSpace::Personal, None);
-    let server = h.online(0);
+    h.online();
     h.settle();
     let row = h.view().tasks.unwrap().home[0].clone();
     // Someone else's change removed it from the server's side.
@@ -1651,58 +1490,32 @@ fn a_change_the_server_refuses_for_good_is_dropped_and_reported() {
     });
     assert_eq!(h.view().tasks.unwrap().sync.waiting, 0);
     assert!(h.view().error.is_some());
-    drop(server);
 }
 
 #[test]
-fn a_change_made_elsewhere_arrives_live_and_after_reconnecting() {
+fn a_change_made_elsewhere_arrives_at_the_next_tick_and_after_reconnecting() {
     let mut h = Harness::new();
-    let server = h.online(0);
-    h.server_send(
-        &server,
-        ServerMsg::TaskChanged {
-            task: task(5, "Live", None, 3),
-        },
-    );
-    assert_eq!(titles(&h.view().tasks.unwrap().home), ["Live"]);
-    // An older version of the same task changes nothing.
-    h.server_send(
-        &server,
-        ServerMsg::TaskChanged {
-            task: Task {
-                done: true,
-                ..task(5, "Stale", None, 2)
-            },
-        },
-    );
+    h.online();
+    h.server_has_task(task(5, "Live", None, 3));
     assert_eq!(titles(&h.view().tasks.unwrap().home), ["Live"]);
 
     // While disconnected a task is added on another device.
-    server.close();
-    h.settle();
+    h.server_down();
+    h.tick();
     h.http
         .tasks
         .lock()
         .unwrap()
         .put("Missed", TaskSpace::Personal, None);
+    h.server_up();
     h.advance(Duration::from_secs(2));
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: true,
-            is_admin: true,
-        },
-    );
     assert!(titles(&h.view().tasks.unwrap().home).contains(&"Missed"));
 }
 
 #[test]
 fn open_tasks_come_first_by_due_day_and_overdue_ones_are_marked() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     // The fake clock stands at 1 January 1970.
     for (id, title, due, done) in [
         (1, "no day", None, false),
@@ -1715,7 +1528,7 @@ fn open_tasks_come_first_by_due_day_and_overdue_ones_are_marked() {
             done,
             ..task(id, title, due, id)
         };
-        h.server_send(&server, ServerMsg::TaskChanged { task });
+        h.server_has_task(task);
     }
     let tasks = h.view().tasks.unwrap();
     assert_eq!(
@@ -1735,14 +1548,14 @@ fn open_tasks_come_first_by_due_day_and_overdue_ones_are_marked() {
 #[test]
 fn ticking_a_task_on_today_changes_it_everywhere() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     let late = h
         .http
         .tasks
         .lock()
         .unwrap()
         .put("late", TaskSpace::Personal, Some("1969-12-30"));
-    h.server_send(&server, ServerMsg::TaskChanged { task: late });
+    h.server_has_task(late);
     let id = h.view().tasks.unwrap().today[0].id.clone();
     h.dispatch(Event::SetTaskDone { id, done: true });
     let tasks = h.view().tasks.unwrap();
@@ -1759,7 +1572,7 @@ fn only_household_members_can_be_given_a_task() {
         .lock()
         .unwrap()
         .push(household(7, "Maple Street", Role::Member));
-    let _server = h.online(0);
+    h.online();
     let assign = |h: &mut Harness, who: u64| {
         h.dispatch(Event::AddTask {
             title: "Cook".into(),
@@ -1790,7 +1603,7 @@ fn only_household_members_can_be_given_a_task() {
 #[test]
 fn bad_input_makes_no_task() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     for (title, due) in [
         ("", None),
         ("   ", None),
@@ -1829,9 +1642,9 @@ fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_serv
     keychain.insert("session_token", "saved");
     let store = MemoryStore::default();
     let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
-    *h.http.unreachable.lock().unwrap() = true;
-    *h.socket.refuse.lock().unwrap() = true;
+    // Seen online once, so the device knows whose data it holds.
     h.dispatch(Event::Init);
+    h.server_down();
     add_contact(&mut h, " Dr. Weiss ", Some("+49 30 1234"), None);
     add_contact(&mut h, "Plumber", None, Some("pipes@example.org"));
     add_contact(&mut h, "Old school", None, None);
@@ -1857,7 +1670,6 @@ fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_serv
 
     // The app starts again, still without a network: the changes are there.
     let mut h = Harness::with_stores(config(), keychain, store);
-    *h.socket.refuse.lock().unwrap() = true;
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
     let contacts = h.view().contacts.unwrap();
@@ -1867,19 +1679,9 @@ fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_serv
 
     // Back online: everything reaches the server, once.
     *h.http.unreachable.lock().unwrap() = false;
-    *h.socket.refuse.lock().unwrap() = false;
-    h.advance(Duration::from_secs(10));
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: false,
-            is_admin: true,
-        },
-    );
-    h.advance(Duration::from_secs(10));
+    for _ in 0..6 {
+        h.advance(Duration::from_secs(10));
+    }
     let stored = h.http.contacts.lock().unwrap().list.clone();
     assert_eq!(stored.len(), 3);
     assert_eq!(stored.iter().filter(|c| c.deleted).count(), 1);
@@ -1892,7 +1694,7 @@ fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_serv
 #[test]
 fn calling_and_writing_are_offered_only_for_filled_fields() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_contact(
         &mut h,
         "Both",
@@ -1918,7 +1720,7 @@ fn calling_and_writing_are_offered_only_for_filled_fields() {
 #[test]
 fn an_invalid_email_is_refused_with_a_message_and_nothing_is_queued() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     for email in [
         "nope",
         "a@b",
@@ -1959,7 +1761,7 @@ fn an_invalid_email_is_refused_with_a_message_and_nothing_is_queued() {
 #[test]
 fn the_saved_counter_tells_a_form_that_it_was_accepted() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     let before = h.view().contacts.unwrap().saved;
     add_contact(&mut h, "Ann", None, Some("nope"));
     assert_eq!(h.view().contacts.unwrap().saved, before);
@@ -1970,7 +1772,7 @@ fn the_saved_counter_tells_a_form_that_it_was_accepted() {
 #[test]
 fn search_looks_in_every_field_and_keeps_the_total() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     h.dispatch(Event::AddContact {
         name: "Dr. Weiss".into(),
         role: Some("Dentist".into()),
@@ -2015,7 +1817,7 @@ fn contacts_follow_the_space_switcher() {
         .lock()
         .unwrap()
         .put("Mine", TaskSpace::Personal);
-    let _server = h.online(0);
+    h.online();
     h.settle();
     assert_eq!(names(&h.view().contacts.unwrap().rows), ["Mine"]);
     h.dispatch(Event::SelectSpace { household: Some(7) });
@@ -2032,9 +1834,9 @@ fn contacts_follow_the_space_switcher() {
 }
 
 #[test]
-fn a_contact_changed_or_deleted_elsewhere_arrives_live() {
+fn a_contact_changed_or_deleted_elsewhere_arrives_at_the_next_tick() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     let live = |version, name: &str, deleted| Contact {
         id: 5,
         space: TaskSpace::Personal,
@@ -2045,34 +1847,17 @@ fn a_contact_changed_or_deleted_elsewhere_arrives_live() {
         deleted,
         version,
     };
-    h.server_send(
-        &server,
-        ServerMsg::ContactChanged {
-            contact: live(3, "Live", false),
-        },
-    );
+    h.server_has_contact(live(3, "Live", false));
     assert_eq!(names(&h.view().contacts.unwrap().rows), ["Live"]);
-    // An older version changes nothing; a newer deletion removes it.
-    h.server_send(
-        &server,
-        ServerMsg::ContactChanged {
-            contact: live(2, "Stale", false),
-        },
-    );
-    assert_eq!(names(&h.view().contacts.unwrap().rows), ["Live"]);
-    h.server_send(
-        &server,
-        ServerMsg::ContactChanged {
-            contact: live(4, "", true),
-        },
-    );
+    // A newer deletion removes it.
+    h.server_has_contact(live(4, "", true));
     assert!(h.view().contacts.unwrap().rows.is_empty());
 }
 
 #[test]
 fn a_lost_reply_followed_by_a_retry_leaves_one_contact() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     *h.http.lose_replies.lock().unwrap() = true;
     add_contact(&mut h, "Ann", None, None);
     assert_eq!(h.http.contacts.lock().unwrap().list.len(), 1);
@@ -2107,7 +1892,7 @@ fn headings(h: &Harness) -> Vec<String> {
 #[test]
 fn a_note_needs_a_title_or_text_and_is_listed_newest_first_with_a_stand_in_title() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_note(&mut h, Some("  "), None);
     assert!(h.view().error.is_some(), "nothing to save is reported");
     assert!(headings(&h).is_empty());
@@ -2136,7 +1921,7 @@ fn a_note_needs_a_title_or_text_and_is_listed_newest_first_with_a_stand_in_title
 #[test]
 fn searching_finds_a_word_from_the_body_or_title() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_note(&mut h, Some("Trip"), Some("pack the Sunscreen"));
     add_note(&mut h, Some("Wi-Fi"), Some("kiesel"));
     h.dispatch(Event::SetNoteSearch {
@@ -2162,9 +1947,9 @@ fn notes_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server(
     keychain.insert("session_token", "saved");
     let store = MemoryStore::default();
     let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
-    *h.http.unreachable.lock().unwrap() = true;
-    *h.socket.refuse.lock().unwrap() = true;
+    // Seen online once, so the device knows whose data it holds.
     h.dispatch(Event::Init);
+    h.server_down();
     add_note(&mut h, Some("Keep"), Some("first"));
     add_note(&mut h, Some("Drop"), None);
     let rows = h.view().notes.unwrap().rows;
@@ -2185,26 +1970,15 @@ fn notes_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server(
 
     // The app starts again, still without a network: the note is there.
     let mut h = Harness::with_stores(config(), keychain, store);
-    *h.socket.refuse.lock().unwrap() = true;
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
     assert_eq!(h.view().notes.unwrap().rows.len(), 1);
 
     // Back online: the changes go to the server in order.
     *h.http.unreachable.lock().unwrap() = false;
-    *h.socket.refuse.lock().unwrap() = false;
-    h.advance(Duration::from_secs(10));
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: false,
-            is_admin: true,
-        },
-    );
-    h.advance(Duration::from_secs(10));
+    for _ in 0..6 {
+        h.advance(Duration::from_secs(10));
+    }
     let stored = h.http.notes.lock().unwrap().list.clone();
     assert_eq!(stored.len(), 2);
     assert!(!stored[0].deleted && stored[0].text.as_deref() == Some("second"));
@@ -2219,7 +1993,7 @@ fn notes_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server(
 #[test]
 fn a_lost_reply_followed_by_a_retry_leaves_one_note() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     *h.http.lose_replies.lock().unwrap() = true;
     add_note(&mut h, Some("Once"), None);
     assert_eq!(h.http.notes.lock().unwrap().list.len(), 1, "it arrived");
@@ -2237,10 +2011,10 @@ fn a_lost_reply_followed_by_a_retry_leaves_one_note() {
 }
 
 #[test]
-fn a_note_changed_or_deleted_elsewhere_arrives_live_and_when_fetched() {
+fn a_note_changed_or_deleted_elsewhere_arrives_at_the_next_tick() {
     let mut h = Harness::new();
     let note = h.http.notes.lock().unwrap().put(Some("Old"), None, 10);
-    let server = h.online(0);
+    h.online();
     h.settle();
     assert_eq!(headings(&h), ["Old"]);
     let live = Note {
@@ -2250,25 +2024,25 @@ fn a_note_changed_or_deleted_elsewhere_arrives_live_and_when_fetched() {
         version: 50,
         ..note.clone()
     };
-    h.server_send(&server, ServerMsg::NoteChanged { note: live });
+    let live_copy = live.clone();
+    h.server_has_note(live);
     assert_eq!(headings(&h), ["Live", "Old"]);
-    // A deletion elsewhere removes it; an older copy does not bring it back.
+    // A deletion elsewhere removes it.
     let gone = Note {
         title: None,
         deleted: true,
         version: 60,
-        ..note.clone()
+        ..live_copy
     };
-    h.server_send(&server, ServerMsg::NoteChanged { note: gone });
-    h.server_send(&server, ServerMsg::NoteChanged { note });
-    assert_eq!(headings(&h), ["Live"]);
+    h.server_has_note(gone);
+    assert_eq!(headings(&h), ["Old"]);
 }
 
 #[test]
 fn a_note_change_the_server_refuses_for_good_is_dropped_and_reported() {
     let mut h = Harness::new();
     h.http.notes.lock().unwrap().put(Some("Old"), None, 1);
-    let _server = h.online(0);
+    h.online();
     h.settle();
     let row = h.view().notes.unwrap().rows[0].clone();
     // Someone else deleted it on the server's side.
@@ -2306,7 +2080,7 @@ fn routine_titles(rows: &[app_core::RoutineRow]) -> Vec<&str> {
 #[test]
 fn a_new_recurring_task_is_due_at_once_and_a_check_hides_it_for_its_interval() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_routine(&mut h, "Ficus", 3);
     let tasks = h.view().tasks.unwrap();
     assert_eq!(routine_titles(&tasks.routines_today), ["Ficus"]);
@@ -2338,7 +2112,7 @@ fn a_new_recurring_task_is_due_at_once_and_a_check_hides_it_for_its_interval() {
 #[test]
 fn a_recurring_task_that_is_late_says_by_how_many_days_and_comes_first() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     // The fake clock stands at 1 January 1970.
     for (title, checked) in [
         ("fresh", Some("1969-12-31")),
@@ -2346,7 +2120,7 @@ fn a_recurring_task_that_is_late_says_by_how_many_days_and_comes_first() {
         ("never", None),
     ] {
         let task = h.http.tasks.lock().unwrap().put_routine(title, 3, checked);
-        h.server_send(&server, ServerMsg::TaskChanged { task });
+        h.server_has_task(task);
     }
     let tasks = h.view().tasks.unwrap();
     // Due on 12-23, so nine days late; "never" is due today.
@@ -2362,9 +2136,9 @@ fn a_recurring_task_that_is_late_says_by_how_many_days_and_comes_first() {
 #[test]
 fn a_check_works_offline_can_be_taken_back_and_reaches_the_server_once() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     let task = h.http.tasks.lock().unwrap().put_routine("Cat", 2, None);
-    h.server_send(&server, ServerMsg::TaskChanged { task });
+    h.server_has_task(task);
     *h.http.unreachable.lock().unwrap() = true;
     let id = h.view().tasks.unwrap().routines[0].id.clone();
     h.dispatch(Event::CheckRoutine { id: id.clone() });
@@ -2387,7 +2161,7 @@ fn a_check_works_offline_can_be_taken_back_and_reaches_the_server_once() {
 #[test]
 fn a_change_of_the_clocks_does_not_move_a_due_day() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_routine(&mut h, "Filter", 30);
     h.advance(12 * HOUR);
     let id = h.view().tasks.unwrap().routines[0].id.clone();
@@ -2406,7 +2180,7 @@ fn a_change_of_the_clocks_does_not_move_a_due_day() {
 #[test]
 fn a_recurring_task_can_be_edited_and_deleted() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_routine(&mut h, "Ficus", 3);
     let id = h.view().tasks.unwrap().routines[0].id.clone();
     h.dispatch(Event::UpdateRoutine {
@@ -2444,7 +2218,7 @@ fn a_recurring_task_can_be_edited_and_deleted() {
 #[test]
 fn bad_intervals_make_no_recurring_task() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     for every_days in [0, 366] {
         add_routine(&mut h, "x", every_days);
         assert!(h.view().error.is_some(), "{every_days}");
@@ -2474,9 +2248,9 @@ fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_serv
     keychain.insert("session_token", "saved");
     let store = MemoryStore::default();
     let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
-    *h.http.unreachable.lock().unwrap() = true;
-    *h.socket.refuse.lock().unwrap() = true;
+    // Seen online once, so the device knows whose data it holds.
     h.dispatch(Event::Init);
+    h.server_down();
     add_entry(&mut h, None, " Dentist ", "1970-01-05");
     add_entry(&mut h, None, "Birthday", "1970-01-06");
     let view = h.view().calendar.unwrap();
@@ -2517,25 +2291,14 @@ fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_serv
     drop(h);
 
     let mut h = Harness::with_stores(config(), keychain, store);
-    *h.socket.refuse.lock().unwrap() = true;
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
     assert_eq!(h.view().calendar.unwrap().sync.waiting, 1);
 
     *h.http.unreachable.lock().unwrap() = false;
-    *h.socket.refuse.lock().unwrap() = false;
-    h.advance(Duration::from_secs(10));
-    let server = h.accept();
-    h.server_send(
-        &server,
-        ServerMsg::Ready {
-            user: me(),
-            seq: 0,
-            resumed: false,
-            is_admin: true,
-        },
-    );
-    h.advance(Duration::from_secs(10));
+    for _ in 0..6 {
+        h.advance(Duration::from_secs(10));
+    }
     let stored = h.http.calendar.lock().unwrap().list.clone();
     assert_eq!(stored.len(), 1);
     assert_eq!(
@@ -2554,7 +2317,7 @@ fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_serv
 #[test]
 fn changing_and_deleting_a_sent_entry_goes_to_the_server() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_entry(&mut h, None, "Dentist", "1970-01-05");
     h.dispatch(Event::SelectDay {
         day: "1970-01-05".into(),
@@ -2577,7 +2340,7 @@ fn changing_and_deleting_a_sent_entry_goes_to_the_server() {
 #[test]
 fn the_month_starts_on_monday_marks_three_entries_and_moves() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     // The fake clock stands on Thursday 1 January 1970.
     for title in ["a", "b", "c", "d", "e"] {
         add_entry(&mut h, None, title, "1970-01-12");
@@ -2607,7 +2370,7 @@ fn the_month_starts_on_monday_marks_three_entries_and_moves() {
 #[test]
 fn tapping_a_day_lists_its_entries_and_tapping_it_again_puts_it_away() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_entry(&mut h, None, "Dentist", "1970-01-05");
     let tap = |h: &mut Harness| {
         h.dispatch(Event::SelectDay {
@@ -2631,7 +2394,7 @@ fn personal_and_household_entries_show_together_and_name_their_owner() {
         .lock()
         .unwrap()
         .push(household(7, "Maple Street", Role::Member));
-    let server = h.online(0);
+    h.online();
     h.settle();
     add_entry(&mut h, None, "Mine", "1970-01-01");
     add_entry(&mut h, Some(7), "Shared", "1970-01-01");
@@ -2641,7 +2404,7 @@ fn personal_and_household_entries_show_together_and_name_their_owner() {
         .lock()
         .unwrap()
         .put(2, "Bo's party", "cooking", "1970-01-02");
-    h.server_send(&server, ServerMsg::EntryChanged { entry: theirs });
+    h.server_has_entry(theirs);
 
     let view = h.view().calendar.unwrap();
     assert_eq!(entry_titles(&view.today), ["Mine", "Shared"]);
@@ -2661,21 +2424,16 @@ fn personal_and_household_entries_show_together_and_name_their_owner() {
 }
 
 #[test]
-fn an_entry_deleted_elsewhere_disappears_and_an_older_copy_does_not_bring_it_back() {
+fn an_entry_deleted_elsewhere_disappears() {
     let mut h = Harness::new();
-    let server = h.online(0);
+    h.online();
     let entry = h
         .http
         .calendar
         .lock()
         .unwrap()
         .put(2, "Party", "home", "1970-01-03");
-    h.server_send(
-        &server,
-        ServerMsg::EntryChanged {
-            entry: entry.clone(),
-        },
-    );
+    h.server_has_entry(entry.clone());
     assert_eq!(
         h.view()
             .calendar
@@ -2692,8 +2450,7 @@ fn an_entry_deleted_elsewhere_disappears_and_an_older_copy_does_not_bring_it_bac
         version: entry.version + 1,
         ..entry.clone()
     };
-    h.server_send(&server, ServerMsg::EntryChanged { entry: gone });
-    h.server_send(&server, ServerMsg::EntryChanged { entry });
+    h.server_has_entry(gone);
     assert!(
         h.view()
             .calendar
@@ -2707,7 +2464,7 @@ fn an_entry_deleted_elsewhere_disappears_and_an_older_copy_does_not_bring_it_bac
 #[test]
 fn a_day_does_not_move_with_the_time_zone() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     add_entry(&mut h, None, "Birthday", "1970-01-01");
     let on_day = |h: &Harness| {
         let view = h.view().calendar.unwrap();
@@ -2733,7 +2490,7 @@ fn a_day_does_not_move_with_the_time_zone() {
 #[test]
 fn bad_entry_input_makes_no_entry() {
     let mut h = Harness::new();
-    let _server = h.online(0);
+    h.online();
     for (title, color, day) in [
         ("  ", "money", "1970-01-05"),
         ("x", "pink", "1970-01-05"),

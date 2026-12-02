@@ -46,7 +46,8 @@ impl IntoResponse for ApiFailure {
             | ServiceError::BirthdayInFuture
             | ServiceError::InvalidSetting
             | ServiceError::NotAnImage
-            => StatusCode::BAD_REQUEST,
+            | ServiceError::EmptyMessage
+            | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
             ServiceError::RegistrationClosed
             | ServiceError::Store(StoreError::RegistrationClosed) => StatusCode::FORBIDDEN,
             ServiceError::EmailTaken

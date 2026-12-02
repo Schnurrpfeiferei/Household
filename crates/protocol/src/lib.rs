@@ -13,14 +13,12 @@ pub mod profile;
 pub mod rest;
 pub mod task;
 pub mod types;
-pub mod ws;
 
 pub use error::{ApiError, ErrorCode};
 pub use types::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId};
 pub use uuid::Uuid;
-pub use ws::{ClientMsg, ServerMsg};
 
-/// Version of the wire protocol, sent in the WebSocket handshake.
+/// Version of the wire protocol, sent when a client checks its session.
 ///
 /// Bump it on any change an older peer cannot understand.
 pub const PROTOCOL_VERSION: u32 = 2;

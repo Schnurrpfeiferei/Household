@@ -34,6 +34,7 @@ pub fn routes(route: &mut Router, limits: &ApiLimits) {
         route.post(rest::LOGOUT_PATH, h::logout);
         route.post(rest::PASSWORD_PATH, h::change_password);
         route.get("/api/channels/{channel}/messages", h::history);
+        route.post("/api/channels/{channel}/messages", h::send_message);
 
         route.get(profile::PROFILE_PATH, h::read_profile);
         route.post(profile::PROFILE_PATH, h::update_profile);

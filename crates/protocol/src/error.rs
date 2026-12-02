@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// Machine-readable error codes used by both REST and WebSocket.
+/// Machine-readable error codes used in REST error bodies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {

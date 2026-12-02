@@ -266,11 +266,6 @@ impl Actor {
         }
     }
 
-    pub(super) async fn entry_changed(&mut self, entry: CalendarEntry) {
-        self.calendar.merge(entry);
-        self.save_calendar().await;
-    }
-
     pub(super) async fn calendar_households(&mut self) {
         let ids: Vec<u64> = self
             .households

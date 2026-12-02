@@ -16,12 +16,12 @@ use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
     ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
-    RegisterRequest, ServerSettings, SessionResponse,
+    RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
 };
 use protocol::task::{
     CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
 };
-use protocol::{ChannelId, ErrorCode, UserId};
+use protocol::{ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId};
 
 use super::error::{ApiFailure, error_response};
 use super::extract::{Bearer, Maybe};
@@ -507,11 +507,19 @@ pub async fn delete_entry(
     Ok(Json(chat.delete_entry(&token, id).await?))
 }
 
-/// The account behind the request's token.
+/// The account behind the request's token, once the client's protocol version
+/// is known to be supported.
 pub async fn session(
     chat: Inject<HouseholdService>,
     Bearer(token): Bearer,
-) -> Result<Json<SessionResponse>, ApiFailure> {
+    query: Result<Query<SessionQuery>, QueryRejection>,
+
+) -> Result<Json<SessionResponse>, SignInFailure> {
+    let Query(SessionQuery { version }) = query.map_err(|_| ServiceError::BadRequest)?;
+    let supported = MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION;
+    if version.is_some_and(|version| !supported.contains(&version)) {
+        return Err(SignInFailure::Outdated);
+    }
     let account = chat.authenticate_account(&token).await?;
     Ok(Json(SessionResponse {
         user: account.user,
@@ -526,4 +534,17 @@ pub async fn health(chat: Inject<HouseholdService>) -> StatusCode {
     } else {
         StatusCode::SERVICE_UNAVAILABLE
     }
+}
+
+pub async fn send_message(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<SendRequest>, JsonRejection>,
+) -> Result<Json<Sequenced>, ApiFailure> {
+    let channel = ChannelId(ids(path)?);
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.send(&token, channel, request.text, request.nonce).await?,
+    ))
 }
