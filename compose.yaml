@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
       POSTGRES_DB: household
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - household-db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "household"]
       interval: 5s
@@ -47,4 +47,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres-data:
+  household-db:
