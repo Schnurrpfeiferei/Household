@@ -241,7 +241,7 @@ impl Actor {
             Request::Check { task, day } => self.post(
                 &task::check_path(task),
                 serde_json::to_string(&CheckTask { day }),
-                false,
+                true,
             ),
             Request::Update { task, update } => {
                 self.put(&task::edit_path(task), serde_json::to_string(&update))

@@ -707,6 +707,13 @@ impl FakeHttp {
 
     /// The task endpoints, as the server answers them.
     fn tasks_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        // Every task endpoint wants a session, as on the server.
+        if request.bearer.is_none() {
+            return HttpResponse {
+                status: 401,
+                body: r#"{"code":"unauthorized","message":""}"#.into(),
+            };
+        }
         let mut tasks = self.tasks.lock().unwrap();
         let ok = |task: &Task| HttpResponse {
             status: 200,
