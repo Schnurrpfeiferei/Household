@@ -2,7 +2,7 @@
 //! lists what is due. The core decides what each shows, and works the same
 //! without a connection.
 
-use app_core::{AssigneeChoice, Event, RepeatKind, RoutineRow, TaskRow, TasksView};
+use app_core::{AssigneeChoice, Event, HomeSection, RepeatKind, RoutineRow, TaskRow, TasksView};
 use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*, px, rgb};
 
 use crate::text_input::TextInput;
@@ -523,7 +523,48 @@ impl HouseholdView {
         screen
     }
 
+    /// The Home area: its overview, or the one page that is open.
     pub(crate) fn home_screen(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        match self.vm.home_section {
+            None => self.home_overview(),
+            Some(HomeSection::Tasks) => self.task_section(cx),
+            Some(HomeSection::Contacts) => self.contacts_section(cx),
+            Some(HomeSection::Notes) => self.notes_section(cx),
+            Some(HomeSection::Routines) => {
+                let tasks = self.vm.tasks.clone().unwrap_or_default();
+                self.routine_section(&tasks, cx)
+            }
+            Some(HomeSection::Calendar) => self.calendar_screen(cx),
+        }
+    }
+
+    /// One button per page of the Home area, with a count where there is one.
+    fn home_overview(&self) -> Vec<AnyElement> {
+        self.vm
+            .home_overview
+            .iter()
+            .map(|entry| {
+                let name = self.t(home_section_key(entry.section));
+                let label = match entry.count {
+                    Some(count) => {
+                        format!("{name} · {}", self.texts.number(f64::from(count), None))
+                    }
+                    None => name.to_string(),
+                };
+                self.event_button(
+                    format!("home-{}", home_section_key(entry.section)),
+                    label,
+                    Kind::Outline,
+                    Event::OpenHomeSection {
+                        section: Some(entry.section),
+                    },
+                )
+                .into_any_element()
+            })
+            .collect()
+    }
+
+    fn task_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let palette = self.theme.palette;
         let tasks = self.vm.tasks.clone().unwrap_or_default();
         let mut screen: Vec<AnyElement> = self.sync_notice(&tasks).into_iter().collect();
@@ -567,10 +608,6 @@ impl HouseholdView {
             ("tasks-empty-home-title", "tasks-empty-home-note"),
             cx,
         ));
-        screen.extend(self.contacts_section(cx));
-        screen.extend(self.notes_section(cx));
-        screen.extend(self.routine_section(&tasks, cx));
-        screen.extend(self.calendar_screen(cx));
         screen
     }
 
@@ -600,5 +637,16 @@ impl HouseholdView {
             None,
         )
         .into_any_element()
+    }
+}
+
+/// The catalog key of a Home page's title.
+pub(crate) fn home_section_key(section: HomeSection) -> &'static str {
+    match section {
+        HomeSection::Tasks => "home-section-tasks",
+        HomeSection::Contacts => "home-section-contacts",
+        HomeSection::Notes => "home-section-notes",
+        HomeSection::Routines => "home-section-routines",
+        HomeSection::Calendar => "home-section-calendar",
     }
 }

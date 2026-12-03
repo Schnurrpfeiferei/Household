@@ -89,6 +89,37 @@ pub enum Destination {
     Admin,
 }
 
+/// A part of the Home area that has a page of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeSection {
+    Tasks,
+    Contacts,
+    Notes,
+    Routines,
+    Calendar,
+}
+
+impl HomeSection {
+    /// Every section, in the order the overview lists them.
+    pub const ALL: [Self; 5] = [
+        Self::Tasks,
+        Self::Contacts,
+        Self::Notes,
+        Self::Routines,
+        Self::Calendar,
+    ];
+}
+
+/// One entry of the Home overview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomeEntry {
+    pub section: HomeSection,
+    /// How many items the section holds right now, if that is a useful thing
+    /// to say about it.
+    pub count: Option<u32>,
+}
+
 /// Which colour theme to draw. `System` follows the device.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -575,6 +606,11 @@ pub struct ViewModel {
     pub connection: ConnectionState,
     pub me: Option<UserRow>,
     pub destination: Destination,
+    /// The page of the Home area that is open; `None` shows the overview.
+    /// Meaningful only while `destination` is `Home`.
+    pub home_section: Option<HomeSection>,
+    /// What the Home overview lists. Present while somebody is signed in.
+    pub home_overview: Vec<HomeEntry>,
     /// The opened address names no screen this person may see. Shells with
     /// addresses draw a "not found" page instead of everything else.
     pub not_found: bool,

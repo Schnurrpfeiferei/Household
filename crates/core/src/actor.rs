@@ -36,7 +36,8 @@ use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
 use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
 use crate::tasks::{Entered as TaskEntered, Tasks};
 use crate::view::{
-    Appearance, ConnectionState, Destination, OnboardingStep, RegionSetting, ViewModel,
+    Appearance, ConnectionState, Destination, HomeEntry, HomeSection, OnboardingStep,
+    RegionSetting, ViewModel,
 };
 use crate::{Config, Deps, Event, Observer, backoff};
 use protocol::task::NewRepeat;
@@ -470,6 +471,9 @@ impl Actor {
         vm.contact_query = self.contact_query.clone();
         vm.notes = self.token.is_some().then(|| self.notes_view(&texts));
         vm.calendar = self.token.is_some().then(|| self.calendar_view(&texts));
+        if self.token.is_some() {
+            vm.home_overview = home_overview(&vm);
+        }
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
@@ -559,6 +563,9 @@ impl Actor {
                 self.households.notice = None;
             }
             Event::Navigate { to } => self.navigate(|navigation| navigation.go(to)),
+            Event::OpenHomeSection { section } => {
+                self.navigate(|navigation| navigation.open_home_section(section));
+            }
             Event::OpenAddress { path } => {
                 self.navigate(|navigation| navigation.open(&path));
                 self.check_invite();
@@ -1998,6 +2005,33 @@ impl Actor {
             self.request_history(channel, None, true);
         }
     }
+}
+
+/// What the Home overview lists, with a count where one helps.
+fn home_overview(vm: &ViewModel) -> Vec<HomeEntry> {
+    let count = |n: Option<usize>| n.map(|n| u32::try_from(n).unwrap_or(u32::MAX));
+    HomeSection::ALL
+        .into_iter()
+        .map(|section| HomeEntry {
+            section,
+            count: match section {
+                HomeSection::Tasks => count(
+                    vm.tasks
+                        .as_ref()
+                        .map(|t| t.home.iter().filter(|task| !task.done).count()),
+                ),
+                HomeSection::Contacts => vm.contacts.as_ref().map(|c| c.total),
+                HomeSection::Notes => count(
+                    vm.notes
+                        .as_ref()
+                        .map(|n| n.rows.len())
+                        .filter(|_| vm.notes.as_ref().is_some_and(|n| !n.searching)),
+                ),
+                HomeSection::Routines => count(vm.tasks.as_ref().map(|t| t.routines.len())),
+                HomeSection::Calendar => None,
+            },
+        })
+        .collect()
 }
 
 fn status_text(status: &ConnectionState, texts: &Texts) -> String {

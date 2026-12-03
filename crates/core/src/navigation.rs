@@ -3,7 +3,7 @@
 
 use crate::households::JOIN_ADDRESS;
 use crate::invite::{INVITE_ADDRESS, Joining};
-use crate::view::{Destination, ViewModel};
+use crate::view::{Destination, HomeSection, ViewModel};
 
 const START_ADDRESS: &str = "/";
 const ADMIN_ADDRESS: &str = "/admin";
@@ -12,6 +12,8 @@ const ADMIN_ADDRESS: &str = "/admin";
 pub(crate) struct Navigation {
     /// The screen asked for. The admin page is shown only to the admin.
     destination: Destination,
+    /// The page of the Home area that is open; `None` is the overview.
+    home_section: Option<HomeSection>,
     /// The screen to show instead of the admin page, and to return to from it.
     before_admin: Destination,
     /// The address opened last names no screen.
@@ -26,8 +28,16 @@ impl Navigation {
             self.before_admin = self.destination;
         }
         self.destination = to;
+        self.home_section = None;
         self.unknown_address = false;
         self.joining = None;
+    }
+
+    /// Opens a page of the Home area, or its overview. Shows Home first if
+    /// another screen is open.
+    pub fn open_home_section(&mut self, section: Option<HomeSection>) {
+        self.go(Destination::Home);
+        self.home_section = section;
     }
 
     /// Follows the path of an address, such as one typed into a browser, with
@@ -80,6 +90,7 @@ impl Navigation {
             Destination::default()
         };
         self.before_admin = Destination::default();
+        self.home_section = None;
     }
 
     /// Fills the screen part of a view model. `is_admin` is `None` while the
@@ -93,6 +104,7 @@ impl Navigation {
         } else {
             self.destination
         };
+        vm.home_section = self.home_section;
         let address = if self.joining.is_some() {
             INVITE_ADDRESS
         } else if admin {

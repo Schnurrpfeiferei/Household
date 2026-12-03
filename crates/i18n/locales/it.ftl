@@ -103,6 +103,12 @@ screen-settings = Impostazioni
 screen-components = Componenti di design
 screen-admin = Amministrazione
 action-back-to-settings = Torna alle impostazioni
+action-back-to-home = Torna alla panoramica
+home-section-tasks = Attività
+home-section-contacts = Contatti
+home-section-notes = Note
+home-section-routines = Routine
+home-section-calendar = Calendario
 
 today-empty-title = Ancora niente per oggi
 today-empty-note = Qui comparirà ciò che è in scadenza. Nessuna funzione aggiunge ancora nulla.

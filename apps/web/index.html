@@ -194,6 +194,9 @@
           <button id="back" type="button" class="icon-btn" data-i18n-label="action-back-to-settings" data-to="settings" hidden>
             <svg data-icon="back"></svg>
           </button>
+          <button id="back-home" type="button" class="icon-btn" data-i18n-label="action-back-to-home" hidden>
+            <svg data-icon="back"></svg>
+          </button>
           <h1 id="heading" tabindex="-1"></h1>
           <div id="space-menu" hidden>
             <button id="space-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="space-list"></button>
@@ -320,6 +323,8 @@
           </div>
         </section>
         <section data-screen="home" hidden>
+          <ul class="stack home-overview" id="home-overview" data-i18n-label="area-home"></ul>
+          <div class="home-part" data-home-part="tasks" hidden>
           <form id="task-form" class="card stack" novalidate>
             <h2 class="text-label" data-i18n="tasks-add-heading"></h2>
             <div class="field">
@@ -345,6 +350,8 @@
             <p class="text-item" data-i18n="tasks-empty-home-title"></p>
             <p class="text-note" data-i18n="tasks-empty-home-note"></p>
           </div>
+          </div>
+          <div class="home-part" data-home-part="contacts" hidden>
           <h2 class="text-label" id="contacts-heading" data-i18n="contacts-heading"></h2>
           <div class="card stack">
             <div class="field">
@@ -384,7 +391,8 @@
             <p class="text-item" id="contact-empty-title"></p>
             <p class="text-note" id="contact-empty-note"></p>
           </div>
-
+          </div>
+          <div class="home-part" data-home-part="notes" hidden>
           <h2 class="text-label" id="notes-heading" data-i18n="notes-heading"></h2>
           <form id="note-form" class="card stack" novalidate>
             <h3 class="text-label" data-i18n="notes-add-heading"></h3>
@@ -407,7 +415,8 @@
             <p class="text-item"></p>
             <p class="text-note"></p>
           </div>
-
+          </div>
+          <div class="home-part" data-home-part="routines" hidden>
           <form id="routine-form" class="card stack" novalidate>
             <h2 class="text-label" id="routine-form-heading" data-i18n="routine-add-heading"></h2>
             <div class="field">
@@ -445,7 +454,8 @@
             <p class="text-item" data-i18n="routine-empty-later-title"></p>
             <p class="text-note" data-i18n="routine-empty-later-note"></p>
           </div>
-
+          </div>
+          <div class="home-part" data-home-part="calendar" hidden>
           <section class="card stack" id="calendar" aria-labelledby="calendar-heading">
             <h2 id="calendar-heading" class="text-label" data-i18n="calendar-heading"></h2>
             <div class="cal-bar">
@@ -489,6 +499,7 @@
               </div>
             </form>
           </section>
+          </div>
         </section>
 
         <section data-screen="profile" hidden>

@@ -6,8 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use app_core::{
-    Appearance, ConnectionState, DeliveryStatus, Destination, Event, InviteStep, JoinStep,
-    Language, Observer, OnboardingStep, RegionSetting, RegistrationMode, SpacesView, ViewModel,
+    Appearance, ConnectionState, DeliveryStatus, Destination, Event, HomeSection, InviteStep,
+    JoinStep, Language, Observer, OnboardingStep, RegionSetting, RegistrationMode, SpacesView,
+    ViewModel,
 };
 use common::*;
 use platform::Method;
@@ -725,6 +726,8 @@ fn json_shape_matches_the_web_types() {
             "calendar": calendar,
             "connection": {"kind": "online"},
             "destination": "today",
+            "home_section": null,
+            "home_overview": vm["home_overview"].clone(),
             "not_found": false,
             "address": "/",
             "admin": {
@@ -2512,4 +2515,41 @@ fn bad_entry_input_makes_no_entry() {
     }
     assert_eq!(h.view().calendar.unwrap().sync.waiting, 0);
     assert!(h.http.calendar.lock().unwrap().list.is_empty());
+}
+
+#[test]
+fn home_opens_on_its_overview_and_a_section_can_be_left_again() {
+    let mut h = Harness::new();
+    h.online();
+    h.dispatch(Event::Navigate {
+        to: Destination::Home,
+    });
+    assert_eq!(h.view().home_section, None);
+
+    h.dispatch(Event::OpenHomeSection {
+        section: Some(HomeSection::Notes),
+    });
+    assert_eq!(h.view().destination, Destination::Home);
+    assert_eq!(h.view().home_section, Some(HomeSection::Notes));
+
+    // Another screen and back lands on the overview, not on the old page.
+    h.dispatch(Event::Navigate {
+        to: Destination::Money,
+    });
+    h.dispatch(Event::Navigate {
+        to: Destination::Home,
+    });
+    assert_eq!(h.view().home_section, None);
+
+    h.dispatch(Event::OpenHomeSection {
+        section: Some(HomeSection::Calendar),
+    });
+    h.dispatch(Event::OpenHomeSection { section: None });
+    assert_eq!(h.view().home_section, None);
+
+    h.dispatch(Event::OpenHomeSection {
+        section: Some(HomeSection::Tasks),
+    });
+    h.dispatch(Event::Logout);
+    assert_eq!(h.view().home_section, None);
 }

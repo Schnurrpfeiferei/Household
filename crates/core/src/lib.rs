@@ -39,11 +39,11 @@ pub use protocol::{ChannelId, UserId, Uuid};
 pub use view::{
     AdminView, Appearance, AssigneeChoice, AvatarView, CalendarView, ChannelRow, ChoiceRow,
     ColorChoice, ConfirmView, ConnectionState, ContactRow, ContactsView, DayCell, DayDetail,
-    DeliveryStatus, Destination, EntryRow, EntrySpaceChoice, HouseholdView, InviteRow, InviteStep,
-    InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow, NoteRow, NotesView,
-    OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting, RegionView,
-    RoutineRow, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView, UserRow,
-    ValidityChoice, ViewModel,
+    DeliveryStatus, Destination, EntryRow, EntrySpaceChoice, HomeEntry, HomeSection, HouseholdView,
+    InviteRow, InviteStep, InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow,
+    NoteRow, NotesView, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
+    RegionView, RoutineRow, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView,
+    UserRow, ValidityChoice, ViewModel,
 };
 
 use actor::{Actor, Msg};
