@@ -769,7 +769,15 @@ impl HouseholdView {
             let core = core.clone();
             move |_: &ClickEvent, _: &mut Window, _: &mut App| core.dispatch(Event::Navigate { to })
         };
+        let home_core = self.core.clone();
         let back = destination == Destination::Components;
+        let section = (destination == Destination::Home)
+            .then_some(self.vm.home_section)
+            .flatten();
+        let heading = match section {
+            Some(section) => self.t(crate::tasks::home_section_key(section)),
+            None => self.t(title(destination)),
+        };
         let area = AREAS.iter().any(|(to, _, _)| *to == destination);
         let style = match (area, phone) {
             (true, false) => tokens::DISPLAY,
@@ -788,14 +796,22 @@ impl HouseholdView {
                         .on_click(go(Destination::Settings)),
                 )
             })
+            .when(section.is_some(), |row| {
+                row.child(
+                    ui::icon_button(palette, "back-home", "back", self.t("action-back-to-home"))
+                        .on_click(move |_, _, _| {
+                            home_core.dispatch(Event::OpenHomeSection { section: None });
+                        }),
+                )
+            })
             .child(
                 text(style)
                     .id("heading")
                     .role(Role::Heading)
                     .aria_level(1)
-                    .aria_label(self.t(title(destination)))
+                    .aria_label(heading.clone())
                     .flex_1()
-                    .child(self.t(title(destination))),
+                    .child(heading),
             )
             .children(self.space_switcher(cx))
             .when(phone, |row| {

@@ -3,7 +3,7 @@ use protocol::task::RepeatKind;
 use protocol::{ChannelId, UserId, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::view::{Appearance, Destination, RegionSetting};
+use crate::view::{Appearance, Destination, HomeSection, RegionSetting};
 
 /// User input and lifecycle notifications sent by a shell.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +64,11 @@ pub enum Event {
     /// Show another screen.
     Navigate {
         to: Destination,
+    },
+    /// Open a page of the Home area, or the overview with `None`. Navigating
+    /// to Home always shows the overview.
+    OpenHomeSection {
+        section: Option<HomeSection>,
     },
     /// Show what the path of an address names, with its fragment if it has
     /// one. For shells with addresses: send after `Init` and whenever the

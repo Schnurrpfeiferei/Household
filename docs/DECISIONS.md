@@ -574,3 +574,11 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      the server's own address. Through the compose file nginx still serves the
      web app at `/`, so moving the admin there means choosing which paths nginx
      sends to the server, and retiring the web app's own admin page.
+110. **Home is an overview with one page per section.** The core keeps which
+     section is open (`ViewModel::home_section`) and lists the sections with a
+     count where one helps (`home_overview`), so every shell draws the same
+     overview. Opening Home from anywhere shows the overview, never the page
+     last used. The sections are tasks, contacts, notes, routines and the
+     calendar. Only the desktop and web apps have them so far; the iOS and
+     Android apps still show the Home placeholder and do not read the new
+     fields.

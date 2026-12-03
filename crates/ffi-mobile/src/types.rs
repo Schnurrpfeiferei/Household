@@ -69,6 +69,23 @@ pub enum Destination {
     Household,
 }
 
+/// A page of the Home area.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum HomeSection {
+    Tasks,
+    Contacts,
+    Notes,
+    Routines,
+    Calendar,
+}
+
+/// One entry of the Home overview.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HomeEntry {
+    pub section: HomeSection,
+    pub count: Option<u32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
 pub enum Appearance {
     System,
@@ -89,6 +106,10 @@ pub enum Language {
 pub struct HouseholdSnapshot {
     pub connection: Connection,
     pub destination: Destination,
+    /// The open page of the Home area; `None` shows the overview.
+    pub home_section: Option<HomeSection>,
+    /// What the Home overview lists.
+    pub home_overview: Vec<HomeEntry>,
     pub appearance: Appearance,
     /// Every text is in this language.
     pub language: Language,
@@ -175,6 +196,10 @@ pub enum HouseholdEvent {
     DismissError,
     Navigate {
         to: Destination,
+    },
+    /// Open a page of the Home area, or its overview with `None`.
+    OpenHomeSection {
+        section: Option<HomeSection>,
     },
     /// Adds a task to the current space. Works without a connection.
     AddTask {
@@ -386,6 +411,9 @@ impl HouseholdEvent {
             Self::Background => Event::Background,
             Self::DismissError => Event::DismissError,
             Self::Navigate { to } => Event::Navigate { to: to.into() },
+            Self::OpenHomeSection { section } => Event::OpenHomeSection {
+                section: section.map(Into::into),
+            },
             Self::AddTask {
                 title,
                 note,
@@ -569,6 +597,39 @@ impl From<core::DeliveryStatus> for Delivery {
     }
 }
 
+impl From<core::HomeSection> for HomeSection {
+    fn from(value: core::HomeSection) -> Self {
+        match value {
+            core::HomeSection::Tasks => Self::Tasks,
+            core::HomeSection::Contacts => Self::Contacts,
+            core::HomeSection::Notes => Self::Notes,
+            core::HomeSection::Routines => Self::Routines,
+            core::HomeSection::Calendar => Self::Calendar,
+        }
+    }
+}
+
+impl From<HomeSection> for core::HomeSection {
+    fn from(value: HomeSection) -> Self {
+        match value {
+            HomeSection::Tasks => Self::Tasks,
+            HomeSection::Contacts => Self::Contacts,
+            HomeSection::Notes => Self::Notes,
+            HomeSection::Routines => Self::Routines,
+            HomeSection::Calendar => Self::Calendar,
+        }
+    }
+}
+
+impl From<core::HomeEntry> for HomeEntry {
+    fn from(value: core::HomeEntry) -> Self {
+        Self {
+            section: value.section.into(),
+            count: value.count,
+        }
+    }
+}
+
 impl From<core::Destination> for Destination {
     fn from(value: core::Destination) -> Self {
         match value {
@@ -651,6 +712,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
         let core::ViewModel {
             connection,
             destination,
+            home_section,
+            home_overview,
             // Addresses and the admin page exist only on the web.
             not_found: _,
             address: _,
@@ -687,6 +750,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
         Self {
             connection: connection.into(),
             destination: destination.into(),
+            home_section: home_section.map(Into::into),
+            home_overview: home_overview.into_iter().map(Into::into).collect(),
             appearance: appearance.into(),
             language: language.into(),
             format_locale,

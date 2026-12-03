@@ -303,9 +303,24 @@ export interface CalendarView {
   sync: SyncView;
 }
 
+export type HomeSection =
+  | "tasks"
+  | "contacts"
+  | "notes"
+  | "routines"
+  | "calendar";
+
+export interface HomeEntry {
+  section: HomeSection;
+  count: number | null;
+}
+
 export interface ViewModel {
   connection: ConnectionState;
   destination: Destination;
+  /** The open page of the Home area; null shows the overview. */
+  home_section: HomeSection | null;
+  home_overview: HomeEntry[];
   not_found: boolean;
   address: string;
   admin: AdminView | null;
@@ -356,6 +371,7 @@ export type Event =
   | { type: "background" }
   | { type: "dismiss_error" }
   | { type: "navigate"; to: Destination }
+  | { type: "open_home_section"; section: HomeSection | null }
   | { type: "add_task"; title: string; note: string | null; due: string | null; assignee: number | null }
   | { type: "set_task_done"; id: string; done: boolean }
   | { type: "add_contact"; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }

@@ -4,7 +4,7 @@
 
 import { Texts } from "./pkg/ffi_web.js";
 import { icons, size } from "./generated/tokens";
-import type { Destination, Event, Language, ViewModel } from "./types";
+import type { Destination, Event, HomeSection, Language, ViewModel } from "./types";
 
 // Catalog keys of the screen titles.
 const titles: Record<Destination, string> = {
@@ -23,6 +23,14 @@ const titles: Record<Destination, string> = {
 const exampleWeek = { year: 2026, month: 11, day: 30 };
 
 let texts: Texts | undefined;
+
+const sectionTitles: Record<HomeSection, string> = {
+  tasks: "home-section-tasks",
+  contacts: "home-section-contacts",
+  notes: "home-section-notes",
+  routines: "home-section-routines",
+  calendar: "home-section-calendar",
+};
 
 const areas: Destination[] = ["today", "kitchen", "money", "home"];
 
@@ -154,12 +162,53 @@ export function setUpShell(send: (event: Event) => void) {
       send({ type: "navigate", to: button.dataset.to as Destination }),
     );
   }
+  document.getElementById("home-overview")!.addEventListener("click", (event) => {
+    const entry = (event.target as Element).closest<HTMLElement>("[data-section]");
+    if (entry) send({ type: "open_home_section", section: entry.dataset.section as HomeSection });
+  });
+  document.getElementById("back-home")!.addEventListener("click", () =>
+    send({ type: "open_home_section", section: null }),
+  );
   for (const button of all("[data-appearance]")) {
     button.addEventListener("click", () => {
       const appearance = button.dataset.appearance as ViewModel["appearance"];
       send({ type: "set_appearance", appearance });
     });
   }
+}
+
+// The Home area shows its overview, or the one page that is open.
+function drawHome(vm: ViewModel, section: HomeSection | null) {
+  document.getElementById("home-overview")!.hidden = section !== null;
+  for (const part of all("[data-home-part]")) {
+    part.hidden = part.dataset.homePart !== section;
+  }
+  if (section !== null) return;
+  // Redrawing only on a change keeps the keyboard where it is.
+  const key = `${drawn} ${JSON.stringify(vm.home_overview)}`;
+  const list = document.getElementById("home-overview")!;
+  if (list.dataset.drawn === key) return;
+  list.dataset.drawn = key;
+  list.replaceChildren(
+    ...vm.home_overview.map((entry) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.section = entry.section;
+      const name = document.createElement("span");
+      name.className = "text-item";
+      name.textContent = text(sectionTitles[entry.section]);
+      button.append(name);
+      if (entry.count !== null) {
+        const count = document.createElement("span");
+        count.className = "text-meta";
+        count.textContent = texts?.number(entry.count) ?? String(entry.count);
+        button.append(count);
+      }
+      item.append(button);
+      return item;
+    }),
+  );
 }
 
 export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
@@ -185,8 +234,11 @@ export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
     else button.removeAttribute("aria-current");
   }
 
+  const section = vm.destination === "home" ? vm.home_section : null;
+  drawHome(vm, section);
+
   const heading = document.getElementById("heading")!;
-  heading.textContent = text(titles[vm.destination]);
+  heading.textContent = text(section ? sectionTitles[section] : titles[vm.destination]);
   const phone = document.body.dataset.layout === "phone";
   heading.className = areas.includes(vm.destination)
     ? phone
@@ -194,9 +246,10 @@ export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
       : "text-display"
     : "text-title";
   document.getElementById("back")!.hidden = vm.destination !== "components";
+  document.getElementById("back-home")!.hidden = section === null;
 
   // A control that opened this screen may be gone now; keep the keyboard here.
-  if (previous && previous.destination !== vm.destination) {
+  if (previous && (previous.destination !== vm.destination || previous.home_section !== vm.home_section)) {
     const active = document.activeElement as HTMLElement | null;
     if (!active || active === document.body || active.offsetParent === null) heading.focus();
   }

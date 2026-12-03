@@ -107,6 +107,12 @@ screen-settings = Settings
 screen-components = Design components
 screen-admin = Admin
 action-back-to-settings = Back to settings
+action-back-to-home = Back to overview
+home-section-tasks = Tasks
+home-section-contacts = Contacts
+home-section-notes = Notes
+home-section-routines = Routines
+home-section-calendar = Calendar
 
 today-empty-title = Nothing for today yet
 today-empty-note = Things that are due will show up here. No feature adds any yet.

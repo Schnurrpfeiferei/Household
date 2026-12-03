@@ -1052,3 +1052,30 @@ li:last-child > .routine {
   flex: 1;
   min-width: 8rem;
 }
+
+/* A part of the Home area lays out as if its content sat in the screen. */
+.home-part {
+  display: contents;
+}
+.home-overview {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.home-overview button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--size-control);
+  padding: var(--s4) var(--s5);
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
