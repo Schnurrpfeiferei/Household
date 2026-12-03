@@ -28,8 +28,18 @@ fn healthy() -> bool {
     if stream.set_read_timeout(timeout).is_err() || stream.set_write_timeout(timeout).is_err() {
         return false;
     }
+    // The server answers only for the host in `APP_URL` and its subdomains, so
+    // the probe asks for that one.
+    let app_url = std::env::var("APP_URL").unwrap_or_default();
+    let host = app_url
+        .split_once("://")
+        .map_or(app_url.as_str(), |(_, rest)| rest)
+        .split(['/', '?', '#'])
+        .next()
+        .filter(|host| !host.is_empty())
+        .unwrap_or("localhost");
     let request = format!(
-        "GET {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        "GET {} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n",
         protocol::rest::HEALTH_PATH
     );
     let mut response = String::new();
