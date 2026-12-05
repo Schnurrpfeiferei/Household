@@ -1,6 +1,5 @@
 // Drawing the app shell: icons, layout, navigation, appearance and texts.
-// State comes from the core; the only state kept here belongs to the
-// component examples. Every text comes from the core's catalogs.
+// State comes from the core. Every text comes from the core's catalogs.
 
 import { Texts } from "./pkg/ffi_web.js";
 import { icons, size } from "./generated/tokens";
@@ -14,13 +13,20 @@ const titles: Record<Destination, string> = {
   home: "area-home",
   settings: "screen-settings",
   profile: "screen-profile",
-  components: "screen-components",
+  appearance: "screen-appearance",
   admin: "screen-admin",
   household: "screen-household",
+  about: "screen-about",
 };
 
-// The first day of the example week strip.
-const exampleWeek = { year: 2026, month: 11, day: 30 };
+// Catalog keys of what the settings menu says about each category.
+const settingsNotes: Partial<Record<Destination, string>> = {
+  profile: "settings-profile-note",
+  appearance: "settings-appearance-note",
+  household: "settings-households-note",
+  admin: "settings-server-note",
+  about: "settings-about-note",
+};
 
 let texts: Texts | undefined;
 
@@ -59,69 +65,6 @@ function followWidth() {
   apply();
 }
 
-function exampleControls() {
-  for (const group of all("[data-single]")) {
-    group.addEventListener("click", (event) => {
-      const chosen = (event.target as Element).closest("button");
-      if (!chosen) return;
-      for (const button of group.querySelectorAll("button")) {
-        button.setAttribute("aria-pressed", String(button === chosen));
-      }
-    });
-  }
-  for (const row of all(".check")) {
-    row.addEventListener("click", () => {
-      row.setAttribute("aria-checked", String(row.getAttribute("aria-checked") !== "true"));
-    });
-  }
-  const hint = document.getElementById("hint");
-  document.getElementById("hint-dismiss")?.addEventListener("click", () => {
-    if (hint) hint.hidden = true;
-    document.getElementById("heading")?.focus();
-  });
-}
-
-// Labels of the component examples that hold numbers, amounts or dates.
-function drawExamples(t: Texts) {
-  const put = (id: string, value: string) => {
-    document.getElementById(id)!.textContent = value;
-  };
-  put("oat-milk-amount", t.format("quantity-litres", JSON.stringify({ amount: 2 })));
-  put("lemons-amount", t.number(4));
-  const spent = t.format(
-    "meter-spent",
-    JSON.stringify({ spent: t.amount(28600, "EUR"), budget: t.amount(45000, "EUR") }),
-  );
-  put("meter-text", spent);
-  document.getElementById("meter")!.setAttribute("aria-valuetext", spent);
-  put("amount-error-text", t.format("error-not-a-number", JSON.stringify({ example: t.number(12.5, 2) })));
-  put("token-count", t.number(6));
-  put("token-unit", t.format("token-weeks", JSON.stringify({ count: 6 })));
-  (document.getElementById("recipe-name") as HTMLInputElement).value = t.get("example-recipe");
-
-  const week = document.getElementById("week")!;
-  const chosen = Math.max(0, Array.from(week.children).findIndex((b) => b.getAttribute("aria-pressed") === "true"));
-  const days = JSON.parse(t.week(exampleWeek.year, exampleWeek.month, exampleWeek.day)) as {
-    weekday: string;
-    number: string;
-    name: string;
-  }[];
-  week.replaceChildren(
-    ...days.map((day, index) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(index === chosen));
-      button.setAttribute("aria-label", day.name);
-      const weekday = document.createElement("span");
-      weekday.textContent = day.weekday;
-      const number = document.createElement("b");
-      number.textContent = day.number;
-      button.append(weekday, number);
-      return button;
-    }),
-  );
-}
-
 // What the texts were drawn for.
 let drawn = "";
 
@@ -140,7 +83,6 @@ function drawTexts(language: Language, formatLocale: string) {
     const label = t.get(element.dataset.i18nOptional!);
     element.textContent = t.format("profile-optional", JSON.stringify({ label }));
   }
-  drawExamples(t);
 }
 
 /** A text of the current language, for the shell's own labels. */
@@ -156,12 +98,15 @@ export function format(key: string, args: Record<string, string | number>): stri
 export function setUpShell(send: (event: Event) => void) {
   drawIcons();
   followWidth();
-  exampleControls();
   for (const button of all("[data-to]")) {
     button.addEventListener("click", () =>
       send({ type: "navigate", to: button.dataset.to as Destination }),
     );
   }
+  document.getElementById("settings-menu")!.addEventListener("click", (event) => {
+    const entry = (event.target as Element).closest<HTMLElement>("[data-to]");
+    if (entry) send({ type: "navigate", to: entry.dataset.to as Destination });
+  });
   document.getElementById("home-overview")!.addEventListener("click", (event) => {
     const entry = (event.target as Element).closest<HTMLElement>("[data-section]");
     if (entry) send({ type: "open_home_section", section: entry.dataset.section as HomeSection });
@@ -211,6 +156,36 @@ function drawHome(vm: ViewModel, section: HomeSection | null) {
   );
 }
 
+// The settings menu lists one button per category the view model names.
+function drawSettingsMenu(vm: ViewModel) {
+  const list = document.getElementById("settings-menu")!;
+  // Redrawing only on a change keeps the keyboard where it is.
+  const key = `${drawn} ${vm.settings_menu.join(",")}`;
+  if (list.dataset.drawn === key) return;
+  list.dataset.drawn = key;
+  list.replaceChildren(
+    ...vm.settings_menu.map((to) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.to = to;
+      const name = document.createElement("span");
+      name.className = "text-item";
+      name.textContent = text(titles[to]);
+      button.append(name);
+      const note = settingsNotes[to];
+      if (note) {
+        const meta = document.createElement("span");
+        meta.className = "text-meta";
+        meta.textContent = text(note);
+        button.append(meta);
+      }
+      item.append(button);
+      return item;
+    }),
+  );
+}
+
 export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
   const wanted = `${vm.language} ${vm.format_locale}`;
   if (wanted !== drawn) {
@@ -245,7 +220,9 @@ export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
       ? "text-display-phone"
       : "text-display"
     : "text-title";
-  document.getElementById("back")!.hidden = vm.destination !== "components";
+  // A settings category has a way back to the menu.
+  document.getElementById("back")!.hidden = !vm.settings_menu.includes(vm.destination);
+  drawSettingsMenu(vm);
   document.getElementById("back-home")!.hidden = section === null;
 
   // A control that opened this screen may be gone now; keep the keyboard here.

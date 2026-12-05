@@ -17,7 +17,6 @@ use gpui::{
 
 use crate::calendar::EntryForms;
 use crate::contacts::ContactForms;
-use crate::gallery::Gallery;
 use crate::households::Forms;
 use crate::mascot::Playing;
 use crate::notes::NoteForms;
@@ -60,11 +59,26 @@ fn title(destination: Destination) -> &'static str {
         Destination::Kitchen => "area-kitchen",
         Destination::Money => "area-money",
         Destination::Home => "area-home",
-        // The admin page exists only on the web; nothing here navigates to it.
-        Destination::Settings | Destination::Admin => "screen-settings",
+        Destination::Settings => "screen-settings",
         Destination::Profile => "screen-profile",
-        Destination::Components => "screen-components",
+        Destination::Appearance => "screen-appearance",
         Destination::Household => "screen-household",
+        // The admin page is drawn only on the web; nothing here navigates to
+        // it.
+        Destination::Admin => "screen-admin",
+        Destination::About => "screen-about",
+    }
+}
+
+/// What the settings menu says about a category: its note.
+fn settings_note(destination: Destination) -> Option<&'static str> {
+    match destination {
+        Destination::Profile => Some("settings-profile-note"),
+        Destination::Appearance => Some("settings-appearance-note"),
+        Destination::Household => Some("settings-households-note"),
+        Destination::Admin => Some("settings-server-note"),
+        Destination::About => Some("settings-about-note"),
+        _ => None,
     }
 }
 
@@ -102,7 +116,6 @@ pub struct HouseholdView {
     current_password: Entity<TextInput>,
     new_password: Entity<TextInput>,
     was_changing_password: bool,
-    pub(crate) gallery: Gallery,
     show_licences: bool,
     pub(crate) scroll: ScrollHandle,
     /// Nothing has focus until the first snapshot says which screen shows.
@@ -343,7 +356,6 @@ impl HouseholdView {
             current_password,
             new_password,
             was_changing_password: false,
-            gallery: Gallery::new(&texts, window, cx),
             show_licences: false,
             scroll: ScrollHandle::new(),
             focused_screen: None,
@@ -392,7 +404,7 @@ impl HouseholdView {
         self.texts.get(key).into()
     }
 
-    fn apply_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
+    fn apply_language(&mut self, language: Language, cx: &mut Context<Self>) {
         self.texts = Texts::with_formats(language, &self.format_locale);
         let texts = self.texts;
         let keys = [
@@ -442,13 +454,12 @@ impl HouseholdView {
         self.new_password.update(cx, |input, cx| {
             input.set_placeholder(texts.get("settings-new-password"), cx);
         });
-        self.gallery.translate(&texts, window, cx);
     }
 
     fn apply(&mut self, vm: ViewModel, window: &mut Window, cx: &mut Context<Self>) {
         if vm.language != self.texts.language() || vm.format_locale != self.format_locale {
             self.format_locale.clone_from(&vm.format_locale);
-            self.apply_language(vm.language, window, cx);
+            self.apply_language(vm.language, cx);
         }
         let revision_before = self.vm.profile.as_ref().map_or(0, |p| p.revision);
         let appearance_changed = vm.appearance != self.vm.appearance;
@@ -470,7 +481,7 @@ impl HouseholdView {
             self.password
                 .update(cx, |input, cx| input.set_text("", window, cx));
         }
-        if self.was_changing_password && !vm.changing_password && vm.info.is_some() {
+        if self.was_changing_password && !vm.changing_password && vm.password_info.is_some() {
             for field in [&self.current_password, &self.new_password] {
                 field.update(cx, |input, cx| input.set_text("", window, cx));
             }
@@ -761,19 +772,6 @@ impl HouseholdView {
                     .child(self.t("app-name")),
             )
             .children(areas)
-            .child(div().flex_1())
-            .child(self.destination_button(
-                Destination::Profile,
-                "profile",
-                "screen-profile",
-                false,
-            ))
-            .child(self.destination_button(
-                Destination::Settings,
-                "settings",
-                "screen-settings",
-                false,
-            ))
     }
 
     /// An island: a rounded shelf of buttons that floats over the screen.
@@ -1065,7 +1063,8 @@ impl HouseholdView {
             move |_: &ClickEvent, _: &mut Window, _: &mut App| core.dispatch(Event::Navigate { to })
         };
         let home_core = self.core.clone();
-        let back = destination == Destination::Components;
+        // A settings category has a way back to the menu.
+        let back = self.vm.settings_menu.contains(&destination);
         let section = (destination == Destination::Home)
             .then_some(self.vm.home_section)
             .flatten();
@@ -1109,21 +1108,15 @@ impl HouseholdView {
                     .child(heading),
             )
             .children(self.space_switcher(cx))
-            .when(phone, |row| {
-                row.child(
-                    ui::icon_button(palette, "open-profile", "profile", self.t("screen-profile"))
-                        .on_click(go(Destination::Profile)),
+            .child(
+                ui::icon_button(
+                    palette,
+                    "open-settings",
+                    "settings",
+                    self.t("screen-settings"),
                 )
-                .child(
-                    ui::icon_button(
-                        palette,
-                        "open-settings",
-                        "settings",
-                        self.t("screen-settings"),
-                    )
-                    .on_click(go(Destination::Settings)),
-                )
-            })
+                .on_click(go(Destination::Settings)),
+            )
             .children(self.space_menu(cx))
     }
 
@@ -1138,7 +1131,32 @@ impl HouseholdView {
             .into_any_element()
     }
 
-    fn settings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The menu of the settings categories: one button each, with its note.
+    /// A category this app cannot draw is left out.
+    fn settings_menu(&self) -> Vec<AnyElement> {
+        let palette = self.theme.palette;
+        self.vm
+            .settings_menu
+            .iter()
+            .copied()
+            .filter(|to| *to != Destination::Admin)
+            .map(|to| {
+                let note = settings_note(to).map(|key| self.t(key));
+                ui::card(palette)
+                    .child(self.event_button(
+                        format!("settings-{}", title(to)),
+                        self.t(title(to)),
+                        Kind::Outline,
+                        Event::Navigate { to },
+                    ))
+                    .children(note.map(|note| ui::meta(palette, note)))
+                    .into_any_element()
+            })
+            .collect()
+    }
+
+    /// How the app looks on this device.
+    fn appearance_page(&self) -> Vec<AnyElement> {
         let palette = self.theme.palette;
         let choices = [
             (Appearance::System, "appearance-system"),
@@ -1151,30 +1169,18 @@ impl HouseholdView {
             ui::segment(palette, key, self.t(key), self.vm.appearance == appearance)
                 .on_click(move |_, _, _| core.dispatch(Event::SetAppearance { appearance }))
         });
-        let households = ui::card(palette)
-            .child(text(tokens::LABEL).child(self.t("screen-household")))
-            .child(ui::meta(palette, self.t("settings-households-note")))
-            .child(div().flex().child(self.event_button(
-                "manage-households",
-                self.t("settings-households-open"),
-                Kind::Outline,
-                Event::Navigate {
-                    to: Destination::Household,
-                },
-            )));
-        let appearance = ui::card(palette)
-            .child(text(tokens::LABEL).child(self.t("settings-appearance")))
-            .child(div().flex().child(ui::track(palette).children(choices)))
-            .child(ui::meta(palette, self.t("settings-saved-on-device")));
+        vec![
+            ui::card(palette)
+                .child(text(tokens::LABEL).child(self.t("settings-appearance")))
+                .child(div().flex().child(ui::track(palette).children(choices)))
+                .child(ui::meta(palette, self.t("settings-saved-on-device")))
+                .into_any_element(),
+        ]
+    }
 
-        let go = |id: &'static str, label: SharedString, to| {
-            self.event_button(id, label, Kind::Outline, Event::Navigate { to })
-        };
-        let licences = self.t(if self.show_licences {
-            "settings-hide-font-licences"
-        } else {
-            "settings-font-licences"
-        });
+    /// Change password and sign out, for the bottom of the profile page.
+    pub(crate) fn account_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let palette = self.theme.palette;
         let changing = self.vm.changing_password;
         let password = ui::card(palette)
             .child(text(tokens::LABEL).child(self.t("settings-password")))
@@ -1206,42 +1212,38 @@ impl HouseholdView {
             )
             .children(
                 self.vm
-                    .info
+                    .password_info
                     .clone()
                     .map(|info| ui::meta(palette, info).into_any_element()),
             );
-        let more = ui::card(palette)
-            .child(text(tokens::LABEL).child(self.t("settings-more")))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(space::S3))
-                    .child(go(
-                        "components",
-                        self.t("screen-components"),
-                        Destination::Components,
-                    ))
-                    .child(
-                        ui::button(palette, "licences", licences, Kind::Outline).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.show_licences = !this.show_licences;
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(self.event_button(
-                        "sign-out",
-                        self.t("settings-sign-out"),
-                        Kind::Quiet,
-                        Event::Logout,
-                    )),
-            );
+        let sign_out = div().flex().child(self.event_button(
+            "sign-out",
+            self.t("settings-sign-out"),
+            Kind::Quiet,
+            Event::Logout,
+        ));
+        vec![password.into_any_element(), sign_out.into_any_element()]
+    }
+
+    /// The font licences.
+    fn about_page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let palette = self.theme.palette;
+        let licences = self.t(if self.show_licences {
+            "settings-hide-font-licences"
+        } else {
+            "settings-font-licences"
+        });
         let mut screen = vec![
-            households.into_any_element(),
-            appearance.into_any_element(),
-            password.into_any_element(),
-            more.into_any_element(),
+            ui::card(palette)
+                .child(div().flex().child(
+                    ui::button(palette, "licences", licences, Kind::Outline).on_click(cx.listener(
+                        |this, _: &ClickEvent, _, cx| {
+                            this.show_licences = !this.show_licences;
+                            cx.notify();
+                        },
+                    )),
+                ))
+                .into_any_element(),
         ];
         if self.show_licences {
             screen.extend(
@@ -1259,9 +1261,10 @@ impl HouseholdView {
             Destination::Kitchen => vec![self.empty("kitchen-empty-title", "kitchen-empty-note")],
             Destination::Money => vec![self.empty("money-empty-title", "money-empty-note")],
             Destination::Home => self.home_screen(cx),
-            Destination::Settings | Destination::Admin => self.settings(cx),
+            Destination::Settings | Destination::Admin => self.settings_menu(),
             Destination::Profile => self.profile_page(cx),
-            Destination::Components => self.gallery(cx),
+            Destination::Appearance => self.appearance_page(),
+            Destination::About => self.about_page(cx),
             Destination::Household => self.household_page(cx),
         }
     }

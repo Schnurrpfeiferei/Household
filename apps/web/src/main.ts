@@ -134,8 +134,8 @@ async function main() {
 
     ui.passwordButton.disabled = vm.changing_password;
     ui.passwordButton.textContent = text(vm.changing_password ? "settings-changing-password" : "settings-change-password");
-    ui.passwordInfo.textContent = vm.info ?? "";
-    if (wasChangingPassword && !vm.changing_password && vm.info) ui.passwordForm.reset();
+    ui.passwordInfo.textContent = vm.password_info ?? "";
+    if (wasChangingPassword && !vm.changing_password && vm.password_info) ui.passwordForm.reset();
     wasChangingPassword = vm.changing_password;
 
     if (screenChanged) {

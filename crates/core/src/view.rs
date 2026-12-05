@@ -77,16 +77,20 @@ pub enum Destination {
     Kitchen,
     Money,
     Home,
+    /// The menu of the settings categories below.
     Settings,
-    /// One's own profile.
+    /// One's own profile, password and sign-out: a settings category.
     Profile,
-    /// Examples of the design system's components.
-    Components,
-    /// The spaces, and the current household's members and invites.
+    /// How the app looks on this device: a settings category.
+    Appearance,
+    /// The spaces, and the current household's members and invites: a
+    /// settings category.
     Household,
-    /// Server-wide settings. Only the web app draws it, and the view model
-    /// names it only for the admin.
+    /// Server-wide settings: a settings category. Only the web app draws it,
+    /// and the view model names it only for the admin.
     Admin,
+    /// Licences and versions: a settings category.
+    About,
 }
 
 /// A part of the Home area that has a page of its own.
@@ -611,6 +615,11 @@ pub struct ViewModel {
     pub home_section: Option<HomeSection>,
     /// What the Home overview lists. Present while somebody is signed in.
     pub home_overview: Vec<HomeEntry>,
+    /// The categories the settings menu lists, in order. Each is a page with a
+    /// way back to the menu. Includes `Admin` only for the admin; shells that
+    /// cannot draw a category leave it out. Present while somebody is signed
+    /// in.
+    pub settings_menu: Vec<Destination>,
     /// The opened address names no screen this person may see. Shells with
     /// addresses draw a "not found" page instead of everything else.
     pub not_found: bool,
@@ -668,9 +677,12 @@ pub struct ViewModel {
     pub draft_revision: u64,
     /// In [`language`](Self::language).
     pub error: Option<String>,
-    /// Good news about something the person asked for, such as a changed
-    /// password. In [`language`](Self::language).
+    /// Good news about something the person asked for, such as a saved
+    /// profile. In [`language`](Self::language). The news of a changed
+    /// password is `password_info`, which belongs under the password form.
     pub info: Option<String>,
+    /// The password was changed. In [`language`](Self::language).
+    pub password_info: Option<String>,
     /// A request to change the password is on its way.
     pub changing_password: bool,
 }

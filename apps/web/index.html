@@ -182,11 +182,6 @@
           <li><button type="button" data-to="money"><svg data-icon="money"></svg><span data-i18n="area-money"></span></button></li>
           <li><button type="button" data-to="home"><svg data-icon="home"></svg><span data-i18n="area-home"></span></button></li>
         </ul>
-        <ul class="secondary">
-          <li data-admin-entry hidden><button type="button" data-to="admin"><svg data-icon="admin"></svg><span data-i18n="screen-admin"></span></button></li>
-          <li><button type="button" data-to="profile"><svg data-icon="profile"></svg><span data-i18n="screen-profile"></span></button></li>
-          <li><button type="button" data-to="settings"><svg data-icon="settings"></svg><span data-i18n="screen-settings"></span></button></li>
-        </ul>
       </nav>
 
       <main id="content">
@@ -202,12 +197,6 @@
             <button id="space-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="space-list"></button>
             <ul id="space-list" role="menu" data-i18n-label="space-switch" hidden></ul>
           </div>
-          <button id="open-admin" type="button" class="icon-btn" data-i18n-label="screen-admin" data-to="admin" data-admin-entry hidden>
-            <svg data-icon="admin"></svg>
-          </button>
-          <button id="open-profile" type="button" class="icon-btn" data-i18n-label="screen-profile" data-to="profile">
-            <svg data-icon="profile"></svg>
-          </button>
           <button id="open-settings" type="button" class="icon-btn" data-i18n-label="screen-settings" data-to="settings">
             <svg data-icon="settings"></svg>
           </button>
@@ -563,25 +552,6 @@
             <div class="stack" data-region="profile"></div>
             <p class="text-meta" data-i18n="profile-region-note"></p>
           </div>
-        </section>
-
-        <section data-screen="settings" hidden>
-          <div class="card stack">
-            <h2 class="text-label" data-i18n="screen-household"></h2>
-            <p class="text-meta" data-i18n="settings-households-note"></p>
-            <div class="wrap">
-              <button type="button" class="btn outline" data-to="household" data-i18n="settings-households-open"></button>
-            </div>
-          </div>
-          <div class="card stack">
-            <h2 class="text-label" id="appearance-label" data-i18n="settings-appearance"></h2>
-            <div class="segments" role="group" aria-labelledby="appearance-label">
-              <button type="button" data-appearance="system" data-i18n="appearance-system"></button>
-              <button type="button" data-appearance="light" data-i18n="appearance-light"></button>
-              <button type="button" data-appearance="dark" data-i18n="appearance-dark"></button>
-            </div>
-            <p class="text-meta" data-i18n="settings-saved-on-device"></p>
-          </div>
           <form id="password-form" class="card stack">
             <h2 class="text-label" data-i18n="settings-password"></h2>
             <label class="field">
@@ -596,12 +566,30 @@
             <button id="password-button" class="btn" type="submit"></button>
             <p id="password-info" class="text-meta" role="status"></p>
           </form>
+          <div class="wrap">
+            <button id="logout" type="button" class="btn quiet" data-i18n="settings-sign-out"></button>
+          </div>
+        </section>
+
+        <section data-screen="settings" hidden>
+          <ul class="stack menu" id="settings-menu" data-i18n-label="screen-settings"></ul>
+        </section>
+
+        <section data-screen="appearance" hidden>
           <div class="card stack">
-            <h2 class="text-label" data-i18n="settings-more"></h2>
-            <div class="wrap">
-              <button type="button" class="btn outline" data-to="components" data-i18n="screen-components"></button>
-              <button id="logout" type="button" class="btn quiet" data-i18n="settings-sign-out"></button>
+            <h2 class="text-label" id="appearance-label" data-i18n="settings-appearance"></h2>
+            <div class="segments" role="group" aria-labelledby="appearance-label">
+              <button type="button" data-appearance="system" data-i18n="appearance-system"></button>
+              <button type="button" data-appearance="light" data-i18n="appearance-light"></button>
+              <button type="button" data-appearance="dark" data-i18n="appearance-dark"></button>
             </div>
+            <p class="text-meta" data-i18n="settings-saved-on-device"></p>
+          </div>
+        </section>
+
+        <section data-screen="about" hidden>
+          <div class="card stack">
+            <h2 class="text-label" data-i18n="settings-font-licences"></h2>
             <p class="text-meta">
               <span data-i18n="settings-fonts"></span>
               <a href="/licences/newsreader-OFL.txt" data-i18n="licence-newsreader"></a>,
@@ -649,71 +637,6 @@
           </div>
         </section>
 
-        <section data-screen="components" hidden>
-          <p class="text-note" data-i18n="gallery-note"></p>
-          <div class="card stack">
-            <h2 class="text-label" data-i18n="gallery-buttons"></h2>
-            <div class="wrap">
-              <button type="button" class="btn" data-i18n="button-solid"></button>
-              <button type="button" class="btn quiet" data-i18n="button-quiet"></button>
-              <button type="button" class="btn outline" data-i18n="button-outline"></button>
-              <button type="button" class="btn outline small" data-i18n="button-small"></button>
-              <button type="button" class="btn" disabled data-i18n="button-disabled"></button>
-              <button type="button" class="icon-btn" data-i18n-label="action-add"><svg data-icon="plus"></svg></button>
-            </div>
-            <h2 class="text-label" id="range-label" data-i18n="gallery-segmented"></h2>
-            <div class="segments" role="group" aria-labelledby="range-label" data-single>
-              <button type="button" aria-pressed="true" data-i18n="range-week"></button>
-              <button type="button" aria-pressed="false" data-i18n="range-month"></button>
-              <button type="button" aria-pressed="false" data-i18n="range-year"></button>
-            </div>
-            <h2 class="text-label" id="week-label" data-i18n="gallery-week-strip"></h2>
-            <div id="week" class="week" role="group" aria-labelledby="week-label" data-single></div>
-          </div>
-          <div class="card stack">
-            <h2 class="text-label" data-i18n="gallery-chips"></h2>
-            <div class="wrap">
-              <span class="chip recipes"><svg data-icon="recipes"></svg><span data-i18n="chip-recipes"></span></span>
-              <span class="chip cooking"><svg data-icon="kitchen"></svg><span data-i18n="chip-cooking"></span></span>
-              <span class="chip money"><svg data-icon="money"></svg><span data-i18n="area-money"></span></span>
-              <span class="chip home"><svg data-icon="home"></svg><span data-i18n="area-home"></span></span>
-            </div>
-            <h2 class="text-label" data-i18n="gallery-checklist"></h2>
-            <ul>
-              <li><button type="button" class="check" role="checkbox" aria-checked="true"><span class="box"><svg data-icon="tick"></svg></span><span class="what" data-i18n="item-oat-milk"></span><span class="text-meta" id="oat-milk-amount"></span></button></li>
-              <li><button type="button" class="check" role="checkbox" aria-checked="false"><span class="box"><svg data-icon="tick"></svg></span><span class="what" data-i18n="item-lemons"></span><span class="text-meta" id="lemons-amount"></span></button></li>
-            </ul>
-            <h2 class="text-label" id="meter-label" data-i18n="gallery-meter"></h2>
-            <div class="meter money" role="meter" aria-labelledby="meter-label" aria-valuemin="0" aria-valuemax="450" aria-valuenow="286" id="meter"><i style="width: 64%"></i></div>
-            <p class="text-meta" id="meter-text"></p>
-          </div>
-          <div class="card stack">
-            <label class="field">
-              <span class="text-label" data-i18n="field-recipe-name"></span>
-              <input id="recipe-name" />
-            </label>
-            <label class="field bad">
-              <span class="text-label" data-i18n="field-amount"></span>
-              <input value="12,x" aria-invalid="true" aria-describedby="amount-error" />
-              <span class="field-error text-label" id="amount-error"><svg data-icon="warn"></svg><span id="amount-error-text"></span></span>
-            </label>
-          </div>
-          <div class="pebble home">
-            <span class="token"><span id="token-count"></span><small id="token-unit"></small></span>
-            <span class="chip home"><svg data-icon="home"></svg><span data-i18n="area-home"></span></span>
-            <p class="text-item" data-i18n="chore-water-plants"></p>
-            <p class="text-note" data-i18n="chore-every-friday"></p>
-            <button type="button" class="btn quiet small" data-i18n="action-done"></button>
-          </div>
-          <aside class="hint" id="hint" data-i18n-label="hint-suggestion">
-            <span class="text-label"><svg data-icon="idea"></svg><span data-i18n="hint-suggestion"></span></span>
-            <p class="text-item" data-i18n="hint-thursday-free"></p>
-            <div class="wrap">
-              <button type="button" class="btn small" data-i18n="hint-show-me"></button>
-              <button type="button" class="btn outline small" id="hint-dismiss" data-i18n="hint-not-now"></button>
-            </div>
-          </aside>
-        </section>
 
       </main>
 

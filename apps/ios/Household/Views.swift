@@ -130,8 +130,20 @@ private func title(_ destination: Destination) -> String {
     case .home: "area-home"
     case .settings: "screen-settings"
     case .profile: "screen-profile"
-    case .components: "screen-components"
+    case .appearance: "screen-appearance"
     case .household: "screen-household"
+    case .about: "screen-about"
+    }
+}
+
+/// What the settings menu says about a category: the catalog key of its note.
+private func settingsNote(_ destination: Destination) -> String? {
+    switch destination {
+    case .profile: "settings-profile-note"
+    case .appearance: "settings-appearance-note"
+    case .household: "settings-households-note"
+    case .about: "settings-about-note"
+    default: nil
     }
 }
 
@@ -192,10 +204,6 @@ private struct ShellView: View {
                     .padding(.horizontal, Kiesel.Space.s3)
                     .padding(.bottom, Kiesel.Space.s4)
                 ForEach(areas) { entry($0) }
-                Spacer().frame(height: Kiesel.Space.s5)
-
-                entry(Area(to: .profile, icon: "profile", key: "screen-profile"))
-                entry(Area(to: .settings, icon: "settings", key: "screen-settings"))
             }
             .padding(.horizontal, Kiesel.Space.s3)
             .padding(.vertical, Kiesel.Space.s4)
@@ -257,7 +265,8 @@ private struct ScreenView: View {
         let destination = snapshot.destination
         let isArea = areas.contains { $0.to == destination }
         return HStack(spacing: Kiesel.Space.s3) {
-            if destination == .components {
+            // A settings category has a way back to the menu.
+            if snapshot.settingsMenu.contains(destination) {
                 KIconButton(icon: "back", label: store.t("action-back-to-settings")) {
                     store.send(.navigate(to: .settings))
                 }
@@ -271,13 +280,8 @@ private struct ScreenView: View {
             if let spaces = snapshot.spaces {
                 SpaceSwitcher(spaces: spaces)
             }
-            if phone {
-                KIconButton(icon: "profile", label: store.t("screen-profile")) {
-                    store.send(.navigate(to: .profile))
-                }
-                KIconButton(icon: "settings", label: store.t("screen-settings")) {
-                    store.send(.navigate(to: .settings))
-                }
+            KIconButton(icon: "settings", label: store.t("screen-settings")) {
+                store.send(.navigate(to: .settings))
             }
         }
     }
@@ -294,19 +298,22 @@ private struct ScreenView: View {
         case .home:
             empty("home-empty-title", "home-empty-note")
         case .settings:
-            SettingsView(
-                appearance: snapshot.appearance,
-                info: snapshot.info,
-                changingPassword: snapshot.changingPassword
-            )
+            SettingsMenu(entries: snapshot.settingsMenu)
         case .profile:
             if let profile = snapshot.profile {
-                ProfilePage(profile: profile, info: snapshot.info)
+                ProfilePage(
+                    profile: profile,
+                    info: snapshot.info,
+                    passwordInfo: snapshot.passwordInfo,
+                    changingPassword: snapshot.changingPassword
+                )
             } else {
                 Text(store.t("profile-loading")).metaStyle()
             }
-        case .components:
-            GalleryView()
+        case .appearance:
+            AppearancePage(appearance: snapshot.appearance)
+        case .about:
+            AboutPage()
         case .household:
             if let spaces = snapshot.spaces {
                 HouseholdPage(spaces: spaces)
@@ -323,26 +330,32 @@ private struct ScreenView: View {
     }
 }
 
-private struct SettingsView: View {
+/// One button per settings category, with its note.
+private struct SettingsMenu: View {
+    @EnvironmentObject private var store: HouseholdStore
+    let entries: [Destination]
+
+    var body: some View {
+        ForEach(entries, id: \.self) { to in
+            KCard {
+                Button(store.t(title(to))) { store.send(.navigate(to: to)) }
+                    .buttonStyle(KButtonStyle(kind: .outline))
+                if let note = settingsNote(to) { Text(store.t(note)).metaStyle() }
+            }
+        }
+    }
+}
+
+/// How the app looks on this device.
+private struct AppearancePage: View {
     @EnvironmentObject private var store: HouseholdStore
     let appearance: Appearance
-    let info: String?
-    let changingPassword: Bool
-    @State private var showLicences = false
-    @State private var currentPassword = ""
-    @State private var newPassword = ""
 
     private let choices: [(Appearance, String)] = [
         (.system, "appearance-system"), (.light, "appearance-light"), (.dark, "appearance-dark"),
     ]
 
     var body: some View {
-        KCard {
-            Text(store.t("screen-household")).font(Kiesel.TextStyle.label)
-            Text(store.t("settings-households-note")).metaStyle()
-            Button(store.t("settings-households-open")) { store.send(.navigate(to: .household)) }
-                .buttonStyle(KButtonStyle(kind: .outline))
-        }
         KCard {
             Text(store.t("settings-appearance")).font(Kiesel.TextStyle.label)
             KTrack {
@@ -359,33 +372,20 @@ private struct SettingsView: View {
             }
             Text(store.t("settings-saved-on-device")).metaStyle()
         }
+    }
+}
+
+/// The font licences.
+private struct AboutPage: View {
+    @EnvironmentObject private var store: HouseholdStore
+    @State private var showLicences = false
+
+    var body: some View {
         KCard {
-            Text(store.t("settings-password")).font(Kiesel.TextStyle.label)
-            KField(label: store.t("settings-current-password"), text: $currentPassword, secret: true)
-                .textContentType(.password)
-            KField(label: store.t("settings-new-password"), text: $newPassword, secret: true)
-                .textContentType(.newPassword)
-            Text(store.t("login-password-hint")).metaStyle()
-            Button(store.t(changingPassword ? "settings-changing-password" : "settings-change-password")) {
-                store.send(.changePassword(currentPassword: currentPassword, newPassword: newPassword))
+            Button(store.t(showLicences ? "settings-hide-font-licences" : "settings-font-licences")) {
+                showLicences.toggle()
             }
-            .buttonStyle(KButtonStyle(fill: true))
-            .disabled(changingPassword)
-            if let info { Text(info).metaStyle() }
-        }
-        .onChange(of: info) { _, new in if new != nil { currentPassword = ""; newPassword = "" } }
-        KCard {
-            Text(store.t("settings-more")).font(Kiesel.TextStyle.label)
-            Flow {
-                Button(store.t("screen-components")) { store.send(.navigate(to: .components)) }
-                    .buttonStyle(KButtonStyle(kind: .outline))
-                Button(store.t(showLicences ? "settings-hide-font-licences" : "settings-font-licences")) {
-                    showLicences.toggle()
-                }
-                .buttonStyle(KButtonStyle(kind: .outline))
-                Button(store.t("settings-sign-out")) { store.send(.logout) }
-                    .buttonStyle(KButtonStyle(kind: .quiet))
-            }
+            .buttonStyle(KButtonStyle(kind: .outline))
         }
         if showLicences {
             ForEach(["newsreader-OFL", "figtree-OFL"], id: \.self) { file in

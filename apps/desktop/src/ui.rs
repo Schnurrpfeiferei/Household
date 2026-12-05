@@ -129,25 +129,6 @@ pub fn small_button(
     pill(palette, id, label, kind, size::CONTROL_SMALL)
 }
 
-/// Dashed, not focusable, and saying why.
-pub fn disabled_button(palette: &Palette, label: impl Into<SharedString>) -> Stateful<Div> {
-    let label = label.into();
-    div()
-        .id("disabled-button")
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .flex()
-        .items_center()
-        .min_h(px(size::CONTROL))
-        .px(px(space::S5))
-        .rounded(px(radius::PILL))
-        .border_1()
-        .border_dashed()
-        .border_color(rgb(palette.control))
-        .text_color(rgb(palette.ink_soft))
-        .child(text(tokens::LABEL).child(label))
-}
-
 pub fn icon_button(
     palette: &'static Palette,
     id: impl Into<ElementId>,
@@ -195,74 +176,6 @@ pub fn card(palette: &Palette) -> Div {
         .rounded(px(radius::LARGE))
         .bg(rgb(palette.surface))
         .shadow(lifted(palette))
-}
-
-/// One item on a soft shape with four different corners.
-pub fn pebble(palette: &Palette) -> Div {
-    let [top_left, top_right, bottom_right, bottom_left] = tokens::PEBBLE;
-    div()
-        .relative()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .items_center()
-        .gap(px(space::S2))
-        .pt(px(space::S6))
-        .pb(px(space::S5))
-        .px(px(space::S5))
-        .rounded_tl(px(top_left))
-        .rounded_tr(px(top_right))
-        .rounded_br(px(bottom_right))
-        .rounded_bl(px(bottom_left))
-        .bg(rgb(palette.surface))
-        .shadow(lifted(palette))
-}
-
-/// A count with its unit written out, placed on a pebble's corner.
-pub fn token(
-    palette: &Palette,
-    count: impl Into<SharedString>,
-    unit: impl Into<SharedString>,
-    area: u32,
-    wash: u32,
-) -> Div {
-    div()
-        .absolute()
-        .top(px(-space::S2))
-        .right(px(-space::S1))
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .min_w(px(space::S7))
-        .min_h(px(space::S7))
-        .px(px(space::S2))
-        .rounded(px(radius::MEDIUM))
-        .bg(rgb(wash))
-        .text_color(rgb(area))
-        .shadow(lifted(palette))
-        .child(
-            text(tokens::BODY)
-                .font_weight(FontWeight::BOLD)
-                .child(count.into()),
-        )
-        .child(text(tokens::META).child(unit.into()))
-}
-
-/// Names an area with an icon and a word. Not a button.
-pub fn chip(icon_name: &str, label: impl Into<SharedString>, area: u32, wash: u32) -> Div {
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(space::S2))
-        .px(px(space::S3))
-        .py(px(space::S1))
-        .rounded(px(radius::PILL))
-        .bg(rgb(wash))
-        .text_color(rgb(area))
-        .child(icon(icon_name, area).size(px(14.)))
-        .child(text(tokens::LABEL).child(label.into()))
 }
 
 pub fn check_row(
@@ -422,18 +335,4 @@ pub fn field(
                     .child(text(tokens::LABEL).child(error)),
             )
         })
-}
-
-/// The inverse card that holds one suggestion.
-pub fn hint(palette: &Palette) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .gap(px(space::S3))
-        .p(px(space::S4))
-        .rounded(px(radius::MEDIUM))
-        .bg(rgb(palette.inverse))
-        .text_color(rgb(palette.on_inverse))
-        .shadow(lifted(palette))
 }

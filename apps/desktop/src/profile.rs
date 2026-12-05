@@ -490,11 +490,13 @@ impl HouseholdView {
             .child(text(tokens::LABEL).child(self.t("profile-region")))
             .child(self.region_block(&profile, cx))
             .child(ui::meta(palette, self.t("profile-region-note")));
-        vec![
+        let mut page = vec![
             picture.into_any_element(),
             details.into_any_element(),
             region.into_any_element(),
-        ]
+        ];
+        page.extend(self.account_cards(cx));
+        page
     }
 
     /// Shown while it is not yet known whether the wizard is due.

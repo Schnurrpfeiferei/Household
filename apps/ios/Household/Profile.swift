@@ -324,7 +324,11 @@ struct ProfilePage: View {
     @EnvironmentObject private var store: HouseholdStore
     let profile: ProfileView
     let info: String?
+    let passwordInfo: String?
+    let changingPassword: Bool
     @State private var drafts = Drafts()
+    @State private var currentPassword = ""
+    @State private var newPassword = ""
 
     var body: some View {
         KCard {
@@ -354,6 +358,23 @@ struct ProfilePage: View {
             RegionBlock(profile: profile)
             Text(store.t("profile-region-note")).metaStyle()
         }
+        KCard {
+            Text(store.t("settings-password")).font(Kiesel.TextStyle.label)
+            KField(label: store.t("settings-current-password"), text: $currentPassword, secret: true)
+                .textContentType(.password)
+            KField(label: store.t("settings-new-password"), text: $newPassword, secret: true)
+                .textContentType(.newPassword)
+            Text(store.t("login-password-hint")).metaStyle()
+            Button(store.t(changingPassword ? "settings-changing-password" : "settings-change-password")) {
+                store.send(.changePassword(currentPassword: currentPassword, newPassword: newPassword))
+            }
+            .buttonStyle(KButtonStyle(fill: true))
+            .disabled(changingPassword)
+            if let passwordInfo { Text(passwordInfo).metaStyle() }
+        }
+        .onChange(of: passwordInfo) { _, new in if new != nil { currentPassword = ""; newPassword = "" } }
+        Button(store.t("settings-sign-out")) { store.send(.logout) }
+            .buttonStyle(KButtonStyle(kind: .quiet))
     }
 
     private func submit() {

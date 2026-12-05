@@ -130,8 +130,8 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
     weight in the same way.
 42. The shown screen and the appearance are core state. The appearance is saved
     on the device; the screen is not, and signing out returns to Today.
-43. A "Design components" screen under Settings shows every component with
-    example data, so that all four shells can be compared. It saves nothing.
+43. ~~A "Design components" screen under Settings shows every component with
+    example data.~~ Removed by 112.
 44. The desktop build includes the generated design module with
     `allow(dead_code)`: it mirrors the whole token file, used or not.
 45. **No app shows the template's chat** (operator, 2026-11-30). The protocol,
@@ -592,3 +592,16 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      its sidebar for the areas. Android and iOS only float the area island,
      because they have no page screens to add to. Kinds get a colour from the
      existing area colours, with the kind's name always shown as text.
+112. **Settings is a menu of categories; the top bar holds only Settings and the
+     household switcher** (#70). The core names the categories in
+     `settings_menu` (Profile, Appearance, Household, Server for the admin
+     only, About); each is a `Destination` with a way back to the menu, so
+     shells draw them the same way and the admin address opens Server. The
+     password change and sign-out moved into Profile, which is where a person
+     looks for them; the news of a changed password is `password_info`, so it
+     shows under the password form and not under the profile's save button.
+     Desktop, iOS and Android leave Server out of the menu because only the web
+     app draws it. The "Design components" screen (decision 43) is deleted,
+     with its texts and the helpers only it used; the components stay in the
+     shells. About holds the font licences only: it does not show the app or
+     protocol version yet, because no shell reads either from the core.

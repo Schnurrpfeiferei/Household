@@ -106,8 +106,8 @@ segments, which need spacing around them). Controls expose role, name and state.
 | Icons | inline SVG | asset catalogue | `ImageVector` | SVG assets |
 
 `cargo xtask design` writes the web, Android and iOS files without building.
-The iOS mapping has not been compiled or seen. Each shell shows every component
-under Settings, Design components.
+The iOS mapping has not been compiled or seen. The components have no page of
+their own to compare them on; see decision 112 in [DECISIONS](../DECISIONS.md).
 
 Not built yet: the sentence composer, and the side panel of wide desktops.
 Desktop, Android and iOS do not apply the headlines' letter spacing, nor does
