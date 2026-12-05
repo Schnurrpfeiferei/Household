@@ -325,7 +325,6 @@
         <section data-screen="home" hidden>
           <ul class="stack home-overview" id="home-overview" data-i18n-label="area-home"></ul>
           <div class="home-part" data-home-part="tasks" hidden>
-          <div class="page-actions"><button type="button" class="btn" id="task-open" data-i18n="tasks-add"></button></div>
           <dialog id="task-dialog" class="modal" aria-labelledby="task-form-heading">
           <form id="task-form" class="stack" novalidate>
             <h2 class="text-item" id="task-form-heading" data-i18n="tasks-add-heading"></h2>
@@ -360,13 +359,6 @@
           </div>
           <div class="home-part" data-home-part="contacts" hidden>
           <h2 class="text-label" id="contacts-heading" data-i18n="contacts-heading"></h2>
-          <div class="card stack">
-            <div class="field">
-              <label class="text-label" for="contact-search" data-i18n="contacts-search"></label>
-              <input id="contact-search" type="search" autocomplete="off" />
-            </div>
-          </div>
-          <div class="page-actions"><button type="button" class="btn" id="contact-open" data-i18n="contacts-add"></button></div>
           <dialog id="contact-dialog" class="modal" aria-labelledby="contact-form-heading">
           <form id="contact-form" class="stack" novalidate>
             <h2 class="text-item" id="contact-form-heading" data-i18n="contacts-add-heading"></h2>
@@ -405,7 +397,6 @@
           </div>
           <div class="home-part" data-home-part="notes" hidden>
           <h2 class="text-label" id="notes-heading" data-i18n="notes-heading"></h2>
-          <div class="page-actions"><button type="button" class="btn" id="note-open" data-i18n="notes-add"></button></div>
           <dialog id="note-dialog" class="modal" aria-labelledby="note-form-heading">
           <form id="note-form" class="stack" novalidate>
             <h3 class="text-item" id="note-form-heading" data-i18n="notes-add-heading"></h3>
@@ -424,10 +415,6 @@
             </div>
           </form>
           </dialog>
-          <div class="field">
-            <label class="text-label" for="note-search" data-i18n="notes-search"></label>
-            <input id="note-search" type="search" autocomplete="off" />
-          </div>
           <ul class="card stack" id="note-list" aria-labelledby="notes-heading"></ul>
           <div class="card flat stack" id="note-empty">
             <p class="text-item"></p>
@@ -435,7 +422,6 @@
           </div>
           </div>
           <div class="home-part" data-home-part="routines" hidden>
-          <div class="page-actions"><button type="button" class="btn" id="routine-open" data-i18n="routine-add"></button></div>
           <dialog id="routine-dialog" class="modal" aria-labelledby="routine-form-heading">
           <form id="routine-form" class="stack" novalidate>
             <h2 class="text-item" id="routine-form-heading" data-i18n="routine-add-heading"></h2>
@@ -489,7 +475,6 @@
           <div class="home-part" data-home-part="calendar" hidden>
           <section class="card stack" id="calendar" aria-labelledby="calendar-heading">
             <h2 id="calendar-heading" class="text-label" data-i18n="calendar-heading"></h2>
-            <div class="page-actions"><button type="button" class="btn" id="cal-open" data-i18n="calendar-add"></button></div>
             <div class="cal-bar">
               <button type="button" class="btn outline small" id="cal-prev" data-i18n-label="calendar-previous"></button>
               <p class="text-item" id="cal-month" role="status"></p>
@@ -741,8 +726,8 @@
         </nav>
         <div id="dock-context">
           <div class="island panel" id="search-panel" hidden>
-            <div class="field">
-              <label class="text-label" for="dock-search-input" data-i18n="nav-search"></label>
+            <div class="field" id="dock-search-field">
+              <label class="text-label" for="dock-search-input" id="dock-search-label"></label>
               <input id="dock-search-input" type="search" autocomplete="off" />
             </div>
             <div id="search-filters" hidden>

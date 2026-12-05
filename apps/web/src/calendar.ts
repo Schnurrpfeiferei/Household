@@ -216,15 +216,16 @@ function arrow(): SVGSVGElement {
   return svg;
 }
 
+export function openEntryAdd() {
+  stopEditing();
+  // A new entry starts on the day just looked at.
+  if (selectedDay) byId<HTMLInputElement>("cal-day").value = selectedDay;
+  openModal(byId<HTMLDialogElement>("cal-dialog"));
+}
+
 export function setUpCalendar(send: (event: Event) => void) {
   const dialog = byId<HTMLDialogElement>("cal-dialog");
   setUpModal(dialog, stopEditing);
-  byId("cal-open").addEventListener("click", () => {
-    stopEditing();
-    // A new entry starts on the day just looked at.
-    if (selectedDay) byId<HTMLInputElement>("cal-day").value = selectedDay;
-    openModal(dialog);
-  });
   byId("cal-prev").append(arrow());
   const next = arrow();
   next.style.transform = "scaleX(-1)";

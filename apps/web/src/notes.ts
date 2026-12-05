@@ -95,6 +95,11 @@ function stopEditing() {
   byId("note-submit").textContent = text("notes-add");
 }
 
+export function openNoteAdd() {
+  stopEditing();
+  openModal(byId<HTMLDialogElement>("note-dialog"));
+}
+
 export function setUpNotes(sendEvent: (event: Event) => void) {
   send = sendEvent;
   const dialog = byId<HTMLDialogElement>("note-dialog");
@@ -102,10 +107,6 @@ export function setUpNotes(sendEvent: (event: Event) => void) {
   const title = byId<HTMLInputElement>("note-title");
   const body = byId<HTMLTextAreaElement>("note-text");
   setUpModal(dialog, stopEditing);
-  byId("note-open").addEventListener("click", () => {
-    stopEditing();
-    openModal(dialog);
-  });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const fields = {
@@ -115,9 +116,6 @@ export function setUpNotes(sendEvent: (event: Event) => void) {
     send(editing === null ? { type: "add_note", ...fields } : { type: "edit_note", id: editing, ...fields });
     // A note that was not saved is explained by the core and kept here.
     if (title.value.trim() !== "" || body.value.trim() !== "") closeModal(dialog);
-  });
-  byId<HTMLInputElement>("note-search").addEventListener("input", (event) => {
-    send({ type: "set_note_search", query: (event.target as HTMLInputElement).value });
   });
   byId("note-list").addEventListener("click", (event) => {
     const target = (event.target as Element).closest<HTMLElement>("[data-action]");

@@ -1132,10 +1132,6 @@ li:last-child > .routine {
 }
 
 /* Dialogs for creating, editing and confirming. */
-/* The page's own add button gives way to the one in the dock. */
-.page-actions {
-  display: none;
-}
 dialog.modal {
   width: min(32rem, calc(100vw - var(--s5)));
   max-height: calc(100dvh - var(--s5));
@@ -1286,8 +1282,3 @@ dialog.modal[open] {
   cursor: pointer;
 }
 
-/* The search of the dock covers these. */
-.home-part .field:has(#contact-search),
-.home-part .field:has(#note-search) {
-  display: none;
-}

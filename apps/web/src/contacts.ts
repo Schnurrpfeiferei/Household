@@ -127,6 +127,11 @@ function startEditing(row: ContactRow) {
   openModal(byId<HTMLDialogElement>("contact-dialog"));
 }
 
+export function openContactAdd() {
+  stopEditing();
+  openModal(byId<HTMLDialogElement>("contact-dialog"));
+}
+
 export function setUpContacts(send: (event: Event) => void) {
   const form = byId<HTMLFormElement>("contact-form");
   const value = (id: string) => {
@@ -149,13 +154,7 @@ export function setUpContacts(send: (event: Event) => void) {
     awaiting = null;
     stopEditing();
   });
-  byId("contact-open").addEventListener("click", () => {
-    stopEditing();
-    openModal(byId<HTMLDialogElement>("contact-dialog"));
-  });
-  byId("contact-search").addEventListener("input", (event) => {
-    send({ type: "set_contact_search", query: (event.target as HTMLInputElement).value });
-  });
+
   byId("contact-list").addEventListener("click", (event) => {
     const target = (event.target as Element).closest<HTMLElement>("[data-contact-edit], [data-contact-delete]");
     if (!target) return;

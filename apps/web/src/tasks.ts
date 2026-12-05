@@ -296,12 +296,17 @@ function checkWithAnimation(button: HTMLButtonElement, done: () => void) {
   }, checkMs);
 }
 
+export const openTaskAdd = () => openModal(byId<HTMLDialogElement>("task-dialog"));
+export function openRoutineAdd() {
+  stopEditing();
+  openModal(byId<HTMLDialogElement>("routine-dialog"));
+}
+
 export function setUpTasks(send: (event: Event) => void) {
   const dialog = byId<HTMLDialogElement>("task-dialog");
   const form = byId<HTMLFormElement>("task-form");
   const title = byId<HTMLInputElement>("task-title");
   setUpModal(dialog, () => form.reset());
-  byId("task-open").addEventListener("click", () => openModal(dialog));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const note = byId<HTMLInputElement>("task-note").value;
@@ -322,10 +327,6 @@ export function setUpTasks(send: (event: Event) => void) {
   const routineDialog = byId<HTMLDialogElement>("routine-dialog");
   const routineForm = byId<HTMLFormElement>("routine-form");
   setUpModal(routineDialog, stopEditing);
-  byId("routine-open").addEventListener("click", () => {
-    stopEditing();
-    openModal(routineDialog);
-  });
   routineForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const note = byId<HTMLInputElement>("routine-note").value;
