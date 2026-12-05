@@ -2,6 +2,7 @@
 // or write. Everything is decided in the core; this draws rows and forwards
 // input. Contacts also work without a connection.
 
+import { closeModal, openModal, setUpModal } from "./modal";
 import { text } from "./shell";
 import type { ContactRow, Event, ViewModel } from "./types";
 
@@ -89,7 +90,7 @@ export function drawContacts(vm: ViewModel) {
   // the core's message says what is wrong.
   if (awaiting !== null && contacts.saved !== awaiting) {
     awaiting = null;
-    stopEditing();
+    closeModal(byId<HTMLDialogElement>("contact-dialog"));
   }
   const list = byId("contact-list");
   drawList(list, contacts.rows);
@@ -100,7 +101,7 @@ export function drawContacts(vm: ViewModel) {
   byId("contact-empty-title").textContent = text(none ? "contacts-empty-title" : "contacts-no-match-title");
   byId("contact-empty-note").textContent = text(none ? "contacts-empty-note" : "contacts-no-match-note");
   // The contact being edited was deleted elsewhere.
-  if (editing !== null && !rows.some((r) => r.id === editing)) stopEditing();
+  if (editing !== null && !rows.some((r) => r.id === editing)) closeModal(byId<HTMLDialogElement>("contact-dialog"));
 }
 
 function stopEditing() {
@@ -110,7 +111,6 @@ function stopEditing() {
   byId("contact-form-heading").textContent = text("contacts-add-heading");
   byId("contact-submit").dataset.i18n = "contacts-add";
   byId("contact-submit").textContent = text("contacts-add");
-  byId("contact-cancel").hidden = true;
 }
 
 function startEditing(row: ContactRow) {
@@ -124,8 +124,7 @@ function startEditing(row: ContactRow) {
   byId("contact-form-heading").textContent = text("contacts-edit-heading");
   byId("contact-submit").dataset.i18n = "contacts-save";
   byId("contact-submit").textContent = text("contacts-save");
-  byId("contact-cancel").hidden = false;
-  byId("contact-name").focus();
+  openModal(byId<HTMLDialogElement>("contact-dialog"));
 }
 
 export function setUpContacts(send: (event: Event) => void) {
@@ -145,11 +144,14 @@ export function setUpContacts(send: (event: Event) => void) {
     };
     send(editing === null ? { type: "add_contact", ...fields } : { type: "edit_contact", id: editing, ...fields });
     awaiting = lastSaved;
-    byId("contact-name").focus();
   });
-  byId("contact-cancel").addEventListener("click", () => {
+  setUpModal(byId<HTMLDialogElement>("contact-dialog"), () => {
+    awaiting = null;
     stopEditing();
-    byId("contact-name").focus();
+  });
+  byId("contact-open").addEventListener("click", () => {
+    stopEditing();
+    openModal(byId<HTMLDialogElement>("contact-dialog"));
   });
   byId("contact-search").addEventListener("input", (event) => {
     send({ type: "set_contact_search", query: (event.target as HTMLInputElement).value });

@@ -4,6 +4,7 @@
 // entry is listed with its title and the colour's name.
 
 import { icons } from "./generated/tokens";
+import { closeModal, openModal, setUpModal } from "./modal";
 import { format, text } from "./shell";
 import type { CalendarView, EntryRow, Event, ViewModel } from "./types";
 
@@ -161,10 +162,12 @@ const spaceValue = (id: number | null) => (id === null ? "" : String(id));
 
 function stopEditing() {
   editing = null;
+  const space = byId<HTMLSelectElement>("cal-space");
+  const keepSpace = space.value;
   byId<HTMLFormElement>("cal-form").reset();
+  space.value = keepSpace;
   byId("cal-form-heading").textContent = text("calendar-add-heading");
   byId("cal-submit").textContent = text("calendar-add");
-  byId("cal-cancel").hidden = true;
   byId<HTMLSelectElement>("cal-space").disabled = false;
 }
 
@@ -188,7 +191,8 @@ export function drawCalendar(vm: ViewModel) {
   byId("cal-today-empty").hidden = calendar.today.length > 0;
   byId("cal-tomorrow-empty").hidden = calendar.tomorrow.length > 0;
   // An entry that is gone ends its editing.
-  if (editing !== null && ![detail?.entries ?? []].flat().some((row) => row.id === editing)) stopEditing();
+  if (editing !== null && ![detail?.entries ?? []].flat().some((row) => row.id === editing)) closeModal(byId<HTMLDialogElement>("cal-dialog"));
+  selectedDay = detail?.day ?? selectedDay;
   drawForm(calendar);
   lastRows = detail?.entries ?? [];
 }
@@ -196,6 +200,8 @@ export function drawCalendar(vm: ViewModel) {
 const todayOf = (calendar: CalendarView) => calendar.cells.find((c) => c.today)?.day;
 
 let lastRows: EntryRow[] = [];
+// The day last looked at.
+let selectedDay: string | null = null;
 
 function arrow(): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -211,6 +217,14 @@ function arrow(): SVGSVGElement {
 }
 
 export function setUpCalendar(send: (event: Event) => void) {
+  const dialog = byId<HTMLDialogElement>("cal-dialog");
+  setUpModal(dialog, stopEditing);
+  byId("cal-open").addEventListener("click", () => {
+    stopEditing();
+    // A new entry starts on the day just looked at.
+    if (selectedDay) byId<HTMLInputElement>("cal-day").value = selectedDay;
+    openModal(dialog);
+  });
   byId("cal-prev").append(arrow());
   const next = arrow();
   next.style.transform = "scaleX(-1)";
@@ -222,8 +236,7 @@ export function setUpCalendar(send: (event: Event) => void) {
     const button = (event.target as Element).closest<HTMLElement>("[data-day]");
     if (!button) return;
     send({ type: "select_day", day: button.dataset.day! });
-    // A new entry starts on the day just looked at.
-    if (editing === null) byId<HTMLInputElement>("cal-day").value = button.dataset.day!;
+    selectedDay = button.dataset.day!;
   });
   byId("cal-detail-list").addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLElement>("[data-entry]");
@@ -241,11 +254,9 @@ export function setUpCalendar(send: (event: Event) => void) {
     byId<HTMLInputElement>("cal-day").value = row.day;
     byId("cal-form-heading").textContent = text("calendar-edit-heading");
     byId("cal-submit").textContent = text("calendar-save");
-    byId("cal-cancel").hidden = false;
     byId<HTMLSelectElement>("cal-space").disabled = true;
-    byId("cal-title").focus();
+    openModal(dialog);
   });
-  byId("cal-cancel").addEventListener("click", stopEditing);
   byId<HTMLFormElement>("cal-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const title = byId<HTMLInputElement>("cal-title").value;
@@ -259,11 +270,6 @@ export function setUpCalendar(send: (event: Event) => void) {
     }
     // The core reports what is wrong with an entry it did not take; one it
     // did take shows at once, so the form can be emptied.
-    if (title.trim() !== "" && day !== "") {
-      const keepSpace = byId<HTMLSelectElement>("cal-space").value;
-      stopEditing();
-      byId<HTMLSelectElement>("cal-space").value = keepSpace;
-    }
-    byId("cal-title").focus();
+    if (title.trim() !== "" && day !== "") closeModal(dialog);
   });
 }

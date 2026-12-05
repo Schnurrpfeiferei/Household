@@ -417,6 +417,7 @@ tasks-due-hint = Write the day like 2026-12-24
 tasks-field-assignee = Assigned to
 tasks-assignee-nobody = Nobody
 tasks-add = Add task
+tasks-cancel = Cancel
 # $date is a day, written for the locale.
 tasks-due = Due { $date }
 # $name is a person's handle.
@@ -472,6 +473,7 @@ notes-add = Add note
 notes-save = Save
 notes-cancel = Cancel
 notes-edit = Edit
+notes-edit-heading = Edit note
 notes-delete = Delete
 # $heading is the note's title or first line.
 notes-edit-label = Edit note “{ $heading }”
@@ -525,6 +527,9 @@ routine-check-button = Done
 routine-undo-button = Take back
 routine-edit-button = Edit
 routine-delete-button = Delete
+# $title is the task's title.
+routine-delete-title = Delete “{ $title }”?
+routine-delete-note = The recurring task is removed for everyone in this space. This cannot be undone.
 routine-save = Save
 routine-cancel = Cancel
 routine-add-heading = New recurring task

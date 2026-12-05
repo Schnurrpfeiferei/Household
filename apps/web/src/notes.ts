@@ -2,6 +2,7 @@
 // searches, adds, edits and deletes. Everything is decided in the core; this
 // draws rows and forwards input. Notes also work without a connection.
 
+import { closeModal, openModal, setUpModal } from "./modal";
 import { format, text } from "./shell";
 import type { Event, NoteRow, ViewModel } from "./types";
 
@@ -9,6 +10,7 @@ const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) 
 
 // The row being edited here. It is a matter of this screen only.
 let editing: string | null = null;
+let rows: NoteRow[] = [];
 // What the list was last drawn from, so that an unchanged one is left alone
 // and keeps the keyboard focus.
 let drawn = "";
@@ -25,47 +27,9 @@ function button(label: string, name: string, action: string, id: string): HTMLBu
   return element;
 }
 
-function editForm(row: NoteRow): HTMLFormElement {
-  const form = document.createElement("form");
-  form.className = "stack";
-  form.noValidate = true;
-  form.dataset.note = row.id;
-  const fields: [string, string, HTMLInputElement | HTMLTextAreaElement][] = [
-    ["notes-field-title", "title", Object.assign(document.createElement("input"), { maxLength: 200, value: row.title ?? "" })],
-    ["notes-field-text", "text", Object.assign(document.createElement("textarea"), { rows: 4, maxLength: 20000, value: row.text ?? "" })],
-  ];
-  for (const [label, name, input] of fields) {
-    const field = document.createElement("div");
-    field.className = "field";
-    const caption = document.createElement("label");
-    caption.className = "text-label";
-    caption.textContent = text(label);
-    input.name = name;
-    input.autocomplete = "off";
-    input.id = `note-edit-${name}`;
-    caption.htmlFor = input.id;
-    field.append(caption, input);
-    form.append(field);
-  }
-  const save = document.createElement("button");
-  save.type = "submit";
-  save.className = "btn small";
-  save.textContent = text("notes-save");
-  const cancel = button("notes-cancel", text("notes-cancel"), "cancel", row.id);
-  const actions = document.createElement("div");
-  actions.className = "actions";
-  actions.append(save, cancel);
-  form.append(actions);
-  return form;
-}
-
 function item(row: NoteRow): HTMLLIElement {
   const li = document.createElement("li");
   li.className = "note";
-  if (editing === row.id) {
-    li.append(editForm(row));
-    return li;
-  }
   const heading = document.createElement("p");
   heading.className = "text-item";
   heading.textContent = row.heading;
@@ -94,10 +58,13 @@ function item(row: NoteRow): HTMLLIElement {
 export function drawNotes(vm: ViewModel) {
   const notes = vm.notes;
   if (!notes) return;
-  // A row that is gone, deleted here or elsewhere, ends its editing.
-  if (editing !== null && !notes.rows.some((row) => row.id === editing)) editing = null;
+  rows = notes.rows;
+  // A note that is gone, deleted here or elsewhere, ends its editing.
+  if (editing !== null && !notes.rows.some((row) => row.id === editing)) {
+    closeModal(byId<HTMLDialogElement>("note-dialog"));
+  }
   const list = byId("note-list");
-  const wanted = JSON.stringify([notes.rows, editing, text("notes-edit")]);
+  const wanted = JSON.stringify([notes.rows, text("notes-edit")]);
   if (drawn !== wanted) {
     drawn = wanted;
     const focused = document.activeElement as HTMLElement | null;
@@ -121,57 +88,53 @@ export function drawNotes(vm: ViewModel) {
   if (second) second.textContent = text(note);
 }
 
+function stopEditing() {
+  editing = null;
+  byId<HTMLFormElement>("note-form").reset();
+  byId("note-form-heading").textContent = text("notes-add-heading");
+  byId("note-submit").textContent = text("notes-add");
+}
+
 export function setUpNotes(sendEvent: (event: Event) => void) {
   send = sendEvent;
+  const dialog = byId<HTMLDialogElement>("note-dialog");
   const form = byId<HTMLFormElement>("note-form");
   const title = byId<HTMLInputElement>("note-title");
   const body = byId<HTMLTextAreaElement>("note-text");
+  setUpModal(dialog, stopEditing);
+  byId("note-open").addEventListener("click", () => {
+    stopEditing();
+    openModal(dialog);
+  });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    send({
-      type: "add_note",
+    const fields = {
       title: title.value === "" ? null : title.value,
       text: body.value === "" ? null : body.value,
-    });
+    };
+    send(editing === null ? { type: "add_note", ...fields } : { type: "edit_note", id: editing, ...fields });
     // A note that was not saved is explained by the core and kept here.
-    if (title.value.trim() !== "" || body.value.trim() !== "") form.reset();
-    title.focus();
+    if (title.value.trim() !== "" || body.value.trim() !== "") closeModal(dialog);
   });
   byId<HTMLInputElement>("note-search").addEventListener("input", (event) => {
     send({ type: "set_note_search", query: (event.target as HTMLInputElement).value });
   });
-  const list = byId("note-list");
-  list.addEventListener("click", (event) => {
+  byId("note-list").addEventListener("click", (event) => {
     const target = (event.target as Element).closest<HTMLElement>("[data-action]");
     if (!target) return;
     const id = target.dataset.note!;
     if (target.dataset.action === "delete") {
       send({ type: "delete_note", id });
     } else if (target.dataset.action === "edit") {
+      const row = rows.find((r) => r.id === id);
+      if (!row) return;
       editing = id;
-      drawn = "";
-      redraw();
-      list.querySelector<HTMLElement>("#note-edit-title")?.focus();
-    } else {
-      editing = null;
-      drawn = "";
-      redraw();
-      list.querySelector<HTMLElement>(`[data-action="edit"][data-note="${CSS.escape(id)}"]`)?.focus();
+      title.value = row.title ?? "";
+      body.value = row.text ?? "";
+      byId("note-form-heading").textContent = text("notes-edit-heading");
+      byId("note-submit").textContent = text("notes-save");
+      openModal(dialog);
     }
-  });
-  list.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const form = event.target as HTMLFormElement;
-    const field = (name: string) => (form.elements.namedItem(name) as HTMLInputElement).value;
-    const [title, body] = [field("title"), field("text")];
-    send({
-      type: "edit_note",
-      id: form.dataset.note!,
-      title: title === "" ? null : title,
-      text: body === "" ? null : body,
-    });
-    // Nothing to save keeps the form open; the core says why.
-    if (title.trim() !== "" || body.trim() !== "") editing = null;
   });
 }
 

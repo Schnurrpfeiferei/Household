@@ -403,6 +403,7 @@ tasks-due-hint = Escribe el día así: 2026-12-24
 tasks-field-assignee = Asignada a
 tasks-assignee-nobody = Nadie
 tasks-add = Añadir tarea
+tasks-cancel = Cancelar
 # $date es un día, escrito según la región.
 tasks-due = Vence { $date }
 # $name es el alias de una persona.
@@ -458,6 +459,7 @@ notes-add = Añadir nota
 notes-save = Guardar
 notes-cancel = Cancelar
 notes-edit = Editar
+notes-edit-heading = Editar nota
 notes-delete = Eliminar
 # $heading is the note's title or first line.
 notes-edit-label = Editar la nota «{ $heading }»
@@ -511,6 +513,9 @@ routine-check-button = Hecho
 routine-undo-button = Deshacer
 routine-edit-button = Editar
 routine-delete-button = Eliminar
+# $title is the task's title.
+routine-delete-title = ¿Eliminar «{ $title }»?
+routine-delete-note = La tarea recurrente se elimina para todos en este espacio. No se puede deshacer.
 routine-save = Guardar
 routine-cancel = Cancelar
 routine-add-heading = Nueva tarea recurrente

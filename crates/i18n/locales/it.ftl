@@ -403,6 +403,7 @@ tasks-due-hint = Scrivi il giorno così: 2026-12-24
 tasks-field-assignee = Assegnata a
 tasks-assignee-nobody = Nessuno
 tasks-add = Aggiungi attività
+tasks-cancel = Annulla
 # $date è un giorno, scritto secondo la regione.
 tasks-due = Scade { $date }
 # $name è il nome utente di una persona.
@@ -458,6 +459,7 @@ notes-add = Aggiungi nota
 notes-save = Salva
 notes-cancel = Annulla
 notes-edit = Modifica
+notes-edit-heading = Modifica nota
 notes-delete = Elimina
 # $heading is the note's title or first line.
 notes-edit-label = Modifica la nota «{ $heading }»
@@ -511,6 +513,9 @@ routine-check-button = Fatto
 routine-undo-button = Annulla
 routine-edit-button = Modifica
 routine-delete-button = Elimina
+# $title is the task's title.
+routine-delete-title = Eliminare «{ $title }»?
+routine-delete-note = L'attività ricorrente viene rimossa per tutti in questo spazio. Non si può annullare.
 routine-save = Salva
 routine-cancel = Annulla
 routine-add-heading = Nuova attività ricorrente

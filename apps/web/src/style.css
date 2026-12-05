@@ -750,6 +750,7 @@ body:not([data-layout="phone"]) #open-admin {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }
 
@@ -928,20 +929,131 @@ body:not([data-layout="phone"]) .actions .back {
 
 /* Recurring tasks */
 .routine {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  padding: var(--s2) 0;
+  --area: var(--ink);
+  --wash: var(--sunken);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--s3);
+  align-items: start;
+  padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  max-height: 20rem;
+  transition:
+    opacity var(--sheet) var(--ease),
+    transform var(--sheet) var(--ease),
+    max-height var(--sheet) var(--ease),
+    padding var(--sheet) var(--ease);
+}
+/* One colour for each kind, from the same set as the calendar's. */
+.routine[data-kind="chore"],
+.chips [data-kind="chore"] {
+  --area: var(--cooking);
+  --wash: var(--cooking-wash);
+}
+.routine[data-kind="maintenance"],
+.chips [data-kind="maintenance"] {
+  --area: var(--home);
+  --wash: var(--home-wash);
+}
+.routine[data-kind="plant"],
+.chips [data-kind="plant"] {
+  --area: var(--money);
+  --wash: var(--money-wash);
+}
+.routine[data-kind="pet"],
+.chips [data-kind="pet"] {
+  --area: var(--recipes);
+  --wash: var(--recipes-wash);
 }
 li:last-child > .routine {
   border-bottom: 0;
+}
+.routine.leaving {
+  opacity: 0;
+  transform: translateX(var(--s5));
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.routine-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  min-width: 0;
+}
+.routine-body .what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .routine .text-meta.late {
   color: var(--danger);
   font-weight: 600;
 }
-.routine-actions,
+.routine .chip.kind {
+  background: var(--wash);
+  color: var(--area);
+}
+/* The large round control. */
+.round,
+.round-space {
+  width: var(--s7);
+  height: var(--s7);
+  flex: none;
+}
+.round {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid var(--area);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--paper);
+  transition:
+    background-color var(--sheet) var(--ease),
+    transform var(--press) var(--ease);
+}
+.round:active {
+  transform: scale(0.94);
+}
+.round svg {
+  width: var(--s5);
+  height: var(--s5);
+  stroke-width: 2.4;
+}
+.round svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset var(--sheet) var(--ease) var(--press);
+}
+.round[data-state="done"] {
+  background: var(--area);
+}
+.round[data-state="done"] svg path {
+  stroke-dashoffset: 0;
+}
+.routine-actions {
+  display: flex;
+  gap: var(--s1);
+}
+.icon-action {
+  display: grid;
+  place-items: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+}
+.icon-action:hover {
+  background: var(--sunken);
+}
+.icon-action.danger {
+  color: var(--danger);
+}
 .actions-row,
 .chips {
   display: flex;
@@ -952,6 +1064,48 @@ li:last-child > .routine {
   background: var(--inverse);
   color: var(--on-inverse);
   border-color: var(--inverse);
+}
+/* The kind's colour on its filter, next to its name. */
+.chips .btn[data-kind]:not([data-kind=""])::before {
+  content: "";
+  width: var(--s2);
+  height: var(--s2);
+  border-radius: var(--radius-pill);
+  background: var(--area);
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+.btn.danger {
+  background: var(--danger);
+  color: var(--paper);
+}
+
+/* Dialogs for creating, editing and confirming. */
+.page-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+dialog.modal {
+  width: min(32rem, calc(100vw - var(--s5)));
+  max-height: calc(100dvh - var(--s5));
+  padding: var(--s5);
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+dialog.modal::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+dialog.modal[open] {
+  animation: modal-in var(--sheet) var(--ease);
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s3));
+  }
 }
 
 /* ---------- calendar ---------- */

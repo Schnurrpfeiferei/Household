@@ -10,6 +10,7 @@ import { drawShell, setUpShell, text } from "./shell";
 import { drawContacts, setUpContacts } from "./contacts";
 import { drawCalendar, setUpCalendar } from "./calendar";
 import { drawTasks, setUpTasks } from "./tasks";
+import { drawModalErrors, setUpConfirm } from "./modal";
 import type { Event, ViewModel } from "./types";
 import { drawWizard, setUpWizard } from "./wizard";
 
@@ -108,6 +109,7 @@ async function main() {
 
     ui.error.hidden = !vm.error;
     ui.error.querySelector("span")!.textContent = vm.error ?? "";
+    drawModalErrors(vm.error);
 
     // Draws the page's texts first if the language changed.
     drawShell(vm, previous);
@@ -160,6 +162,7 @@ async function main() {
   setUpProfile(send);
   setUpWizard(send);
   setUpHouseholds(send);
+  setUpConfirm();
   setUpTasks(send);
   setUpContacts(send);
   setUpNotes(send);
