@@ -174,6 +174,21 @@
     </main>
 
     <div id="shell" hidden>
+      <nav id="sidebar" data-i18n-label="nav-areas">
+        <strong class="text-item" data-i18n="app-name"></strong>
+        <ul>
+          <li><button type="button" data-to="today"><svg data-icon="today"></svg><span data-i18n="area-today"></span></button></li>
+          <li><button type="button" data-to="kitchen"><svg data-icon="kitchen"></svg><span data-i18n="area-kitchen"></span></button></li>
+          <li><button type="button" data-to="money"><svg data-icon="money"></svg><span data-i18n="area-money"></span></button></li>
+          <li><button type="button" data-to="home"><svg data-icon="home"></svg><span data-i18n="area-home"></span></button></li>
+        </ul>
+        <ul class="secondary">
+          <li data-admin-entry hidden><button type="button" data-to="admin"><svg data-icon="admin"></svg><span data-i18n="screen-admin"></span></button></li>
+          <li><button type="button" data-to="profile"><svg data-icon="profile"></svg><span data-i18n="screen-profile"></span></button></li>
+          <li><button type="button" data-to="settings"><svg data-icon="settings"></svg><span data-i18n="screen-settings"></span></button></li>
+        </ul>
+      </nav>
+
       <main id="content">
         <header>
           <button id="back" type="button" class="icon-btn" data-i18n-label="action-back-to-settings" data-to="settings" hidden>
@@ -458,7 +473,6 @@
               </div>
             </div>
           </dialog>
-          <div class="chips" id="routine-filter" role="group" data-i18n-label="routine-field-kind"></div>
           <h2 class="text-label" data-i18n="routine-section-todo"></h2>
           <ul class="card stack" id="routine-todo-list"></ul>
           <div class="card flat stack" id="routine-todo-empty">
@@ -720,16 +734,25 @@
 
       <div id="dock">
         <nav class="island" id="dock-nav" data-i18n-label="nav-areas">
-          <button type="button" data-to="today" data-i18n-label="area-today"><svg data-icon="today"></svg><span class="dock-label" data-i18n="area-today"></span></button>
-          <button type="button" data-to="kitchen" data-i18n-label="area-kitchen"><svg data-icon="kitchen"></svg><span class="dock-label" data-i18n="area-kitchen"></span></button>
-          <button type="button" data-to="money" data-i18n-label="area-money"><svg data-icon="money"></svg><span class="dock-label" data-i18n="area-money"></span></button>
-          <button type="button" data-to="home" data-i18n-label="area-home"><svg data-icon="home"></svg><span class="dock-label" data-i18n="area-home"></span></button>
-          <span class="dock-divider" aria-hidden="true"></span>
-          <button type="button" id="dock-search" data-i18n-label="nav-search"><svg data-icon="search"></svg></button>
+          <button type="button" data-to="today" data-i18n-label="area-today"><svg data-icon="today"></svg></button>
+          <button type="button" data-to="kitchen" data-i18n-label="area-kitchen"><svg data-icon="kitchen"></svg></button>
+          <button type="button" data-to="money" data-i18n-label="area-money"><svg data-icon="money"></svg></button>
+          <button type="button" data-to="home" data-i18n-label="area-home"><svg data-icon="home"></svg></button>
         </nav>
-        <div class="island" id="dock-context" role="group">
-          <button type="button" id="dock-filter" data-i18n-label="nav-filter"><svg data-icon="filter"></svg></button>
-          <button type="button" id="dock-add" class="primary" data-i18n-label="nav-add"><svg data-icon="plus"></svg></button>
+        <div id="dock-context">
+          <div class="island panel" id="search-panel" hidden>
+            <div class="field">
+              <label class="text-label" for="dock-search-input" data-i18n="nav-search"></label>
+              <input id="dock-search-input" type="search" autocomplete="off" />
+            </div>
+            <div id="search-filters" hidden>
+              <div class="chips" id="routine-filter" role="group" data-i18n-label="routine-field-kind"></div>
+            </div>
+          </div>
+          <div class="island">
+            <button type="button" id="dock-search" aria-expanded="false" aria-controls="search-panel" data-i18n-label="nav-search"><svg data-icon="search"></svg></button>
+            <button type="button" id="dock-add" class="primary" data-i18n-label="nav-add"><svg data-icon="plus"></svg></button>
+          </div>
         </div>
       </div>
     </div>

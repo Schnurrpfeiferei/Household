@@ -631,6 +631,9 @@ a.btn {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
+body:not([data-layout="phone"]) #shell {
+  grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
+}
 
 #content {
   display: flex;
@@ -673,12 +676,52 @@ section > * {
   flex-shrink: 0;
 }
 
-/* The navigation floats over the content in two islands: where to go and
-   a search on the left, what to do on this page on the right. */
+#sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  overflow-y: auto;
+  padding: var(--s4) var(--s3);
+  background: var(--sunken);
+}
+#sidebar button {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: var(--size-control);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+#sidebar button[aria-current="page"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+#sidebar .secondary {
+  margin-top: auto;
+}
+
+body[data-layout="phone"] #sidebar,
+body:not([data-layout="phone"]) #dock-nav,
+body:not([data-layout="phone"]) #open-settings,
+body:not([data-layout="phone"]) #open-profile,
+body:not([data-layout="phone"]) #open-admin {
+  display: none;
+}
+
+/* On a phone the navigation floats over the content in an island, with the
+   page's search and add in a second one. On a wider screen the sidebar keeps
+   the navigation and only the second island floats. */
 #dock {
   position: fixed;
   inset: auto 0 max(var(--s4), env(safe-area-inset-bottom)) 0;
   display: flex;
+  align-items: flex-end;
   justify-content: center;
   gap: var(--s3);
   padding-inline: var(--s3);
@@ -714,6 +757,36 @@ section > * {
   background: var(--inverse);
   color: var(--on-inverse);
 }
+body:not([data-layout="phone"]) #dock {
+  left: var(--size-sidebar);
+}
+#dock-context {
+  position: relative;
+  margin-left: auto;
+}
+body:not([data-layout="phone"]) #dock-context {
+  margin-inline: auto;
+}
+/* The search opens above the buttons. */
+.island.panel {
+  position: absolute;
+  bottom: calc(100% + var(--s2));
+  right: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s3);
+  width: min(26rem, calc(100vw - var(--s5)));
+  padding: var(--s4);
+  border-radius: var(--radius-large);
+}
+body:not([data-layout="phone"]) .island.panel {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.island.panel .field {
+  width: 100%;
+}
 .island button.primary {
   background: var(--inverse);
   color: var(--on-inverse);
@@ -721,19 +794,6 @@ section > * {
 .island button:not([aria-current="page"], .primary):hover {
   background: var(--sunken);
   color: var(--ink);
-}
-.dock-divider {
-  width: 1px;
-  height: var(--s5);
-  margin-inline: var(--s1);
-  background: var(--line);
-}
-/* Names show beside the icons only where there is room. */
-body[data-layout="phone"] .dock-label {
-  display: none;
-}
-body:not([data-layout="phone"]) #dock-nav button[data-to] {
-  padding-inline: var(--s4);
 }
 /* The content scrolls clear of the islands. */
 #content {
@@ -1224,4 +1284,10 @@ dialog.modal[open] {
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+/* The search of the dock covers these. */
+.home-part .field:has(#contact-search),
+.home-part .field:has(#note-search) {
+  display: none;
 }

@@ -153,7 +153,26 @@ export function format(key: string, args: Record<string, string | number>): stri
   return texts?.format(key, JSON.stringify(args)) ?? "";
 }
 
+// The search opens above the dock and closes with Escape.
+function setUpSearch() {
+  const button = document.getElementById("dock-search")!;
+  const panel = document.getElementById("search-panel")!;
+  const set = (open: boolean) => {
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open) document.getElementById("dock-search-input")!.focus();
+  };
+  button.addEventListener("click", () => set(panel.hidden === true));
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      set(false);
+      button.focus();
+    }
+  });
+}
+
 export function setUpShell(send: (event: Event) => void) {
+  setUpSearch();
   drawIcons();
   followWidth();
   exampleControls();
@@ -229,13 +248,15 @@ export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
   for (const screen of all("[data-screen]")) {
     screen.hidden = screen.dataset.screen !== vm.destination;
   }
-  for (const button of all("#dock-nav [data-to]")) {
+  for (const button of all("#sidebar [data-to], #dock-nav [data-to]")) {
     if (button.dataset.to === vm.destination) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
 
   const section = vm.destination === "home" ? vm.home_section : null;
   drawHome(vm, section);
+  // The kinds are the filter of the recurring tasks, inside the search.
+  document.getElementById("search-filters")!.hidden = section !== "routines";
 
   const heading = document.getElementById("heading")!;
   heading.textContent = text(section ? sectionTitles[section] : titles[vm.destination]);
