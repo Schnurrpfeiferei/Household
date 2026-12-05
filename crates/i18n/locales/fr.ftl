@@ -95,6 +95,9 @@ login-signing-in = Connexion en cours…
 ## Navigation and screens
 
 nav-areas = Espaces
+nav-search = Rechercher
+nav-add = Ajouter
+nav-filter = Filtrer
 area-today = Aujourd’hui
 area-kitchen = Cuisine
 area-money = Argent

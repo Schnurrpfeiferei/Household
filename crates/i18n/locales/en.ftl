@@ -99,6 +99,9 @@ login-signing-in = Signing in…
 ## Navigation and screens
 
 nav-areas = Areas
+nav-search = Search
+nav-add = Add
+nav-filter = Filter
 area-today = Today
 area-kitchen = Kitchen
 area-money = Money

@@ -95,6 +95,9 @@ login-signing-in = Anmeldung läuft…
 ## Navigation and screens
 
 nav-areas = Bereiche
+nav-search = Suchen
+nav-add = Hinzufügen
+nav-filter = Filtern
 area-today = Heute
 area-kitchen = Küche
 area-money = Geld

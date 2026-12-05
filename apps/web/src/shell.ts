@@ -229,7 +229,7 @@ export function drawShell(vm: ViewModel, previous: ViewModel | undefined) {
   for (const screen of all("[data-screen]")) {
     screen.hidden = screen.dataset.screen !== vm.destination;
   }
-  for (const button of all("#sidebar [data-to], #tabbar [data-to]")) {
+  for (const button of all("#dock-nav [data-to]")) {
     if (button.dataset.to === vm.destination) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }

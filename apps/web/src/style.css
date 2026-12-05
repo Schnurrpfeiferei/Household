@@ -629,10 +629,6 @@ a.btn {
   display: grid;
   height: 100%;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-body:not([data-layout="phone"]) #shell {
-  grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -677,76 +673,72 @@ section > * {
   flex-shrink: 0;
 }
 
-#sidebar {
+/* The navigation floats over the content in two islands: where to go and
+   a search on the left, what to do on this page on the right. */
+#dock {
+  position: fixed;
+  inset: auto 0 max(var(--s4), env(safe-area-inset-bottom)) 0;
   display: flex;
-  flex-direction: column;
-  gap: var(--s5);
-  overflow-y: auto;
-  padding: var(--s4) var(--s3);
-  background: var(--sunken);
-}
-#sidebar button {
-  display: flex;
-  align-items: center;
+  justify-content: center;
   gap: var(--s3);
-  width: 100%;
-  min-height: var(--size-control);
-  padding: 0 var(--s3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--ink-soft);
-  font-weight: 600;
+  padding-inline: var(--s3);
+  pointer-events: none;
 }
-#sidebar button[aria-current="page"] {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-}
-#sidebar .secondary {
-  margin-top: auto;
-}
-
-#tabbar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: var(--s2) var(--s2) max(var(--s2), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-#tabbar button {
+.island {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: var(--s1);
+  padding: var(--s2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px var(--line);
+  pointer-events: auto;
+}
+.island button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: var(--size-control);
   min-height: var(--size-control);
+  padding: 0;
   border: 0;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--ink-soft);
-  font-size: 0.72rem;
   font-weight: 600;
 }
-#tabbar button > span:first-child {
-  display: grid;
-  padding: var(--s1) var(--s4);
-  border-radius: var(--radius-pill);
-}
-#tabbar button[aria-current="page"] {
-  color: var(--ink);
-}
-#tabbar button[aria-current="page"] > span:first-child {
+.island button[aria-current="page"] {
   background: var(--inverse);
   color: var(--on-inverse);
 }
-
-body[data-layout="phone"] #sidebar,
-body:not([data-layout="phone"]) #tabbar,
-body:not([data-layout="phone"]) #open-settings,
-body:not([data-layout="phone"]) #open-profile,
-body:not([data-layout="phone"]) #open-admin {
+.island button.primary {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+.island button:not([aria-current="page"], .primary):hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+.dock-divider {
+  width: 1px;
+  height: var(--s5);
+  margin-inline: var(--s1);
+  background: var(--line);
+}
+/* Names show beside the icons only where there is room. */
+body[data-layout="phone"] .dock-label {
   display: none;
 }
-
+body:not([data-layout="phone"]) #dock-nav button[data-to] {
+  padding-inline: var(--s4);
+}
+/* The content scrolls clear of the islands. */
+#content {
+  padding-bottom: calc(var(--size-control) + var(--s7));
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
@@ -1080,9 +1072,9 @@ li:last-child > .routine {
 }
 
 /* Dialogs for creating, editing and confirming. */
+/* The page's own add button gives way to the one in the dock. */
 .page-actions {
-  display: flex;
-  justify-content: flex-end;
+  display: none;
 }
 dialog.modal {
   width: min(32rem, calc(100vw - var(--s5)));
