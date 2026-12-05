@@ -10,7 +10,7 @@ use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*, px,
 use crate::text_input::TextInput;
 use crate::theme::tokens::{self, space};
 use crate::ui::{self, Kind, text};
-use crate::view::HouseholdView;
+use crate::view::{HouseholdView, Modal};
 
 /// The fields of the form that adds or changes an entry.
 pub(crate) struct EntryForms {
@@ -86,11 +86,11 @@ impl HouseholdView {
             }
         }
         if sendable {
-            self.stop_editing_entry(window, cx);
+            self.close_modal(window, cx);
         }
     }
 
-    fn stop_editing_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stop_editing_entry(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.entry_forms.editing = None;
         for field in self.entry_forms.fields() {
             field.update(cx, |input, cx| input.set_text("", window, cx));
@@ -161,7 +161,7 @@ impl HouseholdView {
                                     this.entry_forms.day.update(cx, |input, cx| {
                                         input.set_text(&day, window, cx);
                                     });
-                                    cx.notify();
+                                    this.open_modal(Modal::Entry, window, cx);
                                 },
                             )),
                         )
@@ -314,7 +314,10 @@ impl HouseholdView {
         card.into_any_element()
     }
 
-    fn entry_form(&self, calendar: &CalendarView, cx: &mut Context<Self>) -> AnyElement {
+    /// The form that adds or changes an entry, for a dialog.
+    pub(crate) fn entry_form(&self, cx: &mut Context<Self>) -> AnyElement {
+        let calendar = self.vm.calendar.clone().unwrap_or_default();
+        let calendar = &calendar;
         let palette = self.theme.palette;
         let editing = self.entry_forms.editing.is_some();
         let chosen_color = Some(self.entry_forms.color.as_str())
@@ -341,7 +344,7 @@ impl HouseholdView {
         });
         let mut form = ui::card(palette)
             .gap(px(space::S3))
-            .child(text(tokens::LABEL).child(self.t(if editing {
+            .child(text(tokens::ITEM).child(self.t(if editing {
                 "calendar-edit-heading"
             } else {
                 "calendar-add-heading"
@@ -404,21 +407,20 @@ impl HouseholdView {
                 this.save_entry(window, cx);
             })),
         );
-        if editing {
-            buttons = buttons.child(
-                ui::button(
-                    palette,
-                    "cancel-entry",
-                    self.t("calendar-cancel"),
-                    Kind::Quiet,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.stop_editing_entry(window, cx);
-                    cx.notify();
-                })),
-            );
-        }
-        form.child(buttons).into_any_element()
+        buttons = buttons.child(
+            ui::button(
+                palette,
+                "cancel-entry",
+                self.t("calendar-cancel"),
+                Kind::Outline,
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.close_modal(window, cx);
+            })),
+        );
+        form.children(self.error_line())
+            .child(buttons)
+            .into_any_element()
     }
 
     /// Today's and tomorrow's entries, for the Today screen.
@@ -460,9 +462,6 @@ impl HouseholdView {
         let Some(calendar) = self.vm.calendar.clone() else {
             return Vec::new();
         };
-        vec![
-            self.month_card(&calendar, cx),
-            self.entry_form(&calendar, cx),
-        ]
+        vec![self.month_card(&calendar, cx)]
     }
 }

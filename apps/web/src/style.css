@@ -629,11 +629,10 @@ a.btn {
   display: grid;
   height: 100%;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
 }
 body:not([data-layout="phone"]) #shell {
   grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
 }
 
 #content {
@@ -707,49 +706,103 @@ section > * {
   margin-top: auto;
 }
 
-#tabbar {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: var(--s2) var(--s2) max(var(--s2), env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-#tabbar button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s1);
-  min-height: var(--size-control);
-  border: 0;
-  background: none;
-  color: var(--ink-soft);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-#tabbar button > span:first-child {
-  display: grid;
-  padding: var(--s1) var(--s4);
-  border-radius: var(--radius-pill);
-}
-#tabbar button[aria-current="page"] {
-  color: var(--ink);
-}
-#tabbar button[aria-current="page"] > span:first-child {
-  background: var(--inverse);
-  color: var(--on-inverse);
-}
-
 body[data-layout="phone"] #sidebar,
-body:not([data-layout="phone"]) #tabbar,
+body:not([data-layout="phone"]) #dock-nav,
 body:not([data-layout="phone"]) #open-settings,
 body:not([data-layout="phone"]) #open-profile,
 body:not([data-layout="phone"]) #open-admin {
   display: none;
 }
 
+/* On a phone the navigation floats over the content in an island, with the
+   page's search and add in a second one. On a wider screen the sidebar keeps
+   the navigation and only the second island floats. */
+#dock {
+  position: fixed;
+  inset: auto 0 max(var(--s4), env(safe-area-inset-bottom)) 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--s3);
+  padding-inline: var(--s3);
+  pointer-events: none;
+}
+.island {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px var(--line);
+  pointer-events: auto;
+}
+.island button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: var(--size-control);
+  min-height: var(--size-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.island button[aria-current="page"] {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+body:not([data-layout="phone"]) #dock {
+  left: var(--size-sidebar);
+}
+#dock-context {
+  position: relative;
+  margin-left: auto;
+}
+body:not([data-layout="phone"]) #dock-context {
+  margin-inline: auto;
+}
+/* The search opens above the buttons. */
+.island.panel {
+  position: absolute;
+  bottom: calc(100% + var(--s2));
+  right: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s3);
+  width: min(26rem, calc(100vw - var(--s5)));
+  padding: var(--s4);
+  border-radius: var(--radius-large);
+}
+body:not([data-layout="phone"]) .island.panel {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.island.panel .field {
+  width: 100%;
+}
+.island button.primary {
+  background: var(--inverse);
+  color: var(--on-inverse);
+}
+.island button:not([aria-current="page"], .primary):hover {
+  background: var(--sunken);
+  color: var(--ink);
+}
+/* The content scrolls clear of the islands. */
+#content {
+  padding-bottom: calc(var(--size-control) + var(--s7));
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }
 
@@ -928,20 +981,131 @@ body:not([data-layout="phone"]) .actions .back {
 
 /* Recurring tasks */
 .routine {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  padding: var(--s2) 0;
+  --area: var(--ink);
+  --wash: var(--sunken);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--s3);
+  align-items: start;
+  padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  max-height: 20rem;
+  transition:
+    opacity var(--sheet) var(--ease),
+    transform var(--sheet) var(--ease),
+    max-height var(--sheet) var(--ease),
+    padding var(--sheet) var(--ease);
+}
+/* One colour for each kind, from the same set as the calendar's. */
+.routine[data-kind="chore"],
+.chips [data-kind="chore"] {
+  --area: var(--cooking);
+  --wash: var(--cooking-wash);
+}
+.routine[data-kind="maintenance"],
+.chips [data-kind="maintenance"] {
+  --area: var(--home);
+  --wash: var(--home-wash);
+}
+.routine[data-kind="plant"],
+.chips [data-kind="plant"] {
+  --area: var(--money);
+  --wash: var(--money-wash);
+}
+.routine[data-kind="pet"],
+.chips [data-kind="pet"] {
+  --area: var(--recipes);
+  --wash: var(--recipes-wash);
 }
 li:last-child > .routine {
   border-bottom: 0;
+}
+.routine.leaving {
+  opacity: 0;
+  transform: translateX(var(--s5));
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.routine-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  min-width: 0;
+}
+.routine-body .what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .routine .text-meta.late {
   color: var(--danger);
   font-weight: 600;
 }
-.routine-actions,
+.routine .chip.kind {
+  background: var(--wash);
+  color: var(--area);
+}
+/* The large round control. */
+.round,
+.round-space {
+  width: var(--s7);
+  height: var(--s7);
+  flex: none;
+}
+.round {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid var(--area);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--paper);
+  transition:
+    background-color var(--sheet) var(--ease),
+    transform var(--press) var(--ease);
+}
+.round:active {
+  transform: scale(0.94);
+}
+.round svg {
+  width: var(--s5);
+  height: var(--s5);
+  stroke-width: 2.4;
+}
+.round svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset var(--sheet) var(--ease) var(--press);
+}
+.round[data-state="done"] {
+  background: var(--area);
+}
+.round[data-state="done"] svg path {
+  stroke-dashoffset: 0;
+}
+.routine-actions {
+  display: flex;
+  gap: var(--s1);
+}
+.icon-action {
+  display: grid;
+  place-items: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+}
+.icon-action:hover {
+  background: var(--sunken);
+}
+.icon-action.danger {
+  color: var(--danger);
+}
 .actions-row,
 .chips {
   display: flex;
@@ -952,6 +1116,44 @@ li:last-child > .routine {
   background: var(--inverse);
   color: var(--on-inverse);
   border-color: var(--inverse);
+}
+/* The kind's colour on its filter, next to its name. */
+.chips .btn[data-kind]:not([data-kind=""])::before {
+  content: "";
+  width: var(--s2);
+  height: var(--s2);
+  border-radius: var(--radius-pill);
+  background: var(--area);
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+.btn.danger {
+  background: var(--danger);
+  color: var(--paper);
+}
+
+/* Dialogs for creating, editing and confirming. */
+dialog.modal {
+  width: min(32rem, calc(100vw - var(--s5)));
+  max-height: calc(100dvh - var(--s5));
+  padding: var(--s5);
+  border: 0;
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+}
+dialog.modal::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+dialog.modal[open] {
+  animation: modal-in var(--sheet) var(--ease);
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--s3));
+  }
 }
 
 /* ---------- calendar ---------- */
@@ -1079,3 +1281,4 @@ li:last-child > .routine {
   text-align: start;
   cursor: pointer;
 }
+

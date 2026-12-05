@@ -3,6 +3,7 @@
 // forwards input. Tasks also work without a connection.
 
 import { icons } from "./generated/tokens";
+import { closeModal, confirmModal, openModal, setUpModal } from "./modal";
 import { format, text } from "./shell";
 import type { Event, RepeatKind, RoutineRow, TaskRow, ViewModel } from "./types";
 
@@ -78,15 +79,44 @@ function drawList(list: HTMLElement, rows: TaskRow[], showSpace: boolean) {
 
 const kinds: RepeatKind[] = ["chore", "maintenance", "plant", "pet"];
 
-function action(label: string, name: string, row: RoutineRow, what: string): HTMLButtonElement {
+const svgIcon = (path: string): SVGSVGElement => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const d = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  d.setAttribute("d", path);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(d);
+  return svg;
+};
+
+// An icon button; its name says what it does and to which task.
+function iconAction(icon: string, name: string, row: RoutineRow, what: string): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "btn outline small";
-  button.textContent = label;
-  // Starts with the visible label and says which task it is for.
+  button.className = what === "delete" ? "icon-action danger" : "icon-action";
+  button.append(svgIcon(icon));
   button.setAttribute("aria-label", name);
   button.dataset.routine = row.id;
   button.dataset.action = what;
+  return button;
+}
+
+// The large round control: an empty circle that becomes a checkmark, or a
+// checkmark that takes the check back.
+function roundControl(row: RoutineRow): HTMLElement {
+  if (!row.due_now && !row.can_undo) {
+    const space = document.createElement("span");
+    space.className = "round-space";
+    return space;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "round";
+  button.dataset.routine = row.id;
+  button.dataset.action = row.due_now ? "check" : "undo";
+  button.dataset.state = row.due_now ? "open" : "done";
+  button.setAttribute("aria-label", row.due_now ? row.check_label : row.undo_label);
+  button.append(svgIcon(icons.tick));
   return button;
 }
 
@@ -104,37 +134,38 @@ function drawRoutines(list: HTMLElement, rows: RoutineRow[], showSpace: boolean,
       const item = document.createElement("li");
       const box = document.createElement("div");
       box.className = "routine";
+      box.dataset.kind = row.kind;
+      const body = document.createElement("div");
+      body.className = "routine-body";
       const title = document.createElement("span");
       title.className = "what";
       title.textContent = row.title;
+      const kind = document.createElement("span");
+      kind.className = "chip kind";
+      kind.textContent = row.kind_label;
       const late = document.createElement("span");
       late.className = row.late_days > 0 ? "text-meta late" : "text-meta";
       late.textContent = [...(showSpace ? [row.space] : []), row.status_text, row.every_text].join(" · ");
       const last = document.createElement("span");
       last.className = "text-meta";
-      last.textContent = [
-        row.kind_label,
-        row.checked_text,
-        ...(row.waiting ? [text("tasks-waiting")] : []),
-      ].join(" · ");
-      box.append(title, late, last);
+      last.textContent = [row.checked_text, ...(row.waiting ? [text("tasks-waiting")] : [])].join(" · ");
+      body.append(kind, title, late, last);
       if (row.note) {
         const extra = document.createElement("p");
         extra.className = "text-note";
         extra.textContent = row.note;
-        box.append(extra);
+        body.append(extra);
       }
-      const buttons = document.createElement("div");
-      buttons.className = "routine-actions";
-      if (row.due_now) buttons.append(action(text("routine-check-button"), row.check_label, row, "check"));
-      if (actions && row.can_undo) {
-        buttons.append(action(text("routine-undo-button"), row.undo_label, row, "undo"));
-      }
+      box.append(roundControl(row), body);
       if (actions) {
-        buttons.append(action(text("routine-edit-button"), row.edit_label, row, "edit"));
-        buttons.append(action(text("routine-delete-button"), row.delete_label, row, "delete"));
+        const buttons = document.createElement("div");
+        buttons.className = "routine-actions";
+        buttons.append(
+          iconAction(icons.edit, row.edit_label, row, "edit"),
+          iconAction(icons.trash, row.delete_label, row, "delete"),
+        );
+        box.append(buttons);
       }
-      box.append(buttons);
       item.append(box);
       return item;
     }),
@@ -197,7 +228,6 @@ function stopEditing() {
   byId<HTMLFormElement>("routine-form").reset();
   byId("routine-form-heading").textContent = text("routine-add-heading");
   byId("routine-submit").textContent = text("routine-add");
-  byId("routine-cancel").hidden = true;
 }
 
 export function drawTasks(vm: ViewModel, send: (event: Event) => void) {
@@ -230,7 +260,7 @@ export function drawTasks(vm: ViewModel, send: (event: Event) => void) {
   drawKinds(byId<HTMLSelectElement>("routine-kind"));
   drawFilter(byId("routine-filter"), tasks.routine_filter, send);
   // The task being edited was deleted elsewhere.
-  if (editing && !tasks.routines.some((r) => r.id === editing!.id)) stopEditing();
+  if (editing && !tasks.routines.some((r) => r.id === editing!.id)) closeModal(byId<HTMLDialogElement>("routine-dialog"));
 
   // Only a household's tasks can be given to someone.
   const field = byId("task-assignee-field");
@@ -246,9 +276,37 @@ export function drawTasks(vm: ViewModel, send: (event: Event) => void) {
   }
 }
 
+// The circle turns into a checkmark, then the card leaves, and only then is
+// the change sent, so the list does not jump while it is being watched.
+const checkMs = 400;
+const leaveMs = 240;
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function checkWithAnimation(button: HTMLButtonElement, done: () => void) {
+  if (reduced()) {
+    done();
+    return;
+  }
+  button.disabled = true;
+  button.dataset.state = "done";
+  const card = button.closest<HTMLElement>(".routine");
+  setTimeout(() => {
+    card?.classList.add("leaving");
+    setTimeout(done, leaveMs);
+  }, checkMs);
+}
+
+export const openTaskAdd = () => openModal(byId<HTMLDialogElement>("task-dialog"));
+export function openRoutineAdd() {
+  stopEditing();
+  openModal(byId<HTMLDialogElement>("routine-dialog"));
+}
+
 export function setUpTasks(send: (event: Event) => void) {
+  const dialog = byId<HTMLDialogElement>("task-dialog");
   const form = byId<HTMLFormElement>("task-form");
   const title = byId<HTMLInputElement>("task-title");
+  setUpModal(dialog, () => form.reset());
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const note = byId<HTMLInputElement>("task-note").value;
@@ -261,12 +319,14 @@ export function setUpTasks(send: (event: Event) => void) {
       due: due === "" ? null : due,
       assignee: assignee === "" ? null : Number(assignee),
     });
-    // The core reports what is wrong with a task it did not make; one it did
-    // make shows at once in the list, so the form can be emptied.
-    if (title.value.trim() !== "") form.reset();
-    title.focus();
+    // The core reports what is wrong with a task it did not make and the
+    // dialog stays open; one it did make shows at once in the list.
+    if (title.value.trim() !== "") closeModal(dialog);
   });
+
+  const routineDialog = byId<HTMLDialogElement>("routine-dialog");
   const routineForm = byId<HTMLFormElement>("routine-form");
+  setUpModal(routineDialog, stopEditing);
   routineForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const note = byId<HTMLInputElement>("routine-note").value;
@@ -282,25 +342,32 @@ export function setUpTasks(send: (event: Event) => void) {
     } else {
       send({ type: "add_routine", ...fields });
     }
-    // A refusal shows as the error; what was entered stays to be fixed.
-    if (fields.title.trim() !== "" && fields.every_days >= 1 && fields.every_days <= 365) stopEditing();
+    // A refusal shows as the error and the dialog stays open, so that what
+    // was entered can be fixed.
+    if (fields.title.trim() !== "" && fields.every_days >= 1 && fields.every_days <= 365) {
+      closeModal(routineDialog);
+    }
   });
-  byId("routine-cancel").addEventListener("click", stopEditing);
   for (const id of ["routine-todo-list", "routine-later-list", "routines-today-list"]) {
     byId(id).addEventListener("click", (event) => {
-      const button = (event.target as Element).closest<HTMLElement>("[data-routine]");
+      const button = (event.target as Element).closest<HTMLButtonElement>("[data-routine]");
       if (!button) return;
       const routine = button.dataset.routine!;
       switch (button.dataset.action) {
         case "check":
-          send({ type: "check_routine", id: routine });
+          checkWithAnimation(button, () => send({ type: "check_routine", id: routine }));
           break;
         case "undo":
           send({ type: "uncheck_routine", id: routine });
           break;
-        case "delete":
-          send({ type: "delete_task", id: routine });
+        case "delete": {
+          const row = rowsNow.find((r) => r.id === routine);
+          if (!row) break;
+          confirmModal(format("routine-delete-title", { title: row.title }), () =>
+            send({ type: "delete_task", id: routine }),
+          );
           break;
+        }
         case "edit": {
           const row = rowsNow.find((r) => r.id === routine);
           if (!row) break;
@@ -311,8 +378,7 @@ export function setUpTasks(send: (event: Event) => void) {
           byId<HTMLInputElement>("routine-every").value = String(row.every_days);
           byId("routine-form-heading").textContent = text("routine-edit-heading");
           byId("routine-submit").textContent = text("routine-save");
-          byId("routine-cancel").hidden = false;
-          byId("routine-title").focus();
+          openModal(routineDialog);
           break;
         }
       }

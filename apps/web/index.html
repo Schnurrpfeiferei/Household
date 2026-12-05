@@ -325,8 +325,10 @@
         <section data-screen="home" hidden>
           <ul class="stack home-overview" id="home-overview" data-i18n-label="area-home"></ul>
           <div class="home-part" data-home-part="tasks" hidden>
-          <form id="task-form" class="card stack" novalidate>
-            <h2 class="text-label" data-i18n="tasks-add-heading"></h2>
+          <dialog id="task-dialog" class="modal" aria-labelledby="task-form-heading">
+          <form id="task-form" class="stack" novalidate>
+            <h2 class="text-item" id="task-form-heading" data-i18n="tasks-add-heading"></h2>
+            <p class="field-error text-label" role="alert" data-modal-error hidden><svg data-icon="warn"></svg><span></span></p>
             <div class="field">
               <label class="text-label" for="task-title" data-i18n="tasks-field-title"></label>
               <input id="task-title" maxlength="200" autocomplete="off" required />
@@ -343,8 +345,12 @@
               <label class="text-label" for="task-assignee" data-i18n-optional="tasks-field-assignee"></label>
               <select id="task-assignee"></select>
             </div>
-            <button type="submit" class="btn" data-i18n="tasks-add"></button>
+            <div class="actions-row">
+              <button type="submit" class="btn" data-i18n="tasks-add"></button>
+              <button type="button" class="btn outline" data-close data-i18n="tasks-cancel"></button>
+            </div>
           </form>
+          </dialog>
           <ul class="card stack" id="home-list" aria-labelledby="heading"></ul>
           <div class="card flat stack" id="home-empty">
             <p class="text-item" data-i18n="tasks-empty-home-title"></p>
@@ -353,14 +359,10 @@
           </div>
           <div class="home-part" data-home-part="contacts" hidden>
           <h2 class="text-label" id="contacts-heading" data-i18n="contacts-heading"></h2>
-          <div class="card stack">
-            <div class="field">
-              <label class="text-label" for="contact-search" data-i18n="contacts-search"></label>
-              <input id="contact-search" type="search" autocomplete="off" />
-            </div>
-          </div>
-          <form id="contact-form" class="card stack" novalidate>
-            <h2 class="text-label" id="contact-form-heading" data-i18n="contacts-add-heading"></h2>
+          <dialog id="contact-dialog" class="modal" aria-labelledby="contact-form-heading">
+          <form id="contact-form" class="stack" novalidate>
+            <h2 class="text-item" id="contact-form-heading" data-i18n="contacts-add-heading"></h2>
+            <p class="field-error text-label" role="alert" data-modal-error hidden><svg data-icon="warn"></svg><span></span></p>
             <div class="field">
               <label class="text-label" for="contact-name" data-i18n="contacts-field-name"></label>
               <input id="contact-name" maxlength="200" autocomplete="off" required />
@@ -383,9 +385,10 @@
             </div>
             <div class="actions">
               <button type="submit" class="btn main" id="contact-submit" data-i18n="contacts-add"></button>
-              <button type="button" class="btn outline" id="contact-cancel" data-i18n="contacts-cancel" hidden></button>
+              <button type="button" class="btn outline" id="contact-cancel" data-close data-i18n="contacts-cancel"></button>
             </div>
           </form>
+          </dialog>
           <ul class="card stack" id="contact-list" aria-labelledby="contacts-heading"></ul>
           <div class="card flat stack" id="contact-empty">
             <p class="text-item" id="contact-empty-title"></p>
@@ -394,8 +397,10 @@
           </div>
           <div class="home-part" data-home-part="notes" hidden>
           <h2 class="text-label" id="notes-heading" data-i18n="notes-heading"></h2>
-          <form id="note-form" class="card stack" novalidate>
-            <h3 class="text-label" data-i18n="notes-add-heading"></h3>
+          <dialog id="note-dialog" class="modal" aria-labelledby="note-form-heading">
+          <form id="note-form" class="stack" novalidate>
+            <h3 class="text-item" id="note-form-heading" data-i18n="notes-add-heading"></h3>
+            <p class="field-error text-label" role="alert" data-modal-error hidden><svg data-icon="warn"></svg><span></span></p>
             <div class="field">
               <label class="text-label" for="note-title" data-i18n="notes-field-title"></label>
               <input id="note-title" maxlength="200" autocomplete="off" />
@@ -404,12 +409,12 @@
               <label class="text-label" for="note-text" data-i18n="notes-field-text"></label>
               <textarea id="note-text" rows="4" maxlength="20000" autocomplete="off"></textarea>
             </div>
-            <button type="submit" class="btn" data-i18n="notes-add"></button>
+            <div class="actions-row">
+              <button type="submit" class="btn" id="note-submit" data-i18n="notes-add"></button>
+              <button type="button" class="btn outline" data-close data-i18n="notes-cancel"></button>
+            </div>
           </form>
-          <div class="field">
-            <label class="text-label" for="note-search" data-i18n="notes-search"></label>
-            <input id="note-search" type="search" autocomplete="off" />
-          </div>
+          </dialog>
           <ul class="card stack" id="note-list" aria-labelledby="notes-heading"></ul>
           <div class="card flat stack" id="note-empty">
             <p class="text-item"></p>
@@ -417,8 +422,10 @@
           </div>
           </div>
           <div class="home-part" data-home-part="routines" hidden>
-          <form id="routine-form" class="card stack" novalidate>
-            <h2 class="text-label" id="routine-form-heading" data-i18n="routine-add-heading"></h2>
+          <dialog id="routine-dialog" class="modal" aria-labelledby="routine-form-heading">
+          <form id="routine-form" class="stack" novalidate>
+            <h2 class="text-item" id="routine-form-heading" data-i18n="routine-add-heading"></h2>
+            <p class="field-error text-label" role="alert" data-modal-error hidden><svg data-icon="warn"></svg><span></span></p>
             <div class="field">
               <label class="text-label" for="routine-title" data-i18n="tasks-field-title"></label>
               <input id="routine-title" maxlength="200" autocomplete="off" required />
@@ -438,10 +445,20 @@
             </div>
             <div class="actions-row">
               <button type="submit" class="btn" id="routine-submit" data-i18n="routine-add"></button>
-              <button type="button" class="btn outline" id="routine-cancel" data-i18n="routine-cancel" hidden></button>
+              <button type="button" class="btn outline" id="routine-cancel" data-close data-i18n="routine-cancel"></button>
             </div>
           </form>
-          <div class="chips" id="routine-filter" role="group" data-i18n-label="routine-field-kind"></div>
+          </dialog>
+          <dialog id="delete-dialog" class="modal" aria-labelledby="delete-title">
+            <div class="stack">
+              <h2 class="text-item" id="delete-title"></h2>
+              <p class="text-note" id="delete-note" data-i18n="routine-delete-note"></p>
+              <div class="actions-row">
+                <button type="button" class="btn danger" id="delete-yes" data-i18n="routine-delete-button"></button>
+                <button type="button" class="btn outline" data-close data-i18n="routine-cancel"></button>
+              </div>
+            </div>
+          </dialog>
           <h2 class="text-label" data-i18n="routine-section-todo"></h2>
           <ul class="card stack" id="routine-todo-list"></ul>
           <div class="card flat stack" id="routine-todo-empty">
@@ -474,8 +491,10 @@
               <p class="text-note" id="cal-detail-empty" data-i18n="calendar-empty-day"></p>
             </div>
             <p class="text-note" id="cal-pick" data-i18n="calendar-pick-day"></p>
+            <dialog id="cal-dialog" class="modal" aria-labelledby="cal-form-heading">
             <form id="cal-form" class="stack" novalidate>
-              <h3 class="text-label" id="cal-form-heading" data-i18n="calendar-add-heading"></h3>
+              <h3 class="text-item" id="cal-form-heading" data-i18n="calendar-add-heading"></h3>
+              <p class="field-error text-label" role="alert" data-modal-error hidden><svg data-icon="warn"></svg><span></span></p>
               <div class="field">
                 <label class="text-label" for="cal-title" data-i18n="calendar-field-title"></label>
                 <input id="cal-title" maxlength="200" autocomplete="off" required />
@@ -495,9 +514,10 @@
               </div>
               <div class="row">
                 <button type="submit" class="btn" id="cal-submit" data-i18n="calendar-add"></button>
-                <button type="button" class="btn quiet" id="cal-cancel" data-i18n="calendar-cancel" hidden></button>
+                <button type="button" class="btn outline" id="cal-cancel" data-close data-i18n="calendar-cancel"></button>
               </div>
             </form>
+            </dialog>
           </section>
           </div>
         </section>
@@ -697,12 +717,29 @@
 
       </main>
 
-      <nav id="tabbar" data-i18n-label="nav-areas">
-        <button type="button" data-to="today"><span><svg data-icon="today"></svg></span><span data-i18n="area-today"></span></button>
-        <button type="button" data-to="kitchen"><span><svg data-icon="kitchen"></svg></span><span data-i18n="area-kitchen"></span></button>
-        <button type="button" data-to="money"><span><svg data-icon="money"></svg></span><span data-i18n="area-money"></span></button>
-        <button type="button" data-to="home"><span><svg data-icon="home"></svg></span><span data-i18n="area-home"></span></button>
-      </nav>
+      <div id="dock">
+        <nav class="island" id="dock-nav" data-i18n-label="nav-areas">
+          <button type="button" data-to="today" data-i18n-label="area-today"><svg data-icon="today"></svg></button>
+          <button type="button" data-to="kitchen" data-i18n-label="area-kitchen"><svg data-icon="kitchen"></svg></button>
+          <button type="button" data-to="money" data-i18n-label="area-money"><svg data-icon="money"></svg></button>
+          <button type="button" data-to="home" data-i18n-label="area-home"><svg data-icon="home"></svg></button>
+        </nav>
+        <div id="dock-context">
+          <div class="island panel" id="search-panel" hidden>
+            <div class="field" id="dock-search-field">
+              <label class="text-label" for="dock-search-input" id="dock-search-label"></label>
+              <input id="dock-search-input" type="search" autocomplete="off" />
+            </div>
+            <div id="search-filters" hidden>
+              <div class="chips" id="routine-filter" role="group" data-i18n-label="routine-field-kind"></div>
+            </div>
+          </div>
+          <div class="island">
+            <button type="button" id="dock-search" aria-expanded="false" aria-controls="search-panel" data-i18n-label="nav-search"><svg data-icon="search"></svg></button>
+            <button type="button" id="dock-add" class="primary" data-i18n-label="nav-add"><svg data-icon="plus"></svg></button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

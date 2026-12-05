@@ -95,6 +95,8 @@ login-signing-in = Anmeldung läuft…
 ## Navigation and screens
 
 nav-areas = Bereiche
+nav-search = Suchen
+nav-add = Hinzufügen
 area-today = Heute
 area-kitchen = Küche
 area-money = Geld
@@ -403,6 +405,7 @@ tasks-due-hint = Schreibe den Tag so: 2026-12-24
 tasks-field-assignee = Zugewiesen an
 tasks-assignee-nobody = Niemand
 tasks-add = Aufgabe hinzufügen
+tasks-cancel = Abbrechen
 # $date ist ein Tag, für die Region geschrieben.
 tasks-due = Fällig { $date }
 # $name ist der Handle einer Person.
@@ -458,6 +461,7 @@ notes-add = Notiz hinzufügen
 notes-save = Speichern
 notes-cancel = Abbrechen
 notes-edit = Bearbeiten
+notes-edit-heading = Notiz bearbeiten
 notes-delete = Löschen
 # $heading is the note's title or first line.
 notes-edit-label = Notiz „{ $heading }“ bearbeiten
@@ -507,10 +511,10 @@ routine-check = Erledigt: { $title }
 routine-undo = Zurücknehmen: { $title }
 routine-edit = Bearbeiten: { $title }
 routine-delete = Löschen: { $title }
-routine-check-button = Erledigt
-routine-undo-button = Zurücknehmen
-routine-edit-button = Bearbeiten
 routine-delete-button = Löschen
+# $title is the task's title.
+routine-delete-title = „{ $title }“ löschen?
+routine-delete-note = Die wiederkehrende Aufgabe wird für alle in diesem Bereich entfernt. Das lässt sich nicht rückgängig machen.
 routine-save = Speichern
 routine-cancel = Abbrechen
 routine-add-heading = Neue wiederkehrende Aufgabe

@@ -77,6 +77,8 @@ pub enum Kind {
     Solid,
     Quiet,
     Outline,
+    /// Deletes something.
+    Danger,
 }
 
 fn pill(
@@ -103,6 +105,7 @@ fn pill(
             Kind::Outline => this
                 .border_color(rgb(palette.control))
                 .text_color(rgb(palette.ink)),
+            Kind::Danger => this.bg(rgb(palette.danger)).text_color(rgb(palette.paper)),
         })
         .hover(|this| this.opacity(0.85))
         .child(text(tokens::LABEL).child(label))
@@ -161,6 +164,25 @@ pub fn icon_button(
         .bg(rgb(palette.surface))
         .shadow(lifted(palette))
         .child(icon(name, palette.ink))
+}
+
+/// An icon on its own, without a background; `color` is its colour.
+pub fn icon_action(
+    palette: &'static Palette,
+    id: impl Into<ElementId>,
+    name: &str,
+    label: impl Into<SharedString>,
+    color: u32,
+) -> Stateful<Div> {
+    pressable(palette, id, label)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size::CONTROL))
+        .rounded(px(radius::PILL))
+        .hover(|this| this.bg(rgb(palette.sunken)))
+        .child(icon(name, color))
 }
 
 pub fn card(palette: &Palette) -> Div {

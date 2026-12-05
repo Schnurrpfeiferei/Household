@@ -3,12 +3,12 @@
 //! connection; this draws rows and forwards input.
 
 use app_core::{ContactRow, Event};
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable, Window, div, prelude::*, px, rgb};
+use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*, px, rgb};
 
 use crate::text_input::TextInput;
 use crate::theme::tokens::{self, space};
 use crate::ui::{self, Kind, text};
-use crate::view::HouseholdView;
+use crate::view::{HouseholdView, Modal};
 
 /// The fields of the contact form and the search, and what they are doing.
 pub(crate) struct ContactForms {
@@ -97,16 +97,18 @@ impl HouseholdView {
             .is_some_and(|before| before != contacts.saved)
         {
             self.contact_forms.awaiting = None;
-            self.stop_editing(window, cx);
+            if self.modal == Some(Modal::Contact) {
+                self.close_modal(window, cx);
+            }
         }
         if let Some(id) = &self.contact_forms.editing
             && !contacts.rows.iter().any(|r| &r.id == id)
         {
-            self.stop_editing(window, cx);
+            self.close_modal(window, cx);
         }
     }
 
-    fn stop_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stop_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.contact_forms.editing = None;
         for field in self.contact_forms.fields() {
             field.update(cx, |input, cx| input.set_text("", window, cx));
@@ -126,8 +128,7 @@ impl HouseholdView {
         for (field, value) in self.contact_forms.fields().into_iter().zip(values) {
             field.update(cx, |input, cx| input.set_text(value, window, cx));
         }
-        self.contact_forms.name.focus_handle(cx).focus(window, cx);
-        cx.notify();
+        self.open_modal(Modal::Contact, window, cx);
     }
 
     /// Tells the core when the search text changed.
@@ -217,15 +218,14 @@ impl HouseholdView {
         item.child(actions).into_any_element()
     }
 
-    /// The contacts of the current space, below the tasks on Home.
-    pub(crate) fn contacts_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The form that adds or changes a contact, for a dialog.
+    pub(crate) fn contact_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
-        let contacts = self.vm.contacts.clone().unwrap_or_default();
         let editing = self.contact_forms.editing.is_some();
         let forms = &self.contact_forms;
-        let form = ui::card(palette)
+        ui::card(palette)
             .gap(px(space::S3))
-            .child(text(tokens::LABEL).child(self.t(if editing {
+            .child(text(tokens::ITEM).child(self.t(if editing {
                 "contacts-edit-heading"
             } else {
                 "contacts-add-heading"
@@ -260,6 +260,7 @@ impl HouseholdView {
                 forms.note.clone(),
                 None,
             ))
+            .children(self.error_line())
             .child(
                 div()
                     .flex()
@@ -278,22 +279,27 @@ impl HouseholdView {
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_contact(cx))),
                     )
-                    .when(editing, |this| {
-                        this.child(
-                            ui::button(
-                                palette,
-                                "cancel-contact",
-                                self.t("contacts-cancel"),
-                                Kind::Outline,
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, window, cx| {
-                                    this.stop_editing(window, cx);
-                                },
-                            )),
+                    .child(
+                        ui::button(
+                            palette,
+                            "cancel-contact",
+                            self.t("contacts-cancel"),
+                            Kind::Outline,
                         )
-                    }),
-            );
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| {
+                                this.close_modal(window, cx);
+                            },
+                        )),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The contacts of the current space, below the tasks on Home.
+    pub(crate) fn contacts_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let palette = self.theme.palette;
+        let contacts = self.vm.contacts.clone().unwrap_or_default();
         let list = if contacts.rows.is_empty() {
             let (title, note) = if contacts.total == 0 {
                 ("contacts-empty-title", "contacts-empty-note")
@@ -315,15 +321,6 @@ impl HouseholdView {
             text(tokens::LABEL)
                 .child(self.t("contacts-heading"))
                 .into_any_element(),
-            ui::card(palette)
-                .child(ui::field(
-                    palette,
-                    self.t("contacts-search"),
-                    forms.search.clone(),
-                    None,
-                ))
-                .into_any_element(),
-            form.into_any_element(),
             list,
         ]
     }

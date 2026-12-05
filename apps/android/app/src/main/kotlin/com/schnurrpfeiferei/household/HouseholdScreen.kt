@@ -1,6 +1,7 @@
 package com.schnurrpfeiferei.household
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -36,9 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -171,7 +177,11 @@ private fun LoginScreen(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> U
     }
 }
 
-/** Tabs below the screen on a phone, a sidebar beside it on anything wider. */
+/**
+ * On a phone the four areas float over the screen in an island, on anything
+ * wider a sidebar sits beside it. A second island with the page's search and
+ * add is for pages that have something to search or add; this app has none yet.
+ */
 @Composable
 private fun Shell(
     snapshot: HouseholdSnapshot,
@@ -192,9 +202,16 @@ private fun Shell(
     }
     BoxWithConstraints(modifier) {
         if (maxWidth < Size.tabletFrom) {
-            Column(Modifier.fillMaxSize()) {
-                Screen(snapshot, picture, send, phone = true, Modifier.weight(1f))
-                TabBar(destination, go)
+            Box(Modifier.fillMaxSize()) {
+                Screen(snapshot, picture, send, phone = true, Modifier.fillMaxSize())
+                AreaIsland(
+                    destination,
+                    go,
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
+                        .padding(start = Space.s3, bottom = Space.s4),
+                )
             }
         } else {
             Row(Modifier.fillMaxSize()) {
@@ -205,35 +222,34 @@ private fun Shell(
     }
 }
 
+/** The four areas on a rounded shelf that floats over the bottom of the screen. */
 @Composable
-private fun TabBar(current: Destination, go: (Destination) -> Unit) {
+private fun AreaIsland(current: Destination, go: (Destination) -> Unit, modifier: Modifier) {
     val palette = Kiesel.palette
+    val shape = RoundedCornerShape(Radius.pill)
     Row(
-        Modifier
-            .fillMaxWidth()
+        modifier
+            .shadow(6.dp, shape, ambientColor = palette.shadow, spotColor = palette.shadow)
+            .clip(shape)
             .background(palette.surface)
+            .border(1.dp, palette.line, shape)
             .padding(Space.s2)
             .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(Space.s1),
     ) {
         for (area in areas) {
             val selected = area.to == current
-            Column(
+            val name = t(area.key)
+            Box(
                 Modifier
-                    .weight(1f)
-                    .heightIn(min = Size.control)
-                    .selectable(selected, role = Role.Tab) { go(area.to) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.s1),
+                    .size(Size.control)
+                    .clip(shape)
+                    .background(if (selected) palette.inverse else Color.Transparent)
+                    .selectable(selected, role = Role.Tab) { go(area.to) }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(Radius.pill))
-                        .background(if (selected) palette.inverse else Color.Transparent)
-                        .padding(horizontal = Space.s4, vertical = Space.s1),
-                ) {
-                    KIcon(area.icon, if (selected) palette.onInverse else palette.inkSoft)
-                }
-                KText(t(area.key), Type.meta, color = if (selected) palette.ink else palette.inkSoft)
+                KIcon(area.icon, if (selected) palette.onInverse else palette.inkSoft)
             }
         }
     }
@@ -316,6 +332,8 @@ private fun Screen(
                 Destination.COMPONENTS -> Gallery()
                 Destination.HOUSEHOLD -> spaces?.let { HouseholdPage(it, send) }
             }
+            // Clears the island that floats over the bottom.
+            if (phone) Spacer(Modifier.height(Size.control + Space.s7))
         }
     }
 }

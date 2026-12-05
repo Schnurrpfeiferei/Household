@@ -2,13 +2,20 @@
 //! lists what is due. The core decides what each shows, and works the same
 //! without a connection.
 
-use app_core::{AssigneeChoice, Event, HomeSection, RepeatKind, RoutineRow, TaskRow, TasksView};
-use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*, px, rgb};
+use std::time::Duration;
+
+use app_core::{
+    AssigneeChoice, Event, HomeSection, RepeatKind, RoutineRow, TaskRow, TasksView, Value,
+};
+use gpui::{
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*, px,
+    rgb,
+};
 
 use crate::text_input::TextInput;
-use crate::theme::tokens::{self, space};
+use crate::theme::tokens::{self, radius, space};
 use crate::ui::{self, Kind, text};
-use crate::view::HouseholdView;
+use crate::view::{HouseholdView, Modal};
 
 /// The fields of the form that adds a task, and who it is for.
 pub(crate) struct TaskForms {
@@ -25,6 +32,12 @@ pub(crate) struct TaskForms {
     /// The id of the recurring task being edited; `None` adds a new one.
     editing: Option<String>,
 }
+
+/// How long the circle takes to become a checkmark, and the card to leave.
+/// The size of the round control.
+const ROUND: f32 = 48.;
+const CHECK_MS: u64 = 400;
+const LEAVE_MS: u64 = 240;
 
 const KINDS: [(RepeatKind, &str, &str); 4] = [
     (RepeatKind::Chore, "chore", "routine-filter-chore"),
@@ -95,9 +108,7 @@ impl HouseholdView {
             assignee,
         });
         if sendable {
-            for field in self.task_forms.fields() {
-                field.update(cx, |input, cx| input.set_text("", window, cx));
-            }
+            self.close_modal(window, cx);
         }
     }
 
@@ -132,11 +143,11 @@ impl HouseholdView {
             }),
         }
         if fine {
-            self.stop_editing_task(window, cx);
+            self.close_modal(window, cx);
         }
     }
 
-    fn stop_editing_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stop_editing_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.task_forms.editing = None;
         for field in self.task_forms.routine_fields() {
             field.update(cx, |input, cx| input.set_text("", window, cx));
@@ -144,6 +155,14 @@ impl HouseholdView {
         cx.notify();
     }
 
+    /// Empties the task form.
+    pub(crate) fn clear_task_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for field in self.task_forms.fields() {
+            field.update(cx, |input, cx| input.set_text("", window, cx));
+        }
+    }
+
+    /// Opens the form of recurring tasks to fill in the values of a task.
     fn edit_routine(&mut self, row: &RoutineRow, window: &mut Window, cx: &mut Context<Self>) {
         self.task_forms.editing = Some(row.id.clone());
         self.task_forms.kind = row.kind;
@@ -155,7 +174,43 @@ impl HouseholdView {
         for (field, value) in self.task_forms.routine_fields().into_iter().zip(values) {
             field.update(cx, |input, cx| input.set_text(&value, window, cx));
         }
+        self.open_modal(Modal::Routine, window, cx);
+    }
+
+    /// Starts checking a task: the circle turns into a checkmark, the card
+    /// fades out, and only then is the check sent.
+    fn check_routine(&mut self, id: String, cx: &mut Context<Self>) {
+        if cx.reduce_motion() {
+            self.core.dispatch(Event::CheckRoutine { id });
+            return;
+        }
+        if self.checking.is_some() {
+            return;
+        }
+        self.checking = Some(id.clone());
         cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(CHECK_MS + LEAVE_MS))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.checking = None;
+                this.core.dispatch(Event::CheckRoutine { id });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The colours of a kind, from the same set as the calendar's.
+    fn kind_colors(&self, kind: RepeatKind) -> (u32, u32) {
+        let palette = self.theme.palette;
+        match kind {
+            RepeatKind::Chore => (palette.cooking, palette.cooking_wash),
+            RepeatKind::Maintenance => (palette.home, palette.home_wash),
+            RepeatKind::Plant => (palette.money, palette.money_wash),
+            RepeatKind::Pet => (palette.recipes, palette.recipes_wash),
+        }
     }
 
     fn routine_row(
@@ -166,96 +221,144 @@ impl HouseholdView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let palette = self.theme.palette;
+        let (area, wash) = self.kind_colors(row.kind);
         let mut details = Vec::new();
         if show_space {
             details.push(row.space.clone());
         }
-        details.extend([
-            row.status_text.clone(),
-            row.every_text.clone(),
-            row.kind_label.clone(),
-            row.checked_text.clone(),
-        ]);
+        details.extend([row.status_text.clone(), row.every_text.clone()]);
+        let mut last = vec![row.checked_text.clone()];
         if row.waiting {
-            details.push(self.texts.get("tasks-waiting"));
+            last.push(self.texts.get("tasks-waiting"));
         }
-        let button = |what: &str, key: &str, name: &str, kind: Kind| {
-            ui::small_button(
-                palette,
-                format!("routine-{what}-{}", row.id),
-                self.texts.get(key),
-                kind,
-            )
-            .aria_label(name.to_owned())
-        };
         let id = row.id.clone();
-        let mut buttons = div().flex().flex_wrap().gap(px(space::S2));
-        if row.due_now {
+        let checking = self.checking.as_deref() == Some(row.id.as_str());
+
+        // The large round control: an empty circle that turns into a
+        // checkmark, or a checkmark that takes the check back.
+        let round = if row.due_now || row.can_undo {
+            let checked = checking || !row.due_now;
+            let (label, to_do) = if row.due_now {
+                (row.check_label.clone(), true)
+            } else {
+                (row.undo_label.clone(), false)
+            };
             let id = id.clone();
-            buttons = buttons.child(
-                button(
-                    "check",
-                    "routine-check-button",
-                    &row.check_label,
-                    Kind::Solid,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, _| {
-                    this.core.dispatch(Event::CheckRoutine { id: id.clone() });
-                })),
-            );
-        }
-        if actions && row.can_undo {
-            let id = id.clone();
-            buttons = buttons.child(
-                button(
-                    "undo",
-                    "routine-undo-button",
-                    &row.undo_label,
-                    Kind::Outline,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, _| {
-                    this.core.dispatch(Event::UncheckRoutine { id: id.clone() });
-                })),
-            );
-        }
-        if actions {
-            let edited = row.clone();
-            buttons = buttons.child(
-                button(
-                    "edit",
-                    "routine-edit-button",
-                    &row.edit_label,
-                    Kind::Outline,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.edit_routine(&edited, window, cx);
-                })),
-            );
-            let id = id.clone();
-            buttons = buttons.child(
-                button(
-                    "delete",
-                    "routine-delete-button",
-                    &row.delete_label,
-                    Kind::Outline,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, _| {
-                    this.core.dispatch(Event::DeleteTask { id: id.clone() });
-                })),
-            );
-        }
-        div()
+            let circle = ui::pressable(palette, format!("routine-round-{}", row.id), label)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(ROUND))
+                .rounded(px(radius::PILL))
+                .border_2()
+                .border_color(rgb(area))
+                .when(checked, |this| this.bg(rgb(area)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if to_do {
+                        this.check_routine(id.clone(), cx);
+                    } else {
+                        this.core.dispatch(Event::UncheckRoutine { id: id.clone() });
+                    }
+                }));
+            if checked {
+                circle.child(ui::icon("tick", palette.paper).size(px(ROUND / 2.)))
+            } else {
+                circle
+            }
+            .into_any_element()
+        } else {
+            div().flex_none().size(px(ROUND)).into_any_element()
+        };
+
+        let body = div()
             .flex()
             .flex_col()
-            .gap(px(space::S2))
-            .py(px(space::S2))
+            .flex_1()
+            .min_w_0()
+            .items_start()
+            .gap(px(space::S1))
+            .child(
+                div()
+                    .px(px(space::S3))
+                    .py(px(space::S1))
+                    .rounded(px(radius::PILL))
+                    .bg(rgb(wash))
+                    .text_color(rgb(area))
+                    .child(text(tokens::LABEL).child(row.kind_label.clone())),
+            )
             .child(text(tokens::BODY).child(row.title.clone()))
             .child(ui::meta(palette, details.join(" · ")))
+            .child(ui::meta(palette, last.join(" · ")))
             .when_some(row.note.clone(), |this, note| {
                 this.child(ui::note(palette, note))
-            })
-            .child(buttons)
-            .into_any_element()
+            });
+
+        let mut card = div()
+            .id(format!("routine-card-{}", row.id))
+            .flex()
+            .gap(px(space::S3))
+            .items_start()
+            .py(px(space::S3))
+            .child(round)
+            .child(body);
+        if actions {
+            let edited = row.clone();
+            let id = id.clone();
+            let title = row.title.clone();
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(px(space::S1))
+                    .child(
+                        ui::icon_action(
+                            palette,
+                            format!("routine-edit-{}", row.id),
+                            "edit",
+                            row.edit_label.clone(),
+                            palette.ink,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, window, cx| {
+                                this.edit_routine(&edited, window, cx);
+                            },
+                        )),
+                    )
+                    .child(
+                        ui::icon_action(
+                            palette,
+                            format!("routine-delete-{}", row.id),
+                            "trash",
+                            row.delete_label.clone(),
+                            palette.danger,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, window, cx| {
+                                let modal = Modal::DeleteRoutine {
+                                    id: id.clone(),
+                                    title: title.clone(),
+                                };
+                                this.open_modal(modal, window, cx);
+                            },
+                        )),
+                    ),
+            );
+        }
+        if checking {
+            // Fades out after the circle has turned into a checkmark.
+            let start = CHECK_MS as f32 / (CHECK_MS + LEAVE_MS) as f32;
+            return card
+                .with_animation(
+                    format!("routine-leave-{}", row.id),
+                    Animation::new(Duration::from_millis(CHECK_MS + LEAVE_MS)),
+                    move |this, delta| {
+                        this.opacity(1. - ((delta - start) / (1. - start)).clamp(0., 1.))
+                    },
+                )
+                .into_any_element();
+        }
+        card.into_any_element()
     }
 
     /// A card of recurring tasks, or its empty notice.
@@ -284,8 +387,8 @@ impl HouseholdView {
             .into_any_element()
     }
 
-    /// The form, the kind filter and the "To do" and "Later" lists.
-    fn routine_section(&self, tasks: &TasksView, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The form that adds or changes a recurring task, for a dialog.
+    pub(crate) fn routine_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
         let editing = self.task_forms.editing.is_some();
         let kind_choice = |kind: RepeatKind, name: &str, key: &str| {
@@ -300,9 +403,9 @@ impl HouseholdView {
                 cx.notify();
             }))
         };
-        let form = ui::card(palette)
+        ui::card(palette)
             .gap(px(space::S3))
-            .child(text(tokens::LABEL).child(self.t(if editing {
+            .child(text(tokens::ITEM).child(self.t(if editing {
                 "routine-edit-heading"
             } else {
                 "routine-add-heading"
@@ -336,6 +439,7 @@ impl HouseholdView {
                 None,
             ))
             .child(ui::meta(palette, self.t("routine-every-hint")))
+            .children(self.error_line())
             .child(
                 div()
                     .flex()
@@ -357,46 +461,105 @@ impl HouseholdView {
                             },
                         )),
                     )
-                    .when(editing, |this| {
-                        this.child(
-                            ui::button(
-                                palette,
-                                "routine-cancel",
-                                self.t("routine-cancel"),
-                                Kind::Outline,
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, window, cx| {
-                                    this.stop_editing_task(window, cx);
-                                },
-                            )),
+                    .child(
+                        ui::button(
+                            palette,
+                            "routine-cancel",
+                            self.t("routine-cancel"),
+                            Kind::Outline,
                         )
-                    }),
-            );
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| {
+                                this.close_modal(window, cx);
+                            },
+                        )),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// Asks before a recurring task is deleted.
+    pub(crate) fn delete_routine_dialog(
+        &self,
+        id: &str,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let palette = self.theme.palette;
+        let id = id.to_owned();
+        ui::card(palette)
+            .gap(px(space::S3))
+            .child(text(tokens::ITEM).child(self.texts.format(
+                "routine-delete-title",
+                &[("title", Value::Text(title.to_owned()))],
+            )))
+            .child(ui::note(palette, self.t("routine-delete-note")))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(space::S2))
+                    .child(
+                        ui::button(
+                            palette,
+                            "routine-delete-confirm",
+                            self.t("routine-delete-button"),
+                            Kind::Danger,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, window, cx| {
+                                this.core.dispatch(Event::DeleteTask { id: id.clone() });
+                                this.close_modal(window, cx);
+                            },
+                        )),
+                    )
+                    .child(
+                        ui::button(
+                            palette,
+                            "routine-delete-cancel",
+                            self.t("routine-cancel"),
+                            Kind::Outline,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| {
+                                this.close_modal(window, cx);
+                            },
+                        )),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The kinds, as the filter of the recurring tasks.
+    /// The filter choices, one per kind and one for all.
+    pub(crate) fn routine_filter_choices(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let palette = self.theme.palette;
+        let current = self.vm.tasks.as_ref().and_then(|t| t.routine_filter);
         let filter = |kind: Option<RepeatKind>, name: &str, key: &str| {
             ui::segment(
                 palette,
                 format!("routine-filter-{name}"),
                 self.texts.get(key),
-                tasks.routine_filter == kind,
+                current == kind,
             )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, _| {
                 this.core.dispatch(Event::SetRoutineFilter { kind });
             }))
+            .into_any_element()
         };
-        let filters = ui::track(palette)
-            .flex_wrap()
-            .child(filter(None, "all", "routine-filter-all"))
-            .children(
-                KINDS
-                    .iter()
-                    .map(|(kind, name, key)| filter(Some(*kind), name, key)),
-            );
+        let mut choices = vec![filter(None, "all", "routine-filter-all")];
+        choices.extend(
+            KINDS
+                .iter()
+                .map(|(kind, name, key)| filter(Some(*kind), name, key)),
+        );
+        choices
+    }
+
+    /// The "To do" and "Later" lists.
+    fn routine_section(&self, tasks: &TasksView, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let (todo, later): (Vec<&RoutineRow>, Vec<&RoutineRow>) =
             tasks.routines.iter().partition(|r| r.due_now);
         vec![
-            form.into_any_element(),
-            filters.into_any_element(),
             text(tokens::LABEL)
                 .child(self.t("routine-section-todo"))
                 .into_any_element(),
@@ -564,14 +727,13 @@ impl HouseholdView {
             .collect()
     }
 
-    fn task_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The form that adds a task, for a dialog.
+    pub(crate) fn task_form(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
         let tasks = self.vm.tasks.clone().unwrap_or_default();
-        let mut screen: Vec<AnyElement> = self.sync_notice(&tasks).into_iter().collect();
-
         let mut form = ui::card(palette)
             .gap(px(space::S3))
-            .child(text(tokens::LABEL).child(self.t("tasks-add-heading")))
+            .child(text(tokens::ITEM).child(self.t("tasks-add-heading")))
             .child(ui::field(
                 palette,
                 self.t("tasks-field-title"),
@@ -594,14 +756,39 @@ impl HouseholdView {
         if !tasks.assignees.is_empty() {
             form = form.child(self.assignee_choice(&tasks.assignees, cx));
         }
-        screen.push(
-            form.child(
-                ui::button(palette, "add-task", self.t("tasks-add"), Kind::Solid).on_click(
-                    cx.listener(|this, _: &ClickEvent, window, cx| this.add_task(window, cx)),
-                ),
+        form.children(self.error_line())
+            .child(
+                div()
+                    .flex()
+                    .gap(px(space::S2))
+                    .child(
+                        ui::button(palette, "add-task", self.t("tasks-add"), Kind::Solid).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.add_task(window, cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        ui::button(
+                            palette,
+                            "cancel-task",
+                            self.t("tasks-cancel"),
+                            Kind::Outline,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| {
+                                this.close_modal(window, cx);
+                            },
+                        )),
+                    ),
             )
-            .into_any_element(),
-        );
+            .into_any_element()
+    }
+
+    fn task_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let tasks = self.vm.tasks.clone().unwrap_or_default();
+        let mut screen: Vec<AnyElement> = self.sync_notice(&tasks).into_iter().collect();
+
         screen.push(self.task_list(
             &tasks.home,
             false,

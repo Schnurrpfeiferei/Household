@@ -4,15 +4,15 @@
 use std::sync::Arc;
 
 use app_core::{
-    App as Core, Appearance, ConnectionState, Destination, Event, JoinStep, Language, MascotMove,
-    Observer, OnboardingStep, RegionSetting, Texts, ViewModel,
+    App as Core, Appearance, ConnectionState, Destination, Event, HomeSection, JoinStep, Language,
+    MascotMove, Observer, OnboardingStep, RegionSetting, Texts, ViewModel,
 };
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, Role,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, Role,
     ScrollHandle, SharedString, Stateful, Subscription, Toggled, Window, actions, div, point,
-    prelude::*, px, rgb,
+    prelude::*, px, rgb, rgba,
 };
 
 use crate::calendar::EntryForms;
@@ -28,7 +28,10 @@ use crate::theme::Theme;
 use crate::theme::tokens::{self, radius, size, space};
 use crate::ui::{self, Kind, text};
 
-actions!(shell, [FocusNext, FocusPrevious, ScrollUp, ScrollDown]);
+actions!(
+    shell,
+    [FocusNext, FocusPrevious, ScrollUp, ScrollDown, CloseModal]
+);
 
 /// The shell's keys. Tab moves between controls, Enter and Space press them.
 pub fn key_bindings() -> Vec<gpui::KeyBinding> {
@@ -37,6 +40,7 @@ pub fn key_bindings() -> Vec<gpui::KeyBinding> {
         gpui::KeyBinding::new("shift-tab", FocusPrevious, None),
         gpui::KeyBinding::new("pageup", ScrollUp, None),
         gpui::KeyBinding::new("pagedown", ScrollDown, None),
+        gpui::KeyBinding::new("escape", CloseModal, None),
     ]
 }
 
@@ -74,6 +78,17 @@ impl Observer for Bridge {
     }
 }
 
+/// A dialog over the screen: a form, or a question before something goes.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Modal {
+    Task,
+    Contact,
+    Note,
+    Entry,
+    Routine,
+    DeleteRoutine { id: String, title: String },
+}
+
 pub struct HouseholdView {
     pub(crate) core: Arc<Core>,
     pub(crate) vm: ViewModel,
@@ -107,6 +122,12 @@ pub struct HouseholdView {
     pub(crate) note_forms: NoteForms,
     _note_subscriptions: Vec<Subscription>,
     pub(crate) entry_forms: EntryForms,
+    /// The dialog that is open, if any.
+    pub(crate) modal: Option<Modal>,
+    /// The search above the page island is open.
+    pub(crate) search_open: bool,
+    /// The recurring task whose check is being shown.
+    pub(crate) checking: Option<String>,
     /// The format locale of `texts`.
     format_locale: String,
     _subscriptions: [Subscription; 3],
@@ -196,6 +217,9 @@ impl HouseholdView {
             EntryForms::new(field("calendar-field-title"), field("calendar-field-day"));
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
+        for search in [&contact_forms.search, &note_forms.search] {
+            search.update(cx, |input, _| input.bare());
+        }
         let mut contact_subscriptions: Vec<Subscription> = contact_forms
             .fields()
             .into_iter()
@@ -224,7 +248,7 @@ impl HouseholdView {
                                 if is(&this.note_forms.edit_title)
                                     || is(&this.note_forms.edit_text) =>
                             {
-                                this.save_note(cx);
+                                this.save_note(window, cx);
                             }
                             InputEvent::Submitted => this.add_note(window, cx),
                             InputEvent::Changed if is(&this.note_forms.search) => {
@@ -338,6 +362,9 @@ impl HouseholdView {
             note_forms,
             _note_subscriptions: note_subscriptions,
             entry_forms,
+            modal: None,
+            search_open: false,
+            checking: None,
             format_locale: String::new(),
             _subscriptions: subscriptions,
             _field_subscriptions: field_subscriptions,
@@ -426,6 +453,9 @@ impl HouseholdView {
         let revision_before = self.vm.profile.as_ref().map_or(0, |p| p.revision);
         let appearance_changed = vm.appearance != self.vm.appearance;
         let moved = vm.destination != self.vm.destination;
+        if vm.home_section != self.vm.home_section {
+            self.search_open = false;
+        }
         if self.email.read(cx).text().is_empty() && !vm.last_email.is_empty() {
             let email = vm.last_email.clone();
             self.email
@@ -481,6 +511,7 @@ impl HouseholdView {
             };
             window.focus(&handle, cx);
         } else if moved && signed_in {
+            self.search_open = false;
             self.scroll.set_offset(point(px(0.), px(0.)));
             self.show_licences = false;
             self.open_setting = None;
@@ -745,20 +776,284 @@ impl HouseholdView {
             ))
     }
 
-    fn tab_bar(&self) -> impl IntoElement + use<> {
+    /// An island: a rounded shelf of buttons that floats over the screen.
+    fn island(&self) -> Div {
         let palette = self.theme.palette;
         div()
             .flex()
             .flex_none()
+            .items_center()
+            .gap(px(space::S1))
             .p(px(space::S2))
-            .border_t_1()
-            .border_color(rgb(palette.line))
+            .rounded(px(radius::PILL))
             .bg(rgb(palette.surface))
-            .children(
-                AREAS
-                    .into_iter()
-                    .map(|(to, icon, name)| self.destination_button(to, icon, name, true)),
-            )
+            .border_1()
+            .border_color(rgb(palette.line))
+            .shadow(ui::lifted(palette))
+    }
+
+    /// A round button of an island; `filled` marks the page that is open or
+    /// the main action.
+    fn island_button(
+        &self,
+        id: impl Into<ElementId>,
+        icon: &str,
+        label: impl Into<SharedString>,
+        filled: bool,
+    ) -> Stateful<Div> {
+        let palette = self.theme.palette;
+        ui::pressable(palette, id, label)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(size::CONTROL))
+            .rounded(px(radius::PILL))
+            .when(filled, |this| this.bg(rgb(palette.inverse)))
+            .child(ui::icon(
+                icon,
+                if filled {
+                    palette.on_inverse
+                } else {
+                    palette.ink_soft
+                },
+            ))
+    }
+
+    /// The page of Home that is open, if one is.
+    fn open_section(&self) -> Option<HomeSection> {
+        (self.vm.destination == Destination::Home)
+            .then_some(self.vm.home_section)
+            .flatten()
+    }
+
+    /// Only a page that has something to search shows the search.
+    fn has_search(&self) -> bool {
+        matches!(
+            self.open_section(),
+            Some(HomeSection::Contacts | HomeSection::Notes | HomeSection::Routines)
+        )
+    }
+
+    /// What the search holds: a text, or the kinds of recurring tasks.
+    fn search_panel(&self, phone: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.search_open {
+            return None;
+        }
+        let palette = self.theme.palette;
+        // Text search is a pill of its own: the icon and the field, with no
+        // label, because the field's placeholder already says what it is.
+        let search = match self.open_section()? {
+            HomeSection::Contacts => Some(self.contact_forms.search.clone()),
+            HomeSection::Notes => Some(self.note_forms.search.clone()),
+            // The choices are the panel: a pill of their own.
+            HomeSection::Routines => {
+                return Some(
+                    self.island()
+                        .max_w_full()
+                        .when(phone, |this| this.flex_wrap().rounded(px(radius::LARGE)))
+                        .children(self.routine_filter_choices(cx))
+                        .into_any_element(),
+                );
+            }
+            _ => None,
+        }?;
+        Some(
+            self.island()
+                .w(px(360.))
+                .max_w_full()
+                .px(px(space::S4))
+                .gap(px(space::S2))
+                .child(ui::icon("search", palette.ink_soft))
+                .child(div().flex_1().child(search))
+                .into_any_element(),
+        )
+    }
+
+    /// The island with the page's search and add. Empty on a page with
+    /// neither.
+    fn context_island(&self, phone: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let search = self.has_search();
+        let add = self.open_section().is_some();
+        if !search && !add {
+            return None;
+        }
+        let island = self
+            .island()
+            .when(search, |this| {
+                this.child(
+                    self.island_button(
+                        "dock-search",
+                        "search",
+                        self.t("nav-search"),
+                        self.search_open,
+                    )
+                    .aria_expanded(self.search_open)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.search_open = !this.search_open;
+                        cx.notify();
+                    })),
+                )
+            })
+            .when(add, |this| {
+                this.child(
+                    self.island_button("dock-add", "plus", self.t("nav-add"), true)
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.open_add(window, cx);
+                        })),
+                )
+            });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                // Stays where it is when the search opens above it.
+                .when(phone, |this| this.items_end())
+                .when(!phone, |this| this.items_center())
+                .gap(px(space::S2))
+                .children(self.search_panel(phone, cx))
+                .child(island)
+                .into_any_element(),
+        )
+    }
+
+    /// The islands that float over the bottom of the screen: on a phone the
+    /// four areas and the page's actions, otherwise only the actions, because
+    /// the sidebar holds the areas.
+    fn dock(&self, phone: bool, cx: &mut Context<Self>) -> AnyElement {
+        let areas = phone.then(|| {
+            self.island()
+                .children(AREAS.into_iter().map(|(to, icon, key)| {
+                    let core = self.core.clone();
+                    self.island_button(key, icon, self.t(key), self.vm.destination == to)
+                        .role(Role::Tab)
+                        .on_click(move |_, _, _| core.dispatch(Event::Navigate { to }))
+                }))
+        });
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .bottom(px(space::S4))
+            .px(px(space::S3))
+            .flex()
+            .items_end()
+            .when(phone, |this| this.justify_between())
+            .when(!phone, |this| this.justify_center())
+            .children(areas)
+            .children(self.context_island(phone, cx))
+            .into_any_element()
+    }
+
+    /// Opens the form that adds to the page that is open.
+    fn open_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let modal = match self.open_section() {
+            Some(HomeSection::Tasks) => {
+                self.clear_task_form(window, cx);
+                Modal::Task
+            }
+            Some(HomeSection::Contacts) => {
+                self.stop_editing(window, cx);
+                Modal::Contact
+            }
+            Some(HomeSection::Notes) => {
+                self.clear_note_form(window, cx);
+                Modal::Note
+            }
+            Some(HomeSection::Routines) => {
+                self.stop_editing_task(window, cx);
+                Modal::Routine
+            }
+            Some(HomeSection::Calendar) => {
+                self.stop_editing_entry(window, cx);
+                // A new entry starts on the day just looked at.
+                let day = self
+                    .vm
+                    .calendar
+                    .as_ref()
+                    .and_then(|c| c.selected.as_ref())
+                    .map(|selected| selected.day.clone());
+                if let Some(day) = day {
+                    self.entry_forms
+                        .day
+                        .update(cx, |input, cx| input.set_text(&day, window, cx));
+                }
+                Modal::Entry
+            }
+            None => return,
+        };
+        self.open_modal(modal, window, cx);
+    }
+
+    /// Shows a dialog and puts the keyboard in its first field.
+    pub(crate) fn open_modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
+        let first = match &modal {
+            Modal::Task => Some(self.task_forms.title.clone()),
+            Modal::Contact => Some(self.contact_forms.name.clone()),
+            Modal::Note => Some(self.note_forms.first_field()),
+            Modal::Entry => Some(self.entry_forms.title.clone()),
+            Modal::Routine => Some(self.task_forms.routine_title.clone()),
+            Modal::DeleteRoutine { .. } => None,
+        };
+        self.modal = Some(modal);
+        self.search_open = false;
+        // The field exists once the dialog has been drawn.
+        cx.on_next_frame(window, move |_, window, cx| {
+            if let Some(field) = first {
+                field.focus_handle(cx).focus(window, cx);
+            }
+        });
+        cx.notify();
+    }
+
+    /// Closes the dialog and empties its form.
+    pub(crate) fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.modal.take() {
+            Some(Modal::Task) => self.clear_task_form(window, cx),
+            Some(Modal::Contact) => self.stop_editing(window, cx),
+            Some(Modal::Note) => self.clear_note_form(window, cx),
+            Some(Modal::Entry) => self.stop_editing_entry(window, cx),
+            Some(Modal::Routine) => self.stop_editing_task(window, cx),
+            Some(Modal::DeleteRoutine { .. }) | None => {}
+        }
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    /// The dialog over the screen, if one is open.
+    fn modal_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let body = match self.modal.clone()? {
+            Modal::Task => self.task_form(cx),
+            Modal::Contact => self.contact_form(cx),
+            Modal::Note => self.note_form(cx),
+            Modal::Entry => self.entry_form(cx),
+            Modal::Routine => self.routine_form(cx),
+            Modal::DeleteRoutine { id, title } => self.delete_routine_dialog(&id, &title, cx),
+        };
+        Some(
+            div()
+                .id("modal")
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(space::S4))
+                .bg(rgba(0x0000_007a))
+                .occlude()
+                .child(
+                    div()
+                        .id("modal-body")
+                        .w_full()
+                        .max_w(px(512.))
+                        .max_h_full()
+                        .overflow_y_scroll()
+                        .child(body),
+                )
+                .into_any_element(),
+        )
     }
 
     fn header(&self, phone: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -992,6 +1287,8 @@ impl HouseholdView {
             .flex_col()
             .gap(px(space::S4))
             .p(px(size::GUTTER))
+            // Clears the islands that float over the bottom.
+            .pb(px(size::CONTROL + space::S7))
             // Keeps its height, so that the content scrolls.
             .flex_none()
             .child(self.header(phone, cx))
@@ -1034,17 +1331,27 @@ impl Render for HouseholdView {
         } else if phone {
             div()
                 .size_full()
+                .relative()
                 .flex()
                 .flex_col()
                 .child(self.content(true, cx))
-                .child(self.tab_bar())
+                .child(self.dock(true, cx))
                 .into_any_element()
         } else {
             div()
                 .size_full()
                 .flex()
                 .child(self.sidebar())
-                .child(self.content(false, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .relative()
+                        .flex()
+                        .child(self.content(false, cx))
+                        .child(self.dock(false, cx)),
+                )
                 .into_any_element()
         };
         div()
@@ -1053,6 +1360,14 @@ impl Render for HouseholdView {
             .on_action(cx.listener(|_, _: &FocusPrevious, window, cx| window.focus_prev(cx)))
             .on_action(cx.listener(|this, _: &ScrollUp, _, cx| this.scroll_by(-1., cx)))
             .on_action(cx.listener(|this, _: &ScrollDown, _, cx| this.scroll_by(1., cx)))
+            .on_action(cx.listener(|this, _: &CloseModal, window, cx| {
+                if this.modal.is_some() {
+                    this.close_modal(window, cx);
+                } else if this.search_open {
+                    this.search_open = false;
+                    cx.notify();
+                }
+            }))
             .size_full()
             .font_family(tokens::BODY.family)
             .text_size(px(tokens::BODY.size))
@@ -1060,5 +1375,6 @@ impl Render for HouseholdView {
             .bg(rgb(palette.paper))
             .text_color(rgb(palette.ink))
             .child(content)
+            .children(self.modal_layer(cx))
     }
 }

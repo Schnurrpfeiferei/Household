@@ -4,12 +4,14 @@
 import { drawAdmin, setUpAdmin } from "./admin";
 import { drawJoin, drawSpaces, setUpHouseholds } from "./households";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
-import { drawNotes, rememberForNotes, setUpNotes } from "./notes";
+import { drawNotes, openNoteAdd, setUpNotes } from "./notes";
 import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
-import { drawContacts, setUpContacts } from "./contacts";
-import { drawCalendar, setUpCalendar } from "./calendar";
-import { drawTasks, setUpTasks } from "./tasks";
+import { drawContacts, openContactAdd, setUpContacts } from "./contacts";
+import { drawCalendar, openEntryAdd, setUpCalendar } from "./calendar";
+import { drawTasks, openRoutineAdd, openTaskAdd, setUpTasks } from "./tasks";
+import { drawDock, setUpDock } from "./dock";
+import { drawModalErrors, setUpConfirm } from "./modal";
 import type { Event, ViewModel } from "./types";
 import { drawWizard, setUpWizard } from "./wizard";
 
@@ -108,6 +110,7 @@ async function main() {
 
     ui.error.hidden = !vm.error;
     ui.error.querySelector("span")!.textContent = vm.error ?? "";
+    drawModalErrors(vm.error);
 
     // Draws the page's texts first if the language changed.
     drawShell(vm, previous);
@@ -117,9 +120,9 @@ async function main() {
     drawSpaces(vm);
     drawTasks(vm, send);
     drawContacts(vm);
-    rememberForNotes(vm);
     drawNotes(vm);
     drawCalendar(vm);
+    drawDock(vm);
     drawJoin(vm.join);
     for (const line of [ui.awaitingError, ui.wizardError, ui.joinError]) {
       if (line.textContent !== (vm.error ?? "")) line.textContent = vm.error ?? "";
@@ -160,10 +163,18 @@ async function main() {
   setUpProfile(send);
   setUpWizard(send);
   setUpHouseholds(send);
+  setUpConfirm();
   setUpTasks(send);
   setUpContacts(send);
   setUpNotes(send);
   setUpCalendar(send);
+  setUpDock(send, {
+    tasks: openTaskAdd,
+    contacts: openContactAdd,
+    notes: openNoteAdd,
+    routines: openRoutineAdd,
+    calendar: openEntryAdd,
+  });
   // Before the first snapshot, so that it is already in the right language.
   const deviceLanguages = () => send({ type: "set_device_languages", languages: [...navigator.languages] });
   const deviceRegion = () =>
