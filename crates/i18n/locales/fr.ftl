@@ -24,7 +24,6 @@ duration = { $hours ->
 
 app-name = Household
 action-dismiss = Fermer
-action-done = Fait
 
 ## Connection status
 
@@ -102,8 +101,9 @@ area-kitchen = Cuisine
 area-money = Argent
 area-home = Maison
 screen-settings = Réglages
-screen-components = Composants de design
-screen-admin = Administration
+screen-appearance = Apparence
+screen-about = À propos
+screen-admin = Serveur
 action-back-to-settings = Retour aux réglages
 action-back-to-home = Retour à l'aperçu
 home-section-tasks = Tâches
@@ -177,9 +177,11 @@ appearance-system = Système
 appearance-light = Clair
 appearance-dark = Sombre
 settings-saved-on-device = Enregistré sur cet appareil.
-settings-more = Plus
+settings-profile-note = Nom, photo, langue, mot de passe et déconnexion.
+settings-appearance-note = Clair ou sombre, sur cet appareil.
+settings-server-note = Inscription et invitations de ce serveur.
+settings-about-note = Licences des polices.
 settings-households-note = Créez un foyer, rejoignez-en un avec un lien et voyez qui en fait partie.
-settings-households-open = Gérer les foyers
 settings-font-licences = Licences des polices
 settings-hide-font-licences = Masquer les licences des polices
 settings-sign-out = Se déconnecter
@@ -193,44 +195,6 @@ licence-newsreader = Licence de Newsreader
 licence-figtree = Licence de Figtree
 licence-missing = Le texte de licence { $file } manque dans cette version.
 
-## Design components: example data only
-
-gallery-note = Exemples uniquement. Rien n’est enregistré ici.
-gallery-buttons = Boutons
-button-solid = Plein
-button-quiet = Discret
-button-outline = Contour
-button-small = Petit
-button-disabled = Désactivé : simple exemple
-action-add = Ajouter
-gallery-segmented = Contrôle segmenté
-range-week = Semaine
-range-month = Mois
-range-year = Année
-gallery-week-strip = Bande de la semaine
-gallery-chips = Pastilles d’espace
-chip-recipes = Recettes
-chip-cooking = Cuisiner
-gallery-checklist = Liste à cocher
-item-oat-milk = Boisson à l’avoine
-item-lemons = Citrons
-quantity-litres = { $amount } l
-gallery-meter = Jauge
-meter-spent = { $spent } sur { $budget }
-field-recipe-name = Nom de la recette
-example-recipe = Orzo au citron
-field-amount = Montant
-error-not-a-number = Saisis un nombre, par exemple { $example }
-token-weeks = { $count ->
-    [one] semaine
-   *[other] semaines
-}
-chore-water-plants = Arroser les plantes
-chore-every-friday = chaque vendredi
-hint-suggestion = Suggestion
-hint-thursday-free = Jeudi est libre.
-hint-show-me = Voir
-hint-not-now = Pas maintenant
 
 ## Text the operating system shows
 

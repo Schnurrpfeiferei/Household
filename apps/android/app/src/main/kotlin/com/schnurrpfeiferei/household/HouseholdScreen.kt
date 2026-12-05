@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -83,8 +81,18 @@ private fun title(destination: Destination) = when (destination) {
     Destination.HOME -> "area-home"
     Destination.SETTINGS -> "screen-settings"
     Destination.PROFILE -> "screen-profile"
-    Destination.COMPONENTS -> "screen-components"
+    Destination.APPEARANCE -> "screen-appearance"
     Destination.HOUSEHOLD -> "screen-household"
+    Destination.ABOUT -> "screen-about"
+}
+
+/** What the settings menu says about a category: the catalog key of its note. */
+private fun settingsNote(destination: Destination): String? = when (destination) {
+    Destination.PROFILE -> "settings-profile-note"
+    Destination.APPEARANCE -> "settings-appearance-note"
+    Destination.HOUSEHOLD -> "settings-households-note"
+    Destination.ABOUT -> "settings-about-note"
+    else -> null
 }
 
 @Composable
@@ -195,7 +203,7 @@ private fun Shell(
     BackHandler(destination != Destination.TODAY) {
         go(
             when (destination) {
-                Destination.COMPONENTS -> Destination.SETTINGS
+                in snapshot.settingsMenu -> Destination.SETTINGS
                 else -> Destination.TODAY
             },
         )
@@ -270,10 +278,6 @@ private fun Sidebar(current: Destination, go: (Destination) -> Unit) {
     ) {
         KText(t("app-name"), Type.item, Modifier.padding(start = Space.s3, bottom = Space.s4))
         for (area in areas) SidebarEntry(area, current, go)
-        Spacer(Modifier.heightIn(min = Space.s5))
-
-        SidebarEntry(Area(Destination.PROFILE, IconPath.profile, "screen-profile"), current, go)
-        SidebarEntry(Area(Destination.SETTINGS, IconPath.settings, "screen-settings"), current, go)
     }
 }
 
@@ -319,7 +323,7 @@ private fun Screen(
             verticalArrangement = Arrangement.spacedBy(Space.s4),
         ) {
             val spaces = snapshot.spaces
-            Header(destination, phone, spaces, send) { send(HouseholdEvent.Navigate(it)) }
+            Header(destination, snapshot.settingsMenu, phone, spaces, send) { send(HouseholdEvent.Navigate(it)) }
             ErrorLine(snapshot.error, send)
             spaces?.let { SpaceNotice(it, send) }
             when (destination) {
@@ -327,9 +331,10 @@ private fun Screen(
                 Destination.KITCHEN -> Empty(t("kitchen-empty-title"), t("kitchen-empty-note"))
                 Destination.MONEY -> Empty(t("money-empty-title"), t("money-empty-note"))
                 Destination.HOME -> Empty(t("home-empty-title"), t("home-empty-note"))
-                Destination.SETTINGS -> Settings(snapshot, send)
+                Destination.SETTINGS -> SettingsMenu(snapshot.settingsMenu) { send(HouseholdEvent.Navigate(it)) }
                 Destination.PROFILE -> ProfilePage(snapshot, picture, send)
-                Destination.COMPONENTS -> Gallery()
+                Destination.APPEARANCE -> AppearancePage(snapshot.appearance, send)
+                Destination.ABOUT -> AboutPage()
                 Destination.HOUSEHOLD -> spaces?.let { HouseholdPage(it, send) }
             }
             // Clears the island that floats over the bottom.
@@ -341,6 +346,7 @@ private fun Screen(
 @Composable
 private fun Header(
     destination: Destination,
+    settingsMenu: List<Destination>,
     phone: Boolean,
     spaces: SpacesView?,
     send: (HouseholdEvent) -> Unit,
@@ -356,7 +362,8 @@ private fun Header(
         horizontalArrangement = Arrangement.spacedBy(Space.s3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (destination == Destination.COMPONENTS) {
+        // A settings category has a way back to the menu.
+        if (destination in settingsMenu) {
             KIconButton(IconPath.back, t("action-back-to-settings")) { go(Destination.SETTINGS) }
         }
         KText(
@@ -367,10 +374,7 @@ private fun Header(
                 .semantics { heading() },
         )
         spaces?.let { SpaceSwitcher(it, send) }
-        if (phone) {
-            KIconButton(IconPath.profile, t("screen-profile")) { go(Destination.PROFILE) }
-            KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
-        }
+        KIconButton(IconPath.settings, t("screen-settings")) { go(Destination.SETTINGS) }
     }
 }
 
@@ -382,19 +386,20 @@ private fun Empty(headline: String, detail: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** One button per settings category, with its note. */
 @Composable
-private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
-    val appearance = snapshot.appearance
-    KCard {
-        KText(t("screen-household"), Type.label)
-        MetaText(t("settings-households-note"))
-        KButton(
-            t("settings-households-open"),
-            { send(HouseholdEvent.Navigate(Destination.HOUSEHOLD)) },
-            kind = ButtonKind.OUTLINE,
-        )
+private fun ColumnScope.SettingsMenu(entries: List<Destination>, go: (Destination) -> Unit) {
+    for (to in entries) {
+        KCard {
+            KButton(t(title(to)), { go(to) }, kind = ButtonKind.OUTLINE)
+            settingsNote(to)?.let { MetaText(t(it)) }
+        }
     }
+}
+
+/** How the app looks on this device. */
+@Composable
+private fun ColumnScope.AppearancePage(appearance: Appearance, send: (HouseholdEvent) -> Unit) {
     KCard {
         KText(t("settings-appearance"), Type.label)
         KTrack(Modifier.selectableGroup()) {
@@ -411,11 +416,16 @@ private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEv
         }
         MetaText(t("settings-saved-on-device"))
     }
+}
+
+/** Change password and sign out, for the bottom of the profile page. */
+@Composable
+fun ColumnScope.AccountCards(snapshot: HouseholdSnapshot, send: (HouseholdEvent) -> Unit) {
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     // Clear the fields once the server accepted the new password.
-    LaunchedEffect(snapshot.info) {
-        if (snapshot.info != null) {
+    LaunchedEffect(snapshot.passwordInfo) {
+        if (snapshot.passwordInfo != null) {
             current = ""
             next = ""
         }
@@ -431,24 +441,21 @@ private fun ColumnScope.Settings(snapshot: HouseholdSnapshot, send: (HouseholdEv
             Modifier.fillMaxWidth(),
             enabled = !snapshot.changingPassword,
         )
-        snapshot.info?.let { MetaText(it) }
+        snapshot.passwordInfo?.let { MetaText(it) }
     }
+    KButton(t("settings-sign-out"), { send(HouseholdEvent.Logout) }, kind = ButtonKind.QUIET)
+}
+
+/** The font licences. */
+@Composable
+private fun ColumnScope.AboutPage() {
     var showLicences by rememberSaveable { mutableStateOf(false) }
     KCard {
-        KText(t("settings-more"), Type.label)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Space.s3),
-            verticalArrangement = Arrangement.spacedBy(Space.s3),
-        ) {
-            val go: (Destination) -> Unit = { send(HouseholdEvent.Navigate(it)) }
-            KButton(t("screen-components"), { go(Destination.COMPONENTS) }, kind = ButtonKind.OUTLINE)
-            KButton(
-                t(if (showLicences) "settings-hide-font-licences" else "settings-font-licences"),
-                { showLicences = !showLicences },
-                kind = ButtonKind.OUTLINE,
-            )
-            KButton(t("settings-sign-out"), { send(HouseholdEvent.Logout) }, kind = ButtonKind.QUIET)
-        }
+        KButton(
+            t(if (showLicences) "settings-hide-font-licences" else "settings-font-licences"),
+            { showLicences = !showLicences },
+            kind = ButtonKind.OUTLINE,
+        )
     }
     if (showLicences) {
         val assets = LocalContext.current.assets

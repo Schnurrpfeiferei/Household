@@ -65,8 +65,9 @@ pub enum Destination {
     Home,
     Settings,
     Profile,
-    Components,
+    Appearance,
     Household,
+    About,
 }
 
 /// A page of the Home area.
@@ -110,6 +111,9 @@ pub struct HouseholdSnapshot {
     pub home_section: Option<HomeSection>,
     /// What the Home overview lists.
     pub home_overview: Vec<HomeEntry>,
+    /// The categories of the settings menu, in order. Each has a way back to
+    /// the menu.
+    pub settings_menu: Vec<Destination>,
     pub appearance: Appearance,
     /// Every text is in this language.
     pub language: Language,
@@ -151,6 +155,8 @@ pub struct HouseholdSnapshot {
     pub draft_revision: u64,
     pub error: Option<String>,
     pub info: Option<String>,
+    /// The news of a changed password, for under the password form.
+    pub password_info: Option<String>,
     pub changing_password: bool,
 }
 
@@ -639,8 +645,9 @@ impl From<core::Destination> for Destination {
             core::Destination::Home => Self::Home,
             core::Destination::Settings => Self::Settings,
             core::Destination::Profile => Self::Profile,
-            core::Destination::Components => Self::Components,
+            core::Destination::Appearance => Self::Appearance,
             core::Destination::Household => Self::Household,
+            core::Destination::About => Self::About,
             // The admin page exists only on the web. The mobile apps never
             // navigate to it, so they have no name for it.
             core::Destination::Admin => Self::Settings,
@@ -657,8 +664,9 @@ impl From<Destination> for core::Destination {
             Destination::Home => Self::Home,
             Destination::Settings => Self::Settings,
             Destination::Profile => Self::Profile,
-            Destination::Components => Self::Components,
+            Destination::Appearance => Self::Appearance,
             Destination::Household => Self::Household,
+            Destination::About => Self::About,
         }
     }
 }
@@ -714,6 +722,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             destination,
             home_section,
             home_overview,
+            settings_menu,
             // Addresses and the admin page exist only on the web.
             not_found: _,
             address: _,
@@ -745,6 +754,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             draft_revision,
             error,
             info,
+            password_info,
             changing_password,
         } = vm;
         Self {
@@ -752,6 +762,12 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             destination: destination.into(),
             home_section: home_section.map(Into::into),
             home_overview: home_overview.into_iter().map(Into::into).collect(),
+            // The server's settings exist only on the web.
+            settings_menu: settings_menu
+                .into_iter()
+                .filter(|to| *to != core::Destination::Admin)
+                .map(Into::into)
+                .collect(),
             appearance: appearance.into(),
             language: language.into(),
             format_locale,
@@ -814,6 +830,7 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             draft_revision,
             error,
             info,
+            password_info,
             changing_password,
         }
     }

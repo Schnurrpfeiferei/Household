@@ -41,9 +41,10 @@ export type Destination =
   | "home"
   | "settings"
   | "profile"
-  | "components"
+  | "appearance"
   | "admin"
-  | "household";
+  | "household"
+  | "about";
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -321,6 +322,8 @@ export interface ViewModel {
   /** The open page of the Home area; null shows the overview. */
   home_section: HomeSection | null;
   home_overview: HomeEntry[];
+  // The categories of the settings menu, in order.
+  settings_menu: Destination[];
   not_found: boolean;
   address: string;
   admin: AdminView | null;
@@ -351,6 +354,8 @@ export interface ViewModel {
   draft_revision: number;
   error: string | null;
   info: string | null;
+  /** The news of a changed password, for under the password form. */
+  password_info: string | null;
   changing_password: boolean;
 }
 

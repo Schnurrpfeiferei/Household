@@ -28,7 +28,6 @@ duration = { $hours ->
 
 app-name = Household
 action-dismiss = Dismiss
-action-done = Done
 
 ## Connection status
 
@@ -106,8 +105,9 @@ area-kitchen = Kitchen
 area-money = Money
 area-home = Home
 screen-settings = Settings
-screen-components = Design components
-screen-admin = Admin
+screen-appearance = Appearance
+screen-about = About
+screen-admin = Server
 action-back-to-settings = Back to settings
 action-back-to-home = Back to overview
 home-section-tasks = Tasks
@@ -185,9 +185,11 @@ appearance-system = System
 appearance-light = Light
 appearance-dark = Dark
 settings-saved-on-device = Saved on this device.
-settings-more = More
+settings-profile-note = Your name, picture, language, password and sign-out.
+settings-appearance-note = Light or dark, on this device.
+settings-server-note = Registration and invites for this server.
+settings-about-note = Font licences.
 settings-households-note = Create a household, join one with a link, and see who is in it.
-settings-households-open = Manage households
 settings-font-licences = Font licences
 settings-hide-font-licences = Hide font licences
 settings-sign-out = Sign out
@@ -201,47 +203,6 @@ licence-newsreader = Newsreader licence
 licence-figtree = Figtree licence
 licence-missing = The licence text { $file } is missing from this build.
 
-## Design components: example data only
-
-gallery-note = Examples only. Nothing here is saved.
-gallery-buttons = Buttons
-button-solid = Solid
-button-quiet = Quiet
-button-outline = Outline
-button-small = Small
-button-disabled = Disabled: example only
-action-add = Add
-gallery-segmented = Segmented control
-range-week = Week
-range-month = Month
-range-year = Year
-gallery-week-strip = Week strip
-gallery-chips = Area chips
-chip-recipes = Recipes
-chip-cooking = Cooking
-gallery-checklist = Checklist
-item-oat-milk = Oat milk
-item-lemons = Lemons
-# $amount is a formatted number.
-quantity-litres = { $amount } l
-gallery-meter = Meter
-# $spent and $budget are formatted amounts.
-meter-spent = { $spent } of { $budget }
-field-recipe-name = Recipe name
-example-recipe = Lemon orzo
-field-amount = Amount
-# $example is a formatted number.
-error-not-a-number = Enter a number, like { $example }
-token-weeks = { $count ->
-    [one] week
-   *[other] weeks
-}
-chore-water-plants = Water the plants
-chore-every-friday = every Friday
-hint-suggestion = Suggestion
-hint-thursday-free = Thursday is free.
-hint-show-me = Show me
-hint-not-now = Not now
 
 ## Text the operating system shows
 

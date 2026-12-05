@@ -728,6 +728,7 @@ fn json_shape_matches_the_web_types() {
             "destination": "today",
             "home_section": null,
             "home_overview": vm["home_overview"].clone(),
+            "settings_menu": ["profile", "appearance", "household", "admin", "about"],
             "not_found": false,
             "address": "/",
             "admin": {
@@ -805,6 +806,7 @@ fn json_shape_matches_the_web_types() {
             "draft_revision": 1,
             "error": null,
             "info": null,
+            "password_info": null,
             "changing_password": false,
         })
     );
@@ -869,7 +871,8 @@ fn a_changed_password_is_reported() {
         new_password: "another password".into(),
     });
     let vm = h.view();
-    assert!(vm.info.is_some() && vm.error.is_none());
+    // The news belongs under the password form, not under the profile's.
+    assert!(vm.password_info.is_some() && vm.info.is_none() && vm.error.is_none());
 }
 
 #[test]
@@ -2552,4 +2555,35 @@ fn home_opens_on_its_overview_and_a_section_can_be_left_again() {
     });
     h.dispatch(Event::Logout);
     assert_eq!(h.view().home_section, None);
+}
+
+#[test]
+fn the_settings_menu_lists_the_server_only_for_the_admin() {
+    let mut h = Harness::new();
+    assert!(h.view().settings_menu.is_empty(), "nothing before sign-in");
+    h.online();
+    let menu = h.view().settings_menu;
+    assert!(menu.contains(&Destination::Admin));
+    for category in [
+        Destination::Profile,
+        Destination::Appearance,
+        Destination::Household,
+        Destination::About,
+    ] {
+        assert!(menu.contains(&category), "{category:?}");
+        // Every category opens, and the menu is the way back.
+        h.dispatch(Event::Navigate { to: category });
+        assert_eq!(h.view().destination, category);
+        h.dispatch(Event::Navigate {
+            to: Destination::Settings,
+        });
+        assert_eq!(h.view().destination, Destination::Settings);
+    }
+    assert!(!menu.contains(&Destination::Settings));
+
+    let mut h = restoring_at("/");
+    *h.http.session_admin.lock().unwrap() = false;
+    h.release_session();
+    let menu = h.view().settings_menu;
+    assert!(!menu.is_empty() && !menu.contains(&Destination::Admin));
 }

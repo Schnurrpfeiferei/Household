@@ -18,9 +18,6 @@ export function setUpAdmin(send: (event: Event) => void) {
 }
 
 export function drawAdmin(vm: ViewModel) {
-  for (const entry of document.querySelectorAll<HTMLElement>("[data-admin-entry]")) {
-    entry.hidden = !vm.admin;
-  }
   if (!vm.admin) return;
   drawRegistration(vm.admin);
   const path = vm.admin.invites.new_link;

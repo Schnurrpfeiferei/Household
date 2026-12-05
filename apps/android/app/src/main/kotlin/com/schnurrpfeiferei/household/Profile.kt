@@ -452,6 +452,7 @@ fun ColumnScope.ProfilePage(
         RegionBlock(profile, send)
         MetaText(t("profile-region-note"))
     }
+    AccountCards(snapshot, send)
 }
 
 /** Shown while it is not yet known whether the wizard is due. */

@@ -89,5 +89,5 @@ placeholders.
    fail to compile until it is added) and in `apps/web/src/types.ts`.
 4. Add the code to `CFBundleLocalizations` in `apps/ios/project.yml`.
 5. Run `cargo xtask ci`, look at every screen in the new language (the
-   Settings, Design components screen shows formats and plurals), and check
-   that long words still fit.
+   Profile page shows the language and region settings), and check that long
+   words still fit.

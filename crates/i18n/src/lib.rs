@@ -222,8 +222,8 @@ mod tests {
     fn plural_forms_follow_the_count() {
         for language in Language::ALL {
             let texts = Texts::new(language);
-            let one = texts.format("token-weeks", &[("count", 1.into())]);
-            let six = texts.format("token-weeks", &[("count", 6.into())]);
+            let one = texts.format("admin-invite-days", &[("count", 1.into())]);
+            let six = texts.format("admin-invite-days", &[("count", 6.into())]);
             assert_ne!(one, six, "{language:?}");
         }
     }

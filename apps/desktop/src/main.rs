@@ -11,7 +11,6 @@
 
 mod calendar;
 mod contacts;
-mod gallery;
 mod households;
 mod keychain;
 mod mascot;

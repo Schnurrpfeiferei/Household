@@ -249,8 +249,8 @@ name. Language and region, a picture (JPEG, PNG or WebP up to 5 MB) and a
 birthday may be skipped. An account without a handle or first name, older ones
 included, sees the wizard at its next sign-in.
 
-**Profile**, beside **Settings** (on a phone, a button at the top), changes
-every detail later. Other people see only the handle; nobody but its owner can
+**Profile**, the first entry of the **Settings** menu, changes every detail
+later, and holds the password change and **Sign out**. Other people see only the handle; nobody but its owner can
 read the rest. Language, date and number format, currency and first day of the
 week follow each device until chosen, and a choice applies on all of the
 person's devices.
@@ -261,7 +261,7 @@ Anyone with an account can create a household and belong to several. The
 **space switcher**, the avatars of the current space's members at the top right of
 every screen, opens a list of the personal space and the households, each with
 its members' avatars, and remembers the choice on the device. Its last entry
-leads to the household screen, as does **Households** in Settings: members,
+leads to the household screen, as does **Household** in the Settings menu: members,
 invites, leaving, and creating or joining another household. All of it needs a
 connection to the server. Avatars are initials on a colour: a person's picture
 is shown only to them.
@@ -289,9 +289,8 @@ page only where the web app is served there, as with `compose.yaml`.
 
 ## Admin page
 
-The admin of a server, and nobody else, sees **Admin** above **Profile** in the
-web app (on a phone, a button beside the profile button), or opens
-`/admin`. For everyone else that address shows the same "Page not found" as any
+The admin of a server, and nobody else, sees **Server** in the Settings menu of
+the web app, or opens `/admin`, which shows the same page. For everyone else that address shows the same "Page not found" as any
 address that does not exist. The desktop, Android and iOS apps have no admin
 page. It needs a connection to the server.
 

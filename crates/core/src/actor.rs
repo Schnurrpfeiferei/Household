@@ -454,7 +454,16 @@ impl Actor {
             last_email: self.last_email.clone(),
             draft_revision: self.draft_revision,
             error: self.error.as_ref().map(|notice| notice.text(&texts)),
-            info: self.info.as_ref().map(|notice| notice.text(&texts)),
+            info: self
+                .info
+                .as_ref()
+                .filter(|notice| **notice != Notice::PasswordChanged)
+                .map(|notice| notice.text(&texts)),
+            password_info: self
+                .info
+                .as_ref()
+                .filter(|notice| **notice == Notice::PasswordChanged)
+                .map(|notice| notice.text(&texts)),
             spaces: self.token.is_some().then(|| {
                 self.households.view(
                     self.chat.me.as_ref(),
@@ -473,6 +482,7 @@ impl Actor {
         vm.calendar = self.token.is_some().then(|| self.calendar_view(&texts));
         if self.token.is_some() {
             vm.home_overview = home_overview(&vm);
+            vm.settings_menu = settings_menu(self.admin.is_admin == Some(true));
         }
         self.chat.render(self.config.page_size, &mut vm);
         self.navigation
@@ -2005,6 +2015,21 @@ impl Actor {
             self.request_history(channel, None, true);
         }
     }
+}
+
+/// The settings categories in the order the menu lists them. The server's own
+/// settings are for the admin only.
+fn settings_menu(is_admin: bool) -> Vec<Destination> {
+    [
+        Some(Destination::Profile),
+        Some(Destination::Appearance),
+        Some(Destination::Household),
+        is_admin.then_some(Destination::Admin),
+        Some(Destination::About),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// What the Home overview lists, with a count where one helps.
