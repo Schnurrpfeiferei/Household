@@ -135,7 +135,9 @@ private func title(_ destination: Destination) -> String {
     }
 }
 
-/// Tabs below the screen on a phone, a sidebar beside it on anything wider.
+/// On a phone the four areas float over the screen in an island, on anything
+/// wider a sidebar sits beside it. A second island with the page's search and
+/// add is for pages that have something to search or add; this app has none yet.
 private struct ShellView: View {
     @EnvironmentObject private var store: HouseholdStore
     let snapshot: HouseholdSnapshot
@@ -143,9 +145,11 @@ private struct ShellView: View {
     var body: some View {
         GeometryReader { space in
             if space.size.width < Kiesel.Size.tabletFrom {
-                VStack(spacing: 0) {
+                ZStack(alignment: .bottomLeading) {
                     ScreenView(snapshot: snapshot, phone: true)
-                    tabBar
+                    areaIsland
+                        .padding(.leading, Kiesel.Space.s3)
+                        .padding(.bottom, Kiesel.Space.s4)
                 }
             } else {
                 HStack(spacing: 0) {
@@ -156,32 +160,28 @@ private struct ShellView: View {
         }
     }
 
-    private var tabBar: some View {
-        HStack {
+    private var areaIsland: some View {
+        HStack(spacing: Kiesel.Space.s1) {
             ForEach(areas) { area in
                 let selected = area.to == snapshot.destination
                 Button {
                     store.send(.navigate(to: area.to))
                 } label: {
-                    VStack(spacing: Kiesel.Space.s1) {
-                        KIcon(name: area.icon)
-                            .foregroundStyle(selected ? Kiesel.onInverse : Kiesel.inkSoft)
-                            .padding(.horizontal, Kiesel.Space.s4)
-                            .padding(.vertical, Kiesel.Space.s1)
-                            .background(selected ? Kiesel.inverse : Color.clear, in: Capsule())
-                        Text(store.t(area.key))
-                            .font(Kiesel.TextStyle.meta)
-                            .foregroundStyle(selected ? Kiesel.ink : Kiesel.inkSoft)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: Kiesel.Size.control)
-                    .contentShape(Rectangle())
+                    KIcon(name: area.icon)
+                        .foregroundStyle(selected ? Kiesel.onInverse : Kiesel.inkSoft)
+                        .frame(width: Kiesel.Size.control, height: Kiesel.Size.control)
+                        .background(selected ? Kiesel.inverse : Color.clear, in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(store.t(area.key))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(Kiesel.Space.s2)
-        .background(Kiesel.surface.ignoresSafeArea(edges: .bottom))
+        .background(Kiesel.surface, in: Capsule())
+        .overlay(Capsule().stroke(Kiesel.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 
     private var sidebar: some View {
@@ -247,6 +247,8 @@ private struct ScreenView: View {
             screen
         }
         .padding(Kiesel.Size.gutter)
+        // Clears the island that floats over the bottom of a phone.
+        .padding(.bottom, phone ? Kiesel.Size.control + Kiesel.Space.s7 : 0)
         .frame(maxWidth: Kiesel.Size.column)
     }
 
