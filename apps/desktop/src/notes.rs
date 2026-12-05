@@ -9,7 +9,7 @@ use gpui::{AnyElement, ClickEvent, Context, Entity, Window, div, prelude::*, px,
 use crate::text_input::TextInput;
 use crate::theme::tokens::{self, space};
 use crate::ui::{self, Kind, text};
-use crate::view::HouseholdView;
+use crate::view::{HouseholdView, Modal};
 
 /// The fields of the note screens.
 pub(crate) struct NoteForms {
@@ -19,7 +19,7 @@ pub(crate) struct NoteForms {
     pub edit_title: Entity<TextInput>,
     pub edit_text: Entity<TextInput>,
     /// The row being edited, which is a matter of this screen only.
-    editing: Option<String>,
+    pub(crate) editing: Option<String>,
 }
 
 impl NoteForms {
@@ -31,6 +31,15 @@ impl NoteForms {
             edit_title,
             edit_text,
             editing: None,
+        }
+    }
+
+    /// The field to start typing in.
+    pub fn first_field(&self) -> Entity<TextInput> {
+        if self.editing.is_some() {
+            self.edit_title.clone()
+        } else {
+            self.title.clone()
         }
     }
 
@@ -60,14 +69,25 @@ impl HouseholdView {
         let sendable = title.is_some() || body.is_some();
         self.core.dispatch(Event::AddNote { title, text: body });
         if sendable {
-            for field in [&self.note_forms.title, &self.note_forms.text] {
-                field.update(cx, |input, cx| input.set_text("", window, cx));
-            }
+            self.close_modal(window, cx);
+        }
+    }
+
+    /// Empties the note form and forgets which note was being changed.
+    pub(crate) fn clear_note_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.note_forms.editing = None;
+        for field in [
+            &self.note_forms.title,
+            &self.note_forms.text,
+            &self.note_forms.edit_title,
+            &self.note_forms.edit_text,
+        ] {
+            field.update(cx, |input, cx| input.set_text("", window, cx));
         }
     }
 
     /// Sends the edit form; it stays open when there is nothing to save.
-    pub(crate) fn save_note(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn save_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.note_forms.editing.clone() else {
             return;
         };
@@ -80,9 +100,8 @@ impl HouseholdView {
             text: body,
         });
         if sendable {
-            self.note_forms.editing = None;
+            self.close_modal(window, cx);
         }
-        cx.notify();
     }
 
     pub(crate) fn search_notes(&mut self, cx: &mut Context<Self>) {
@@ -99,62 +118,11 @@ impl HouseholdView {
         self.note_forms.edit_text.update(cx, |input, cx| {
             input.set_text(&body.unwrap_or_default(), window, cx)
         });
-        cx.notify();
+        self.open_modal(Modal::Note, window, cx);
     }
 
     fn note_row(&self, row: &NoteRow, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.theme.palette;
-        if self.note_forms.editing.as_deref() == Some(row.id.as_str()) {
-            return div()
-                .flex()
-                .flex_col()
-                .gap(px(space::S3))
-                .child(ui::field(
-                    palette,
-                    self.t("notes-field-title"),
-                    self.note_forms.edit_title.clone(),
-                    None,
-                ))
-                .child(ui::field(
-                    palette,
-                    self.t("notes-field-text"),
-                    self.note_forms.edit_text.clone(),
-                    None,
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(space::S2))
-                        .child(
-                            ui::small_button(
-                                palette,
-                                "save-note",
-                                self.t("notes-save"),
-                                Kind::Solid,
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    this.save_note(cx);
-                                },
-                            )),
-                        )
-                        .child(
-                            ui::small_button(
-                                palette,
-                                "cancel-note",
-                                self.t("notes-cancel"),
-                                Kind::Quiet,
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    this.note_forms.editing = None;
-                                    cx.notify();
-                                },
-                            )),
-                        ),
-                )
-                .into_any_element();
-        }
         let mut details = vec![row.created_text.clone()];
         if row.waiting {
             details.push(self.texts.get("notes-waiting"));
@@ -203,6 +171,73 @@ impl HouseholdView {
             .into_any_element()
     }
 
+    /// The form that adds or changes a note, for a dialog.
+    pub(crate) fn note_form(&self, cx: &mut Context<Self>) -> AnyElement {
+        let palette = self.theme.palette;
+        let editing = self.note_forms.editing.is_some();
+        let (title, body) = if editing {
+            (&self.note_forms.edit_title, &self.note_forms.edit_text)
+        } else {
+            (&self.note_forms.title, &self.note_forms.text)
+        };
+        ui::card(palette)
+            .gap(px(space::S3))
+            .child(text(tokens::ITEM).child(self.t(if editing {
+                "notes-edit-heading"
+            } else {
+                "notes-add-heading"
+            })))
+            .child(ui::field(
+                palette,
+                self.t("notes-field-title"),
+                title.clone(),
+                None,
+            ))
+            .child(ui::field(
+                palette,
+                self.t("notes-field-text"),
+                body.clone(),
+                None,
+            ))
+            .children(self.error_line())
+            .child(
+                div()
+                    .flex()
+                    .gap(px(space::S2))
+                    .child(
+                        ui::button(
+                            palette,
+                            "save-note",
+                            self.t(if editing { "notes-save" } else { "notes-add" }),
+                            Kind::Solid,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| {
+                                if this.note_forms.editing.is_some() {
+                                    this.save_note(window, cx);
+                                } else {
+                                    this.add_note(window, cx);
+                                }
+                            },
+                        )),
+                    )
+                    .child(
+                        ui::button(
+                            palette,
+                            "cancel-note",
+                            self.t("notes-cancel"),
+                            Kind::Outline,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| {
+                                this.close_modal(window, cx);
+                            },
+                        )),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// The notes part of Home.
     pub(crate) fn notes_section(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let palette = self.theme.palette;
@@ -211,34 +246,6 @@ impl HouseholdView {
             text(tokens::LABEL)
                 .child(self.t("notes-heading"))
                 .into_any_element(),
-            ui::card(palette)
-                .gap(px(space::S3))
-                .child(text(tokens::LABEL).child(self.t("notes-add-heading")))
-                .child(ui::field(
-                    palette,
-                    self.t("notes-field-title"),
-                    self.note_forms.title.clone(),
-                    None,
-                ))
-                .child(ui::field(
-                    palette,
-                    self.t("notes-field-text"),
-                    self.note_forms.text.clone(),
-                    None,
-                ))
-                .child(
-                    ui::button(palette, "add-note", self.t("notes-add"), Kind::Solid).on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.add_note(window, cx)),
-                    ),
-                )
-                .into_any_element(),
-            ui::field(
-                palette,
-                self.t("notes-search"),
-                self.note_forms.search.clone(),
-                None,
-            )
-            .into_any_element(),
         ];
         if notes.rows.is_empty() {
             let (title, note) = if notes.searching {
