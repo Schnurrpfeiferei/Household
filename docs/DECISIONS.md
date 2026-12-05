@@ -605,3 +605,9 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      with its texts and the helpers only it used; the components stay in the
      shells. About holds the font licences only: it does not show the app or
      protocol version yet, because no shell reads either from the core.
+113. **A queued message looks sent for the first 300 ms** (#72). A server that
+     answers at once made "sending" flash and move the list. The core now
+     shows a message that has waited less than `SENDING_DELAY_MS` as sent, then
+     builds the view again (`Msg::Refresh`) so a slow one turns to "sending".
+     Failed shows at once. The wait lives in the core, so every shell behaves
+     alike; no new status was added, so no shell changed.

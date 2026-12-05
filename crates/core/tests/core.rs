@@ -106,11 +106,23 @@ fn a_send_goes_from_sending_to_sequenced() {
 }
 
 #[test]
+fn a_queued_message_shows_as_sending_only_after_a_short_delay() {
+    let mut h = Harness::new();
+    h.online();
+    h.server_down();
+    send(&mut h, "slow");
+    assert_ne!(h.view().messages[0].status, DeliveryStatus::Sending);
+    h.advance(Duration::from_millis(400));
+    assert_eq!(h.view().messages[0].status, DeliveryStatus::Sending);
+}
+
+#[test]
 fn a_message_sent_while_unreachable_goes_with_the_same_nonce_later() {
     let mut h = Harness::new();
     h.online();
     h.server_down();
     send(&mut h, "unconfirmed");
+    h.advance(Duration::from_millis(400));
     assert_eq!(h.view().messages[0].status, DeliveryStatus::Sending);
     assert_eq!(
         h.view().connection,
