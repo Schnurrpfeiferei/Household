@@ -31,6 +31,9 @@ pub(crate) struct ChannelLog {
     pub draft: String,
 }
 
+/// How long a queued message looks like a sent one before it shows as sending.
+pub(crate) const SENDING_DELAY_MS: u64 = 300;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Delivery {
     /// Not yet confirmed. Sent again after every reconnect.
@@ -152,7 +155,7 @@ impl Chat {
     }
 
     /// Fills the chat part of a view model.
-    pub fn render(&self, page_size: u32, vm: &mut ViewModel) {
+    pub fn render(&self, page_size: u32, now_ms: u64, vm: &mut ViewModel) {
         vm.me = self.me.as_ref().map(|u| UserRow {
             id: u.id,
             name: u.name.clone(),
@@ -211,6 +214,12 @@ impl Chat {
                         sent_at_ms: p.created_ms,
                         mine: true,
                         status: match p.delivery {
+                            // A fast confirmation must not flash "sending".
+                            Delivery::Queued
+                                if now_ms.saturating_sub(p.created_ms) < SENDING_DELAY_MS =>
+                            {
+                                DeliveryStatus::Sent
+                            }
                             Delivery::Queued => DeliveryStatus::Sending,
                             Delivery::Acked => DeliveryStatus::Sent,
                             Delivery::Failed => DeliveryStatus::Failed,
@@ -263,7 +272,7 @@ mod tests {
 
     fn texts(chat: &Chat, page_size: u32) -> Vec<String> {
         let mut vm = ViewModel::default();
-        chat.render(page_size, &mut vm);
+        chat.render(page_size, 0, &mut vm);
         vm.messages.into_iter().map(|m| m.text).collect()
     }
 

@@ -33,7 +33,7 @@ use crate::navigation::Navigation;
 use crate::notes::Notes;
 use crate::notice::{Notice, Reason};
 use crate::profile::{self, Device, Entered, Problem, Problems, ProfileState};
-use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending};
+use crate::state::{Chat, Delivery, History, MAX_WINDOW, Pending, SENDING_DELAY_MS};
 use crate::tasks::{Entered as TaskEntered, Tasks};
 use crate::view::{
     Appearance, ConnectionState, Destination, HomeEntry, HomeSection, OnboardingStep,
@@ -70,6 +70,8 @@ pub(crate) enum Msg {
     Subscribe(Arc<dyn Observer>),
     Shutdown,
     Tick,
+    /// Only makes the view build again.
+    Refresh,
     LoggedIn {
         session: u64,
         result: Result<LoginResponse, Failure>,
@@ -321,6 +323,7 @@ impl Actor {
         match msg {
             Msg::Event(event) => self.event(event).await,
             Msg::Tick => self.tick(),
+            Msg::Refresh => {}
             Msg::LoggedIn { session, result } if session == self.session => {
                 self.logged_in(result).await;
             }
@@ -484,7 +487,8 @@ impl Actor {
             vm.home_overview = home_overview(&vm);
             vm.settings_menu = settings_menu(self.admin.is_admin == Some(true));
         }
-        self.chat.render(self.config.page_size, &mut vm);
+        self.chat
+            .render(self.config.page_size, self.deps.clock.now_ms(), &mut vm);
         self.navigation
             .render(self.token.is_some(), self.admin.is_admin, &mut vm);
         // The wizard comes first, and an open server invite is its own screen.
@@ -1553,6 +1557,7 @@ impl Actor {
         log.draft.clear();
         log.skip_newest = 0;
         self.draft_revision += 1;
+        self.show_sending_later();
         self.transmit(nonce);
     }
 
@@ -1564,8 +1569,20 @@ impl Actor {
             .find(|p| p.nonce == nonce && p.delivery == Delivery::Failed);
         if let Some(pending) = failed {
             pending.delivery = Delivery::Queued;
+            self.show_sending_later();
             self.transmit(nonce);
         }
+    }
+
+    /// Builds the view again once a queued message has waited long enough to
+    /// show as sending.
+    fn show_sending_later(&self) {
+        let clock = self.deps.clock.clone();
+        let tx = self.tx.clone();
+        self.deps.spawner.spawn(Box::pin(async move {
+            clock.sleep(Duration::from_millis(SENDING_DELAY_MS)).await;
+            let _ = tx.unbounded_send(Msg::Refresh);
+        }));
     }
 
     /// Sends a queued message if the connection is usable. Otherwise the next
