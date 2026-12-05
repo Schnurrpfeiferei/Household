@@ -4,7 +4,7 @@
 import { drawAdmin, setUpAdmin } from "./admin";
 import { drawJoin, drawSpaces, setUpHouseholds } from "./households";
 import init, { HouseholdApp } from "./pkg/ffi_web.js";
-import { drawNotes, rememberForNotes, setUpNotes } from "./notes";
+import { drawNotes, setUpNotes } from "./notes";
 import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
 import { drawContacts, setUpContacts } from "./contacts";
@@ -119,7 +119,6 @@ async function main() {
     drawSpaces(vm);
     drawTasks(vm, send);
     drawContacts(vm);
-    rememberForNotes(vm);
     drawNotes(vm);
     drawCalendar(vm);
     drawJoin(vm.join);

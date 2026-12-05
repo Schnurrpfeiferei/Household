@@ -32,9 +32,9 @@ export function drawModalErrors(message: string | null) {
 
 // Asks before something is deleted. Nothing happens until it is confirmed.
 export function confirmModal(title: string, onConfirm: () => void) {
-  const dialog = byId<HTMLDialogElement>("confirm-dialog");
-  byId("confirm-title").textContent = title;
-  const yes = byId<HTMLButtonElement>("confirm-yes");
+  const dialog = byId<HTMLDialogElement>("delete-dialog");
+  byId("delete-title").textContent = title;
+  const yes = byId<HTMLButtonElement>("delete-yes");
   yes.onclick = () => {
     closeModal(dialog);
     onConfirm();
@@ -43,5 +43,5 @@ export function confirmModal(title: string, onConfirm: () => void) {
 }
 
 export function setUpConfirm() {
-  setUpModal(byId<HTMLDialogElement>("confirm-dialog"));
+  setUpModal(byId<HTMLDialogElement>("delete-dialog"));
 }

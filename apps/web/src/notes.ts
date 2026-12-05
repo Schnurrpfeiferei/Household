@@ -137,12 +137,3 @@ export function setUpNotes(sendEvent: (event: Event) => void) {
     }
   });
 }
-
-// The last view model, to draw again after a change made only here.
-let last: ViewModel | null = null;
-export function rememberForNotes(vm: ViewModel) {
-  last = vm;
-}
-function redraw() {
-  if (last) drawNotes(last);
-}
