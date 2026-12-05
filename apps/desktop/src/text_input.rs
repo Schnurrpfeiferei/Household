@@ -87,6 +87,8 @@ pub struct TextInput {
     pub invalid: bool,
     /// Shows a dot for every character and does not copy. For passwords.
     secret: bool,
+    /// Draws no box of its own, for a field that sits inside a pill.
+    bare: bool,
     content: String,
     placeholder: SharedString,
     /// Byte range of the selection; empty when it is just the cursor.
@@ -108,6 +110,7 @@ impl TextInput {
             focus_handle: cx.focus_handle().tab_stop(true),
             invalid: false,
             secret: false,
+            bare: false,
             content: String::new(),
             placeholder: placeholder.into(),
             selected: 0..0,
@@ -120,6 +123,11 @@ impl TextInput {
     }
 
     /// A field for a password.
+    /// Leaves out the box, so the field can sit inside a surface of its own.
+    pub fn bare(&mut self) {
+        self.bare = true;
+    }
+
     pub fn secret(mut self) -> Self {
         self.secret = true;
         self
@@ -697,6 +705,7 @@ impl Render for TextInput {
             (false, true) => (palette.danger, 2.),
             (false, false) => (palette.control, 1.),
         };
+        let bare = self.bare;
         div()
             .id(("text-input", cx.entity_id()))
             .role(Role::TextInput)
@@ -727,11 +736,13 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::mouse_move))
             .line_height(px(22.))
             .px(px(tokens::space::S4))
-            .rounded(px(tokens::radius::SMALL))
-            .border(px(width))
-            .border_color(rgb(border))
-            .bg(rgb(palette.surface))
             .overflow_hidden()
+            .when(!bare, |this| {
+                this.rounded(px(tokens::radius::SMALL))
+                    .border(px(width))
+                    .border_color(rgb(border))
+                    .bg(rgb(palette.surface))
+            })
             .child(TextElement { input: cx.entity() })
     }
 }

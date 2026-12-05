@@ -217,6 +217,9 @@ impl HouseholdView {
             EntryForms::new(field("calendar-field-title"), field("calendar-field-day"));
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
+        for search in [&contact_forms.search, &note_forms.search] {
+            search.update(cx, |input, _| input.bare());
+        }
         let mut contact_subscriptions: Vec<Subscription> = contact_forms
             .fields()
             .into_iter()
@@ -838,23 +841,12 @@ impl HouseholdView {
             return None;
         }
         let palette = self.theme.palette;
-        let content = match self.open_section()? {
-            HomeSection::Contacts => ui::field(
-                palette,
-                self.t("contacts-search"),
-                self.contact_forms.search.clone(),
-                None,
-            )
-            .into_any_element(),
-            HomeSection::Notes => ui::field(
-                palette,
-                self.t("notes-search"),
-                self.note_forms.search.clone(),
-                None,
-            )
-            .into_any_element(),
-            // The choices are the panel: a pill of their own, not a track
-            // inside a card.
+        // Text search is a pill of its own: the icon and the field, with no
+        // label, because the field's placeholder already says what it is.
+        let search = match self.open_section()? {
+            HomeSection::Contacts => Some(self.contact_forms.search.clone()),
+            HomeSection::Notes => Some(self.note_forms.search.clone()),
+            // The choices are the panel: a pill of their own.
             HomeSection::Routines => {
                 return Some(
                     self.island()
@@ -864,14 +856,16 @@ impl HouseholdView {
                         .into_any_element(),
                 );
             }
-            _ => return None,
-        };
+            _ => None,
+        }?;
         Some(
-            ui::card(palette)
-                .w(px(416.))
+            self.island()
+                .w(px(360.))
                 .max_w_full()
-                .p(px(space::S4))
-                .child(content)
+                .px(px(space::S4))
+                .gap(px(space::S2))
+                .child(ui::icon("search", palette.ink_soft))
+                .child(div().flex_1().child(search))
                 .into_any_element(),
         )
     }
