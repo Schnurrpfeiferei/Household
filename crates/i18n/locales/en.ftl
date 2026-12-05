@@ -101,7 +101,6 @@ login-signing-in = Signing in…
 nav-areas = Areas
 nav-search = Search
 nav-add = Add
-nav-filter = Filter
 area-today = Today
 area-kitchen = Kitchen
 area-money = Money
@@ -526,9 +525,6 @@ routine-check = Done: { $title }
 routine-undo = Take back: { $title }
 routine-edit = Edit: { $title }
 routine-delete = Delete: { $title }
-routine-check-button = Done
-routine-undo-button = Take back
-routine-edit-button = Edit
 routine-delete-button = Delete
 # $title is the task's title.
 routine-delete-title = Delete “{ $title }”?

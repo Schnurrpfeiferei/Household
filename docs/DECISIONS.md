@@ -582,3 +582,13 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      calendar. Only the desktop and web apps have them so far; the iOS and
      Android apps still show the Home placeholder and do not read the new
      fields.
+111. **Create and edit live in dialogs; the page island holds search and add.**
+     Forms no longer sit at the top of a page, where they pushed the list out
+     of sight. Web uses the native `<dialog>` (focus trap, Esc, focus return);
+     desktop draws a modal layer and closes it with Esc but does not trap
+     focus yet. Each page's search (including the routine kind filter) and add
+     are in a second island beside the four-area island, and are hidden on
+     pages that have neither, which is known and left for later. Desktop keeps
+     its sidebar for the areas. Android and iOS only float the area island,
+     because they have no page screens to add to. Kinds get a colour from the
+     existing area colours, with the kind's name always shown as text.

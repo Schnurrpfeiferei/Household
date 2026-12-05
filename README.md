@@ -148,6 +148,16 @@ German). Keyboard-only use, the tablet and sidebar layouts of the new screens,
 reduced motion and screen readers were not tried. The iOS app was changed but
 not built here; CI builds it.
 
+**Dialogs and the page island (#68).** On web and desktop, adding and editing
+happen in a dialog opened from the add button, and the routine card has a round
+check that animates, icon buttons and a delete confirmation. The area island
+and a context island (search, add) replace the tag filter. `cargo xtask ci`,
+the wasm clippy check and `cargo xtask web` passed. The web app was looked at in
+Chromium and the desktop app under X11, both in English only; reduced motion
+and the other languages were not looked at. The desktop dialogs do not trap
+keyboard focus. The Android and iOS apps only got the floating area island
+(they have no page screens yet); neither was built after this change.
+
 | Part | State | What was checked here |
 | --- | --- | --- |
 | Rust workspace, including desktop on Windows | **Built, tested and run** | `cargo xtask ci`: dependency rules, translations, format, clippy, tests. The desktop app was used by mouse and keyboard, at wide and phone widths. |
