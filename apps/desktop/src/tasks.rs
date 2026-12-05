@@ -530,7 +530,8 @@ impl HouseholdView {
     }
 
     /// The kinds, as the filter of the recurring tasks.
-    pub(crate) fn routine_filters(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The filter choices, one per kind and one for all.
+    pub(crate) fn routine_filter_choices(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let palette = self.theme.palette;
         let current = self.vm.tasks.as_ref().and_then(|t| t.routine_filter);
         let filter = |kind: Option<RepeatKind>, name: &str, key: &str| {
@@ -543,16 +544,15 @@ impl HouseholdView {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, _| {
                 this.core.dispatch(Event::SetRoutineFilter { kind });
             }))
-        };
-        ui::track(palette)
-            .flex_wrap()
-            .child(filter(None, "all", "routine-filter-all"))
-            .children(
-                KINDS
-                    .iter()
-                    .map(|(kind, name, key)| filter(Some(*kind), name, key)),
-            )
             .into_any_element()
+        };
+        let mut choices = vec![filter(None, "all", "routine-filter-all")];
+        choices.extend(
+            KINDS
+                .iter()
+                .map(|(kind, name, key)| filter(Some(*kind), name, key)),
+        );
+        choices
     }
 
     /// The "To do" and "Later" lists.

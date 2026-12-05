@@ -833,7 +833,7 @@ impl HouseholdView {
     }
 
     /// What the search holds: a text, or the kinds of recurring tasks.
-    fn search_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn search_panel(&self, phone: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.search_open {
             return None;
         }
@@ -853,7 +853,17 @@ impl HouseholdView {
                 None,
             )
             .into_any_element(),
-            HomeSection::Routines => self.routine_filters(cx),
+            // The choices are the panel: a pill of their own, not a track
+            // inside a card.
+            HomeSection::Routines => {
+                return Some(
+                    self.island()
+                        .max_w_full()
+                        .when(phone, |this| this.flex_wrap().rounded(px(radius::LARGE)))
+                        .children(self.routine_filter_choices(cx))
+                        .into_any_element(),
+                );
+            }
             _ => return None,
         };
         Some(
@@ -907,7 +917,7 @@ impl HouseholdView {
                 .when(phone, |this| this.items_end())
                 .when(!phone, |this| this.items_center())
                 .gap(px(space::S2))
-                .children(self.search_panel(cx))
+                .children(self.search_panel(phone, cx))
                 .child(island)
                 .into_any_element(),
         )
