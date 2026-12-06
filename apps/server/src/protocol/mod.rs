@@ -6,6 +6,7 @@
 
 pub mod calendar;
 pub mod contact;
+pub mod document;
 pub mod error;
 pub mod household;
 pub mod inventory;

@@ -72,6 +72,12 @@ pub enum ErrorCode {
     InvalidLink,
     /// A wish that names a person of another space, or one that is gone.
     InvalidPerson,
+    /// A file larger than the server accepts.
+    FileTooLarge,
+    /// A file of a type the server does not accept.
+    FileTypeNotAllowed,
+    /// A folder of another space, or one that is gone.
+    InvalidFolder,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

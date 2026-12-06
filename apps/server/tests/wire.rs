@@ -379,3 +379,40 @@ fn wish_shapes() {
         json!("invalid_link")
     );
 }
+
+#[test]
+fn document_shapes() {
+    use app::protocol::document::{Document, download_name, tidy_name, type_allowed};
+    use app::protocol::task::TaskSpace;
+    let document = Document {
+        id: 2,
+        space: TaskSpace::Personal,
+        folder: None,
+        name: "Lease".into(),
+        content_type: "application/pdf".into(),
+        size: 10,
+        created_ms: 5,
+        can_change: true,
+    };
+    let wire = serde_json::to_value(&document).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 2, "space": {"kind": "personal"}, "name": "Lease",
+               "content_type": "application/pdf", "size": 10, "created_ms": 5, "can_change": true})
+    );
+    assert_eq!(serde_json::from_value::<Document>(wire).unwrap(), document);
+    let allowed = vec!["application/pdf".to_owned(), "image/*".to_owned()];
+    assert!(type_allowed("Application/PDF; charset=x", &allowed));
+    assert!(type_allowed("image/webp", &allowed));
+    assert!(!type_allowed("image/", &allowed));
+    assert!(!type_allowed("text/html", &allowed));
+    assert!(!type_allowed("", &allowed));
+    assert_eq!(tidy_name("  a b "), Some("a b".into()));
+    assert_eq!(tidy_name("  "), None);
+    assert_eq!(tidy_name("a\nb"), None);
+    assert_eq!(download_name("../../x\"y"), ".._.._x_y");
+    assert_eq!(
+        serde_json::to_value(ErrorCode::FileTooLarge).unwrap(),
+        json!("file_too_large")
+    );
+}

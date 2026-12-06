@@ -4,6 +4,11 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
+/// Where the tests of this run keep uploaded documents.
+pub fn documents_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("household-test-documents-{}", std::process::id()))
+}
+
 /// `TEST_DATABASE_URL` names the Postgres server to test on. Each test gets a
 /// copy of its database, so the role needs to be allowed to create databases.
 pub fn configure() -> ApplicationBuilder {
@@ -11,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
     if let Ok(url) = std::env::var("TEST_DATABASE_URL") {
         app = app.with_env("DATABASE_URL", url);
     }
+    app = app.with_env("DOCUMENTS_DIR", documents_dir().display().to_string());
     app.refresh_database()
 }
 

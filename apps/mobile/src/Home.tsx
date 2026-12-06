@@ -10,6 +10,7 @@ import { CalendarScreen } from './screens/Calendar';
 import { ContactsScreen } from './screens/Contacts';
 import { JoinOffer } from './screens/Households';
 import { InventoryScreen } from './screens/Inventory';
+import { DocumentsScreen } from './screens/Documents';
 import { WishlistScreen } from './screens/Wishlist';
 import { NotesScreen } from './screens/Notes';
 import { RoutinesScreen } from './screens/Routines';
@@ -21,7 +22,7 @@ import { DockProvider, useDockState } from './ui/dock';
 import { Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
 
 type Area = 'today' | 'kitchen' | 'money' | 'home';
-type Section = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'wishlists';
+type Section = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'wishlists' | 'documents';
 type Place = { area: Area; section: Section | null } | { area: 'settings'; page: SettingsPage | null };
 
 const AREAS: { area: Area; icon: 'today' | 'kitchen' | 'money' | 'home'; label: string }[] = [
@@ -39,10 +40,11 @@ const SECTIONS: { section: Section; label: string }[] = [
   { section: 'contacts', label: 'home-section-contacts' },
   { section: 'inventory', label: 'home-section-inventory' },
   { section: 'wishlists', label: 'home-section-wishlists' },
+  { section: 'documents', label: 'home-section-documents' },
 ];
 
 /** Sections whose content belongs to one space, which the switcher chooses. */
-const SPACED: Section[] = ['tasks', 'routines', 'notes', 'contacts', 'inventory', 'wishlists'];
+const SPACED: Section[] = ['tasks', 'routines', 'notes', 'contacts', 'inventory', 'wishlists', 'documents'];
 
 export function Home({
   isAdmin,
@@ -262,6 +264,7 @@ export function Home({
       {section === 'contacts' ? <ContactsScreen space={current} /> : null}
       {section === 'inventory' ? <InventoryScreen space={current} /> : null}
       {section === 'wishlists' ? <WishlistScreen space={current} /> : null}
+      {section === 'documents' ? <DocumentsScreen space={current} /> : null}
       {area === 'settings' ? (
         <SettingsScreen
           isAdmin={isAdmin}

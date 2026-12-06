@@ -107,35 +107,60 @@ export function setToken(value: string | null): void {
   token = value;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+const authHeaders = (): Record<string, string> => (token ? { authorization: `Bearer ${token}` } : {});
+
+/** The answer of a request that did not succeed, as an error. */
+async function failure(response: Response): Promise<ApiError> {
+  let code: ErrorCode = 'unknown';
+  let message = response.statusText;
+  try {
+    const error = (await response.json()) as { code?: ErrorCode; message?: string };
+    code = error.code ?? code;
+    message = error.message ?? message;
+  } catch {
+    // The body was not an error body; keep the status text.
+  }
+  return new ApiError(response.status, code, message);
+}
+
+async function call(path: string, init: { method: string; headers?: Record<string, string>; body?: BodyInit }): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method: init.method,
+      headers: { ...init.headers, ...authHeaders() },
+      body: init.body,
     });
   } catch {
     throw new ApiError(0, 'unknown', 'network');
   }
-  if (!response.ok) {
-    let code: ErrorCode = 'unknown';
-    let message = response.statusText;
-    try {
-      const error = (await response.json()) as { code?: ErrorCode; message?: string };
-      code = error.code ?? code;
-      message = error.message ?? message;
-    } catch {
-      // The body was not an error body; keep the status text.
-    }
-    throw new ApiError(response.status, code, message);
-  }
+  if (!response.ok) throw await failure(response);
+  return response;
+}
+
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await call(path, {
+    method,
+    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
+
+/** Sends `file` as the body of a request, with its type as the content type. */
+export async function upload<T>(path: string, file: Blob, contentType: string): Promise<T> {
+  const response = await call(path, { method: 'POST', headers: { 'content-type': contentType }, body: file });
+  return (await response.json()) as T;
+}
+
+/** The bytes of a file the server holds. */
+export async function download(path: string): Promise<Blob> {
+  return (await call(path, { method: 'GET' })).blob();
+}
+
+/** The address and headers with which a native download asks for a file. */
+export const downloadTarget = (path: string) => ({ url: `${baseUrl}${path}`, headers: authHeaders() });
 
 /** Sends a request a collection made. */
 export const send = <T>(r: HttpRequest): Promise<T> => request<T>(r.method, r.path, r.body);

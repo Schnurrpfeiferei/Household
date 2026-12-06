@@ -6,6 +6,10 @@ use crate::protocol::calendar::{
 use crate::protocol::contact::{
     Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact,
 };
+use crate::protocol::document::{
+    CreateFolder, Document, DocumentsResponse, Folder, FolderDeleted, UpdateDocument, UpdateFolder,
+    UploadQuery, download_name,
+};
 use crate::protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
@@ -657,4 +661,126 @@ pub async fn delete_wish(
 ) -> Result<Json<Wish>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_wish(&token, id).await?))
+}
+
+pub async fn documents(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<DocumentsResponse>, ApiFailure> {
+    Ok(Json(chat.documents(&token).await?))
+}
+
+pub async fn upload_document(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<UploadQuery>, QueryRejection>,
+    headers: laravel::axum::http::HeaderMap,
+    body: laravel::axum::body::Bytes,
+) -> Result<Json<Document>, ApiFailure> {
+    let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
+    let content_type = headers
+        .get(laravel::axum::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    Ok(Json(
+        chat.upload_document(&token, query, content_type, &body)
+            .await?,
+    ))
+}
+
+/// The bytes as a download: never a type a browser would run or show in place.
+pub async fn download_document(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<laravel::axum::response::Response, ApiFailure> {
+    use laravel::axum::http::{HeaderValue, header};
+    let id = ids(path)?;
+    let (document, bytes) = chat.download_document(&token, id).await?;
+    let name = download_name(&document.name);
+    let disposition = format!(
+        "attachment; filename=\"{}\"; filename*=UTF-8''{}",
+        name.chars().filter(char::is_ascii).collect::<String>(),
+        percent_encode(&name),
+    );
+    let mut response = laravel::axum::response::IntoResponse::into_response(bytes);
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("sandbox; default-src 'none'"),
+    );
+    Ok(response)
+}
+
+fn percent_encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+pub async fn update_document(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateDocument>, JsonRejection>,
+) -> Result<Json<Document>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_document(&token, id, request).await?))
+}
+
+pub async fn delete_document(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<()>, ApiFailure> {
+    let id = ids(path)?;
+    chat.delete_document(&token, id).await?;
+    Ok(Json(()))
+}
+
+pub async fn create_folder(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateFolder>, JsonRejection>,
+) -> Result<Json<Folder>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_folder(&token, request).await?))
+}
+
+pub async fn update_folder(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateFolder>, JsonRejection>,
+) -> Result<Json<Folder>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_folder(&token, id, request).await?))
+}
+
+pub async fn delete_folder(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<FolderDeleted>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_folder(&token, id).await?))
 }

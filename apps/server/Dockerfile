@@ -20,7 +20,7 @@ WORKDIR /srv/household
 COPY --from=build /src/target/release/server /usr/local/bin/server
 COPY --from=build /src/apps/server/resources/views ./resources/views
 COPY --from=frontend /app/public ./public
-RUN mkdir -p storage/app storage/logs && chown -R app storage
+RUN mkdir -p storage/app storage/logs /data/documents && chown -R app storage /data/documents
 USER app
 ENV SERVER_HOST=0.0.0.0 SERVER_PORT=8080
 EXPOSE 8080

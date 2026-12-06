@@ -19,8 +19,52 @@ use sha2::{Digest, Sha256};
 use crate::rate_limit::{RateLimit, RateLimiter};
 use crate::repositories::{Account, Inserted, InviteProblem, NewMessage, Repository, StoreError};
 
+/// Where documents are kept and which the server takes.
+#[derive(Debug, Clone)]
+pub struct DocumentSettings {
+    pub dir: std::path::PathBuf,
+    pub max_bytes: u64,
+    pub types: Vec<String>,
+}
+
+impl Default for DocumentSettings {
+    fn default() -> Self {
+        Self {
+            dir: "storage/documents".into(),
+            max_bytes: u64::from(crate::protocol::document::DEFAULT_MAX_MEGABYTES) * 1024 * 1024,
+            types: crate::protocol::document::DEFAULT_TYPES
+                .iter()
+                .map(|t| (*t).to_owned())
+                .collect(),
+        }
+    }
+}
+
+impl From<&crate::config::Documents> for DocumentSettings {
+    fn from(config: &crate::config::Documents) -> Self {
+        let listed: Vec<String> = config
+            .types
+            .split(',')
+            .map(|t| t.trim().to_ascii_lowercase())
+            .filter(|t| !t.is_empty())
+            .collect();
+        let default = Self::default();
+        Self {
+            dir: config.dir.clone().into(),
+            max_bytes: u64::from(config.max_mb) * 1024 * 1024,
+            types: if listed.is_empty() {
+                default.types
+            } else {
+                listed
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
+    /// Where documents are kept.
+    pub documents: DocumentSettings,
     /// Per-user limit on sent messages.
     pub send_limit: RateLimit,
     /// Per-email limit on sign-in attempts, whatever address they come from.
@@ -32,6 +76,7 @@ pub struct ServiceConfig {
 impl Default for ServiceConfig {
     fn default() -> Self {
         Self {
+            documents: DocumentSettings::default(),
             send_limit: RateLimit {
                 burst: 30,
                 per_second: 5.0,
@@ -99,6 +144,12 @@ pub enum ServiceError {
     WishFieldTooLong,
     #[error("a wish link must be an http or https address")]
     InvalidWishLink,
+    #[error("a document or folder needs a name of 1 to 200 characters")]
+    InvalidDocumentName,
+    #[error("the file is larger than the server accepts")]
+    FileTooLarge,
+    #[error("the server does not accept files of that type")]
+    FileTypeNotAllowed,
     #[error("the note has neither a title nor text")]
     NoteEmpty,
     #[error("the note text is longer than {MAX_NOTE_TEXT_CHARS} characters")]
@@ -152,6 +203,12 @@ impl ServiceError {
             Self::InvalidWishTitle => ErrorCode::InvalidName,
             Self::WishFieldTooLong => ErrorCode::ItemFieldTooLong,
             Self::InvalidWishLink => ErrorCode::InvalidLink,
+            Self::Store(StoreError::NoSuchDocument) => ErrorCode::NotFound,
+            Self::Store(StoreError::NotUploader) => ErrorCode::NotOwner,
+            Self::Store(StoreError::InvalidFolder) => ErrorCode::InvalidFolder,
+            Self::InvalidDocumentName => ErrorCode::InvalidName,
+            Self::FileTooLarge => ErrorCode::FileTooLarge,
+            Self::FileTypeNotAllowed => ErrorCode::FileTypeNotAllowed,
             Self::InvalidItemName => ErrorCode::InvalidName,
             Self::ItemFieldTooLong => ErrorCode::ItemFieldTooLong,
             Self::InvalidItemQuantity => ErrorCode::InvalidItemQuantity,
@@ -194,6 +251,7 @@ type Result<T> = std::result::Result<T, ServiceError>;
 
 mod calendar;
 mod contact;
+mod document;
 mod household;
 mod item;
 mod note;
