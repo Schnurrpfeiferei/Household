@@ -1,16 +1,8 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/design-gen",
     "crates/protocol",
-    "crates/platform",
-    "crates/platform-native",
-    "crates/i18n",
-    "crates/core",
-    "crates/ffi-mobile",
-    "crates/ffi-web",
     "apps/server",
-    "apps/desktop",
     "xtask",
 ]
 
@@ -22,11 +14,6 @@ publish = false
 
 [workspace.dependencies]
 protocol = { path = "crates/protocol" }
-platform = { path = "crates/platform" }
-platform-native = { path = "crates/platform-native" }
-app-core = { path = "crates/core" }
-i18n = { path = "crates/i18n" }
-design-gen = { path = "crates/design-gen" }
 
 anyhow = "1"
 base64 = "0.22"
@@ -38,7 +25,6 @@ laravel-rust = { version = "0.1", features = ["database-postgres"] }
 thiserror = "2"
 tokio = { version = "1", default-features = false }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["serde"] }
 
 [workspace.lints.rust]
@@ -48,13 +34,3 @@ unsafe_op_in_unsafe_fn = "warn"
 # Password hashing is deliberately slow; keep it usable in debug builds and tests.
 bcrypt = { opt-level = 3 }
 blowfish = { opt-level = 3 }
-# Proc macros used heavily by GPUI; optimising them speeds up builds.
-gpui_macros = { opt-level = 3 }
-proc-macro2 = { opt-level = 3 }
-quote = { opt-level = 3 }
-syn = { opt-level = 3 }
-
-# GPUI needs the same patched crates that the pinned Zed revision builds with.
-[patch.crates-io]
-async-task = { git = "https://github.com/smol-rs/async-task", rev = "41fd3359c75e221bd8b187a8ee361aa309c1714c" }
-calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }

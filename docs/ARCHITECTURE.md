@@ -1,194 +1,95 @@
-Cross-Platform Rust App: GPUI + Shared Core Architecture
+# Architecture: React Native app and a Rust server
 
-Date: 2026-11-30
+Date: 2026-12-06 (replaces the 2026-11-30 design with a shared Rust core and
+native shells; see decision "React Native frontend" in `DECISIONS.md`)
 
-Summary
+## Summary
 
-We build one Rust core that holds all app logic, and thin UI shells on top: GPUI for desktop, SwiftUI for iOS, Jetpack Compose for Android, and a web UI over wasm. An axum server shares the same protocol crate with every client.
+One React Native app (Expo, TypeScript) for iOS and Android talks to a Rust
+server (Laravel for Rust on axum, Postgres) over a REST API. All client logic is
+TypeScript in the app; Rust is only the backend. Both sides agree on the wire
+format through the `protocol` crate (Rust types) and the app's own TypeScript
+types; there is no generated code between them.
 
-This follows the direction Discord has described for its rewrite: GPUI on desktop, native views on mobile, and a shared Rust core. GPUI itself does not officially support web or mobile, so mobile and web use native or web-based UI over the shared logic.
+```text
+ iOS and Android: React Native (Expo, TypeScript)
+   screens -> Hub (offline engine, five collections) -> REST client
+                                  |
+                                  |  JSON over HTTP, Bearer token
+                                  v
+ Server: Laravel for Rust (axum), Postgres      <- crates/protocol (wire types)
+```
 
-The goal is to try the idea cheaply: a walking skeleton (login, connect, send one message, see it on every client) before any real UI work. Chat messaging is the stand-in product.
-
-Goals and non-goals
+## Goals and non-goals
 
 Goals
 
-All business logic, state and networking live in Rust once and are tested headlessly.
-Desktop (macOS, Windows, Linux) is pure Rust with GPUI, with no FFI layer.
-iOS and Android use native UI over bindings generated from the core.
-Web runs the core compiled to wasm behind a normal browser UI.
-Client and server share message types, so a protocol change fails at compile time everywhere.
+- Fast iteration on the UI: one TypeScript codebase for both phones.
+- The server stays Rust, and the wire types stay in one Rust crate.
+- Everything useful works offline: changes wait in a queue on the device.
 
-Non-goals (first try)
+Non-goals
 
-One UI codebase for all platforms. GPUI has no official mobile or web support, so we do not depend on it there.
-Pixel-identical screens across platforms.
-Offline-first sync, push notifications, end-to-end encryption.
-Architecture
-text
- Desktop (GPUI)   iOS (SwiftUI)   Android (Compose)   Web (TypeScript)
-       |                |                |                  |
- direct Rust call   UniFFI Swift/Kotlin bindings        wasm-bindgen
-       |                |                |                  |
- +-----------------------------------------------------------------+
- | Rust core: events in, view models out                           |
- | state machine, business logic, polling + reconnect                 |
- | Http, Storage, Clock, Keychain, Spawner injected per platform   |
- +-----------------------------------------------------------------+
-        |  REST                                  ^ compiled into the core
-        v                                        |
- Server (Laravel for Rust, Postgres) <------  protocol crate (shared message types)
+- Desktop and web clients (they were removed in #76; the server keeps its own
+  Inertia pages for the admin and invite links).
+- Pixel-identical screens on both platforms.
+- Push notifications, end-to-end encryption.
 
-The core is the only place logic lives: shells send events down and draw the view models that come back up. The server shares the protocol crate with the core.
+## Repository layout
 
-Repository layout
+```text
+Cargo.toml              workspace: protocol, server, xtask
+crates/protocol/        request and response types, versions, error codes
+apps/server/            Laravel for Rust application (REST, services, repositories, migrations)
+apps/mobile/            React Native app
+design/                 design tokens and fonts (not used yet)
+xtask/                  cargo xtask ci | rules | mobile
+```
 
-One Cargo workspace. crates/ holds shared Rust libraries with no UI toolkit dependencies. apps/ holds the deliverables, each with its own native build system.
+`protocol` depends only on `serde` and `uuid`, and no portable crate may depend
+on an async runtime (`cargo xtask rules`).
 
-text
-myapp/
-├─ Cargo.toml                 # workspace
-├─ rust-toolchain.toml
-├─ crates/
-│  ├─ protocol/               # request/response types, versions, error codes
-│  ├─ core/                   # client state machine, events, view models
-│  ├─ platform/               # traits: Http, Storage, Clock, Keychain, Spawner
-│  ├─ ffi-mobile/             # UniFFI wrapper -> Swift and Kotlin bindings
-│  └─ ffi-web/                # wasm-bindgen wrapper -> TypeScript bindings
-├─ apps/
-│  ├─ desktop/                # Rust binary, GPUI (macOS, Windows, Linux)
-│  ├─ ios/                    # Xcode project, SwiftUI
-│  ├─ android/                # Gradle project, Jetpack Compose
-│  ├─ web/                    # Vite + TypeScript, consumes ffi-web wasm package
-│  └─ server/                 # Laravel for Rust application: REST, services, repositories, migrations
-├─ xtask/                     # build orchestration
-└─ .github/workflows/         # CI matrix: linux, windows, macos, ios, android
+## The mobile app
 
-Dependencies point one way: desktop, ffi-mobile, ffi-web and server depend on core, which depends on protocol and platform. core never depends on gpui, UniFFI, or a specific async runtime's types.
+- `src/api`: the REST client (token, errors mapped to text keys).
+- `src/offline`: a generic `Collection` (server records by id, an ordered queue
+  of changes made offline, aliases from a local key to the server's id, newer
+  `version` wins, deleted records kept but hidden) and `CollectionSync`, which
+  loads, persists and sends it. Tasks, notes, contacts, calendar entries and
+  inventory items are all collections with their own `Definition`.
+- `src/features`: validators and queries for each feature, pure functions with
+  unit tests.
+- `src/data/hub.tsx`: owns the five collections, the profile and households,
+  retries every 30 seconds and when the app returns to the foreground.
+- `src/screens`, `src/ui`: React Native screens and a small kit.
+- `src/i18n`: i18next with one JSON file per language.
 
-ffi-mobile and ffi-web stay separate crates because the binding tools differ (UniFFI for Swift and Kotlin, wasm-bindgen for the browser).
+Logic, validation and sync live in `offline` and `features`, not in screens.
 
-Core design
+## Protocol and server
 
-The core takes events in and emits view-model snapshots out; shells only forward input and draw the latest snapshot. Because all I/O sits behind traits, the core is testable with fakes and compiles to wasm.
+- Records carry a `version`; a client asks for what changed since the last one
+  it has (`?since=`).
+- Creates carry a client key, so a retry after a lost reply creates nothing
+  twice.
+- The client sends a protocol version when it checks its session, because old
+  builds stay in use for months. Protocol changes are additive; a breaking one
+  raises `PROTOCOL_VERSION`.
+- REST only. The app asks what changed; there is no realtime channel.
+- Postgres is the only database, with migrations written as Rust files in
+  `apps/server/database/migrations`.
 
-rust
-// crates/core/src/lib.rs (sketch, not compiled)
-pub enum Event {
-    Init,
-    SelectChannel(ChannelId),
-    SendMessage { channel: ChannelId, text: String },
-}
+## Build and CI
 
-#[derive(Clone, PartialEq)]
-pub struct ViewModel {
-    pub channels: Vec<ChannelRow>,
-    pub messages: Vec<MessageRow>,
-    pub draft: String,
-}
+- Rust: `cargo xtask ci` (rules, format, clippy, tests; the server tests need
+  `TEST_DATABASE_URL`).
+- App: `cargo xtask mobile` or `npm --prefix apps/mobile run check` (type check,
+  translations, unit tests).
 
-pub trait Observer: Send + Sync {
-    fn changed(&self, vm: ViewModel);
-}
+## Risks
 
-pub struct App { /* state + Arc<dyn Http>, Arc<dyn Storage>, ... */ }
-
-impl App {
-    pub fn new(deps: Deps) -> Self { todo!() }
-    pub fn dispatch(&self, e: Event) { todo!() }      // never blocks
-    pub fn subscribe(&self, o: std::sync::Arc<dyn Observer>) { todo!() }
-    pub fn view(&self) -> ViewModel { todo!() }
-}
-
-Rules:
-
-View models are plain data (strings, numbers, enums, vectors). No GPUI types, no callbacks. This keeps them cheap across FFI and easy to snapshot-test.
-Platform traits (Http, Storage, Clock, Keychain, Spawner) are implemented once per platform and injected at startup.
-The core owns its async work. Callbacks into shells can arrive on any thread, so each shell hops to its UI thread before touching UI state.
-Large lists are not sent whole on every change. The core sends diffs or windows, and the shell asks for ranges.
-Crux uses this same pattern and is worth evaluating before hand-rolling the effect system.
-Protocol and server
-
-The protocol crate defines every message once; both the server and the client core depend on it, so a breaking change fails compilation instead of failing at runtime. It must stay free of server and UI dependencies (only serde and small utilities) so it compiles to wasm and mobile.
-
-rust
-// crates/protocol/src/rest.rs (sketch)
-#[derive(Serialize, Deserialize)]
-pub struct SessionResponse { pub user: User, pub is_admin: bool }
-
-#[derive(Serialize, Deserialize)]
-pub struct SendRequest { pub text: String, pub nonce: Uuid }
-
-Server stack: Laravel for Rust (axum and tokio underneath) for routing, middleware, rate limiting, configuration, the database layer and the test helpers, with Postgres and migrations written as Rust files in apps/server/database/migrations. The services and repositories are modules of the application, not a crate of their own.
-
-Design decisions that are cheap now and costly later:
-
-Version numbers on records, so a client that asks for what changed since the last version it has gets only that.
-Client keys and nonces on creates, so a retry after a lost reply does not create a duplicate.
-A protocol version sent when the client checks its session, because old mobile builds stay in use for months.
-REST only. Clients ask what changed every few seconds; there is no realtime channel. Add one when a feature needs it.
-JSON first for easy debugging. Switching to postcard or protobuf later is a localized change because the types are shared.
-
-Client side: the core checks its session and fetches what changed at every tick, reconnects with backoff when the server cannot be reached, and stops while the app is in the background. Mobile shells send Foreground when the app returns.
-
-Platform shells
-
-Desktop is the only pure-Rust app; the others reach the core through generated bindings. Each shell does the same three things: forward input as events, subscribe to the core, render the latest view model.
-
-App	UI toolkit	Reaches core via	Build host
-Desktop	GPUI (pinned git revision or a fork)	Direct Rust dependency	Linux, Windows; macOS needs a Mac (Metal + Xcode)
-iOS	SwiftUI	UniFFI Swift bindings in an XCFramework	macOS only
-Android	Jetpack Compose	UniFFI Kotlin bindings + .so via cargo-ndk	Any OS
-Web	Vite + TypeScript	wasm-bindgen package from ffi-web	Any OS
-Server	axum	Direct Rust dependency on protocol	Any OS
-
-Desktop (GPUI). Wrap the core in a GPUI entity. A channel observer receives view models from the core and a spawned task updates the entity and calls cx.notify(). Views read the latest view model in render() and call dispatch from click and key handlers. Native platform trait implementations live in apps/desktop. GPUI is pre-1.0, so pin a revision and keep all GPUI code inside this app.
-
-iOS and Android. Define events, view models and callback traits with UniFFI's proc-macro API. In SwiftUI wrap the observer in an ObservableObject; in Compose expose the view model as StateFlow.
-
-Web. Compile the core to wasm and render with a normal browser UI, which gives native text input, accessibility and find. The alternative is GPUI's community wasm forks, which would let desktop and web share views but are less mature; we start with the TypeScript shell.
-
-Build and CI
-
-Building for iOS and macOS requires Apple's toolchain, so CI needs macOS runners. Everything else can be developed on Linux or Windows.
-
-xtask wraps every multi-step build: cargo xtask ios, cargo xtask android, cargo xtask web.
-iOS: build aarch64-apple-ios and aarch64-apple-ios-sim, run uniffi-bindgen in library mode for the Swift bindings, package an XCFramework with xcodebuild, then build and sign the SwiftUI app.
-Android: build with cargo-ndk for the target ABIs (such as arm64-v8a), copy the .so files into jniLibs, generate the Kotlin bindings, then run Gradle.
-Web: build ffi-web with wasm-pack or wasm-bindgen, then bundle with Vite.
-Server: build a small container image with a health endpoint and graceful shutdown.
-
-Without a Mac: the iOS Simulator only runs on macOS, so test on a real device or TestFlight, or use a hosted or rented Mac. Hosted runners (GitHub Actions macos-*, Codemagic, Bitrise, Xcode Cloud) build iOS from any dev machine. The paid Apple Developer Program is needed for device installs and TestFlight. The macOS desktop build also needs a Mac or macOS runner, because GPUI renders with Metal and compiles with Xcode.
-
-CI matrix: Linux (core tests, server, Linux desktop, web, Android), Windows (desktop), macOS (macOS desktop, iOS). Integration tests start the real server in-process against a test database and connect the real core over a loopback socket.
-
-Milestones
-
-Build the walking skeleton first: login, connect, send one message, see it on every client.
-
-Workspace and protocol. Cargo workspace, protocol types for login, send and receive, and a stub core with unit tests against fake platform implementations.
-Server. An axum app with login, a WebSocket endpoint, storage, sequence numbers, nonces and resume. Integration test: real server in-process plus the real core over loopback.
-Desktop shell. A GPUI window that shows channels and messages and sends one.
-First mobile shell. Add ffi-mobile and one of iOS or Android. Fix whatever is awkward at the FFI boundary in the core API now.
-Web shell. Add ffi-web and a minimal TypeScript UI with the browser Socket implementation.
-Second mobile shell and full CI. The other mobile platform, macOS runners, signing, and the build matrix.
-
-Success: a message sent on any one client appears on the other clients within a second, and the core's logic tests run without any UI or network.
-
-Risks and open questions
-Risk	Impact	Mitigation
-Four UIs to build and maintain	Shared logic does not remove duplicated screens	Keep screens thin; behavior lives in the core; start with one mobile platform
-GPUI is pre-1.0 with breaking changes	Upgrades can break the desktop app	Pin a revision; keep all GPUI code in apps/desktop
-FFI boundary cost	Large lists or frequent updates feel slow on mobile	Send diffs or paged windows, not full lists
-Async and threading across FFI	Callbacks arrive on arbitrary threads	Decide the runtime up front; shells hop to the UI thread
-Native-feel gaps in GPUI	IME, accessibility and system integration are less mature	Budget time; test text input early
-No Mac available	Cannot build or simulate iOS and macOS locally	Hosted macOS runners; real-device testing
-
-Open questions
-
-[ ] Hand-roll the event/effect layer or adopt Crux?
-[ ] Web: TypeScript shell over wasm (recommended) or GPUI's community wasm forks?
-[ ] Wire format: JSON first, or postcard or protobuf from the start?
-[ ] Which mobile platform goes first, iOS or Android?
-[ ] Which GPUI source: upstream git revision, or a maintained fork?
+| Risk | Mitigation |
+| --- | --- |
+| Wire types exist twice (Rust and TypeScript) and can drift | Keep the app's types next to the client and extend the API additively; add a contract test when it hurts |
+| Offline logic is easy to get subtly wrong | The engine is generic and tested against a fake server |
+| Never run on a device yet | Run it on an emulator and a phone before relying on it |

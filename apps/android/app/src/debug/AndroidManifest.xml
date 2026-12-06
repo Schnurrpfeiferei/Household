@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Debug builds talk to a development server on the local network, which
-         Android 17 blocks without this. MainActivity asks for it. -->
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-</manifest>

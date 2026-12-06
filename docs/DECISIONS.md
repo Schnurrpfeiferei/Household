@@ -650,13 +650,26 @@ wasm for the web.
 - Texts moved from Fluent (`crates/i18n/locales/*.ftl`) to i18next JSON
   (`apps/mobile/src/i18n/locales/*.json`), converted once. Plural messages
   became `key_one` / `key_other` (and `key_zero`). `amount` and `duration` were
-  not converted: numbers, money and dates use `Intl`. The `.ftl` files stay
-  until the last Rust shell is removed.
+  not converted: numbers, money and dates use `Intl`. The `.ftl` files and the `i18n`
+  crate are gone.
 - `npm run i18n:check` fails on a missing text, an extra one or other
   placeholders than English.
-- Done in steps. The app starts with sign-in; screens move over one by one, and
-  the old shells, `app-core` and the ffi crates go once the new app has the same
-  features. The server's `e2e` test drives `app-core` and goes with it.
+- Removed once the app had the same features: `apps/desktop|web|ios|android`,
+  `crates/core` (`app-core`), `platform`, `platform-native`, `i18n`,
+  `ffi-mobile`, `ffi-web`, `design-gen`, the GPUI `[patch]` and profile entries,
+  and the `xtask` tasks `design`, `wasm`, `web`, `bindings`, `android`, `ios` and
+  `i18n`. The server's `e2e.rs` drove `app-core` through HTTP and went with it
+  (15 tests: message sequence, REST session and health, first admin, session
+  check and versions, registration and old clients, profiles, handles,
+  households, household and invite endpoints, tasks, contacts, notes). Its
+  server-side permission checks are not covered by another test now; porting
+  them to plain HTTP tests of the server is a follow-up. Deleted with the
+  crates: 132 Rust tests of the core, i18n, design-gen, desktop and ffi code,
+  whose behaviour the app's vitest suites cover for the offline engine,
+  validators, links, region and mascot.
+- `AGENTS.md` rules 9, 10, 11 and 13 still name the Rust core and shells. They
+  come from the template and change only through a template PR; the "This
+  repository" section says how they apply here.
 - The Expo template's icons are MIT-licensed; its licence is kept in
   `apps/mobile/assets/LICENSE-expo-template`.
 
