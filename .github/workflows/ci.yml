@@ -46,10 +46,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: apps/mobile/package-lock.json
-      - run: npm --prefix apps/mobile ci
-      - run: npm --prefix apps/mobile run check
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --cwd apps/mobile --frozen-lockfile
+      - run: bun run --cwd apps/mobile check
+      - name: Web build
+        run: bunx --cwd apps/mobile expo export --platform web
+      - name: Web image
+        run: docker build -f apps/mobile/Dockerfile -t household-web .
