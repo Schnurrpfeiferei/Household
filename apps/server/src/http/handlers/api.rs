@@ -280,6 +280,14 @@ pub async fn picture(
     Ok(Json(chat.picture(&token).await?))
 }
 
+pub async fn member_picture(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Picture>, ApiFailure> {
+    Ok(Json(chat.picture_of(&token, UserId(ids(path)?)).await?))
+}
+
 pub async fn set_picture(
     chat: Inject<HouseholdService>,
     Bearer(token): Bearer,

@@ -1545,6 +1545,45 @@ async fn profiles(chat: &HouseholdService, ada: &str) {
     assert_eq!(removed.picture, None);
     let second = chat.set_picture(ada, upload(&png())).await.unwrap();
     assert_ne!(first.picture, second.picture, "a new picture, a new number");
+
+    // Housemates see each other's picture and first name, strangers do not.
+    let ada_user = ada_id(chat, ada).await;
+    assert_eq!(
+        chat.picture_of(ada, ada_user).await.unwrap(),
+        upload(&png())
+    );
+    assert!(matches!(
+        chat.picture_of(bob, ada_user).await,
+        Err(ServiceError::NotFound)
+    ));
+    let home = chat.create_household(ada, "Pictures").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bob, &invite.token)
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.picture_of(bob, ada_user).await.unwrap(),
+        upload(&png())
+    );
+    let seen = chat.household(bob, home.id).await.unwrap().members;
+    assert_eq!(seen[0].first_name.as_deref(), Some("Ada"));
+    assert_eq!(seen[0].picture, second.picture);
+    assert_eq!((seen[1].first_name.clone(), seen[1].picture), (None, None));
+    let listed = chat.households(bob).await.unwrap().households;
+    assert_eq!(listed[0].members[0].picture, second.picture);
+    chat.remove_member(ada, home.id, ada_id(chat, bob).await)
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.picture_of(bob, ada_user).await,
+        Err(ServiceError::NotFound)
+    ));
+    // Leaving as the last member removes the household, so later cases start
+    // from the households they create themselves.
+    chat.remove_member(ada, home.id, ada_user).await.unwrap();
 }
 
 #[laravel::test]

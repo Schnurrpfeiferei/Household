@@ -164,8 +164,10 @@ async fn load_members(connection: &mut Tx<'_>, households: &mut [Household]) -> 
     let ids: Vec<i64> = households.iter().map(|h| to_db(h.id)).collect();
     let rows = connection
         .query(
-            "SELECT m.household_id, u.id, u.public_name AS name, m.is_owner
+            "SELECT m.household_id, u.id, u.public_name AS name, u.first_name, m.is_owner,
+            p.version AS picture
          FROM household_members m JOIN users u ON u.id = m.user_id
+         LEFT JOIN profile_pictures p ON p.user_id = u.id
          WHERE m.household_id = ANY($1) ORDER BY m.joined",
         )
         .bind(ids)
@@ -178,6 +180,8 @@ async fn load_members(connection: &mut Tx<'_>, households: &mut [Household]) -> 
                 id: UserId(from_db(row.try_get("id")?)),
                 name: row.try_get("name")?,
                 role: role(row.try_get("is_owner")?),
+                first_name: row.try_get("first_name")?,
+                picture: row.try_get::<Option<i64>, _>("picture")?.map(from_db),
             });
         }
     }
@@ -1002,6 +1006,25 @@ impl Repository {
         Ok(row.map(|row| row.try_get("data")).transpose()?)
     }
 
+    /// The picture of `owner`, if `user` is `owner` or shares a household with
+    /// them. Without a picture, or without sharing, there is none to see.
+    pub async fn picture_seen_by(&self, user: UserId, owner: UserId) -> Result<Option<Vec<u8>>> {
+        let row = conn()?
+            .query(
+                "SELECT p.data FROM profile_pictures p
+                 WHERE p.user_id = $2
+                   AND ($1 = $2 OR EXISTS (
+                     SELECT 1 FROM household_members a JOIN household_members b
+                       ON a.household_id = b.household_id
+                     WHERE a.user_id = $1 AND b.user_id = $2))",
+            )
+            .bind(to_db(user.0))
+            .bind(to_db(owner.0))
+            .fetch_optional()
+            .await?;
+        Ok(row.map(|row| row.try_get("data")).transpose()?)
+    }
+
     /// Replaces the picture, or removes it with `None`.
     pub async fn set_picture(&self, user: UserId, picture: Option<&[u8]>) -> Result<Profile> {
         match picture {
@@ -1108,8 +1131,10 @@ impl Repository {
         let mut seen = membership(&mut tx, user, id).await?;
         let rows = tx
             .query(
-                "SELECT u.id, u.public_name AS name, m.is_owner
+                "SELECT u.id, u.public_name AS name, u.first_name, m.is_owner,
+                p.version AS picture
              FROM household_members m JOIN users u ON u.id = m.user_id
+             LEFT JOIN profile_pictures p ON p.user_id = u.id
              WHERE m.household_id = $1 ORDER BY m.joined",
             )
             .bind(id)
@@ -1122,6 +1147,8 @@ impl Repository {
                     id: UserId(from_db(row.try_get("id")?)),
                     name: row.try_get("name")?,
                     role: role(row.try_get("is_owner")?),
+                    first_name: row.try_get("first_name")?,
+                    picture: row.try_get::<Option<i64>, _>("picture")?.map(from_db),
                 })
             })
             .collect::<core::result::Result<_, laravel::db::sqlx::Error>>()?;

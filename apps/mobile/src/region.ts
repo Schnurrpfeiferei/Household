@@ -61,3 +61,15 @@ export function initials(first?: string | null, surname?: string | null, handle?
   const letters = [first, surname].map((n) => [...(n?.trim() ?? '')][0]).filter(Boolean);
   return (letters.length ? letters.join('') : [...(handle ?? '?')][0]).toUpperCase();
 }
+
+/** The two letters shown for someone without a picture: the start of the first name, or of the handle without one. */
+export function avatarLetters(first?: string | null, handle?: string | null): string {
+  const chars = [...(first?.trim() || handle?.trim() || '?')].slice(0, 2);
+  return chars.map((c, i) => (i === 0 ? c.toUpperCase() : c.toLowerCase())).join('');
+}
+
+/** How many avatars to draw of `count` people, and how many are left over for a "+N" circle. */
+export function avatarSplit(count: number, max = 4): { shown: number; extra: number } {
+  if (count <= max) return { shown: count, extra: 0 };
+  return { shown: max, extra: count - max };
+}
