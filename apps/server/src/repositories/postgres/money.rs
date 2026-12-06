@@ -8,8 +8,7 @@ use crate::protocol::money::{
 };
 
 const CATEGORY_COLUMNS: &str = "t.id, t.household_id, t.name, t.deleted, t.version";
-const EXPENSE_COLUMNS: &str =
-    "t.id, t.household_id, t.amount_cents, t.day, t.category_id, t.note, t.deleted, t.version";
+const EXPENSE_COLUMNS: &str = "t.id, t.household_id, t.amount_cents, t.day, t.category_id, t.note, t.payer_id, t.split::text AS split, t.deleted, t.version";
 
 fn category(row: &PgRow) -> core::result::Result<ExpenseCategory, laravel::db::sqlx::Error> {
     Ok(ExpenseCategory {
@@ -23,6 +22,12 @@ fn category(row: &PgRow) -> core::result::Result<ExpenseCategory, laravel::db::s
 
 fn expense(row: &PgRow) -> core::result::Result<Expense, laravel::db::sqlx::Error> {
     let category: Option<i64> = row.try_get("category_id")?;
+    let payer: Option<i64> = row.try_get("payer_id")?;
+    let split: Option<String> = row.try_get("split")?;
+    let split = split
+        .map(|text| serde_json::from_str(&text))
+        .transpose()
+        .map_err(|error| laravel::db::sqlx::Error::Decode(Box::new(error)))?;
     Ok(Expense {
         id: from_db(row.try_get("id")?),
         space: space_of(row.try_get("household_id")?),
@@ -31,6 +36,8 @@ fn expense(row: &PgRow) -> core::result::Result<Expense, laravel::db::sqlx::Erro
             day: row.try_get("day")?,
             category: category.map(from_db),
             note: row.try_get("note")?,
+            payer: payer.map(from_db),
+            split,
         },
         deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
@@ -80,6 +87,51 @@ async fn check_category(
         Ok(_) | Err(StoreError::NoSuchMoney) => Err(StoreError::InvalidExpense),
         Err(other) => Err(other),
     }
+}
+
+/// The payer and the people of a split must be members of the expense's
+/// household, and a personal expense has neither. Returns the fields as they
+/// are stored: a household split without a payer gets `user` as payer.
+async fn check_people(
+    connection: &mut Tx<'_>,
+    user: UserId,
+    space: TaskSpace,
+    fields: &ExpenseFields,
+) -> Result<ExpenseFields> {
+    let mut fields = fields.clone();
+    let TaskSpace::Household(household) = space else {
+        if fields.payer.is_some() || fields.split.is_some() {
+            return Err(StoreError::InvalidExpense);
+        }
+        return Ok(fields);
+    };
+    if fields.payer.is_none() && fields.split.is_some() {
+        fields.payer = Some(user.0);
+    }
+    let named = fields
+        .payer
+        .into_iter()
+        .chain(fields.split.iter().flat_map(|s| s.named()));
+    for person in named {
+        let member = connection
+            .query("SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2")
+            .bind(to_db(household))
+            .bind(to_db(person))
+            .fetch_optional()
+            .await?;
+        if member.is_none() {
+            return Err(StoreError::InvalidExpense);
+        }
+    }
+    Ok(fields)
+}
+
+fn split_json(fields: &ExpenseFields) -> Result<Option<String>> {
+    fields
+        .split
+        .as_ref()
+        .map(|s| serde_json::to_string(s).map_err(|error| StoreError::Backend(error.to_string())))
+        .transpose()
 }
 
 impl Repository {
@@ -244,11 +296,12 @@ impl Repository {
         }
         let household = household_of(&mut tx, user, new.space).await?;
         check_category(&mut tx, user, new.space, new.fields.category).await?;
-        let f = &new.fields;
+        let checked = check_people(&mut tx, user, new.space, &new.fields).await?;
+        let f = &checked;
         let row = tx
             .query(AssertSqlSafe(format!(
-                "INSERT INTO expenses AS t (owner_id, household_id, amount_cents, day, category_id, note, version)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {EXPENSE_COLUMNS}"
+                "INSERT INTO expenses AS t (owner_id, household_id, amount_cents, day, category_id, note, payer_id, split, version)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING {EXPENSE_COLUMNS}"
             )))
             .bind(me)
             .bind(household)
@@ -256,6 +309,8 @@ impl Repository {
             .bind(&f.day)
             .bind(f.category.map(to_db))
             .bind(&f.note)
+            .bind(f.payer.map(to_db))
+            .bind(split_json(f)?)
             .bind(version)
             .fetch_one()
             .await?;
@@ -283,16 +338,19 @@ impl Repository {
             return Err(StoreError::NoSuchMoney);
         }
         check_category(&mut tx, user, found.space, fields.category).await?;
+        let fields = &check_people(&mut tx, user, found.space, fields).await?;
         if found.fields != *fields {
             tx.query(
                 "UPDATE expenses SET amount_cents = $2, day = $3, category_id = $4, note = $5,
-                 version = $6 WHERE id = $1",
+                 payer_id = $6, split = $7::jsonb, version = $8 WHERE id = $1",
             )
             .bind(to_db(id))
             .bind(fields.amount)
             .bind(&fields.day)
             .bind(fields.category.map(to_db))
             .bind(&fields.note)
+            .bind(fields.payer.map(to_db))
+            .bind(split_json(fields)?)
             .bind(version)
             .execute()
             .await?;
@@ -309,7 +367,7 @@ impl Repository {
         let mut found = visible_expense(&mut tx, user, id).await?;
         if !found.deleted {
             tx.query(
-                "UPDATE expenses SET amount_cents = 0, day = '', category_id = NULL, note = '',
+                "UPDATE expenses SET amount_cents = 0, day = '', category_id = NULL, note = '', payer_id = NULL, split = NULL,
                  deleted = true, version = $2 WHERE id = $1",
             )
             .bind(to_db(id))

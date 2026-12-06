@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { personal, type Space } from '../offline/collection';
-import { BUILT_IN_CATEGORIES, ExpenseCategories, cachedCurrency, loadSeeded, rememberCurrency, saveSeeded, Expenses, centsToInput, formatMoney, monthOf, parseMoney, shiftMonth, stableKey, summarize } from './money';
+import type { Split } from './money';
+import { BUILT_IN_CATEGORIES, ExpenseCategories, balances, checkSplit, parsePercent, settle, shares, cachedCurrency, loadSeeded, rememberCurrency, saveSeeded, Expenses, centsToInput, formatMoney, monthOf, parseMoney, shiftMonth, stableKey, summarize } from './money';
 
 const household = (id: number): Space => ({ kind: 'household', id });
 const setup = () => {
@@ -148,5 +149,71 @@ describe('memory', () => {
     expect([...(await loadSeeded(m))]).toEqual(['personal']);
     await m.setItem('money-seeded', 'not json');
     expect((await loadSeeded(m)).size).toBe(0);
+  });
+});
+
+describe('sharing', () => {
+  const sum = (m: Map<number, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+  it('splits equally, for the others, alone and by percent, and every cent counts', () => {
+    const members = [1, 2, 3];
+    expect([...shares(1000, 1, { kind: 'equal' }, members)]).toEqual([[1, 334], [2, 333], [3, 333]]);
+    expect([...shares(1000, 1, { kind: 'others' }, members)]).toEqual([[2, 500], [3, 500]]);
+    expect([...shares(1000, 2, null, members)]).toEqual([[2, 1000]]);
+    expect([...shares(1000, 2, { kind: 'alone' }, members)]).toEqual([[2, 1000]]);
+    expect([...shares(3001, 1, { kind: 'percent', shares: [{ user: 1, bp: 3333 }, { user: 2, bp: 6667 }] }, members)]).toEqual([[1, 1000], [2, 2001]]);
+    // A household of one pays for the others alone.
+    expect([...shares(500, 1, { kind: 'others' }, [1])]).toEqual([[1, 500]]);
+    for (let amount = 1; amount < 400; amount += 7) {
+      const splits: Split[] = [{ kind: 'equal' }, { kind: 'others' }, { kind: 'percent', shares: [{ user: 1, bp: 3333 }, { user: 2, bp: 3333 }, { user: 3, bp: 3334 }] }];
+      for (const split of splits) {
+        expect(sum(shares(amount, 2, split, members))).toBe(amount);
+      }
+    }
+  });
+  it('checks and reads percentages', () => {
+    const p = (...bps: number[]) => ({ kind: 'percent' as const, shares: bps.map((bp, i) => ({ user: i + 1, bp })) });
+    expect(checkSplit(p(5000, 5000))).toBeNull();
+    expect(checkSplit(p(6000, 3000))).toBe('sum');
+    expect(checkSplit(p(6000, 5000))).toBe('sum');
+    expect(checkSplit(p())).toBe('people');
+    expect(checkSplit({ kind: 'percent', shares: [{ user: 1, bp: 5000 }, { user: 1, bp: 5000 }] })).toBe('people');
+    expect(checkSplit({ kind: 'equal' })).toBeNull();
+    expect(parsePercent('33,33')).toBe(3333);
+    expect(parsePercent('50')).toBe(5000);
+    expect(parsePercent('33.5')).toBe(3350);
+    for (const bad of ['', '0', '101', '-1', '1.234', 'x']) expect(parsePercent(bad), bad).toBeNull();
+  });
+  it('refuses a split that does not add up, and ignores both in a personal space', () => {
+    const { expenses } = setup();
+    const home = household(1);
+    const bad = { kind: 'percent' as const, shares: [{ user: 1, bp: 6000 }] };
+    expect(expenses.add(home, { ...input('5'), payer: 1, split: bad }, 'a')).toBe('split');
+    expect(expenses.add(home, { ...input('5'), payer: 1, split: { kind: 'equal' } }, 'b')).toBeNull();
+    expect(expenses.rows(home, '2026-12', none, false)[0]).toMatchObject({ payer: 1, split: { kind: 'equal' } });
+    expect(expenses.add(personal, { ...input('5'), payer: 1, split: { kind: 'equal' } }, 'c')).toBeNull();
+    expect(expenses.rows(personal, '2026-12', none, false)[0]).toMatchObject({ payer: null, split: null });
+  });
+  it('works out who owes whom, and following the payments zeroes every balance', () => {
+    const members = [1, 2, 3, 4];
+    const list = [
+      { amount: 9000, payer: 1, split: { kind: 'equal' as const } },
+      { amount: 2500, payer: 2, split: { kind: 'others' as const } },
+      { amount: 1001, payer: 3, split: { kind: 'percent' as const, shares: [{ user: 1, bp: 3333 }, { user: 4, bp: 6667 }] } },
+      { amount: 700, payer: 4, split: null },
+    ];
+    const net = balances(list, members);
+    expect([...net.values()].reduce((a, b) => a + b, 0)).toBe(0);
+    const payments = settle(net);
+    expect(payments.length).toBeLessThanOrEqual(members.length - 1);
+    const after = new Map(net);
+    for (const p of payments) {
+      expect(p.cents).toBeGreaterThan(0);
+      after.set(p.from, after.get(p.from)! + p.cents);
+      after.set(p.to, after.get(p.to)! - p.cents);
+    }
+    expect([...after.values()]).toEqual([0, 0, 0, 0]);
+    // Two people: one payment.
+    expect(settle(balances([{ amount: 1000, payer: 1, split: { kind: 'equal' } }], [1, 2]))).toEqual([{ from: 2, to: 1, cents: 500 }]);
+    expect(settle(balances([{ amount: 1000, payer: 1, split: null }], [1, 2]))).toEqual([]);
   });
 });

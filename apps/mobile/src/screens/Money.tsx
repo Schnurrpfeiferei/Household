@@ -6,10 +6,14 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
-import { request } from '../api/client';
+import { request, type Member } from '../api/client';
 import { useHub } from '../data/hub';
 import {
   CURRENCIES,
+  balances,
+  parsePercent,
+  settle,
+  type Split,
   DEFAULT_CURRENCY,
   cachedCurrency,
   centsToInput,
@@ -36,6 +40,7 @@ const refusalKeys: Record<Refusal, string> = {
   day: 'error-money-day',
   note: 'error-money-note',
   category: 'error-money-category',
+  split: 'error-money-split',
 };
 
 interface Draft {
@@ -44,6 +49,10 @@ interface Draft {
   day: string;
   note: string;
   category: string;
+  payer: number;
+  /** `none`, `equal`, `others` or `percent` */
+  split: string;
+  percents: Record<number, string>;
 }
 
 export function MoneyScreen({ space }: { space: Space }) {
@@ -60,6 +69,8 @@ export function MoneyScreen({ space }: { space: Space }) {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
 
+  const people: Member[] = space.kind === 'household' ? (hub.households.find((h) => h.id === space.id)?.members ?? []) : [];
+  const nameOf = (id: number) => people.find((m) => m.id === id)?.name || t('money-someone');
   const spaceId = space.kind === 'household' ? space.id : null;
   useEffect(() => {
     let live = true;
@@ -95,6 +106,7 @@ export function MoneyScreen({ space }: { space: Space }) {
   const options = categories.inSpace(space);
   const rows = expenses.rows(space, month, filter, hub.offline);
   const { total, byCategory } = summarize(rows);
+  const payments = people.length > 1 ? settle(balances(expenses.all(space), people.map((m) => m.id))) : [];
   const money = (cents: number) => formatMoney(cents, currency, i18n.language);
   const monthLabel = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00`));
 
@@ -103,9 +115,12 @@ export function MoneyScreen({ space }: { space: Space }) {
   function openDraft(row: string | null) {
     setError(null);
     setReport(null);
-    if (row === null) return setDraft({ row: null, amount: '', day: today(), note: '', category: '' });
+    if (row === null) return setDraft({ row: null, amount: '', day: today(), note: '', category: '', payer: hub.user.id, split: 'none', percents: {} });
     const found = expenses.rows(space, month, { category: null, search: '' }, false).find((r) => r.id === row);
-    if (found) setDraft({ row, amount: centsToInput(found.amount), day: found.day, note: found.note, category: found.category ?? '' });
+    if (!found) return;
+    const percents: Record<number, string> = {};
+    if (found.split?.kind === 'percent') for (const s of found.split.shares) percents[s.user] = String(s.bp / 100).replace('.', ',');
+    setDraft({ row, amount: centsToInput(found.amount), day: found.day, note: found.note, category: found.category ?? '', payer: found.payer ?? hub.user.id, split: found.split?.kind === 'alone' || !found.split ? 'none' : found.split.kind, percents });
   }
 
   const close = () => {
@@ -116,7 +131,19 @@ export function MoneyScreen({ space }: { space: Space }) {
 
   const save = () => {
     if (!draft) return;
-    const input = { amount: draft.amount, day: draft.day, note: draft.note, categoryRow: draft.category || null };
+    let split: Split | null = null;
+    if (draft.split === 'equal' || draft.split === 'others') split = { kind: draft.split };
+    else if (draft.split === 'percent') {
+      const shares: { user: number; bp: number }[] = [];
+      for (const m of people) {
+        if (!(draft.percents[m.id] ?? '').trim()) continue;
+        const bp = parsePercent(draft.percents[m.id]);
+        if (bp === null) return setError(t('error-money-split'));
+        shares.push({ user: m.id, bp });
+      }
+      split = { kind: 'percent', shares };
+    }
+    const input = { amount: draft.amount, day: draft.day, note: draft.note, categoryRow: draft.category || null, payer: space.kind === 'household' ? draft.payer : null, split };
     let refusal: Refusal | null;
     if (draft.row === null) refusal = expenses.add(space, input, randomUUID());
     else {
@@ -166,6 +193,27 @@ export function MoneyScreen({ space }: { space: Space }) {
             <Field label={t('money-field-day')} value={draft.day} autoCapitalize="none" onChangeText={(day) => setDraft({ ...draft, day })} />
             <Choice label={t('money-field-category')} value={draft.category} options={[{ value: '', label: t('money-no-category') }, ...options.map((c) => ({ value: c.id, label: c.name }))]} onChange={(category) => setDraft({ ...draft, category })} />
             <Field label={t('money-field-note')} value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
+            {people.length > 0 ? (
+              <>
+                <Choice label={t('money-field-payer')} value={draft.payer} options={people.map((m) => ({ value: m.id, label: nameOf(m.id) }))} onChange={(payer) => setDraft({ ...draft, payer })} />
+                <Choice
+                  label={t('money-field-split')}
+                  value={draft.split}
+                  options={[
+                    { value: 'none', label: t('money-split-none') },
+                    { value: 'equal', label: t('money-split-equal') },
+                    { value: 'others', label: t('money-split-others') },
+                    { value: 'percent', label: t('money-split-percent') },
+                  ]}
+                  onChange={(split) => setDraft({ ...draft, split })}
+                />
+                {draft.split === 'percent'
+                  ? people.map((m) => (
+                      <Field key={m.id} label={t('money-percent-of', { name: nameOf(m.id) })} value={draft.percents[m.id] ?? ''} keyboardType="decimal-pad" onChangeText={(text) => setDraft({ ...draft, percents: { ...draft.percents, [m.id]: text } })} />
+                    ))
+                  : null}
+              </>
+            ) : null}
             <View style={styles.row}>
               <Button primary label={draft.row === null ? t('money-save-new') : t('money-save')} onPress={save} />
               <Button outline label={t('money-cancel')} onPress={close} />
@@ -227,6 +275,20 @@ export function MoneyScreen({ space }: { space: Space }) {
         ))}
       </RowsCard>
 
+      {people.length > 1 ? (
+        <>
+          <Text accessibilityRole="header" style={styles.subheading}>{t('money-owes')}</Text>
+          <RowsCard>
+            {payments.length === 0 ? <Text style={styles.note}>{t('money-settled')}</Text> : null}
+            {payments.map((p) => (
+              <Text key={`${p.from}-${p.to}`} style={styles.name}>
+                {t('money-pays', { from: nameOf(p.from), to: nameOf(p.to), amount: money(p.cents) })}
+              </Text>
+            ))}
+          </RowsCard>
+        </>
+      ) : null}
+
       <Field label={t('money-search')} value={filter.search} autoCapitalize="none" onChangeText={(search) => setFilter({ ...filter, search })} />
       <Choice
         label={t('money-filter-category')}
@@ -241,7 +303,7 @@ export function MoneyScreen({ space }: { space: Space }) {
         <RowsCard>
           {rows.map((r) => (
             <View key={r.id} style={{ gap: gap.s2 }}>
-              <Text style={styles.name}>{`${money(r.amount)} · ${r.categoryName ?? t('money-no-category')}`}</Text>
+              <Text style={styles.name}>{`${money(r.amount)} · ${r.categoryName ?? t('money-no-category')}${r.payer !== null && people.length > 0 ? ` · ${t('money-paid-by', { name: nameOf(r.payer) })}` : ''}`}</Text>
               <Text style={styles.meta}>{r.note ? `${formatDay(r.day, i18n.language)} · ${r.note}` : formatDay(r.day, i18n.language)}</Text>
               {r.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
               <View style={styles.row}>

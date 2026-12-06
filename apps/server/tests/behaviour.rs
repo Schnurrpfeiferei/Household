@@ -14,7 +14,9 @@ use app::protocol::document::{CreateFolder, UpdateDocument, UpdateFolder, Upload
 use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::meal::{AddPlanToList, CreateMeal, CreateMealPlan, MealFields};
-use app::protocol::money::{CreateExpense, CreateExpenseCategory, ExpenseFields, SetCurrency};
+use app::protocol::money::{
+    CreateExpense, CreateExpenseCategory, ExpenseFields, SetCurrency, Share, Split,
+};
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::pantry::{AddStaple, ResetPantry};
 use app::protocol::profile::{Picture, Profile, ProfileUpdate};
@@ -3295,6 +3297,8 @@ async fn money(chat: &HouseholdService, ada: &str) {
             day: day.into(),
             category,
             note: " bread ".into(),
+            payer: None,
+            split: None,
         },
     };
 
@@ -3421,6 +3425,104 @@ async fn money(chat: &HouseholdService, ada: &str) {
     let after = chat.expenses(ada, 0).await.unwrap().expenses;
     let gone = after.iter().find(|e| e.id == dime.id).unwrap();
     assert!(gone.deleted && gone.fields.amount == 0 && gone.fields.day.is_empty());
+
+    // Payer and split: members only, percentages add to 100, nothing in a personal space.
+    let details = chat.household(ada, home.id).await.unwrap();
+    let ada_id = details
+        .members
+        .iter()
+        .find(|m| m.id != bob.user.id)
+        .unwrap()
+        .id
+        .0;
+    let bob_id = bob.user.id.0;
+    let eve_id = eve.user.id.0;
+    let shared = |payer, split| {
+        let mut e = expense(space, 3_001, "2026-12-09", None);
+        e.fields.payer = payer;
+        e.fields.split = split;
+        e
+    };
+    let percent = |shares: &[(u64, u32)]| {
+        Some(Split::Percent {
+            shares: shares
+                .iter()
+                .map(|&(user, bp)| Share { user, bp })
+                .collect(),
+        })
+    };
+    for bad in [
+        percent(&[(ada_id, 6_000), (bob_id, 3_000)]),
+        percent(&[(ada_id, 6_000), (bob_id, 5_000)]),
+        percent(&[(ada_id, 5_000), (ada_id, 5_000)]),
+        percent(&[]),
+        percent(&[(ada_id, 10_000), (bob_id, 0)]),
+    ] {
+        assert!(matches!(
+            chat.create_expense(ada, shared(Some(ada_id), bad)).await,
+            Err(ServiceError::InvalidSplit)
+        ));
+    }
+    // A non-member cannot pay or take part.
+    assert!(matches!(
+        chat.create_expense(ada, shared(Some(eve_id), Some(Split::Equal)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidExpense))
+    ));
+    assert!(matches!(
+        chat.create_expense(
+            ada,
+            shared(Some(ada_id), percent(&[(ada_id, 5_000), (eve_id, 5_000)]))
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::InvalidExpense))
+    ));
+    let mut personal = expense(TaskSpace::Personal, 100, "2026-12-09", None);
+    personal.fields.split = Some(Split::Equal);
+    assert!(matches!(
+        chat.create_expense(ada, personal).await,
+        Err(ServiceError::Store(StoreError::InvalidExpense))
+    ));
+    let by_bob = chat
+        .create_expense(
+            bo,
+            shared(Some(bob_id), percent(&[(ada_id, 3_333), (bob_id, 6_667)])),
+        )
+        .await
+        .unwrap();
+    assert_eq!(by_bob.fields.payer, Some(bob_id));
+    // A split without a payer was paid by whoever made it; the payer can change.
+    let by_ada = chat
+        .create_expense(ada, shared(None, Some(Split::Others)))
+        .await
+        .unwrap();
+    assert_eq!(by_ada.fields.payer, Some(ada_id));
+    let moved = chat
+        .update_expense(
+            ada,
+            by_ada.id,
+            ExpenseFields {
+                payer: Some(bob_id),
+                split: Some(Split::Alone),
+                ..by_ada.fields.clone()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved.fields.payer, Some(bob_id));
+    assert_eq!(moved.fields.split, Some(Split::Alone));
+    assert!(
+        chat.update_expense(
+            ada,
+            by_ada.id,
+            ExpenseFields {
+                payer: Some(eve_id),
+                ..by_ada.fields.clone()
+            }
+        )
+        .await
+        .is_err()
+    );
 
     // One currency per space: the euro until one is set, only the offered ones.
     assert_eq!(chat.currency(ada, space).await.unwrap().currency, "EUR");

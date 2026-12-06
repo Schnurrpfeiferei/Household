@@ -26,6 +26,10 @@ pub fn expense_path(expense: u64) -> String {
 
 pub const MAX_CATEGORY_NAME_CHARS: usize = 100;
 pub const MAX_NOTE_CHARS: usize = 500;
+/// Percentages are in hundredths of a percent, so 100 % is this.
+pub const FULL_BASIS_POINTS: u32 = 10_000;
+/// Most people in one split.
+pub const MAX_SPLIT_PEOPLE: usize = 50;
 /// The largest amount of one expense: a billion in the major unit.
 pub const MAX_AMOUNT_CENTS: i64 = 100_000_000_000;
 
@@ -43,6 +47,7 @@ pub enum MoneyProblem {
     Day,
     Note,
     Currency,
+    Split,
 }
 
 /// Trims and collapses white space, and checks a category name.
@@ -58,6 +63,54 @@ pub fn tidy_category_name(name: &mut String) -> Result<(), MoneyProblem> {
     Ok(())
 }
 
+/// One person's part of an expense, in hundredths of a percent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Share {
+    pub user: u64,
+    pub bp: u32,
+}
+
+/// How a household expense is shared among the members.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Split {
+    /// Among all members of the household, the payer included.
+    Equal,
+    /// Not shared: the payer carries all of it.
+    Alone,
+    /// For the others: among all members except the payer.
+    Others,
+    /// By percentages that add up to 100: at least one person, each once.
+    Percent { shares: Vec<Share> },
+}
+
+impl Split {
+    /// Whether a split is well formed; the people are checked against the household by the store.
+    pub fn check(&self) -> Result<(), MoneyProblem> {
+        let Split::Percent { shares } = self else {
+            return Ok(());
+        };
+        let mut seen = std::collections::HashSet::new();
+        let total: u64 = shares.iter().map(|s| u64::from(s.bp)).sum();
+        if shares.is_empty()
+            || shares.len() > MAX_SPLIT_PEOPLE
+            || shares.iter().any(|s| s.bp == 0 || !seen.insert(s.user))
+            || total != u64::from(FULL_BASIS_POINTS)
+        {
+            return Err(MoneyProblem::Split);
+        }
+        Ok(())
+    }
+
+    /// The people a split names, besides the payer.
+    pub fn named(&self) -> Vec<u64> {
+        match self {
+            Split::Percent { shares } => shares.iter().map(|s| s.user).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ExpenseFields {
     /// Whole cents, from 1 to [`MAX_AMOUNT_CENTS`].
@@ -69,6 +122,13 @@ pub struct ExpenseFields {
     pub category: Option<u64>,
     #[serde(default)]
     pub note: String,
+    /// The household member who paid; only in a household. A household
+    /// expense with a split and no payer was paid by whoever made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payer: Option<u64>,
+    /// How it is shared; none means not shared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
 }
 
 impl ExpenseFields {
@@ -87,6 +147,9 @@ impl ExpenseFields {
             return Err(MoneyProblem::Note);
         }
         self.note = note.to_owned();
+        if let Some(split) = &self.split {
+            split.check()?;
+        }
         Ok(())
     }
 }

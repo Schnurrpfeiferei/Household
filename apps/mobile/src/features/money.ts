@@ -23,7 +23,7 @@ export const DEFAULT_CURRENCY = 'EUR';
 /** The categories a new space starts with; texts are `money-cat-<key>`. */
 export const BUILT_IN_CATEGORIES = ['groceries', 'eating_out', 'home', 'transport', 'health', 'fun', 'clothing', 'gifts', 'snacks', 'other'] as const;
 
-export type Refusal = 'name' | 'amount' | 'day' | 'note' | 'category';
+export type Refusal = 'name' | 'amount' | 'day' | 'note' | 'category' | 'split';
 
 /**
  * Reads what a person typed as whole cents: `12`, `12,50`, `12.5` and
@@ -144,10 +144,18 @@ export class ExpenseCategories extends Collection<Category, CreateCategory, Cate
 
 // --- Expenses ---
 
+/** How a household expense is shared; a percentage is in hundredths of a percent. */
+export type Split = { kind: 'equal' } | { kind: 'alone' } | { kind: 'others' } | { kind: 'percent'; shares: { user: number; bp: number }[] };
+export const FULL_BASIS_POINTS = 10_000;
+
 export interface ExpenseFields {
   amount: number;
   day: string;
   note: string;
+  /** The household member who paid; none in a personal space. */
+  payer?: number | null;
+  /** How it is shared; none means not shared. */
+  split?: Split | null;
   /** The server's id of the category, or the creation key of one made on this device. */
   category?: number | null;
   categoryKey?: string | null;
@@ -164,7 +172,19 @@ export interface ExpenseRow {
   /** The row id of the category, or null for none (or one that is gone). */
   category: string | null;
   categoryName: string | null;
+  payer: number | null;
+  split: Split | null;
   waiting: boolean;
+}
+
+/** What a person typed for an expense. */
+export interface ExpenseInput {
+  amount: string;
+  day: string;
+  note: string;
+  categoryRow: string | null;
+  payer?: number | null;
+  split?: Split | null;
 }
 
 export interface Filter {
@@ -238,23 +258,34 @@ export class Expenses extends Collection<Expense, CreateExpense, ExpenseOp> {
     return 'server' in found.target ? { category: found.target.server, categoryKey: null } : { category: null, categoryKey: found.target.local };
   }
 
-  add(space: Space, input: { amount: string; day: string; note: string; categoryRow: string | null }, key: string): Refusal | null {
+  /** Who paid and how it is shared: only in a household, and percentages must add up to 100. */
+  private people(space: Space, input: ExpenseInput): { payer: number | null; split: Split | null } | Refusal {
+    if (space.kind === 'personal') return { payer: null, split: null };
+    if (input.split && checkSplit(input.split) !== null) return 'split';
+    return { payer: input.payer ?? null, split: input.split ?? null };
+  }
+
+  add(space: Space, input: ExpenseInput, key: string): Refusal | null {
     const checked = this.check(input.amount, input.day, input.note);
     if (typeof checked === 'string') return checked;
     const parts = this.categoryParts(space, input.categoryRow);
     if (typeof parts === 'string') return parts;
-    this.create({ key, space, amount: checked.amount, day: input.day, note: input.note.trim(), ...parts });
+    const people = this.people(space, input);
+    if (typeof people === 'string') return people;
+    this.create({ key, space, amount: checked.amount, day: input.day, note: input.note.trim(), ...parts, ...people });
     return null;
   }
 
-  edit(target: Target, input: { amount: string; day: string; note: string; categoryRow: string | null }): Refusal | null {
+  edit(target: Target, input: ExpenseInput): Refusal | null {
     const entry = this.entries().find((e) => rowId(e.target) === rowId(target));
     if (!entry) return 'category';
     const checked = this.check(input.amount, input.day, input.note);
     if (typeof checked === 'string') return checked;
     const parts = this.categoryParts(entry.data.space, input.categoryRow);
     if (typeof parts === 'string') return parts;
-    this.change(target, { edit: { amount: checked.amount, day: input.day, note: input.note.trim(), ...parts } });
+    const people = this.people(entry.data.space, input);
+    if (typeof people === 'string') return people;
+    this.change(target, { edit: { amount: checked.amount, day: input.day, note: input.note.trim(), ...parts, ...people } });
     return null;
   }
 
@@ -275,10 +306,101 @@ export class Expenses extends Collection<Expense, CreateExpense, ExpenseOp> {
       const name = category ? (names.get(category) ?? null) : null;
       const haystack = `${e.data.note}\n${name ?? ''}`.toLowerCase();
       if (!words.every((w) => haystack.includes(w))) continue;
-      rows.push({ id: rowId(e.target), amount: e.data.amount, day: e.data.day, note: e.data.note, category, categoryName: name, waiting: showWaiting && e.waiting });
+      rows.push({ id: rowId(e.target), amount: e.data.amount, day: e.data.day, note: e.data.note, category, categoryName: name, payer: e.data.payer ?? null, split: e.data.split ?? null, waiting: showWaiting && e.waiting });
     }
     return rows.sort((a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id));
   }
+
+  /** Every expense of a space, in any month, for balances. */
+  all(space: Space): { amount: number; payer: number | null; split: Split | null }[] {
+    return this.entries()
+      .filter((e) => sameSpace(e.data.space, space))
+      .map((e) => ({ amount: e.data.amount, payer: e.data.payer ?? null, split: e.data.split ?? null }));
+  }
+}
+
+// --- Shares and balances ---
+
+/** The problem with a split, or null when it is well formed. */
+export function checkSplit(split: Split): 'sum' | 'people' | null {
+  if (split.kind !== 'percent') return null;
+  const users = split.shares.map((s) => s.user);
+  if (split.shares.length === 0 || split.shares.length > 50 || new Set(users).size !== users.length || split.shares.some((s) => !Number.isInteger(s.bp) || s.bp < 1)) return 'people';
+  return split.shares.reduce((sum, s) => sum + s.bp, 0) === FULL_BASIS_POINTS ? null : 'sum';
+}
+
+/** Reads `33`, `33,33` or `33.5` as hundredths of a percent; null for anything else, or for zero. */
+export function parsePercent(text: string): number | null {
+  const m = text.trim().match(/^(\d{1,3})(?:[.,](\d{1,2}))?$/);
+  if (!m) return null;
+  const bp = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || '0');
+  return bp >= 1 && bp <= FULL_BASIS_POINTS ? bp : null;
+}
+
+/** Cuts `amount` by `weights` so that the parts add up to it exactly: the cents left over go to the largest remainders, then to the lowest person. */
+function divide(amount: number, weights: { user: number; weight: number }[]): Map<number, number> {
+  const total = weights.reduce((sum, w) => sum + w.weight, 0);
+  const parts = weights.map((w) => ({ user: w.user, cents: Math.floor((amount * w.weight) / total), rest: (amount * w.weight) % total }));
+  let left = amount - parts.reduce((sum, p) => sum + p.cents, 0);
+  for (const p of [...parts].sort((a, b) => b.rest - a.rest || a.user - b.user)) {
+    if (left === 0) break;
+    p.cents += 1;
+    left -= 1;
+  }
+  return new Map(parts.map((p) => [p.user, p.cents]));
+}
+
+/**
+ * What each person owes for one expense, in cents; the parts always add up to
+ * `amount`. `members` are the people of the household. Not shared (no split)
+ * and a split among nobody but the payer give all of it to the payer.
+ */
+export function shares(amount: number, payer: number, split: Split | null, members: number[]): Map<number, number> {
+  const everyone = [...new Set([...members, payer])].sort((a, b) => a - b);
+  let weights: { user: number; weight: number }[];
+  if (split?.kind === 'equal') weights = everyone.map((user) => ({ user, weight: 1 }));
+  else if (split?.kind === 'others') weights = everyone.filter((u) => u !== payer).map((user) => ({ user, weight: 1 }));
+  else if (split?.kind === 'percent') weights = split.shares.map((s) => ({ user: s.user, weight: s.bp }));
+  else weights = [];
+  if (weights.length === 0) return new Map([[payer, amount]]);
+  return divide(amount, weights);
+}
+
+/** What each person is owed (positive) or owes (negative), in cents, over all expenses; they add up to zero. */
+export function balances(list: { amount: number; payer: number | null; split: Split | null }[], members: number[]): Map<number, number> {
+  const net = new Map<number, number>(members.map((m) => [m, 0]));
+  const add = (user: number, cents: number) => net.set(user, (net.get(user) ?? 0) + cents);
+  for (const e of list) {
+    if (e.payer === null) continue;
+    add(e.payer, e.amount);
+    for (const [user, cents] of shares(e.amount, e.payer, e.split, members)) add(user, -cents);
+  }
+  return net;
+}
+
+export interface Payment {
+  from: number;
+  to: number;
+  cents: number;
+}
+
+/** Payments that bring every balance to zero: the one who owes most pays the one owed most, until nothing is left. At most one fewer than the people involved. */
+export function settle(net: Map<number, number>): Payment[] {
+  const owed = [...net].filter(([, c]) => c > 0).map(([user, cents]) => ({ user, cents }));
+  const owing = [...net].filter(([, c]) => c < 0).map(([user, cents]) => ({ user, cents: -cents }));
+  const order = (a: { user: number; cents: number }, b: { user: number; cents: number }) => b.cents - a.cents || a.user - b.user;
+  const payments: Payment[] = [];
+  while (owed.length > 0 && owing.length > 0) {
+    owed.sort(order);
+    owing.sort(order);
+    const cents = Math.min(owed[0].cents, owing[0].cents);
+    payments.push({ from: owing[0].user, to: owed[0].user, cents });
+    owed[0].cents -= cents;
+    owing[0].cents -= cents;
+    if (owed[0].cents === 0) owed.shift();
+    if (owing[0].cents === 0) owing.shift();
+  }
+  return payments;
 }
 
 /** The sum of a month and what each category (and "none") added to it, largest first. */

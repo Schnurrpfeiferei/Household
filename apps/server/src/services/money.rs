@@ -17,6 +17,7 @@ fn problem(problem: MoneyProblem) -> ServiceError {
             ServiceError::InvalidExpenseFields
         }
         MoneyProblem::Currency => ServiceError::InvalidCurrency,
+        MoneyProblem::Split => ServiceError::InvalidSplit,
     }
 }
 
