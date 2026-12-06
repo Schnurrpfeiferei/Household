@@ -170,6 +170,10 @@ search and a category filter. A space has one currency (euro by default, set
 from the Money screen, needs a connection). A new space gets ten built-in
 categories in the app's language; add, rename and delete work, and a deleted
 category leaves its expenses without one. Works offline. See decision 130.
+In a household an expense also has a payer and a split (not shared, equally among
+all members, for the others, or by percentages that must add up to 100); the
+shares always add up to the amount, and the Money screen lists the payments that
+bring every balance to zero. Only members can pay or share. See decision 131.
 
 ## Documents
 

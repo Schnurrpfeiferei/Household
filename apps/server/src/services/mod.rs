@@ -156,6 +156,8 @@ pub enum ServiceError {
     InvalidExpenseFields,
     #[error("a category needs a name of 1 to 100 characters")]
     InvalidCategoryName,
+    #[error("the percentages of a split must add up to 100, for each person once")]
+    InvalidSplit,
     #[error("that currency is not offered")]
     InvalidCurrency,
     #[error("a staple needs a name of 1 to 100 characters")]
@@ -250,6 +252,7 @@ impl ServiceError {
             }
             Self::InvalidCategoryName => ErrorCode::InvalidName,
             Self::InvalidCurrency => ErrorCode::InvalidCurrency,
+            Self::InvalidSplit => ErrorCode::InvalidSplit,
             Self::InvalidPlanName => ErrorCode::InvalidName,
             Self::InvalidStapleName => ErrorCode::InvalidName,
             Self::InvalidShoppingName => ErrorCode::InvalidName,

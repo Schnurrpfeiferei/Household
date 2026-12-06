@@ -977,5 +977,18 @@
   "money-cat-clothing": "Ropa",
   "money-cat-gifts": "Regalos",
   "money-cat-snacks": "Snacks",
-  "money-cat-other": "Otros"
+  "money-cat-other": "Otros",
+  "error-money-split": "Los porcentajes deben sumar 100, una vez por persona.",
+  "money-someone": "Alguien",
+  "money-field-payer": "Pagado por",
+  "money-field-split": "Reparto",
+  "money-split-none": "No compartido",
+  "money-split-equal": "A partes iguales",
+  "money-split-others": "Para los demás",
+  "money-split-percent": "Por porcentaje",
+  "money-percent-of": "Porcentaje de {{name}}",
+  "money-owes": "Quién debe a quién",
+  "money-settled": "Todo está igualado.",
+  "money-pays": "{{from}} paga {{amount}} a {{to}}",
+  "money-paid-by": "pagado por {{name}}"
 }

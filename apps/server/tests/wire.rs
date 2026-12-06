@@ -643,3 +643,38 @@ fn money_shapes() {
         Err(MoneyProblem::Name)
     );
 }
+
+#[test]
+fn split_shapes() {
+    use app::protocol::money::{ExpenseFields, MoneyProblem, Share, Split};
+    let fields: ExpenseFields = serde_json::from_value(json!({
+        "amount": 3001, "day": "2026-12-09", "payer": 4,
+        "split": { "kind": "percent", "shares": [{ "user": 4, "bp": 3333 }, { "user": 5, "bp": 6667 }] }
+    }))
+    .unwrap();
+    assert_eq!(fields.payer, Some(4));
+    assert_eq!(
+        fields.split,
+        Some(Split::Percent {
+            shares: vec![Share { user: 4, bp: 3333 }, Share { user: 5, bp: 6667 }]
+        })
+    );
+    assert_eq!(fields.clone().tidy(), Ok(()));
+    for kind in ["equal", "alone", "others"] {
+        let split: Split = serde_json::from_value(json!({ "kind": kind })).unwrap();
+        assert_eq!(
+            serde_json::to_value(&split).unwrap(),
+            json!({ "kind": kind })
+        );
+    }
+    let mut short = fields;
+    short.split = Some(Split::Percent {
+        shares: vec![Share { user: 4, bp: 9999 }],
+    });
+    assert_eq!(short.tidy(), Err(MoneyProblem::Split));
+    // Without payer and split, neither is written.
+    let bare: ExpenseFields =
+        serde_json::from_value(json!({ "amount": 1, "day": "2026-12-09" })).unwrap();
+    let written = serde_json::to_value(&bare).unwrap();
+    assert!(written.get("payer").is_none() && written.get("split").is_none());
+}

@@ -76,6 +76,8 @@ pub enum ErrorCode {
     InvalidMeal,
     /// An expense with a bad amount, day or note, or a category of another space.
     InvalidExpense,
+    /// A split whose percentages do not add up to 100, or that names a person twice.
+    InvalidSplit,
     /// A currency the server does not offer.
     InvalidCurrency,
     /// A leftover before its cooking meal, with another recipe, or a cooking meal that would break its leftovers.

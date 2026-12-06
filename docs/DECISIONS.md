@@ -938,3 +938,25 @@ wasm for the web.
     people deleted some. The server therefore has no list of built-in names.
     Deleting a category sets the category of its expenses to none in the same
     step and bumps their versions, so offline devices learn of it.
+
+## Sharing expenses (#31)
+
+131. A household expense stores a payer (a member's user id) and a split in two
+    columns (migration 22): `payer_id` and a `split` JSON of kind `equal`,
+    `alone`, `others` or `percent` with shares in hundredths of a percent, so
+    33,33 + 66,67 is exact. No split means not shared. A split without a payer
+    is paid by whoever made the expense; the store refuses a payer or a person
+    in a split who is not a member, and anything of this in a personal space.
+    Shares are not stored: they are worked out by `shares()` in the app, the
+    same way everywhere, cutting the amount by weight and giving the leftover
+    cents to the largest remainders, then to the lowest user id, so the parts
+    always add up. Balances are the sum over all expenses of what each person
+    paid minus their shares, and the suggested payments take the largest debt
+    against the largest credit until nothing is left, so there are at most as
+    many payments as people minus one. Because balances are computed on the
+    device from the synced expenses they also work offline. A person who has
+    left the household still appears in old splits; members who joined later
+    are in an equal split only for expenses made after they joined, because
+    the split is worked out from today's members list: an old equal expense is
+    recomputed with the current members. That is a known simplification;
+    pin the members in the split if that matters.
