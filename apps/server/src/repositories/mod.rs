@@ -73,6 +73,15 @@ pub enum StoreError {
     /// A staple of a pantry the caller may not use, or one that is gone.
     #[error("not found")]
     NoSuchPantry,
+    /// Also for a meal plan or meal the caller may not see.
+    #[error("not found")]
+    NoSuchMeal,
+    /// A meal in a plan of another space, or with a recipe of another space or one that is gone.
+    #[error("the plan or recipe does not belong to the same space")]
+    InvalidMeal,
+    /// No meal is planned in the days asked for.
+    #[error("nothing is planned in those days")]
+    EmptyRange,
     /// An item on a list of another space, or one that is gone.
     #[error("the list does not belong to the same space")]
     InvalidList,

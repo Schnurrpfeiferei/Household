@@ -868,3 +868,20 @@ wasm for the web.
     without a server change; the supermarket choice is a device preference.
     A line in a shop is not merged into by hand or by a recipe (`merges_with`
     needs both lines on the default list).
+
+## Meal planner (#23)
+
+127. **A meal is a recipe in a slot with servings; calories assume one serving
+    per person; ranges are added by the server.** `meal_plans` and
+    `meal_entries` follow the usual offline scheme; an entry waits on the device
+    until the server has both its plan and its recipe. The server refuses a
+    recipe or plan of another space (so a household plan offers only that
+    household's recipes), and deleting a recipe, a meal or a plan marks the
+    affected meals deleted in the same step. Calories per person per day are the
+    sum of calories per serving of the day's recipes, that is, one serving of
+    each; the servings of a meal scale the shopping list, not the estimate, and
+    a recipe without calories makes the day "at least". Adding a day range runs
+    on the server (`POST /api/meal-plans/{id}/shopping`) with the same merge and
+    pantry rules as a single recipe, scaled by meal servings over recipe
+    servings; a range with no meals is refused by the server and never sent by
+    the app. Weeks start on Monday. There is no snack slot.

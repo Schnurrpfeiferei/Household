@@ -2,7 +2,7 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    calendar, contact, document, household, inventory, note, pantry, profile, recipe, rest,
+    calendar, contact, document, household, inventory, meal, note, pantry, profile, recipe, rest,
     shopping, task, wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
@@ -123,6 +123,17 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.post(path(shopping::SHOPPING_ITEMS_PATH), h::create_shopping_item);
         route.put("/shopping-items/{item}", h::update_shopping_item);
         route.delete("/shopping-items/{item}", h::delete_shopping_item);
+
+        route.get(path(meal::MEAL_PLANS_PATH), h::meal_plans);
+        route.post(path(meal::MEAL_PLANS_PATH), h::create_meal_plan);
+        route.put("/meal-plans/{plan}", h::rename_meal_plan);
+        route.delete("/meal-plans/{plan}", h::delete_meal_plan);
+        route.post("/meal-plans/{plan}/shopping", h::add_plan_to_list);
+
+        route.get(path(meal::MEALS_PATH), h::meals);
+        route.post(path(meal::MEALS_PATH), h::create_meal);
+        route.put("/meals/{meal}", h::update_meal);
+        route.delete("/meals/{meal}", h::delete_meal);
 
         route.get(path(pantry::PANTRY_PATH), h::pantry);
         route.post(path(pantry::PANTRY_PATH), h::add_staple);
