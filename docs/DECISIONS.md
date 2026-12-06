@@ -1010,3 +1010,20 @@ wasm for the web.
     the receipt's reference (`ON DELETE SET NULL`). A conversion that crashes
     between the expenses and the flag leaves the receipt open; converting again
     makes no duplicates.
+
+135. Quick add is one dialog (`screens/QuickAdd.tsx`) over a plain function
+    (`features/quickadd.ts`) that calls the `add` of each collection, so every
+    kind keeps its own validation, offline queue and creation key; it adds no
+    server code and no new storage. It makes the thing in the space that is open
+    and asks only for the fields that kind cannot do without: a shopping item
+    needs an existing list and a meal an existing plan and recipe, and the dialog
+    says so instead of making a list or plan nobody asked for ("nothing is
+    guessed"). A recipe is made with a title only and a receipt with shop and
+    total only, to be completed in their screens. A chore is a `chore` repeat of
+    the given days. A document is chosen and sent at once, so it works online only.
+    The web shortcut is Alt+N, because browsers keep Ctrl/Cmd+N for a new window
+    and the page cannot take it; the sentence composer the ticket mentions does not
+    exist in this app yet and is not part of this change, so the plain form is
+    the only form. The Today screen offers the Add button through the dock; other
+    screens keep their own Add for their own kind, and Alt+N reaches the quick form
+    from them.

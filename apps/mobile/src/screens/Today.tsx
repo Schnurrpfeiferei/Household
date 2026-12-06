@@ -5,16 +5,18 @@ import { useHub } from '../data/hub';
 import { dueBills } from '../features/bills';
 import { formatDay, plusDays, today } from '../features/text';
 import { Card, Text, colors, space, styles } from '../ui/kit';
+import { useDock } from '../ui/dock';
 import { Chip, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 import { RoutineCard } from './Routines';
 import { TaskItem } from './Tasks';
 
 /** What is due today or earlier from every space, and the next two days of the calendar. */
-export function TodayScreen() {
+export function TodayScreen({ onAdd }: { onAdd?: () => void }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const day = today();
+  useDock({ onAdd, addLabel: t('quick-add') });
   const due = hub.tasks.dueToday(day);
   const routines = hub.tasks.routines(null, day).filter((r) => r.dueNow);
   const meals = hub.meals.onDay(day, hub.offline);
