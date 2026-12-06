@@ -17,7 +17,7 @@ env:
 
 jobs:
   linux:
-    name: Linux (checks, tests, desktop, web, server image)
+    name: Linux (Rust checks, server tests, server image)
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -31,81 +31,25 @@ jobs:
           --health-retries 30
     steps:
       - uses: actions/checkout@v7
-      - name: Install GPUI system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential clang cmake libasound2-dev libfontconfig-dev \
-            libglib2.0-dev libssl-dev libva-dev libvulkan1 libwayland-dev \
-            libx11-xcb-dev libxkbcommon-x11-dev libzstd-dev
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      # Format check, clippy and tests. The database URL makes the store and
-      # end-to-end tests use Postgres.
+      # Dependency rules, format check, clippy and tests. The database URL
+      # makes the store tests use Postgres.
       - run: cargo xtask ci
         env:
           TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres
-      - name: End-to-end tests without a database
-        run: cargo test -p server --locked
-      - name: Clippy for wasm
-        run: >-
-          cargo clippy --locked --target wasm32-unknown-unknown
-          -p protocol -p platform -p app-core -p ffi-web -- -D warnings
-      - run: cargo build -p desktop --locked
+      - name: Server container image
+        run: docker build -f apps/server/Dockerfile -t household-server .
+
+  mobile:
+    name: Mobile app (types, translations, tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: cargo xtask web
-      - name: Generate mobile bindings
-        run: cargo xtask bindings
-      - name: Server container image
-        run: docker build -f apps/server/Dockerfile -t household-server .
-
-  desktop:
-    name: Desktop (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Allow long paths in git dependencies
-        if: runner.os == 'Windows'
-        run: git config --system core.longpaths true
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p desktop --locked
-      - run: cargo test --workspace --locked
-
-  android:
-    name: Android
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: android-actions/setup-android@v4
-      # Caching and wrapper validation. The version comes from the wrapper.
-      - uses: gradle/actions/setup-gradle@v6
-      - run: rustup toolchain install
-      - run: rustup target add aarch64-linux-android x86_64-linux-android
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo install cargo-ndk --locked
-      - run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo xtask android
-
-  ios:
-    name: iOS (simulator build)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - run: brew install xcodegen
-      # Unsigned. Device and TestFlight builds need a signing team and
-      # certificates, which are not configured.
-      - run: cargo xtask ios
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm --prefix apps/mobile ci
+      - run: npm --prefix apps/mobile run check
