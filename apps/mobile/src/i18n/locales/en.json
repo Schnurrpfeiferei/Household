@@ -389,6 +389,7 @@
   "routine-kind-maintenance": "Maintenance",
   "routine-kind-plant": "Plant",
   "routine-kind-pet": "Pet",
+  "routine-filter-label": "Filter by kind",
   "routine-filter-all": "All",
   "routine-filter-chore": "Chores",
   "routine-filter-maintenance": "Maintenance",

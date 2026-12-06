@@ -1,13 +1,14 @@
 import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Fragment } from 'react';
 import { View } from 'react-native';
 
 import { useHub } from '../data/hub';
 import type { Problem } from '../features/inventory';
 import type { Space } from '../offline/collection';
-import { Button, Card, Empty, ErrorText, Field, Heading, Text, TextInput, colors, styles } from '../ui/kit';
+import { Button, Field, Text, space as gap, styles } from '../ui/kit';
+import { useDock } from '../ui/dock';
+import { Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const problemKeys: Record<Problem, string> = {
@@ -30,11 +31,15 @@ export function InventoryScreen({ space }: { space: Space }) {
   const { t } = useTranslation();
   const hub = useHub();
   const inventory = hub.inventory;
-  const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { search } = useDock({ onAdd: () => setDraft(blank), searchLabel: t('inventory-search'), addLabel: t('inventory-add') });
+  const { rows, total } = inventory.rows(space, search, hub.offline);
 
-  const { rows, total } = inventory.rows(space, query, hub.offline);
+  const close = () => {
+    setDraft(null);
+    setError(null);
+  };
 
   const save = () => {
     if (!draft) return;
@@ -48,81 +53,67 @@ export function InventoryScreen({ space }: { space: Space }) {
       if (target) problem = inventory.edit(target, fields);
     }
     if (problem) return setError(t(problemKeys[problem]));
-    setError(null);
-    setDraft(null);
+    close();
     hub.save();
   };
 
+  const optional = (key: string) => t('profile-optional', { label: t(key) });
+
   return (
-    <View style={styles.grow}>
+    <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      {draft ? (
-        <Card>
-          <Heading small>{draft.row === null ? t('inventory-add-heading') : t('inventory-edit-heading')}</Heading>
-          <Field label={t('inventory-field-name')} value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
-          <Field label={t('inventory-field-place')} value={draft.place} onChangeText={(place) => setDraft({ ...draft, place })} />
-          <Field
-            label={t('inventory-field-quantity')}
-            value={draft.quantity}
-            keyboardType="number-pad"
-            onChangeText={(quantity) => setDraft({ ...draft, quantity })}
-          />
-          <Field label={t('inventory-field-note')} value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
-          {error ? <ErrorText>{error}</ErrorText> : null}
-          <View style={styles.row}>
-            <Button primary label={t('inventory-save')} onPress={save} />
-            <Button
-              label={t('inventory-cancel')}
-              onPress={() => {
-                setDraft(null);
-                setError(null);
-              }}
+      <Dialog
+        visible={draft !== null}
+        title={draft?.row === null ? t('inventory-add-heading') : t('inventory-edit-heading')}
+        error={error}
+        onClose={close}
+      >
+        {draft ? (
+          <>
+            <Field label={t('inventory-field-name')} value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
+            <Field label={optional('inventory-field-place')} value={draft.place} onChangeText={(place) => setDraft({ ...draft, place })} />
+            <Field
+              label={t('inventory-field-quantity')}
+              value={draft.quantity}
+              keyboardType="number-pad"
+              onChangeText={(quantity) => setDraft({ ...draft, quantity })}
             />
-          </View>
-        </Card>
+            <Field label={optional('inventory-field-note')} value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
+            <View style={styles.row}>
+              <Button primary label={draft.row === null ? t('inventory-add') : t('inventory-save')} onPress={save} />
+              <Button outline label={t('inventory-cancel')} onPress={close} />
+            </View>
+          </>
+        ) : null}
+      </Dialog>
+
+      <Text style={styles.label}>{t('inventory-heading')}</Text>
+      {rows.length === 0 ? (
+        total === 0 ? (
+          <EmptyCard title={t('inventory-empty-title')} note={t('inventory-empty-note')} />
+        ) : (
+          <EmptyCard title={t('inventory-no-match-title')} note={t('inventory-no-match-note')} />
+        )
       ) : (
-        <>
-          <View style={styles.row}>
-            <Button primary label={t('inventory-add')} onPress={() => setDraft(blank)} />
-          </View>
-          <TextInput
-            style={styles.input}
-            accessibilityLabel={t('inventory-search')}
-            placeholder={t('inventory-search')}
-            value={query}
-            onChangeText={setQuery}
-          />
-          {rows.length === 0 ? (
-            total === 0 ? (
-                <Empty title={t('inventory-empty-title')} note={t('inventory-empty-note')} />
-              ) : (
-                <Empty title={t('inventory-no-match-title')} note={t('inventory-no-match-note')} />
-              )
-          ) : (
-            rows.map((item) => <Fragment key={item.id}>{(({ item }) => (
-              <View style={[styles.row, { paddingVertical: 8 }]}>
-                <View style={styles.grow}>
-                  <Text style={styles.name}>
-                    {item.name} × {item.quantity}
-                  </Text>
-                  {item.place ? <Text>{item.place}</Text> : null}
-                  {item.note ? <Text style={{ color: colors.muted }}>{item.note}</Text> : null}
-                  {item.waiting ? <Text style={styles.muted}>{t('tasks-waiting')}</Text> : null}
-                </View>
+        <RowsCard>
+          {rows.map((item) => (
+            <View key={item.id} style={{ gap: gap.s2 }}>
+              <Text style={styles.subheading}>{item.quantity > 1 ? `${item.name} · ×${item.quantity}` : item.name}</Text>
+              {[item.place, item.note].filter(Boolean).map((line) => (
+                <Text key={line} style={styles.note}>
+                  {line}
+                </Text>
+              ))}
+              {item.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
+              <View style={styles.row}>
                 <Button
+                  small
                   label={t('inventory-edit')}
                   a11y={t('inventory-edit-named', { name: item.name })}
-                  onPress={() =>
-                    setDraft({
-                      row: item.id,
-                      name: item.name,
-                      place: item.place ?? '',
-                      quantity: String(item.quantity),
-                      note: item.note ?? '',
-                    })
-                  }
+                  onPress={() => setDraft({ row: item.id, name: item.name, place: item.place ?? '', quantity: String(item.quantity), note: item.note ?? '' })}
                 />
                 <Button
+                  small
                   label={t('inventory-delete')}
                   a11y={t('inventory-delete-named', { name: item.name })}
                   onPress={() => {
@@ -134,9 +125,9 @@ export function InventoryScreen({ space }: { space: Space }) {
                   }}
                 />
               </View>
-            ))({ item })}</Fragment>)
-          )}
-        </>
+            </View>
+          ))}
+        </RowsCard>
       )}
     </View>
   );

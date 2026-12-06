@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
 import { api, baseUrl, type HouseholdDetails } from '../api/client';
@@ -8,7 +8,8 @@ import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import { householdLink, householdToken } from '../links';
 import { MAX_HOUSEHOLD_NAME_CHARS } from '../region';
-import { Button, ErrorText, Field, Heading, Text, styles } from '../ui/kit';
+import { Button, Card, ErrorText, Field, Heading, Text, colors, space, styles } from '../ui/kit';
+import { Confirm } from '../ui/parts';
 
 export function HouseholdsPage() {
   const { t } = useTranslation();
@@ -16,7 +17,6 @@ export function HouseholdsPage() {
   const [name, setName] = useState('');
   const [link, setLink] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
   const [offer, setOffer] = useState<string | null>(null);
 
   const create = async () => {
@@ -39,40 +39,38 @@ export function HouseholdsPage() {
   }
 
   return (
-    <View style={{ gap: 12 }}>
-      <Heading>{t('screen-household')}</Heading>
+    <View style={{ gap: space.s4 }}>
       {hub.households.map((h) => (
-        <View key={h.id} style={styles.card}>
-          <Button
-            label={`${h.name} · ${t(h.role === 'owner' ? 'household-role-owner' : 'household-role-member')}`}
-            onPress={() => setOpen(open === h.id ? null : h.id)}
-          />
-          {open === h.id ? <HouseholdDetail id={h.id} onLeft={() => setOpen(null)} /> : null}
-        </View>
+        <HouseholdDetail key={h.id} id={h.id} onLeft={() => undefined} />
       ))}
 
-      <Heading small>{t('household-create-title')}</Heading>
-      <Text style={styles.muted}>{t('household-create-note')}</Text>
-      <Field label={t('household-name')} value={name} onChangeText={setName} />
-      {error ? <ErrorText>{error}</ErrorText> : null}
-      <View style={styles.row}>
-        <Button primary label={t('household-create')} onPress={() => void create()} />
-      </View>
+      <Card>
+        <Text style={styles.label}>{t('household-create-title')}</Text>
+        <Text style={styles.meta}>{t('household-create-note')}</Text>
+        <Field label={t('household-name')} value={name} onChangeText={setName} />
+        {error ? <ErrorText>{error}</ErrorText> : null}
+        <View style={styles.row}>
+          <Button primary label={t('household-create')} onPress={() => void create()} />
+        </View>
+      </Card>
 
-      <Heading small>{t('household-link-title')}</Heading>
-      <Field label={t('household-link-label')} autoCapitalize="none" value={link} onChangeText={setLink} />
-      <View style={styles.row}>
-        <Button
-          label={t('household-link-open')}
-          onPress={() => {
-            const token = householdToken(link);
-            if (token) {
-              setOffer(token);
-              setLink('');
-            } else setError(t('error-not-an-invite-link'));
-          }}
-        />
-      </View>
+      <Card>
+        <Text style={styles.label}>{t('household-link-title')}</Text>
+        <Field label={t('household-link-label')} autoCapitalize="none" value={link} onChangeText={setLink} />
+        <View style={styles.row}>
+          <Button
+            outline
+            label={t('household-link-open')}
+            onPress={() => {
+              const token = householdToken(link);
+              if (token) {
+                setOffer(token);
+                setLink('');
+              } else setError(t('error-not-an-invite-link'));
+            }}
+          />
+        </View>
+      </Card>
     </View>
   );
 }
@@ -93,64 +91,77 @@ function HouseholdDetail({ id, onLeft }: { id: number; onLeft: () => void }) {
   }, [id, t]);
   useEffect(() => void load(), [load]);
 
-  if (!details) return error ? <ErrorText>{error}</ErrorText> : <Text>{t('household-members-loading')}</Text>;
-  const owner = details.household.role === 'owner';
+  const [asking, setAsking] = useState<{ userId: number; name: string; self: boolean } | null>(null);
 
-  const remove = (userId: number, name: string, self: boolean) => {
-    const last = self && details.members.length === 1;
-    Alert.alert(
-      t(self ? 'household-leave-title' : 'household-remove-title', { name: self ? details.household.name : name }),
-      self
-        ? t(last ? 'household-leave-last-note' : 'household-leave-note')
-        : t('household-remove-note', { name: details.household.name }),
-      [
-        { text: t('household-cancel'), style: 'cancel' },
-        {
-          text: t(self ? 'household-leave' : 'household-remove'),
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await api.removeMember(id, userId);
-              if (self) {
-                onLeft();
-                await hub.refresh();
-              } else await load();
-            } catch (e) {
-              setError(describe(e, t, 'error-remove-member'));
-            }
-          },
-        },
-      ],
-    );
+  if (!details) return error ? <ErrorText>{error}</ErrorText> : <Text style={styles.meta}>{t('household-members-loading')}</Text>;
+  const owner = details.household.role === 'owner';
+  const last = asking?.self === true && details.members.length === 1;
+
+  const confirmed = async () => {
+    if (!asking) return;
+    const { userId, self } = asking;
+    setAsking(null);
+    try {
+      await api.removeMember(id, userId);
+      if (self) {
+        onLeft();
+        await hub.refresh();
+      } else await load();
+    } catch (e) {
+      setError(describe(e, t, 'error-remove-member'));
+    }
   };
 
   return (
-    <View style={{ gap: 8 }}>
-      <Heading small>{t('household-members')}</Heading>
-      {details.members.map((m) => {
-        const self = m.id === hub.user.id;
-        const label = m.name || t('household-member-unnamed');
-        return (
-          <View key={m.id} style={styles.row}>
-            <Text style={styles.grow}>
-              {label}
-              {self ? ` (${t('household-member-you')})` : ''} · {t(m.role === 'owner' ? 'household-role-owner' : 'household-role-member')}
-            </Text>
-            {owner && !self ? (
-              <Button label={t('household-remove')} a11y={t('household-remove-label', { name: label })} onPress={() => remove(m.id, label, false)} />
-            ) : null}
-          </View>
-        );
-      })}
-      <View style={styles.row}>
-        <Button label={t('household-leave')} onPress={() => remove(hub.user.id, hub.user.name, true)} />
-      </View>
+    <View style={{ gap: space.s4 }}>
+      <Confirm
+        visible={asking !== null}
+        title={asking ? t(asking.self ? 'household-leave-title' : 'household-remove-title', { name: asking.self ? details.household.name : asking.name }) : ''}
+        note={
+          asking
+            ? asking.self
+              ? t(last ? 'household-leave-last-note' : 'household-leave-note')
+              : t('household-remove-note', { name: details.household.name })
+            : ''
+        }
+        confirm={t(asking?.self ? 'household-leave' : 'household-remove')}
+        cancel={t('household-cancel')}
+        onConfirm={() => void confirmed()}
+        onClose={() => setAsking(null)}
+      />
+      <Card>
+        <View>
+          <Text style={styles.subheading}>{details.household.name}</Text>
+          <Text style={styles.meta}>{t(owner ? 'household-role-owner' : 'household-role-member')}</Text>
+        </View>
+        <Text style={styles.label}>{t('household-members')}</Text>
+        {details.members.map((m) => {
+          const self = m.id === hub.user.id;
+          const label = m.name || t('household-member-unnamed');
+          return (
+            <View key={m.id} style={[styles.row, { justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.s3 }]}>
+              <View style={{ flexShrink: 1 }}>
+                <Text>{`${label}${self ? ` (${t('household-member-you')})` : ''}`}</Text>
+                <Text style={styles.meta}>{t(m.role === 'owner' ? 'household-role-owner' : 'household-role-member')}</Text>
+              </View>
+              {owner && !self ? (
+                <Button small label={t('household-remove')} a11y={t('household-remove-label', { name: label })} onPress={() => setAsking({ userId: m.id, name: label, self: false })} />
+              ) : null}
+            </View>
+          );
+        })}
+        <View style={styles.row}>
+          <Button label={t('household-leave')} onPress={() => setAsking({ userId: hub.user.id, name: hub.user.name, self: true })} />
+        </View>
+      </Card>
 
       {owner ? (
-        <>
-          <Text style={styles.muted}>{t('household-invites-note')}</Text>
+        <Card>
+          <Text style={styles.label}>{t('admin-invites')}</Text>
+          <Text style={styles.meta}>{t('household-invites-note')}</Text>
           <View style={styles.row}>
             <Button
+              primary
               label={t('admin-invite-create')}
               onPress={async () => {
                 try {
@@ -164,20 +175,22 @@ function HouseholdDetail({ id, onLeft }: { id: number; onLeft: () => void }) {
             />
           </View>
           {fresh ? (
-            <View style={{ gap: 4 }}>
-              <Text style={styles.muted}>{t('admin-invite-new-note')}</Text>
-              <Text selectable>{fresh}</Text>
+            <View style={{ gap: space.s2 }}>
+              <Text style={styles.label}>{t('admin-invite-new')}</Text>
+              <Text selectable style={styles.input}>{fresh}</Text>
+              <Text style={styles.meta}>{t('admin-invite-new-note')}</Text>
               <View style={styles.row}>
-                <Button label={t('admin-invite-copy')} onPress={() => void Clipboard.setStringAsync(fresh)} />
+                <Button outline small label={t('admin-invite-copy')} onPress={() => void Clipboard.setStringAsync(fresh)} />
+                <Button small label={t('action-dismiss')} onPress={() => setFresh(null)} />
               </View>
             </View>
           ) : null}
+          {details.invites.length > 0 ? <Text style={styles.label}>{t('admin-invites-open')}</Text> : null}
           {details.invites.map((invite) => (
-            <View key={invite.id} style={styles.row}>
-              <Text style={styles.grow}>
-                {t('admin-invite-expires', { date: new Date(invite.expires_at_ms).toLocaleDateString() })}
-              </Text>
+            <View key={invite.id} style={[styles.row, { justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.s3 }]}>
+              <Text style={{ flexShrink: 1 }}>{t('admin-invite-expires', { date: new Date(invite.expires_at_ms).toLocaleDateString() })}</Text>
               <Button
+                small
                 label={t('admin-invite-cancel')}
                 a11y={t('admin-invite-cancel-label', { date: new Date(invite.created_at_ms).toLocaleDateString() })}
                 onPress={async () => {
@@ -191,7 +204,7 @@ function HouseholdDetail({ id, onLeft }: { id: number; onLeft: () => void }) {
               />
             </View>
           ))}
-        </>
+        </Card>
       ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </View>
@@ -218,7 +231,7 @@ export function JoinOffer({ token, onDone }: { token: string; onDone: () => void
     try {
       const joined = await api.acceptHouseholdInvite(token);
       await hub.refresh();
-      Alert.alert(t('info-joined', { name: joined.name }));
+      void joined;
       onDone();
     } catch (e) {
       setState({ step: 'failed', text: describe(e, t, 'error-accept-invite') });

@@ -389,6 +389,7 @@
   "routine-kind-maintenance": "Mantenimiento",
   "routine-kind-plant": "Planta",
   "routine-kind-pet": "Mascota",
+  "routine-filter-label": "Filtrar por tipo",
   "routine-filter-all": "Todas",
   "routine-filter-chore": "Tareas domésticas",
   "routine-filter-maintenance": "Mantenimiento",

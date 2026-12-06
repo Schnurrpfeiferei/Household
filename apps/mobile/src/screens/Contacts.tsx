@@ -1,13 +1,14 @@
 import { randomUUID } from 'expo-crypto';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Fragment } from 'react';
 import { Linking, View } from 'react-native';
 
 import { useHub } from '../data/hub';
 import { callLink, emailLink, type Problem } from '../features/contacts';
 import type { Space } from '../offline/collection';
-import { Button, Card, Empty, ErrorText, Field, Heading, Text, TextInput, styles } from '../ui/kit';
+import { Button, Field, Text, space as gap, styles } from '../ui/kit';
+import { useDock } from '../ui/dock';
+import { Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const problemKeys: Record<Problem, string> = {
@@ -32,10 +33,15 @@ export function ContactsScreen({ space }: { space: Space }) {
   const { t } = useTranslation();
   const hub = useHub();
   const contacts = hub.contacts;
-  const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { rows, total } = contacts.rows(space, query, hub.offline);
+  const { search } = useDock({ onAdd: () => setDraft(blank), searchLabel: t('contacts-search'), addLabel: t('contacts-add') });
+  const { rows, total } = contacts.rows(space, search, hub.offline);
+
+  const close = () => {
+    setDraft(null);
+    setError(null);
+  };
 
   const save = () => {
     if (!draft) return;
@@ -47,117 +53,93 @@ export function ContactsScreen({ space }: { space: Space }) {
       if (target) problem = contacts.edit(target, fields);
     }
     if (problem) return setError(t(problemKeys[problem]));
-    setError(null);
-    setDraft(null);
+    close();
     hub.save();
   };
 
   const set = (patch: Partial<Draft>) => setDraft({ ...draft!, ...patch });
+  const optional = (key: string) => t('profile-optional', { label: t(key) });
 
   return (
-    <View style={styles.grow}>
+    <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      {draft ? (
-        <Card>
-          <Heading small>{draft.row === null ? t('contacts-add-heading') : t('contacts-edit-heading')}</Heading>
-          <Field label={t('contacts-field-name')} value={draft.name} onChangeText={(name) => set({ name })} />
-          <Field label={t('contacts-field-role')} value={draft.role} onChangeText={(role) => set({ role })} />
-          <Field label={t('contacts-field-phone')} value={draft.phone} keyboardType="phone-pad" onChangeText={(phone) => set({ phone })} />
-          <Field
-            label={t('contacts-field-email')}
-            value={draft.email}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            onChangeText={(email) => set({ email })}
-          />
-          <Field label={t('contacts-field-note')} value={draft.note} multiline onChangeText={(note) => set({ note })} />
-          {error ? <ErrorText>{error}</ErrorText> : null}
-          <View style={styles.row}>
-            <Button primary label={t('contacts-save')} onPress={save} />
-            <Button
-              label={t('contacts-cancel')}
-              onPress={() => {
-                setDraft(null);
-                setError(null);
-              }}
+      <Dialog
+        visible={draft !== null}
+        title={draft?.row === null ? t('contacts-add-heading') : t('contacts-edit-heading')}
+        error={error}
+        onClose={close}
+      >
+        {draft ? (
+          <>
+            <Field label={t('contacts-field-name')} value={draft.name} onChangeText={(name) => set({ name })} />
+            <Field label={optional('contacts-field-role')} value={draft.role} onChangeText={(role) => set({ role })} />
+            <Field label={optional('contacts-field-phone')} value={draft.phone} keyboardType="phone-pad" onChangeText={(phone) => set({ phone })} />
+            <Field
+              label={optional('contacts-field-email')}
+              value={draft.email}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              onChangeText={(email) => set({ email })}
             />
-          </View>
-        </Card>
+            <Field label={optional('contacts-field-note')} value={draft.note} onChangeText={(note) => set({ note })} />
+            <View style={styles.row}>
+              <Button primary label={draft.row === null ? t('contacts-add') : t('contacts-save')} onPress={save} />
+              <Button outline label={t('contacts-cancel')} onPress={close} />
+            </View>
+          </>
+        ) : null}
+      </Dialog>
+
+      <Text style={styles.label}>{t('contacts-heading')}</Text>
+      {rows.length === 0 ? (
+        total === 0 ? (
+          <EmptyCard title={t('contacts-empty-title')} note={t('contacts-empty-note')} />
+        ) : (
+          <EmptyCard title={t('contacts-no-match-title')} note={t('contacts-no-match-note')} />
+        )
       ) : (
-        <>
-          <View style={styles.row}>
-            <Button primary label={t('contacts-add')} onPress={() => setDraft(blank)} />
-          </View>
-          <TextInput
-            style={styles.input}
-            accessibilityLabel={t('contacts-search')}
-            placeholder={t('contacts-search')}
-            value={query}
-            onChangeText={setQuery}
-          />
-          {rows.length === 0 ? (
-            total === 0 ? (
-                <Empty title={t('contacts-empty-title')} note={t('contacts-empty-note')} />
-              ) : (
-                <Empty title={t('contacts-no-match-title')} note={t('contacts-no-match-note')} />
-              )
-          ) : (
-            rows.map((item) => <Fragment key={item.id}>{(({ item }) => {
-              const c = item.contact;
-              return (
-                <View style={[styles.card, { marginVertical: 4 }]}>
-                  <Text style={styles.name}>{c.name}</Text>
-                  {c.role ? <Text>{c.role}</Text> : null}
-                  {c.phone ? <Text>{c.phone}</Text> : null}
-                  {c.email ? <Text>{c.email}</Text> : null}
-                  {c.note ? <Text style={styles.muted}>{c.note}</Text> : null}
-                  {item.waiting ? <Text style={styles.muted}>{t('tasks-waiting')}</Text> : null}
-                  <View style={styles.row}>
-                    {c.phone ? (
-                      <Button
-                        label={t('contacts-call-short')}
-                        a11y={t('contacts-call', { name: c.name })}
-                        onPress={() => void Linking.openURL(callLink(c.phone!))}
-                      />
-                    ) : null}
-                    {c.email ? (
-                      <Button
-                        label={t('contacts-write-short')}
-                        a11y={t('contacts-write', { name: c.name })}
-                        onPress={() => void Linking.openURL(emailLink(c.email!))}
-                      />
-                    ) : null}
-                    <Button
-                      label={t('contacts-edit')}
-                      a11y={t('contacts-edit-named', { name: c.name })}
-                      onPress={() =>
-                        setDraft({
-                          row: item.id,
-                          name: c.name,
-                          role: c.role ?? '',
-                          phone: c.phone ?? '',
-                          email: c.email ?? '',
-                          note: c.note ?? '',
-                        })
+        <RowsCard>
+          {rows.map((item) => {
+            const c = item.contact;
+            return (
+              <View key={item.id} style={{ gap: gap.s2 }}>
+                <Text style={styles.subheading}>{c.role ? `${c.name} · ${c.role}` : c.name}</Text>
+                {[c.phone, c.email, c.note].filter(Boolean).map((line) => (
+                  <Text key={line} style={styles.note}>
+                    {line}
+                  </Text>
+                ))}
+                {item.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
+                <View style={styles.row}>
+                  {c.phone ? (
+                    <Button outline small label={t('contacts-call-short')} a11y={t('contacts-call', { name: c.name })} onPress={() => void Linking.openURL(callLink(c.phone!))} />
+                  ) : null}
+                  {c.email ? (
+                    <Button outline small label={t('contacts-write-short')} a11y={t('contacts-write', { name: c.name })} onPress={() => void Linking.openURL(emailLink(c.email!))} />
+                  ) : null}
+                  <Button
+                    small
+                    label={t('contacts-edit')}
+                    a11y={t('contacts-edit-named', { name: c.name })}
+                    onPress={() => setDraft({ row: item.id, name: c.name, role: c.role ?? '', phone: c.phone ?? '', email: c.email ?? '', note: c.note ?? '' })}
+                  />
+                  <Button
+                    small
+                    label={t('contacts-delete')}
+                    a11y={t('contacts-delete-named', { name: c.name })}
+                    onPress={() => {
+                      const target = contacts.target(item.id);
+                      if (target) {
+                        contacts.remove(target);
+                        hub.save();
                       }
-                    />
-                    <Button
-                      label={t('contacts-delete')}
-                      a11y={t('contacts-delete-named', { name: c.name })}
-                      onPress={() => {
-                        const target = contacts.target(item.id);
-                        if (target) {
-                          contacts.remove(target);
-                          hub.save();
-                        }
-                      }}
-                    />
-                  </View>
+                    }}
+                  />
                 </View>
-              );
-            })({ item })}</Fragment>)
-          )}
-        </>
+              </View>
+            );
+          })}
+        </RowsCard>
       )}
     </View>
   );
