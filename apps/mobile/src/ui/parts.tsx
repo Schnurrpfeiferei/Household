@@ -1,0 +1,231 @@
+// Parts of the Kiesel design that go beyond a button or a field: dialogs for
+// creating, editing and confirming, the card of rows, the check row, the round
+// control of a recurring task, and the small icon buttons of a card.
+
+import { Children, Fragment, type ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+
+import { Button, Card, ErrorText, Icon, Text, colors, radius, size, space, styles } from './kit';
+
+/** A dialog on a dimmed backdrop. `onClose` runs for the back button and a tap outside. */
+export function Dialog({
+  visible,
+  title,
+  error,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  error?: string | null;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} accessibilityViewIsModal>
+      <Pressable
+        accessible={false}
+        onPress={onClose}
+        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: space.s3 }}
+      >
+        <Pressable
+          accessible={false}
+          onPress={() => undefined}
+          style={{
+            width: '100%',
+            maxWidth: 512,
+            maxHeight: '100%',
+            alignSelf: 'center',
+            borderRadius: radius.large,
+            backgroundColor: colors.surface,
+            boxShadow: colors.shadow,
+            overflow: 'hidden',
+          }}
+        >
+          <ScrollView contentContainerStyle={{ padding: space.s5, gap: space.s3 }} keyboardShouldPersistTaps="handled">
+            <Text accessibilityRole="header" style={styles.subheading}>
+              {title}
+            </Text>
+            {error ? <ErrorText>{error}</ErrorText> : null}
+            {children}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** A dialog that asks before something is deleted. */
+export function Confirm({
+  visible,
+  title,
+  note,
+  confirm,
+  cancel,
+  onConfirm,
+  onClose,
+}: {
+  visible: boolean;
+  title: string;
+  note: string;
+  confirm: string;
+  cancel: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog visible={visible} title={title} onClose={onClose}>
+      <Text style={styles.note}>{note}</Text>
+      <View style={styles.row}>
+        <DangerButton label={confirm} onPress={onConfirm} />
+        <Button outline label={cancel} onPress={onClose} />
+      </View>
+    </Dialog>
+  );
+}
+
+export function DangerButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={{
+        minHeight: size.control,
+        borderRadius: radius.pill,
+        backgroundColor: colors.danger,
+        paddingHorizontal: space.s5,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text style={{ color: colors.paper, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** One card that holds a list, its rows told apart by a thin line. */
+export function RowsCard({ children }: { children: ReactNode }) {
+  const rows = Children.toArray(children);
+  return (
+    <Card gap={0}>
+      {rows.map((row, i) => (
+        <Fragment key={i}>
+          <View style={{ paddingVertical: space.s3, gap: space.s1 }}>{row}</View>
+          {i < rows.length - 1 ? <View style={{ height: 1, backgroundColor: colors.line }} /> : null}
+        </Fragment>
+      ))}
+    </Card>
+  );
+}
+
+/** A card that says there is nothing here: a title and a note, outlined and flat. */
+export function EmptyCard({ title, note }: { title: string; note?: string }) {
+  return (
+    <Card flat gap={space.s1}>
+      <Text style={styles.name}>{title}</Text>
+      {note ? <Text style={styles.note}>{note}</Text> : null}
+    </Card>
+  );
+}
+
+/** A row that toggles: a box, what it is, and a line of details. */
+export function CheckRow({
+  checked,
+  label,
+  title,
+  meta,
+  late,
+  onPress,
+}: {
+  checked: boolean;
+  /** What a screen reader says: it starts with the title and says what pressing does. */
+  label: string;
+  title: string;
+  meta?: string;
+  late?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s3, minHeight: size.row - space.s4 }}
+    >
+      <View
+        style={{
+          width: space.s5,
+          height: space.s5,
+          borderRadius: space.s2,
+          borderWidth: 1.5,
+          borderColor: checked ? colors.inverse : colors.control,
+          backgroundColor: checked ? colors.inverse : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {checked ? <Icon name="tick" size={16} color={colors['on-inverse']} /> : null}
+      </View>
+      <Text style={[{ flex: 1 }, checked && { textDecorationLine: 'line-through', color: colors['ink-soft'] }]}>{title}</Text>
+      {meta ? <Text style={[styles.meta, late && { color: colors.danger }]}>{meta}</Text> : null}
+    </Pressable>
+  );
+}
+
+/** The large round control of a recurring task: open, or filled with a tick once done. */
+export function Round({ done, tone, label, onPress }: { done: boolean; tone: string; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: space.s7,
+        height: space.s7,
+        borderRadius: radius.pill,
+        borderWidth: 2,
+        borderColor: tone,
+        backgroundColor: done ? tone : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+        transform: [{ scale: pressed ? 0.94 : 1 }],
+      })}
+    >
+      {done ? <Icon name="tick" size={space.s5} color={colors.paper} /> : null}
+    </Pressable>
+  );
+}
+
+/** A round icon without a background, for a card's actions. */
+export function IconAction({
+  icon,
+  label,
+  danger,
+  onPress,
+}: {
+  icon: 'edit' | 'trash' | 'tick';
+  label: string;
+  danger?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{ width: size.control, height: size.control, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Icon name={icon} color={danger ? colors.danger : colors.ink} />
+    </Pressable>
+  );
+}
+
+/** A small coloured pill with the name of an area or kind. */
+export function Chip({ label, tone, wash }: { label: string; tone: string; wash: string }) {
+  return (
+    <View style={{ alignSelf: 'flex-start', borderRadius: radius.pill, backgroundColor: wash, paddingHorizontal: space.s3, paddingVertical: space.s1 }}>
+      <Text style={{ color: tone, fontWeight: '600', fontSize: 12.5, lineHeight: 17 }}>{label}</Text>
+    </View>
+  );
+}

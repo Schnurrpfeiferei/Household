@@ -7,38 +7,37 @@ import { api, type Profile } from '../api/client';
 import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import { MAX_PICTURE_BYTES, initials, pictureMime } from '../region';
-import { Button, Choice, ErrorText, Field, Heading, Text, colors, styles, type Scheme } from '../ui/kit';
+import { Button, Card, Choice, ErrorText, Field, Text, colors, space, styles, type Scheme } from '../ui/kit';
 import { AdminPage } from './Admin';
 import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 
-export type SettingsPage = 'profile' | 'server' | null;
-
 export type Appearance = 'system' | Scheme;
 
-type Page = 'profile' | 'appearance' | 'households' | 'server' | 'about' | null;
+export type SettingsPage = 'profile' | 'appearance' | 'households' | 'server' | 'about';
 
+/** The settings: a menu of categories, and the page of the chosen one (the shell draws the title and back button). */
 export function SettingsScreen({
   isAdmin,
+  page,
+  onPage,
   appearance,
   onAppearance,
-  onSignOut,
   onLanguage,
-  start = null,
+  onSignOut,
 }: {
-  /** The page to open first; the screen is remounted to change it. */
-  start?: SettingsPage;
   isAdmin: boolean;
+  page: SettingsPage | null;
+  onPage: (page: SettingsPage) => void;
   appearance: Appearance;
   onAppearance: (value: Appearance) => void;
-  onSignOut: () => void;
   onLanguage: (code: string | null) => void;
+  onSignOut: () => void;
 }) {
   const { t } = useTranslation();
-  const [page, setPage] = useState<Page>(start);
 
   if (page === null) {
-    const items: { page: Exclude<Page, null>; title: string; note: string }[] = [
+    const items: { page: SettingsPage; title: string; note: string }[] = [
       { page: 'profile', title: t('screen-profile'), note: t('settings-profile-note') },
       { page: 'households', title: t('screen-household'), note: t('settings-households-note') },
       { page: 'appearance', title: t('screen-appearance'), note: t('settings-appearance-note') },
@@ -46,36 +45,22 @@ export function SettingsScreen({
       { page: 'about', title: t('screen-about'), note: t('settings-about-note') },
     ];
     return (
-      <View style={{ gap: 12 }}>
-        <Heading>{t('screen-settings')}</Heading>
+      <View accessibilityLabel={t('screen-settings')} style={{ gap: space.s3 }}>
         {items.map((item) => (
-          <Pressable
-            key={item.page}
-            accessibilityRole="button"
-            accessibilityLabel={item.title}
-            onPress={() => setPage(item.page)}
-            style={styles.card}
-          >
-            <Text style={styles.name}>{item.title}</Text>
-            <Text style={styles.muted}>{item.note}</Text>
-          </Pressable>
+          <MenuCard key={item.page} title={item.title} note={item.note} onPress={() => onPage(item.page)} />
         ))}
-        <Button label={t('settings-sign-out')} onPress={onSignOut} />
       </View>
     );
   }
 
   return (
-    <View style={{ gap: 12 }}>
-      <View style={styles.row}>
-        <Button label={`‹ ${t('screen-settings')}`} a11y={t('action-back-to-settings')} onPress={() => setPage(null)} />
-      </View>
-      {page === 'profile' ? <ProfilePage onLanguage={onLanguage} /> : null}
+    <View style={{ gap: space.s4 }}>
+      {page === 'profile' ? <ProfilePage onLanguage={onLanguage} onSignOut={onSignOut} /> : null}
       {page === 'households' ? <HouseholdsPage /> : null}
       {page === 'server' ? <AdminPage /> : null}
       {page === 'appearance' ? (
-        <View style={{ gap: 12 }}>
-          <Heading>{t('settings-appearance')}</Heading>
+        <Card>
+          <Text style={styles.label}>{t('settings-appearance')}</Text>
           <Choice
             value={appearance}
             options={[
@@ -85,20 +70,44 @@ export function SettingsScreen({
             ]}
             onChange={onAppearance}
           />
-          <Text style={styles.muted}>{t('settings-saved-on-device')}</Text>
-        </View>
+          <Text style={styles.meta}>{t('settings-saved-on-device')}</Text>
+        </Card>
       ) : null}
       {page === 'about' ? (
-        <View style={{ gap: 12 }}>
-          <Heading>{t('screen-about')}</Heading>
-          <Text>{t('app-name')}</Text>
-        </View>
+        <Card>
+          <Text style={styles.label}>{t('settings-font-licences')}</Text>
+          <Text style={styles.meta}>
+            {t('settings-fonts')} {t('licence-newsreader')}, {t('licence-figtree')}
+          </Text>
+        </Card>
       ) : null}
     </View>
   );
 }
 
-function ProfilePage({ onLanguage }: { onLanguage: (code: string | null) => void }) {
+/** One entry of a menu: a card with a title, a line about it, and an arrow. */
+export function MenuCard({ title, note, onPress }: { title: string; note?: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.sheet,
+        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s3 },
+        pressed && { transform: [{ scale: 0.98 }] },
+      ]}
+    >
+      <View style={{ flex: 1, gap: space.s1 }}>
+        <Text style={styles.subheading}>{title}</Text>
+        {note ? <Text style={styles.meta}>{note}</Text> : null}
+      </View>
+      <Text style={[styles.heading, { color: colors['ink-soft'] }]}>›</Text>
+    </Pressable>
+  );
+}
+
+function ProfilePage({ onLanguage, onSignOut }: { onLanguage: (code: string | null) => void; onSignOut: () => void }) {
   const { t } = useTranslation();
   const hub = useHub();
   const profile = hub.profile;
@@ -153,52 +162,79 @@ function ProfilePage({ onLanguage }: { onLanguage: (code: string | null) => void
 
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
 
+  const note = message ? (
+    message.error ? <ErrorText>{message.text}</ErrorText> : <Text accessibilityRole="alert" style={styles.meta}>{message.text}</Text>
+  ) : null;
+  const letters = initials(form.first_name, form.surname, form.handle);
+
   return (
-    <View style={{ gap: 12 }}>
-      <Heading>{t('screen-profile')}</Heading>
+    <View style={{ gap: space.s4 }}>
+      <Card>
+        <View style={{ alignItems: 'center', gap: space.s3 }}>
+          <Text style={styles.label}>{t('profile-picture')}</Text>
+          <View
+            style={{
+              width: 128,
+              height: 128,
+              borderRadius: 64,
+              overflow: 'hidden',
+              backgroundColor: colors['home-wash'],
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {picture ? (
+              <Image
+                accessibilityLabel={t('profile-your-photo')}
+                source={{ uri: `data:${pictureMime(picture)};base64,${picture}` }}
+                style={{ width: 128, height: 128 }}
+              />
+            ) : (
+              <Text accessibilityLabel={t('profile-your-initials', { initials: letters })} style={[styles.display, { color: colors.home, fontSize: 48, lineHeight: 52 }]}>
+                {letters}
+              </Text>
+            )}
+          </View>
+          <View style={[styles.row, { justifyContent: 'center' }]}>
+            <Button outline small label={t(profile.picture ? 'profile-replace' : 'profile-upload')} onPress={() => void pick()} />
+            {profile.picture ? (
+              <Button
+                small
+                label={t('profile-remove-photo')}
+                onPress={() => api.removePicture().then(apply, (e) => setMessage({ error: true, text: describe(e, t, 'error-save-profile') }))}
+              />
+            ) : null}
+          </View>
+          <Text style={[styles.meta, { textAlign: 'center' }]}>{t('profile-picture-hint')}</Text>
+        </View>
+      </Card>
 
-      <Heading small>{t('profile-picture')}</Heading>
-      {picture ? (
-        <Image
-          accessibilityLabel={t('profile-your-photo')}
-          source={{ uri: `data:${pictureMime(picture)};base64,${picture}` }}
-          style={{ width: 96, height: 96, borderRadius: 48 }}
+      <Card>
+        <Field label={t('profile-handle')} hint={t('profile-handle-hint')} autoCapitalize="none" value={form.handle} onChangeText={(handle) => set({ handle })} />
+        <Field label={t('profile-first-name')} value={form.first_name} onChangeText={(first_name) => set({ first_name })} />
+        <Field label={t('profile-optional', { label: t('profile-middle-name') })} value={form.middle_name} onChangeText={(middle_name) => set({ middle_name })} />
+        <Field label={t('profile-optional', { label: t('profile-surname') })} value={form.surname} onChangeText={(surname) => set({ surname })} />
+        <Field
+          label={t('profile-optional', { label: t('profile-birthday') })}
+          hint={t('profile-birthday-hint', { example: '1990-04-23' })}
+          autoCapitalize="none"
+          value={form.birthday}
+          onChangeText={(birthday) => set({ birthday })}
         />
-      ) : (
-        <Text accessibilityLabel={t('profile-your-initials', { initials: initials(form.first_name, form.surname, form.handle) })} style={styles.name}>
-          {initials(form.first_name, form.surname, form.handle)}
-        </Text>
-      )}
-      <View style={styles.row}>
-        <Button label={t(profile.picture ? 'profile-replace' : 'profile-upload')} onPress={() => void pick()} />
-        {profile.picture ? (
-          <Button
-            label={t('profile-remove-photo')}
-            onPress={() => api.removePicture().then(apply, (e) => setMessage({ error: true, text: describe(e, t, 'error-save-profile') }))}
-          />
-        ) : null}
-      </View>
-      <Text style={styles.muted}>{t('profile-picture-hint')}</Text>
+        <View style={styles.row}>
+          <Button primary disabled={busy} label={t(busy ? 'profile-saving' : 'profile-save')} onPress={() => void saveDetails()} />
+        </View>
+        {note}
+      </Card>
 
-      <Field label={t('profile-handle')} hint={t('profile-handle-hint')} autoCapitalize="none" value={form.handle} onChangeText={(handle) => set({ handle })} />
-      <Field label={t('profile-first-name')} value={form.first_name} onChangeText={(first_name) => set({ first_name })} />
-      <Field label={t('profile-optional', { label: t('profile-middle-name') })} value={form.middle_name} onChangeText={(middle_name) => set({ middle_name })} />
-      <Field label={t('profile-optional', { label: t('profile-surname') })} value={form.surname} onChangeText={(surname) => set({ surname })} />
-      <Field
-        label={t('profile-optional', { label: t('profile-birthday') })}
-        hint={t('profile-birthday-hint', { example: '1990-04-23' })}
-        autoCapitalize="none"
-        value={form.birthday}
-        onChangeText={(birthday) => set({ birthday })}
-      />
-      {message ? message.error ? <ErrorText>{message.text}</ErrorText> : <Text accessibilityRole="alert">{message.text}</Text> : null}
-      <View style={styles.row}>
-        <Button primary disabled={busy} label={t(busy ? 'profile-saving' : 'profile-save')} onPress={() => void saveDetails()} />
-      </View>
-
-      <RegionForm onLanguage={onLanguage} onError={(text) => setMessage({ error: true, text })} />
+      <Card>
+        <RegionForm onLanguage={onLanguage} onError={(text) => setMessage({ error: true, text })} />
+      </Card>
 
       <PasswordForm />
+      <View style={styles.row}>
+        <Button label={t('settings-sign-out')} onPress={onSignOut} />
+      </View>
     </View>
   );
 }
@@ -226,16 +262,14 @@ function PasswordForm() {
   };
 
   return (
-    <View style={{ gap: 12 }}>
-      <Heading small>{t('settings-password')}</Heading>
+    <Card>
+      <Text style={styles.label}>{t('settings-password')}</Text>
       <Field label={t('settings-current-password')} secureTextEntry autoCapitalize="none" value={current} onChangeText={setCurrent} />
       <Field label={t('settings-new-password')} hint={t('login-password-hint')} secureTextEntry autoCapitalize="none" value={next} onChangeText={setNext} />
-      {message ? message.error ? <ErrorText>{message.text}</ErrorText> : <Text accessibilityRole="alert">{message.text}</Text> : null}
       <View style={styles.row}>
-        <Button disabled={busy || !current || !next} label={t(busy ? 'settings-changing-password' : 'settings-change-password')} onPress={() => void change()} />
+        <Button primary disabled={busy || !current || !next} label={t(busy ? 'settings-changing-password' : 'settings-change-password')} onPress={() => void change()} />
       </View>
-    </View>
+      {message ? message.error ? <ErrorText>{message.text}</ErrorText> : <Text accessibilityRole="alert" style={styles.meta}>{message.text}</Text> : null}
+    </Card>
   );
 }
-
-void colors;

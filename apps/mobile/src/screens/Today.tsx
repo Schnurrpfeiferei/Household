@@ -4,67 +4,55 @@ import { View } from 'react-native';
 import { useHub } from '../data/hub';
 import { plusDays, today } from '../features/text';
 import { Card, Text, colors, space, styles } from '../ui/kit';
+import { Chip, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 import { RoutineCard } from './Routines';
+import { TaskItem } from './Tasks';
 
 /** What is due today or earlier from every space, and the next two days of the calendar. */
-export function TodayScreen({ onOpenTask }: { onOpenTask: () => void }) {
+export function TodayScreen() {
   const { t } = useTranslation();
   const hub = useHub();
   const day = today();
-  const tomorrow = plusDays(day, 1);
   const due = hub.tasks.dueToday(day);
-  const routines = hub.tasks.routines(null, day);
+  const routines = hub.tasks.routines(null, day).filter((r) => r.dueNow);
   const empty = due.length + routines.length === 0;
 
-  const entries = (d: string) =>
-    hub.calendar.on(d, hub.offline).map((r) => (
+  const entries = (d: string, emptyKey: string) => {
+    const rows = hub.calendar.on(d, hub.offline);
+    if (rows.length === 0) return <Text style={styles.note}>{t(emptyKey)}</Text>;
+    return rows.map((r) => (
       <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
-        <View
-          style={{
-            borderRadius: 999,
-            paddingHorizontal: space.s3,
-            paddingVertical: space.s1,
-            backgroundColor: colors[`${r.entry.color as 'recipes'}-wash`],
-          }}
-        >
-          <Text style={{ color: colors[r.entry.color as 'recipes'], fontWeight: '600', fontSize: 12.5 }}>{t(`calendar-color-${r.entry.color}`)}</Text>
-        </View>
-        <Text style={styles.name}>{r.entry.title}</Text>
+        <Chip label={t(`calendar-color-${r.entry.color}`)} tone={colors[r.entry.color as 'recipes']} wash={colors[`${r.entry.color as 'recipes'}-wash`]} />
+        <Text style={{ flex: 1 }}>{r.entry.title}</Text>
       </View>
     ));
-  const todays = entries(day);
-  const tomorrows = entries(tomorrow);
+  };
 
   return (
     <View style={{ gap: space.s4 }}>
       <SyncNotice />
-      {empty ? (
-        <Card flat>
-          <Text style={styles.name}>{t('tasks-empty-today-title')}</Text>
-          <Text style={styles.note}>{t('tasks-empty-today-note')}</Text>
-        </Card>
-      ) : (
-        <Card>
-          {hub.tasks.dueToday(day).map((r) => (
-            <View key={r.id} style={{ gap: 2 }}>
-              <Text style={styles.name} onPress={onOpenTask}>
-                {r.task.title}
-              </Text>
-              {r.overdue ? <Text style={{ color: colors.danger }}>{t('tasks-overdue')}</Text> : null}
-            </View>
-          ))}
+      {routines.length > 0 ? (
+        <RowsCard>
           {routines.map((r) => (
             <RoutineCard key={r.id} routine={r} today={day} showSpace />
           ))}
-        </Card>
-      )}
+        </RowsCard>
+      ) : null}
+      {due.length > 0 ? (
+        <RowsCard>
+          {due.map((r) => (
+            <TaskItem key={r.id} row={r} showSpace />
+          ))}
+        </RowsCard>
+      ) : null}
       <Card>
         <Text style={styles.label}>{t('calendar-today')}</Text>
-        {todays.length ? todays : <Text style={styles.note}>{t('calendar-empty-today')}</Text>}
+        {entries(day, 'calendar-empty-today')}
         <Text style={[styles.label, { marginTop: space.s2 }]}>{t('calendar-tomorrow')}</Text>
-        {tomorrows.length ? tomorrows : <Text style={styles.note}>{t('calendar-empty-tomorrow')}</Text>}
+        {entries(plusDays(day, 1), 'calendar-empty-tomorrow')}
       </Card>
+      {empty ? <EmptyCard title={t('tasks-empty-today-title')} note={t('tasks-empty-today-note')} /> : null}
     </View>
   );
 }

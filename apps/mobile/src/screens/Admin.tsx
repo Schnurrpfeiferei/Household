@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { api, baseUrl, type Invite, type ServerSettings } from '../api/client';
 import { describe } from '../api/errors';
 import { accountLink } from '../links';
-import { Button, Choice, ErrorText, Heading, Text, styles } from '../ui/kit';
+import { Button, Card, Choice, ErrorText, Text, colors, space, styles } from '../ui/kit';
 
 const DAYS = [1, 7, 30];
 
@@ -32,11 +32,11 @@ export function AdminPage() {
   const date = (ms: number) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(ms);
 
   return (
-    <View style={{ gap: 12 }}>
-      <Heading>{t('screen-admin')}</Heading>
+    <View style={{ gap: space.s4 }}>
       {error ? <ErrorText>{error}</ErrorText> : null}
 
-      <Heading small>{t('admin-registration')}</Heading>
+      <Card>
+      <Text style={styles.label}>{t('admin-registration')}</Text>
       <Text style={styles.muted}>{t('admin-registration-note')}</Text>
       {settings ? (
         <>
@@ -62,8 +62,10 @@ export function AdminPage() {
       ) : (
         <Text>{t('admin-registration-loading')}</Text>
       )}
+      </Card>
 
-      <Heading small>{t('admin-invites')}</Heading>
+      <Card>
+      <Text style={styles.label}>{t('admin-invites')}</Text>
       <Text style={styles.muted}>{t('admin-invites-note')}</Text>
       <Choice
         label={t('admin-invite-validity')}
@@ -89,7 +91,7 @@ export function AdminPage() {
       </View>
       {fresh ? (
         <View style={{ gap: 4 }}>
-          <Heading small>{t('admin-invite-new')}</Heading>
+          <Text style={styles.label}>{t('admin-invite-new')}</Text>
           <Text style={styles.muted}>{t('admin-invite-new-note')}</Text>
           <Text selectable>{fresh}</Text>
           <View style={styles.row}>
@@ -101,14 +103,16 @@ export function AdminPage() {
         </View>
       ) : null}
 
-      <Heading small>{t('admin-invites-open')}</Heading>
+      </Card>
+      <Card>
+      <Text style={styles.label}>{t('admin-invites-open')}</Text>
       {invites === null ? (
         <Text>{t('admin-invites-loading')}</Text>
       ) : invites.length === 0 ? (
         <Text style={styles.muted}>{t('admin-invites-none')}</Text>
       ) : (
         invites.map((invite) => (
-          <View key={invite.id} style={styles.card}>
+          <View key={invite.id} style={{ gap: space.s2, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.s3 }}>
             <Text>{t('admin-invite-created', { date: date(invite.created_at_ms) })}</Text>
             <Text>{t('admin-invite-expires', { date: date(invite.expires_at_ms) })}</Text>
             <View style={styles.row}>
@@ -128,6 +132,7 @@ export function AdminPage() {
           </View>
         ))
       )}
+      </Card>
     </View>
   );
 }

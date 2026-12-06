@@ -389,6 +389,7 @@
   "routine-kind-maintenance": "Entretien",
   "routine-kind-plant": "Plante",
   "routine-kind-pet": "Animal",
+  "routine-filter-label": "Filtrer par type",
   "routine-filter-all": "Toutes",
   "routine-filter-chore": "Corvées",
   "routine-filter-maintenance": "Entretien",

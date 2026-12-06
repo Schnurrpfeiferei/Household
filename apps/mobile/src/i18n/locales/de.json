@@ -389,6 +389,7 @@
   "routine-kind-maintenance": "Wartung",
   "routine-kind-plant": "Pflanze",
   "routine-kind-pet": "Haustier",
+  "routine-filter-label": "Nach Art filtern",
   "routine-filter-all": "Alle",
   "routine-filter-chore": "Hausarbeit",
   "routine-filter-maintenance": "Wartung",

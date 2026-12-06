@@ -705,4 +705,4 @@ wasm for the web.
   sidebar from 600 wide, the space switcher is a menu, Home lists its sections
   as cards, and Today shows what is due and the calendar's next two days, as the
   old web app did. Not restored: the sentence composer, the hint, the pebble
-  shape, and dialogs for adding and editing (forms still open in place).
+  shape, and the animations of checking a round and of a leaving row.

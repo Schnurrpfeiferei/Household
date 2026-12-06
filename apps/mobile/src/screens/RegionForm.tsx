@@ -5,7 +5,7 @@ import { api, type Profile } from '../api/client';
 import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import { CURRENCIES, FORMAT_LOCALES, LANGUAGES, WEEKDAYS } from '../region';
-import { Choice, Heading, Text, styles } from '../ui/kit';
+import { Choice, Text, styles } from '../ui/kit';
 
 /** Language and region. Changes are saved right away; an empty value goes back to the device's. */
 export function RegionForm({
@@ -31,7 +31,7 @@ export function RegionForm({
 
   return (
     <View style={{ gap: 12 }}>
-      <Heading small>{t('profile-region')}</Heading>
+      <Text style={styles.label}>{t('profile-region')}</Text>
       <Text style={styles.muted}>{t('profile-region-note')}</Text>
       <Choice
         label={t('region-language')}
