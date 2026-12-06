@@ -638,3 +638,24 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      shows only the sections that have a screen there, so today one entry,
      rather than buttons that lead to empty pages; the "Nothing at home yet"
      texts went, as no app used them any more.
+
+## React Native replaces the Rust shells (#76)
+
+The frontend is moving to React Native (Expo, TypeScript) in `apps/mobile`;
+Rust stays in the backend only. The maintainer decided this for faster
+iteration and judges the performance good enough. It reverses the rule that
+logic lives in the Rust core with thin shells, and the choice of TypeScript over
+wasm for the web.
+
+- Texts moved from Fluent (`crates/i18n/locales/*.ftl`) to i18next JSON
+  (`apps/mobile/src/i18n/locales/*.json`), converted once. Plural messages
+  became `key_one` / `key_other` (and `key_zero`). `amount` and `duration` were
+  not converted: numbers, money and dates use `Intl`. The `.ftl` files stay
+  until the last Rust shell is removed.
+- `npm run i18n:check` fails on a missing text, an extra one or other
+  placeholders than English.
+- Done in steps. The app starts with sign-in; screens move over one by one, and
+  the old shells, `app-core` and the ffi crates go once the new app has the same
+  features. The server's `e2e` test drives `app-core` and goes with it.
+- The Expo template's icons are MIT-licensed; its licence is kept in
+  `apps/mobile/assets/LICENSE-expo-template`.
