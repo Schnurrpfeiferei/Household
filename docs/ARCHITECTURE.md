@@ -8,7 +8,7 @@ native shells; see decision "React Native frontend" in `DECISIONS.md`)
 One React Native app (Expo, TypeScript) for iOS and Android talks to a Rust
 server (Laravel for Rust on axum, Postgres) over a REST API. All client logic is
 TypeScript in the app; Rust is only the backend. Both sides agree on the wire
-format through the `protocol` crate (Rust types) and the app's own TypeScript
+format through the server's `protocol` module (Rust types) and the app's own TypeScript
 types; there is no generated code between them.
 
 ```text
@@ -17,7 +17,7 @@ types; there is no generated code between them.
                                   |
                                   |  JSON over HTTP, Bearer token
                                   v
- Server: Laravel for Rust (axum), Postgres      <- crates/protocol (wire types)
+ Server: Laravel for Rust (axum), Postgres      <- src/protocol (wire types)
 ```
 
 ## Goals and non-goals
@@ -38,15 +38,12 @@ Non-goals
 ## Repository layout
 
 ```text
-Cargo.toml              workspace: protocol, server, xtask
-crates/protocol/        request and response types, versions, error codes
+Cargo.toml              workspace: server, xtask
 apps/server/            Laravel for Rust application (REST, services, repositories, migrations)
 apps/mobile/            React Native app
-xtask/                  cargo xtask ci | rules | mobile
+apps/server/src/protocol/ request and response types, versions, error codes
+xtask/                  cargo xtask ci | mobile
 ```
-
-`protocol` depends only on `serde` and `uuid`, and no portable crate may depend
-on an async runtime (`cargo xtask rules`).
 
 ## The mobile app
 

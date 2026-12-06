@@ -9,14 +9,13 @@ backend is Rust (an axum server). Rules 9, 10, 11 and 13 above describe the
 template's Rust core and shells; here they apply as follows: client logic
 (state, validation, sync, retries) lives in `apps/mobile/src/{api,offline,
 features,data}`, not in screens; React Native and TypeScript are this
-repository's frontend (see `docs/DECISIONS.md`); Rust is for the server and the
-`protocol` crate only. Nothing is deployed.
+repository's frontend (see `docs/DECISIONS.md`); Rust is for the server only.
+Nothing is deployed.
 
 ### Layout
 
-- `crates/protocol`: wire types of the REST API. The server is not a crate of
-  its own: it is the Laravel for Rust application in `apps/server`, laid out as
-  `laravel new` makes it (`src/routes`, `src/http`, `src/config`,
+- `apps/server`: the Laravel for Rust application, laid out as
+  `laravel new` makes it (`src/protocol` for the wire types of the REST API, `src/routes`, `src/http`, `src/config`,
   `database/migrations`, `resources/` for its Inertia and React frontend), with
   its services and repositories inside it. The REST API is for the app; the
   Inertia pages are the server's own and are not an app.
@@ -32,13 +31,12 @@ repository's frontend (see `docs/DECISIONS.md`); Rust is for the server and the
   `test/` or `chore/`. PRs are squash-merged, so the title is the commit message.
 - Commit messages and PR titles follow Conventional Commits
   (`.claude/skills/commit/SKILL.md`).
-- A feature goes `protocol`, server, then the app with tests. Shared API changes
+- A feature goes server (wire types in `src/protocol`, then services and
+  routes), then the app with tests. Shared API changes
   keep the app's TypeScript types in step.
-- `cargo xtask rules` enforces rule 10 for `protocol`, which depends only on
-  `serde` and `uuid`.
 - Visible text lives only in `apps/mobile/src/i18n/locales/*.json`, in all five
   languages; screens look it up by key with i18next. See `docs/TRANSLATIONS.md`.
-- The protocol version is `PROTOCOL_VERSION` in `crates/protocol/src/lib.rs`.
+- The protocol version is `PROTOCOL_VERSION` in `apps/server/src/protocol/mod.rs`.
   Raise `MIN_PROTOCOL_VERSION` only to cut old clients off.
 - Postgres is the only database, self-hosted installs included. Do not add
   SQLite or another database. The in-memory store is for development and tests.

@@ -1,5 +1,5 @@
 // Contacts: people and services a household uses.
-// Port of crates/protocol/src/contact.rs and crates/core/src/contacts.rs.
+// Port of apps/server/src/protocol/contact.rs and crates/core/src/contacts.rs.
 
 import {
   Collection,

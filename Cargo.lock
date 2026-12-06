@@ -2746,15 +2746,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "protocol"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "uuid",
-]
-
-[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3178,7 +3169,6 @@ dependencies = [
  "image",
  "jiff 0.2.46",
  "laravel-rust",
- "protocol",
  "serde",
  "serde_json",
  "sha2",

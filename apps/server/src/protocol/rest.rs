@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Channel, ChannelId, Sequenced, User};
+use crate::protocol::{Channel, ChannelId, Sequenced, User};
 
 pub const HEALTH_PATH: &str = "/health";
 pub const LOGIN_PATH: &str = "/api/login";
@@ -82,7 +82,7 @@ pub struct LoginResponse {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionQuery {
     /// The protocol version the client speaks. A server that does not support
-    /// it answers `426` with [`crate::ErrorCode::VersionMismatch`].
+    /// it answers `426` with [`crate::protocol::ErrorCode::VersionMismatch`].
     pub version: Option<u32>,
 }
 
@@ -152,7 +152,7 @@ pub struct SendRequest {
     pub text: String,
     /// Idempotency key: sending the same nonce again never creates a second
     /// message, and returns the first.
-    pub nonce: crate::Uuid,
+    pub nonce: crate::protocol::Uuid,
 }
 
 /// Query parameters of a history request.

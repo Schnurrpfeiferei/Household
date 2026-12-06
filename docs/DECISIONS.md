@@ -706,3 +706,16 @@ wasm for the web.
   as cards, and Today shows what is due and the calendar's next two days, as the
   old web app did. Not restored: the sentence composer, the hint, the pebble
   shape, and the animations of checking a round and of a leaving row.
+
+## The protocol moves into the server (#86)
+
+116. **The wire types live in `apps/server/src/protocol`, not in a crate of
+    their own.** Only the server used `crates/protocol`; the app is TypeScript
+    and keeps its own types in step by hand, so the crate shared nothing. It is
+    now the `app::protocol` module, with the same paths below it (`rest`,
+    `task`, and so on) and the wire tests in `apps/server/tests/wire.rs`. The
+    JSON format and the protocol version are unchanged. `cargo xtask rules`
+    is gone, because it only guarded `protocol` (serde and uuid only, no async
+    runtime), which is no longer a separate crate. This replaces decision 6
+    for `protocol`.
+

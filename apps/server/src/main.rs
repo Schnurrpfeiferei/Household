@@ -40,7 +40,7 @@ fn healthy() -> bool {
         .unwrap_or("localhost");
     let request = format!(
         "GET {} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n",
-        protocol::rest::HEALTH_PATH
+        app::protocol::rest::HEALTH_PATH
     );
     let mut response = String::new();
     stream.write_all(request.as_bytes()).is_ok()

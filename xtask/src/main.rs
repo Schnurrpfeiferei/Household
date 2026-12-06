@@ -1,6 +1,5 @@
 //! Wraps every multi-step build. Run `cargo xtask` for the list of tasks.
 
-mod rules;
 mod tools;
 
 use std::env;
@@ -12,8 +11,7 @@ use crate::tools::{bun, cargo, run};
 
 const HELP: &str = "Usage: cargo xtask <task>
 
-  ci      dependency rules, format check, clippy and tests of the Rust backend
-  rules   check the dependency rules only
+  ci      format check, clippy and tests of the Rust backend
   mobile  type-check, check translations and test the React Native app
 ";
 
@@ -38,7 +36,6 @@ fn task() -> Result<()> {
     }
     match task.as_str() {
         "ci" => ci(),
-        "rules" => rules::check(),
         "mobile" => mobile(),
         "" | "help" | "--help" => {
             print!("{HELP}");
@@ -55,7 +52,6 @@ fn mobile() -> Result<()> {
 }
 
 fn ci() -> Result<()> {
-    rules::check()?;
     run(cargo().args(["fmt", "--all", "--check"]))?;
     run(cargo().args([
         "clippy",

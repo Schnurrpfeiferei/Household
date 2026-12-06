@@ -111,9 +111,8 @@ only by the behaviour suite and the app's tests of its own logic.
 ## Layout
 
 ```text
-crates/protocol         wire types of the REST API (Rust, used by the server)
 apps/server             Laravel for Rust application, laid out as `laravel new` makes it:
-                        `src/{routes,http,config,services,repositories}`,
+                        `src/{protocol,routes,http,config,services,repositories}`,
                         `database/migrations` (Postgres schema), and the server's own
                         frontend (Inertia, React, Tailwind) in `resources/`
 apps/mobile             React Native (Expo, TypeScript) app for iOS and Android

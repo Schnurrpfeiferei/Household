@@ -12,8 +12,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::UserId;
-pub use crate::task::TaskSpace as EntrySpace;
+use crate::protocol::UserId;
+pub use crate::protocol::task::TaskSpace as EntrySpace;
 
 /// Lists the entries changed since a version, and creates one.
 pub const CALENDAR_PATH: &str = "/api/calendar";
