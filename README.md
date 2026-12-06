@@ -105,6 +105,14 @@ five languages) offer a timer; several can run. The screen is kept on while it
 is open, and the person is told where the device does not allow it. See
 decision 122.
 
+Voice control is an opt-in switch in cooking mode (remembered on the device). It
+understands "next", "back", "repeat", "start timer" and "stop timer" in the five
+languages, only as a whole short phrase ("pass me the next bowl" does nothing).
+Recognition is the platform's own (Android, iOS, and the browser's on web); the
+microphone is asked for only when it is switched on, and a refusal or a missing
+recogniser is said on screen while the buttons keep working. Audio never goes to
+this server; the device's recogniser may send it to its maker. See decision 123.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

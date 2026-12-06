@@ -717,5 +717,13 @@
   "cooking-timer-dismiss-named": "Dismiss finished timer {{label}}",
   "cooking-timer-remove": "Stop",
   "cooking-timer-remove-named": "Stop timer {{label}}",
-  "cooking-awake-failed": "This device may turn the screen off while you cook; keep it awake yourself."
+  "cooking-awake-failed": "This device may turn the screen off while you cook; keep it awake yourself.",
+  "cooking-voice-off": "Voice control: off",
+  "cooking-voice-on": "Voice control: on",
+  "cooking-voice-switch": "Switch voice control",
+  "cooking-voice-starting": "Starting voice control…",
+  "cooking-voice-listening": "Listening. Say next, back, repeat, start timer or stop timer. Your device's speech recognition hears you; it may send audio to its maker, and nothing goes to this server.",
+  "cooking-voice-denied": "The microphone or speech recognition is not allowed, so voice control is off. The buttons still work.",
+  "cooking-voice-unsupported": "Speech recognition is not available here for your language. The buttons still work.",
+  "cooking-voice-error": "Voice control stopped after errors. The buttons still work."
 }

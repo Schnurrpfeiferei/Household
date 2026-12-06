@@ -717,5 +717,13 @@
   "cooking-timer-dismiss-named": "Fermer le minuteur terminé {{label}}",
   "cooking-timer-remove": "Arrêter",
   "cooking-timer-remove-named": "Arrêter le minuteur {{label}}",
-  "cooking-awake-failed": "Cet appareil peut éteindre l'écran pendant que vous cuisinez ; gardez-le allumé vous-même."
+  "cooking-awake-failed": "Cet appareil peut éteindre l'écran pendant que vous cuisinez ; gardez-le allumé vous-même.",
+  "cooking-voice-off": "Commande vocale : désactivée",
+  "cooking-voice-on": "Commande vocale : activée",
+  "cooking-voice-switch": "Changer la commande vocale",
+  "cooking-voice-starting": "Démarrage de la commande vocale…",
+  "cooking-voice-listening": "À l'écoute. Dites suivant, retour, répéter, lancer le minuteur ou arrêter le minuteur. La reconnaissance vocale de l'appareil vous entend ; elle peut envoyer de l'audio à son fabricant, et rien n'est envoyé à ce serveur.",
+  "cooking-voice-denied": "Le micro ou la reconnaissance vocale n'est pas autorisé, la commande vocale est donc désactivée. Les boutons fonctionnent toujours.",
+  "cooking-voice-unsupported": "La reconnaissance vocale n'est pas disponible ici pour votre langue. Les boutons fonctionnent toujours.",
+  "cooking-voice-error": "La commande vocale s'est arrêtée après des erreurs. Les boutons fonctionnent toujours."
 }

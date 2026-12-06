@@ -27,7 +27,8 @@
     "plugins": [
       "expo-localization",
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      ["expo-speech-recognition", { "microphonePermission": "Allow Household to use the microphone for voice control while cooking.", "speechRecognitionPermission": "Allow Household to use speech recognition for voice control while cooking." }]
     ],
     "scheme": "household",
     "web": {

@@ -807,3 +807,17 @@ wasm for the web.
     cooking mode and nothing notifies while the app is closed (out of scope).
     The screen is kept on with `expo-keep-awake`; where that fails, the screen
     says so.
+
+## Voice control (#19)
+
+123. **Platform recognition, whole-phrase matching, current language only.**
+    `expo-speech-recognition` (MIT) uses the Android and iOS recognisers and the
+    browser's on web; `expo-speech` (MIT) reads a step aloud for "repeat". Audio
+    is not recorded or sent by the app, and the recogniser is not forced on
+    device, because that is unavailable for many locales; the screen says the
+    device's recogniser may send audio to its maker. A phrase counts only when
+    the whole normalized phrase (no case, accents or punctuation) is a command
+    in the app's language, so a sentence that contains "next" does nothing;
+    other languages are not accepted, to avoid false matches. "Stop timer" ends a
+    ringing timer first, else the last one started. The switch is stored in the
+    device's token store, as the app has no other local settings store.

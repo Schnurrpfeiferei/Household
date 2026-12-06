@@ -717,5 +717,13 @@
   "cooking-timer-dismiss-named": "Abgelaufenen Timer {{label}} schließen",
   "cooking-timer-remove": "Stoppen",
   "cooking-timer-remove-named": "Timer {{label}} stoppen",
-  "cooking-awake-failed": "Dieses Gerät schaltet den Bildschirm beim Kochen eventuell aus; halte ihn selbst wach."
+  "cooking-awake-failed": "Dieses Gerät schaltet den Bildschirm beim Kochen eventuell aus; halte ihn selbst wach.",
+  "cooking-voice-off": "Sprachsteuerung: aus",
+  "cooking-voice-on": "Sprachsteuerung: an",
+  "cooking-voice-switch": "Sprachsteuerung umschalten",
+  "cooking-voice-starting": "Sprachsteuerung startet …",
+  "cooking-voice-listening": "Ich höre zu. Sag weiter, zurück, wiederholen, Timer starten oder Timer stoppen. Die Spracherkennung deines Geräts hört dich; sie sendet Audio eventuell an den Hersteller, an diesen Server geht nichts.",
+  "cooking-voice-denied": "Mikrofon oder Spracherkennung sind nicht erlaubt, die Sprachsteuerung ist aus. Die Tasten funktionieren weiter.",
+  "cooking-voice-unsupported": "Spracherkennung ist hier für deine Sprache nicht verfügbar. Die Tasten funktionieren weiter.",
+  "cooking-voice-error": "Die Sprachsteuerung hat nach Fehlern angehalten. Die Tasten funktionieren weiter."
 }
