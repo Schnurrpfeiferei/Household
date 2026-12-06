@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { api, type Profile } from '../api/client';
 import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
+import { UNIT_SYSTEMS } from '../features/scaling';
 import { CURRENCIES, FORMAT_LOCALES, LANGUAGES, WEEKDAYS } from '../region';
 import { Choice, Text, styles } from '../ui/kit';
 
@@ -56,6 +57,15 @@ export function RegionForm({
         value={profile.first_weekday ?? ''}
         options={[{ value: '', label: t('region-from-device') }, ...WEEKDAYS.map((d) => ({ value: d as string, label: t(`weekday-${d}`) }))]}
         onChange={(first_weekday) => void save({ first_weekday })}
+      />
+      <Choice
+        label={t('region-unit-system')}
+        value={profile.unit_system ?? ''}
+        options={[
+          { value: '', label: t('region-from-device') },
+          ...UNIT_SYSTEMS.map((u) => ({ value: u as string, label: t(`unit-system-${u}`) })),
+        ]}
+        onChange={(unit_system) => void save({ unit_system })}
       />
 
     </View>

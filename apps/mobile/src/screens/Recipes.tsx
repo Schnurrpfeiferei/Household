@@ -5,13 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { useHub } from '../data/hub';
+import { defaultSystem, showGroups, unitsFor, type UnitSystem } from '../features/scaling';
 import {
   MAX_GROUPS,
   MEALS,
   NUTRITION_KEYS,
   TAG_GROUPS,
-  UNIT_GROUPS,
-  UNITS,
   addGroup,
   formatAmount,
   hasSections,
@@ -149,6 +148,9 @@ export function RecipesScreen({ space }: { space: Space }) {
   const [tags, setTags] = useState<string[]>([]);
   const [sort, setSort] = useState<Sort>('newest');
   const [error, setError] = useState<string | null>(null);
+  // The servings the open recipe is shown for; the saved recipe does not change.
+  const [shownServings, setShownServings] = useState<{ row: string; count: number } | null>(null);
+  const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
 
   const startAdd = () => {
     setError(null);
@@ -244,7 +246,7 @@ export function RecipesScreen({ space }: { space: Space }) {
                   <Choice
                     label={t('recipes-field-unit')}
                     value={r.unit}
-                    options={[{ value: '', label: t('recipes-no-unit') }, ...UNITS.map((u) => ({ value: u, label: t(`unit-${u}`) }))]}
+                    options={[{ value: '', label: t('recipes-no-unit') }, ...unitsFor(system, r.unit).map((u) => ({ value: u, label: t(`unit-${u}`) }))]}
                     onChange={(unit) => patch({ unit })}
                   />
                   <Field label={t('recipes-field-note')} value={r.note} onChangeText={(note) => patch({ note })} />
@@ -332,6 +334,8 @@ export function RecipesScreen({ space }: { space: Space }) {
   const shown = open ? recipes.find(open) : null;
   if (open && shown) {
     const starts = stepStarts(shown.step_groups);
+    const servings = shownServings?.row === open ? shownServings.count : (shown.servings ?? 0);
+    const groupsShown = showGroups(shown, shown.servings != null ? servings : null, system);
     return (
       <View style={{ gap: gap.s4 }}>
         <Confirm
@@ -356,18 +360,24 @@ export function RecipesScreen({ space }: { space: Space }) {
         </View>
         <Text accessibilityRole="header" style={styles.heading}>{shown.title}</Text>
         {shown.description ? <Text style={styles.note}>{shown.description}</Text> : null}
-        <Text style={styles.meta}>
-          {[shown.servings != null ? t('recipes-servings', { count: shown.servings }) : null, minutes(shown, t) || null].filter(Boolean).join(' · ')}
-        </Text>
+        {shown.servings != null ? (
+          <View style={[styles.row, { alignItems: 'center' }]}>
+            <Button small outline label="−" a11y={t('recipes-servings-less')} onPress={() => setShownServings({ row: open, count: Math.max(1, servings - 1) })} />
+            <Text accessibilityLiveRegion="polite">{t('recipes-servings', { count: servings })}</Text>
+            <Button small outline label="+" a11y={t('recipes-servings-more')} onPress={() => setShownServings({ row: open, count: Math.min(1000, servings + 1) })} />
+            {servings !== shown.servings ? <Button small outline label={t('recipes-servings-reset', { count: shown.servings })} onPress={() => setShownServings(null)} /> : null}
+          </View>
+        ) : null}
+        <Text style={styles.meta}>{minutes(shown, t)}</Text>
         {shown.tags.length ? <Text style={styles.meta}>{shown.tags.map((x) => t(`tag-${x}`)).join(' · ')}</Text> : null}
         <Text style={styles.label}>{t('recipes-ingredients')}</Text>
         <RowsCard>
-          {shown.ingredient_groups.map((g, gi) => (
+          {groupsShown.map((g, gi) => (
             <View key={gi} style={{ gap: gap.s2 }}>
               {hasSections(shown.ingredient_groups) && g.name ? <Text style={styles.subheading}>{g.name}</Text> : null}
               {g.ingredients.map((i, ii) => (
                 <Text key={ii}>
-                  {[i.amount != null ? formatAmount(i.amount) : null, i.unit ? t(`unit-${i.unit}`) : null, i.name].filter(Boolean).join(' ')}
+                  {[i.amount || null, i.unit ? t(`unit-${i.unit}`) : null, i.name].filter(Boolean).join(' ')}
                   {i.note ? ` (${i.note})` : ''}
                 </Text>
               ))}
@@ -463,6 +473,4 @@ function SectionTools({ onUp, onDown, onRemove }: { onUp: () => void; onDown: ()
   );
 }
 
-// Units are grouped for the chooser only by their order in the list.
-void UNIT_GROUPS;
 void renameGroup;

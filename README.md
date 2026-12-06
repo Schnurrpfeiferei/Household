@@ -82,6 +82,15 @@ continue across sections. The list searches titles and ingredients, has meal
 tabs (in the bottom bar) with counts, tag filters and three sorts (newest, A to
 Z, quickest). Recipes work offline like items. See decision 119.
 
+On a recipe's page the servings can be changed with the minus and plus buttons:
+every amount follows (4 to 6 servings multiplies by 1.5, an empty amount stays
+empty), and the saved recipe does not change. The profile has a setting for
+metric or imperial units (`unit_system`; without it, imperial for US locales and
+metric elsewhere). Mass (g, kg, oz, lb) and volume (ml, l, fl oz, cup) convert
+within themselves; spoons and counts stay; a cup is never turned into grams.
+The unit chooser of the editor offers the units of the chosen system and keeps a
+saved foreign unit visible. See decision 120.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

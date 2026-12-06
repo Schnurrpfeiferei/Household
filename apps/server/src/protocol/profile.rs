@@ -19,6 +19,8 @@ pub const MAX_NAME_CHARS: usize = 100;
 pub const MAX_PICTURE_BYTES: usize = 5 * 1024 * 1024;
 /// The earliest year a birthday can be in.
 pub const MIN_BIRTH_YEAR: i16 = 1900;
+/// The values of [`Profile::unit_system`].
+pub const UNIT_SYSTEMS: &[&str] = &["metric", "imperial"];
 /// The values of [`Profile::first_weekday`].
 pub const WEEKDAYS: [&str; 7] = [
     "monday",
@@ -71,6 +73,8 @@ pub struct Profile {
     pub currency: Option<String>,
     /// One of [`WEEKDAYS`].
     pub first_weekday: Option<String>,
+    /// One of [`UNIT_SYSTEMS`]. Absent follows the region of the device.
+    pub unit_system: Option<String>,
     /// Changes with every new picture; absent without one.
     pub picture: Option<u64>,
 }
@@ -105,6 +109,8 @@ pub struct ProfileUpdate {
     pub currency: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_weekday: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit_system: Option<String>,
 }
 
 /// A profile picture, both to upload and as the answer to reading it.

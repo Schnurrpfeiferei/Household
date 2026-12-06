@@ -1441,7 +1441,19 @@ async fn profiles(chat: &HouseholdService, ada: &str) {
         format_locale: Some("de-AT".into()),
         currency: Some("EUR".into()),
         first_weekday: Some("monday".into()),
+        unit_system: Some("imperial".into()),
     };
+    assert!(matches!(
+        chat.update_profile(
+            ada,
+            ProfileUpdate {
+                unit_system: Some("furlongs".into()),
+                ..ProfileUpdate::default()
+            }
+        )
+        .await,
+        Err(ServiceError::InvalidSetting)
+    ));
     // One bad field refuses the whole change.
     assert!(matches!(
         chat.update_profile(ada, all.clone()).await,
@@ -1512,6 +1524,7 @@ async fn profiles(chat: &HouseholdService, ada: &str) {
         format_locale: Some(String::new()),
         currency: Some(String::new()),
         first_weekday: Some(String::new()),
+        unit_system: Some(String::new()),
         ..ProfileUpdate::default()
     };
     let left = chat.update_profile(ada, removal).await.unwrap();

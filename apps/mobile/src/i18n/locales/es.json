@@ -674,5 +674,11 @@
   "recipes-nutrition-carbs": "Carbohidratos (g)",
   "recipes-nutrition-fat": "Grasas (g)",
   "recipes-nutrition-fiber": "Fibra (g)",
-  "recipes-nutrition-sugar": "Azúcar (g)"
+  "recipes-nutrition-sugar": "Azúcar (g)",
+  "region-unit-system": "Unidades en las recetas",
+  "unit-system-metric": "Métrico (g, ml)",
+  "unit-system-imperial": "Imperial (oz, tazas)",
+  "recipes-servings-less": "Menos raciones",
+  "recipes-servings-more": "Más raciones",
+  "recipes-servings-reset": "Volver a {{count}}"
 }
