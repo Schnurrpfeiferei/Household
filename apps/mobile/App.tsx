@@ -2,11 +2,11 @@ import './src/i18n';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
-import * as SecureStore from 'expo-secure-store';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, SafeAreaView, useColorScheme } from 'react-native';
 
+import { forgetToken, readToken, saveToken } from './src/api/tokenStore';
 import { api, ApiError, setToken, type LoginResponse, type User } from './src/api/client';
 import { HubProvider } from './src/data/hub';
 import { Home } from './src/Home';
@@ -42,7 +42,7 @@ export default function App() {
 
       // Resume the saved session, if the server still accepts its token.
       try {
-        const token = await SecureStore.getItemAsync(TOKEN_KEY);
+        const token = await readToken(TOKEN_KEY);
         if (token) {
           setToken(token);
           const session = await api.session();
@@ -52,7 +52,7 @@ export default function App() {
         // An expired token is dropped; an unreachable server keeps it for later.
         if (error instanceof ApiError && error.status === 401) {
           setToken(null);
-          await SecureStore.deleteItemAsync(TOKEN_KEY);
+          await forgetToken(TOKEN_KEY);
         }
       } finally {
         setLoading(false);
@@ -78,7 +78,7 @@ export default function App() {
     setToken(done.token);
     // Not being able to keep the token only means signing in again next time.
     try {
-      await SecureStore.setItemAsync(TOKEN_KEY, done.token);
+      await saveToken(TOKEN_KEY, done.token);
     } catch {
       // Without it the person signs in again next time.
     }
@@ -89,7 +89,7 @@ export default function App() {
   const signOut = useCallback(async () => {
     await api.logout().catch(() => undefined);
     try {
-      await SecureStore.deleteItemAsync(TOKEN_KEY);
+      await forgetToken(TOKEN_KEY);
     } catch {
       // Nothing was kept.
     }

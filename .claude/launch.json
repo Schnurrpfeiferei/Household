@@ -9,8 +9,8 @@
     },
     {
       "name": "mobile-web",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "apps/mobile", "run", "web"],
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "apps/mobile", "web"],
       "port": 8081
     }
   ]

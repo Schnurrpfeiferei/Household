@@ -23,9 +23,9 @@ pub fn cargo() -> Command {
     command(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 }
 
-/// `npm` is a batch file on Windows, which needs its extension.
-pub fn npm() -> Command {
-    command(if cfg!(windows) { "npm.cmd" } else { "npm" })
+/// Bun, the package manager and script runner of the mobile app.
+pub fn bun() -> Command {
+    command("bun")
 }
 
 pub fn run(command: &mut Command) -> Result<()> {

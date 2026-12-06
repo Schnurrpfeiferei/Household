@@ -63,7 +63,7 @@ Plain Markdown that any agent can read.
 For Rust code changes: `cargo xtask ci` (dependency rules, format, clippy,
 tests). Documentation-only changes need none. Also, when they apply:
 
-- `apps/mobile`: `npm --prefix apps/mobile install` once, then
+- `apps/mobile`: `bun install --cwd apps/mobile` once, then
   `cargo xtask mobile` (type check, translations, unit tests)
 - `apps/server` (services, repositories, routes, migrations):
   `cargo test -p server` with `TEST_DATABASE_URL` set to a Postgres role that

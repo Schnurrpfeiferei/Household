@@ -36,11 +36,11 @@ in the catalog.
 1. Add the key to `en.json`, then to every other catalog with the same
    placeholders.
 2. Use it with `t('key')`.
-3. Run `npm --prefix apps/mobile run i18n:check`.
+3. Run `bun run --cwd apps/mobile i18n:check`.
 
 ## The check
 
-`npm --prefix apps/mobile run i18n:check` (part of `run check` and
+`bun run --cwd apps/mobile i18n:check` (part of `run check` and
 `cargo xtask mobile`) fails when a language lacks a key of `en.json`, has one it
 lacks, or has other placeholders than English, and when code asks for a key
 English does not have.
@@ -51,5 +51,5 @@ English does not have.
    `language-name` as the language's own name for itself.
 2. Register it in `apps/mobile/src/i18n/index.ts` and in the list in
    `scripts/check-translations.mjs`.
-3. Run `npm --prefix apps/mobile run check`, look at every screen in the new
+3. Run `bun run --cwd apps/mobile check`, look at every screen in the new
    language, and check that long words still fit.

@@ -126,7 +126,7 @@ xtask/                  `cargo xtask ci`, `rules` and `mobile`
 - Rust via [rustup](https://rustup.rs). `rust-toolchain.toml` selects the
   version; run `rustup toolchain install` once if it is not fetched
   automatically.
-- Node.js 24 or newer, for the mobile app.
+- [Bun](https://bun.sh), for the mobile app, and Node.js 24 or newer for the server's own frontend.
 - Postgres 16, for the server.
 - Windows: Visual Studio C++ build tools and a Windows SDK.
 - Android SDK and an emulator, or the Expo Go app, to run the mobile app.
@@ -143,11 +143,11 @@ $env:DATABASE_URL = "postgres://household:household@localhost:5432/household"; c
 Start the mobile app in a second terminal:
 
 ```powershell
-npm --prefix apps/mobile install
+bun install --cwd apps/mobile
 ```
 
 ```powershell
-npm --prefix apps/mobile run android
+bun run --cwd apps/mobile android
 ```
 
 The first account to register is the admin.
@@ -160,14 +160,22 @@ runs on the client. Texts are JSON files for i18next in
 `apps/mobile/src/i18n/locales`, in all five languages.
 
 ```powershell
-npm --prefix apps/mobile install
-npm --prefix apps/mobile run check
-npm --prefix apps/mobile run android
+bun install --cwd apps/mobile
+bun run --cwd apps/mobile check
+bun run --cwd apps/mobile android
 ```
 
 `check` runs the type check, the translation check and the tests; `android` needs the
 server on port 8080. Set `EXPO_PUBLIC_API_URL` to reach a server elsewhere (the
 Android emulator uses `http://10.0.2.2:8080` by default).
+
+The app also runs in a browser (react-native-web). `bun run --cwd apps/mobile web`
+starts a development server on port 8081 that talks to the server on port 8080
+(the server's `CORS_ORIGINS` must list `http://localhost:8081`).
+`bun run --cwd apps/mobile export:web` writes a static build to `apps/mobile/dist`,
+which asks the server on its own origin: `compose.yaml` serves it with nginx and
+forwards `/api` and `/health`, and `/join` and `/invite` links open the app. On
+the web the session token is kept in local storage, not a secure store.
 
 Done: sign-in and registration (also through an invite link), the questions after
 the first sign-in, the space switcher, tasks and routines, calendar, notes,
@@ -179,7 +187,7 @@ and `household://invite#token` open the matching screen.
 
 Verified: type check, translation check, and unit tests of the offline logic, the
 sync, the invite links and the mascot. The screens were also tried in a browser
-(through react-native-web, not a dependency) against a stand-in for the server that
+(through its web build) against a stand-in for the server that
 only answers the paths they use: sign-in, onboarding, tasks, routines, calendar,
 notes, contacts, the settings menu and profile. Not verified: a device or emulator,
 the real server, picture upload, the household and admin pages with real data, and
@@ -194,7 +202,7 @@ the onboarding) chooses another one, saved to the account. The texts are in
 explains how to change them and add a language. Check them with:
 
 ```powershell
-npm --prefix apps/mobile run i18n:check
+bun run --cwd apps/mobile i18n:check
 ```
 
 ## Tests and checks
@@ -212,7 +220,7 @@ cargo xtask mobile
 ```
 
 (type check, translation check and unit tests; run
-`npm --prefix apps/mobile install` once).
+`bun install --cwd apps/mobile` once).
 
 - `apps/server/tests/behaviour.rs`: what the services and repositories do, on
   Postgres, through the application. Each test runs in a transaction that is

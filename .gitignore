@@ -4,7 +4,6 @@ node_modules/
 *.log
 .env
 /apps/web/src/pkg/
-/apps/web/dist/
 /apps/web/src/generated/
 /apps/web/public/licences/
 /apps/ios/Generated/
@@ -25,3 +24,5 @@ graft-out/
 /apps/server/public/hot
 /apps/server/bootstrap/ssr/
 /apps/server/.vite/
+/apps/mobile/dist
+/apps/mobile/.expo

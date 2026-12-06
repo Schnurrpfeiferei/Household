@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@expo/metro-runtime": "~58.0.18",
     "@react-native-async-storage/async-storage": "2.2.0",
     "date-fns": "^4.4.0",
     "expo": "~58.1.1",
@@ -15,9 +16,11 @@
     "expo-status-bar": "~58.0.5",
     "i18next": "^27.2.11",
     "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-i18next": "^18.0.3",
     "react-native": "0.88.1",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -32,7 +35,8 @@
     "types:check": "tsc --noEmit",
     "i18n:check": "node scripts/check-translations.mjs",
     "check": "npm run types:check && npm run i18n:check && npm run test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "export:web": "expo export --platform web"
   },
   "private": true
 }
