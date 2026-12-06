@@ -717,5 +717,13 @@
   "cooking-timer-dismiss-named": "Cerrar el temporizador terminado {{label}}",
   "cooking-timer-remove": "Parar",
   "cooking-timer-remove-named": "Parar el temporizador {{label}}",
-  "cooking-awake-failed": "Este dispositivo puede apagar la pantalla mientras cocinas; mantenla encendida tú."
+  "cooking-awake-failed": "Este dispositivo puede apagar la pantalla mientras cocinas; mantenla encendida tú.",
+  "cooking-voice-off": "Control por voz: desactivado",
+  "cooking-voice-on": "Control por voz: activado",
+  "cooking-voice-switch": "Cambiar el control por voz",
+  "cooking-voice-starting": "Iniciando el control por voz…",
+  "cooking-voice-listening": "Escuchando. Di siguiente, anterior, repetir, iniciar temporizador o parar temporizador. El reconocimiento de voz de tu dispositivo te oye; puede enviar audio a su fabricante y nada llega a este servidor.",
+  "cooking-voice-denied": "No se permite el micrófono o el reconocimiento de voz, así que el control por voz está desactivado. Los botones siguen funcionando.",
+  "cooking-voice-unsupported": "El reconocimiento de voz no está disponible aquí para tu idioma. Los botones siguen funcionando.",
+  "cooking-voice-error": "El control por voz se detuvo tras varios errores. Los botones siguen funcionando."
 }

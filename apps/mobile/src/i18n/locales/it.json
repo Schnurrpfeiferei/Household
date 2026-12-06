@@ -717,5 +717,13 @@
   "cooking-timer-dismiss-named": "Chiudi il timer finito {{label}}",
   "cooking-timer-remove": "Ferma",
   "cooking-timer-remove-named": "Ferma il timer {{label}}",
-  "cooking-awake-failed": "Questo dispositivo potrebbe spegnere lo schermo mentre cucini; tienilo acceso tu."
+  "cooking-awake-failed": "Questo dispositivo potrebbe spegnere lo schermo mentre cucini; tienilo acceso tu.",
+  "cooking-voice-off": "Controllo vocale: spento",
+  "cooking-voice-on": "Controllo vocale: acceso",
+  "cooking-voice-switch": "Cambia il controllo vocale",
+  "cooking-voice-starting": "Avvio del controllo vocale…",
+  "cooking-voice-listening": "In ascolto. Di' avanti, indietro, ripeti, avvia timer o ferma timer. Il riconoscimento vocale del dispositivo ti ascolta; può inviare l'audio al produttore e a questo server non arriva nulla.",
+  "cooking-voice-denied": "Il microfono o il riconoscimento vocale non è consentito, quindi il controllo vocale è spento. I pulsanti funzionano comunque.",
+  "cooking-voice-unsupported": "Il riconoscimento vocale non è disponibile qui per la tua lingua. I pulsanti funzionano comunque.",
+  "cooking-voice-error": "Il controllo vocale si è fermato dopo degli errori. I pulsanti funzionano comunque."
 }

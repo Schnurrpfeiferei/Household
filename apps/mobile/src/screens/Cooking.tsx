@@ -3,10 +3,12 @@
 
 import { randomUUID } from 'expo-crypto';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, ScrollView, Vibration, View } from 'react-native';
 
+import { RECOGNITION_LOCALE, matchCommand, timerToStop, type Command } from '../features/voice';
+import { hush, readVoicePreference, say, saveVoicePreference, useListening } from '../platform/speech';
 import { clock, cookSteps, finished, highlight, ingredientNames, remaining, startTimer, type Timer } from '../features/cooking';
 import type { Recipe } from '../features/recipes';
 import { Button, Text, colors, radius, space as gap, styles } from '../ui/kit';
@@ -14,7 +16,7 @@ import { Button, Text, colors, radius, space as gap, styles } from '../ui/kit';
 const KEEP_AWAKE = 'cooking';
 
 export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const steps = useMemo(() => cookSteps(recipe), [recipe]);
   const names = useMemo(() => ingredientNames(recipe), [recipe]);
   const [at, setAt] = useState(0);
@@ -22,6 +24,11 @@ export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => vo
   const [timers, setTimers] = useState<Timer[]>([]);
   const [now, setNow] = useState(Date.now());
   const [awake, setAwake] = useState(true);
+  const [voice, setVoice] = useState(false);
+  useEffect(() => {
+    void readVoicePreference().then(setVoice);
+    return hush;
+  }, []);
 
   // The screen stays on while cooking mode is open; where the platform cannot, the person is told.
   useEffect(() => {
@@ -66,6 +73,36 @@ export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => vo
   const last = at >= steps.length - 1;
   const pieces = step ? highlight(step.text, names) : [];
 
+  // Spoken commands act on the latest state, whatever was heard last.
+  const latest = useRef({ at, steps, timers, pieces, begin });
+  latest.current = { at, steps, timers, pieces, begin };
+  const language = i18n.language;
+  const heard = useCallback(
+    (phrase: string) => {
+      const command: Command | null = matchCommand(phrase, language);
+      const now = Date.now();
+      const { at: here, steps: all, timers: running, pieces: ps, begin: go } = latest.current;
+      if (command === 'next') setAt(Math.min(all.length - 1, here + 1));
+      else if (command === 'back') setAt(Math.max(0, here - 1));
+      else if (command === 'repeat' && all[here]) say(all[here].text, RECOGNITION_LOCALE[language] ?? 'en-US');
+      else if (command === 'start-timer') {
+        const time = ps.find((p) => p.kind === 'time' && p.seconds);
+        if (time?.seconds) go(time.seconds);
+      } else if (command === 'stop-timer') {
+        const stop = timerToStop(running, now);
+        if (stop) setTimers((x) => x.filter((y) => y.id !== stop.id));
+      }
+    },
+    [language],
+  );
+  const listening = useListening(voice, RECOGNITION_LOCALE[language] ?? 'en-US', heard);
+  const switchVoice = () => {
+    const next = !voice;
+    setVoice(next);
+    void saveVoicePreference(next);
+    if (!next) hush();
+  };
+
   return (
     <Modal visible animationType="slide" onRequestClose={onClose} accessibilityViewIsModal>
       <View style={{ flex: 1, backgroundColor: colors.background, padding: gap.s4, gap: gap.s4 }}>
@@ -73,6 +110,14 @@ export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => vo
           <Text accessibilityRole="header" style={styles.heading}>{recipe.title}</Text>
           <Button small outline label={t('cooking-close')} onPress={onClose} />
         </View>
+        <View style={styles.row}>
+          <Button small outline label={voice ? t('cooking-voice-on') : t('cooking-voice-off')} a11y={t('cooking-voice-switch')} onPress={switchVoice} />
+        </View>
+        {voice ? (
+          <Text accessibilityRole="alert" style={styles.note}>
+            {t(`cooking-voice-${listening === 'off' ? 'starting' : listening}`)}
+          </Text>
+        ) : null}
         {!awake ? <Text accessibilityRole="alert" style={styles.note}>{t('cooking-awake-failed')}</Text> : null}
         {!step ? (
           <Text style={styles.note}>{t('cooking-no-steps')}</Text>
