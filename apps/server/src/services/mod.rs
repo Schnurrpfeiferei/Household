@@ -478,6 +478,17 @@ impl HouseholdService {
         })
     }
 
+    /// The picture of `owner`, who must be oneself or share a household with
+    /// the caller; [`ServiceError::NotFound`] otherwise, and without a picture.
+    pub async fn picture_of(&self, token: &str, owner: UserId) -> Result<Picture> {
+        let user = self.authenticate(token).await?;
+        let data = self.store.picture_seen_by(user.id, owner).await?;
+        let data = data.ok_or(ServiceError::NotFound)?;
+        Ok(Picture {
+            data: BASE64.encode(data),
+        })
+    }
+
     pub async fn set_picture(&self, token: &str, picture: Picture) -> Result<Profile> {
         let user = self.authenticate(token).await?;
         let data = profile::check_picture(picture).await?;

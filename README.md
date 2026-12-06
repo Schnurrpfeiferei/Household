@@ -189,8 +189,9 @@ sync, the invite links and the mascot. The screens were also tried in a browser
 (through its web build) against a stand-in for the server that
 only answers the paths they use: sign-in, onboarding, tasks, routines, calendar,
 notes, contacts, the settings menu and profile. Not verified: a device or emulator,
-the real server, picture upload, the household and admin pages with real data, and
-deep links.
+picture upload from a device, the admin page with real data, and deep links. The header
+switcher with member avatars (#88) was also seen in a browser against the real server
+and Postgres.
 
 ## Languages
 

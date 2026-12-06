@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router, limits: &ApiLimits) {
         route.middleware(LimitBody::megabytes(8)).group(|route| {
             route.get(path(profile::PICTURE_PATH), h::picture);
             route.put(path(profile::PICTURE_PATH), h::set_picture);
+            route.get("/users/{user}/picture", h::member_picture);
             route.delete(path(profile::PICTURE_PATH), h::remove_picture);
         });
 

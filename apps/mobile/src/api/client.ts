@@ -28,6 +28,10 @@ export interface Member {
   id: number;
   name: string;
   role: Role;
+  /** Absent before one is chosen, and from older servers. */
+  first_name?: string | null;
+  /** Changes with every new picture; absent without one. */
+  picture?: number | null;
 }
 
 export interface Household {
@@ -150,6 +154,8 @@ export const api = {
   updateProfile: (update: ProfileUpdate) => request<Profile>('POST', '/api/profile', update),
   picture: () => request<{ data: string }>('GET', '/api/profile/picture'),
   setPicture: (data: string) => request<Profile>('PUT', '/api/profile/picture', { data }),
+  /** The picture of oneself or of someone who shares a household. */
+  memberPicture: (user: number) => request<{ data: string }>('GET', `/api/users/${user}/picture`),
   removePicture: () => request<Profile>('DELETE', '/api/profile/picture'),
 
   households: () => request<{ households: Household[] }>('GET', '/api/households'),

@@ -4,6 +4,7 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { useHub } from './data/hub';
 import { Onboarding } from './Onboarding';
+import { avatarSplit } from './region';
 import { personal, sameSpace, type Space } from './offline/collection';
 import { CalendarScreen } from './screens/Calendar';
 import { ContactsScreen } from './screens/Contacts';
@@ -14,6 +15,7 @@ import { RoutinesScreen } from './screens/Routines';
 import { MenuCard, SettingsScreen, type Appearance, type SettingsPage } from './screens/Settings';
 import { TasksScreen } from './screens/Tasks';
 import { TodayScreen } from './screens/Today';
+import { AvatarStack, type Person } from './ui/Avatar';
 import { DockProvider, useDockState } from './ui/dock';
 import { Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
 
@@ -137,97 +139,100 @@ export function Home({
   };
   const canBack = section !== null || (area === 'settings' && page !== null);
 
+  // The people shown for a space: oneself for the personal space, the members otherwise.
+  const me: Person = { id: hub.user.id, name: hub.profile.handle ?? hub.user.name, first_name: hub.profile.first_name, picture: hub.profile.picture };
+  const peopleOf = (s: Space): Person[] =>
+    s.kind === 'personal' ? [me] : (hub.households.find((h) => h.id === s.id)?.members ?? [me]);
+  const stack = (s: Space, avatar: number) => {
+    const people = peopleOf(s);
+    const { shown, extra } = avatarSplit(people.length);
+    return <AvatarStack people={people.slice(0, shown)} extra={extra} size={avatar} />;
+  };
+
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, zIndex: 5 }}>
       {canBack ? <IconButton icon="back" label={t('action-back-to-home')} onPress={back} /> : null}
       <Text accessibilityRole="header" style={[styles.heading, { flex: 1 }]}>
         {title}
       </Text>
+      {spaced ? (
+        <View style={{ zIndex: 10 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('space-current', { name: currentLabel })}
+            accessibilityState={{ expanded: menu }}
+            onPress={() => setMenu(!menu)}
+            style={{ minHeight: size.control, justifyContent: 'center', paddingHorizontal: space.s1 }}
+          >
+            {stack(current, 32)}
+          </Pressable>
+          {menu ? (
+            <View
+              accessibilityLabel={t('space-switch')}
+              style={{
+                position: 'absolute',
+                top: size.control + space.s2,
+                right: 0,
+                minWidth: 300,
+                padding: space.s2,
+                borderRadius: radius.large,
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.line,
+                boxShadow: colors.shadow,
+                zIndex: 10,
+              }}
+            >
+              {spaces.map(({ space: s, label }) => {
+                const selected = sameSpace(s, current);
+                return (
+                  <Pressable
+                    key={s.kind === 'personal' ? 'personal' : s.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('space-current', { name: label })}
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      setSpace(s);
+                      setMenu(false);
+                    }}
+                    style={{
+                      minHeight: size.control + space.s2,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: space.s3,
+                      paddingHorizontal: space.s3,
+                      paddingVertical: space.s2,
+                      borderRadius: radius.medium,
+                      backgroundColor: selected ? colors.sunken : 'transparent',
+                    }}
+                  >
+                    {stack(s, 28)}
+                    <Text style={[selected ? styles.label : undefined, { flex: 1 }]}>{label}</Text>
+                    {selected ? <Icon name="tick" size={18} /> : null}
+                  </Pressable>
+                );
+              })}
+              <View style={{ height: 1, backgroundColor: colors.line, marginVertical: space.s2 }} />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  reset();
+                  setPlace({ area: 'settings', page: 'households' });
+                }}
+                style={{ minHeight: size.control, justifyContent: 'center', paddingHorizontal: space.s3 }}
+              >
+                <Text style={styles.muted}>{t('space-new')}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {area !== 'settings' ? <IconButton icon="settings" label={t('screen-settings')} onPress={goSettings} /> : null}
     </View>
   );
 
-  const spaceMenu = spaced ? (
-    <View style={{ alignSelf: 'flex-start', zIndex: 10 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('space-current', { name: currentLabel })}
-        accessibilityState={{ expanded: menu }}
-        onPress={() => setMenu(!menu)}
-        style={{
-          minHeight: size.control,
-          borderRadius: radius.pill,
-          backgroundColor: colors.surface,
-          paddingHorizontal: space.s4,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s2,
-          boxShadow: colors.shadow,
-        }}
-      >
-        <Icon name="household" size={18} />
-        <Text style={styles.label}>{currentLabel}</Text>
-      </Pressable>
-      {menu ? (
-        <View
-          accessibilityLabel={t('space-switch')}
-          style={{
-            position: 'absolute',
-            top: size.control + space.s2,
-            left: 0,
-            minWidth: 220,
-            padding: space.s2,
-            borderRadius: radius.large,
-            backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.line,
-            boxShadow: colors.shadow,
-            zIndex: 10,
-          }}
-        >
-          {spaces.map(({ space: s, label }) => {
-            const selected = sameSpace(s, current);
-            return (
-              <Pressable
-                key={s.kind === 'personal' ? 'personal' : s.id}
-                accessibilityRole="button"
-                accessibilityLabel={t('space-current', { name: label })}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  setSpace(s);
-                  setMenu(false);
-                }}
-                style={{
-                  minHeight: size.control,
-                  justifyContent: 'center',
-                  paddingHorizontal: space.s3,
-                  borderRadius: radius.medium,
-                  backgroundColor: selected ? colors.sunken : 'transparent',
-                }}
-              >
-                <Text style={selected ? styles.label : undefined}>{label}</Text>
-              </Pressable>
-            );
-          })}
-          <View style={{ height: 1, backgroundColor: colors.line, marginVertical: space.s2 }} />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              reset();
-              setPlace({ area: 'settings', page: 'households' });
-            }}
-            style={{ minHeight: size.control, justifyContent: 'center', paddingHorizontal: space.s3 }}
-          >
-            <Text style={styles.muted}>{t('space-new')}</Text>
-          </Pressable>
-        </View>
-      ) : null}
-    </View>
-  ) : null;
-
   const body = (
     <>
-      {spaceMenu}
       {area === 'today' ? <TodayScreen /> : null}
       {area === 'kitchen' ? (
         <View style={[styles.sheet, styles.sheetFlat, { gap: space.s2 }]}>

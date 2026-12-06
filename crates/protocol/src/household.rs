@@ -38,6 +38,12 @@ pub fn invite_path(household: u64, invite: u64) -> String {
     format!("{HOUSEHOLDS_PATH}/{household}/invites/{invite}")
 }
 
+/// Path of a user's profile picture, for the caller and everyone who shares a
+/// household with them. Anyone else is answered as if there were none.
+pub fn member_picture_path(user: UserId) -> String {
+    format!("/api/users/{user}/picture")
+}
+
 /// What a member may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +74,14 @@ pub struct Member {
     /// The handle, or empty before one is chosen.
     pub name: String,
     pub role: Role,
+    /// The first name, for the letters shown without a picture. Absent before
+    /// one is chosen, and from older servers.
+    #[serde(default)]
+    pub first_name: Option<String>,
+    /// Changes with every new picture; absent without one, and from older
+    /// servers. Read the file with [`member_picture_path`].
+    #[serde(default)]
+    pub picture: Option<u64>,
 }
 
 /// The caller's households, in the order they joined them.

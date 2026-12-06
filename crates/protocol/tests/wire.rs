@@ -83,7 +83,7 @@ fn household_shapes() {
         "id": 3,
         "name": "Maple Street",
         "role": "owner",
-        "members": [{"id": 1, "name": "ada", "role": "owner"}],
+        "members": [{"id": 1, "name": "ada", "role": "owner", "first_name": "Ada", "picture": 4}],
     });
     let read: Household = serde_json::from_value(household.clone()).unwrap();
     assert_eq!(serde_json::to_value(&read).unwrap(), household);
@@ -91,6 +91,14 @@ fn household_shapes() {
     let older = json!({"id": 3, "name": "Maple Street", "role": "owner"});
     let read: Household = serde_json::from_value(older).unwrap();
     assert!(read.members.is_empty());
+    // Members from an older server have neither a first name nor a picture.
+    let bare = json!({"id": 3, "name": "Maple Street", "role": "owner",
+        "members": [{"id": 1, "name": "ada", "role": "owner"}]});
+    let read: Household = serde_json::from_value(bare).unwrap();
+    assert_eq!(
+        (read.members[0].first_name.clone(), read.members[0].picture),
+        (None, None)
+    );
     // A role from a newer server grants nothing.
     let newer = json!({"id": 3, "name": "Maple Street", "role": "guest"});
     let read: Household = serde_json::from_value(newer).unwrap();
