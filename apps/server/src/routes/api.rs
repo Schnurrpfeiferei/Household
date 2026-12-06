@@ -1,9 +1,9 @@
 //! The REST API. Laravel puts `/api` in front of these paths. They come from
 //! `protocol`, which spells it out, so it is taken off here.
 
+use crate::protocol::{calendar, contact, household, inventory, note, profile, rest, task};
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
-use protocol::{calendar, contact, household, inventory, note, profile, rest, task};
 
 use crate::config::ApiLimits;
 use crate::http::handlers::api as h;

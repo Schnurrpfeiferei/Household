@@ -1,9 +1,9 @@
 //! Configures the application: migrations, services, routes and middleware.
 
+use crate::protocol::ErrorCode;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Response, StatusCode};
 use laravel::{Application, inertia};
-use protocol::ErrorCode;
 
 use crate::config::{ApiLimits, TrustedProxies};
 use crate::http::error::error_response;
@@ -29,7 +29,7 @@ pub fn configure() -> ApplicationBuilder {
                 .web(routes::web::routes)
                 .api(move |route| routes::api::routes(route, &limits))
                 .routes(|route| {
-                    route.get(protocol::rest::HEALTH_PATH, handlers::health);
+                    route.get(crate::protocol::rest::HEALTH_PATH, handlers::health);
                 })
                 .health("/up");
         })
@@ -74,7 +74,7 @@ fn api_error(response: Response, path: &str) -> Response {
             ErrorCode::BadRequest,
             "that method is not allowed here",
         ),
-        StatusCode::PAYLOAD_TOO_LARGE if path == protocol::profile::PICTURE_PATH => (
+        StatusCode::PAYLOAD_TOO_LARGE if path == crate::protocol::profile::PICTURE_PATH => (
             StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::PictureTooLarge,
             "the picture is too large",

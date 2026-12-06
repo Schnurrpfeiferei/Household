@@ -1,4 +1,4 @@
-// Notes. Port of crates/protocol/src/note.rs and crates/core/src/notes.rs.
+// Notes. Port of apps/server/src/protocol/note.rs and crates/core/src/notes.rs.
 
 import {
   Collection,

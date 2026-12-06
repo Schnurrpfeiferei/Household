@@ -1,30 +1,34 @@
 //! The REST handlers. Each is a thin wrapper over a [`HouseholdService`] method.
 
+use crate::protocol::calendar::{
+    CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
+};
+use crate::protocol::contact::{
+    Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact,
+};
+use crate::protocol::household::{
+    CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
+    HouseholdsResponse, InvitePreview,
+};
+use crate::protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
+use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
+use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
+use crate::protocol::rest::{
+    ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
+    CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
+    RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
+};
+use crate::protocol::task::{
+    CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
+};
+use crate::protocol::{
+    ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId,
+};
 use laravel::axum::Json;
 use laravel::axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use laravel::axum::extract::{Path, Query};
 use laravel::container::Inject;
 use laravel::http::{IntoResponse, Response, StatusCode};
-use protocol::calendar::{
-    CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
-};
-use protocol::contact::{Contact, ContactsQuery, ContactsResponse, CreateContact, UpdateContact};
-use protocol::household::{
-    CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
-    HouseholdsResponse, InvitePreview,
-};
-use protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
-use protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
-use protocol::profile::{Picture, Profile, ProfileUpdate};
-use protocol::rest::{
-    ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
-    CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
-    RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
-};
-use protocol::task::{
-    CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
-};
-use protocol::{ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId};
 
 use crate::http::error::{ApiFailure, error_response};
 use crate::http::extract::{Bearer, Maybe};

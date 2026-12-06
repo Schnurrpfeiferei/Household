@@ -1,7 +1,7 @@
 //! Notes. Who may see or change one is decided in the store, in the same step
 //! as the change.
 
-use protocol::note::{
+use crate::protocol::note::{
     CreateNote, MAX_NOTE_TEXT_CHARS, MAX_NOTE_TITLE_CHARS, Note, NotesResponse, UpdateNote,
 };
 

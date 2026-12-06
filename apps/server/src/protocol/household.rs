@@ -4,8 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::UserId;
-use crate::rest::Invite;
+use crate::protocol::UserId;
+use crate::protocol::rest::Invite;
 
 /// Lists one's households and creates them.
 pub const HOUSEHOLDS_PATH: &str = "/api/households";

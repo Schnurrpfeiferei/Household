@@ -15,7 +15,6 @@ name = "server"
 path = "src/main.rs"
 
 [dependencies]
-protocol.workspace = true
 laravel-rust.workspace = true
 
 base64.workspace = true

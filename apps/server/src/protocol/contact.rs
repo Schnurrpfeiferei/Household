@@ -11,8 +11,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::MAX_EMAIL_CHARS;
-use crate::task::TaskSpace;
+use crate::protocol::MAX_EMAIL_CHARS;
+use crate::protocol::task::TaskSpace;
 
 /// Lists the contacts changed since a version, and creates one.
 pub const CONTACTS_PATH: &str = "/api/contacts";

@@ -1,7 +1,7 @@
 //! Pins the JSON wire format, which old clients depend on.
 
-use protocol::rest::{SendRequest, SessionResponse};
-use protocol::{ApiError, ErrorCode, Uuid};
+use app::protocol::rest::{SendRequest, SessionResponse};
+use app::protocol::{ApiError, ErrorCode, Uuid};
 use serde_json::json;
 
 #[test]
@@ -23,7 +23,7 @@ fn unknown_error_code_still_decodes() {
 
 #[test]
 fn profile_shapes() {
-    use protocol::profile::{Profile, ProfileUpdate};
+    use app::protocol::profile::{Profile, ProfileUpdate};
     // An update carries only what changes; an empty string removes.
     let update = ProfileUpdate {
         surname: Some(String::new()),
@@ -45,7 +45,7 @@ fn profile_shapes() {
 
 #[test]
 fn sign_in_shapes() {
-    use protocol::rest::{LoginRequest, RegistrationMode, ServerSettings};
+    use app::protocol::rest::{LoginRequest, RegistrationMode, ServerSettings};
     let request = LoginRequest {
         email: "a@b.c".into(),
         password: "pw".into(),
@@ -78,7 +78,7 @@ fn session_says_whether_the_account_is_the_admin() {
 
 #[test]
 fn household_shapes() {
-    use protocol::household::{Household, Role};
+    use app::protocol::household::{Household, Role};
     let household = json!({
         "id": 3,
         "name": "Maple Street",
@@ -105,7 +105,7 @@ fn household_shapes() {
 
 #[test]
 fn invite_shapes() {
-    use protocol::rest::{CreateInviteRequest, RegisterRequest};
+    use app::protocol::rest::{CreateInviteRequest, RegisterRequest};
     // Clients without invites send neither field, and are understood.
     let older = json!({"email": "a@b.c", "password": "pw"});
     let request: RegisterRequest = serde_json::from_value(older.clone()).unwrap();
@@ -126,7 +126,7 @@ fn invite_shapes() {
 
 #[test]
 fn task_shapes() {
-    use protocol::task::{CreateTask, Task, TaskSpace, TasksQuery};
+    use app::protocol::task::{CreateTask, Task, TaskSpace, TasksQuery};
     // Empty optional fields are left out, and a space names its household.
     let task = Task {
         id: 3,
@@ -150,8 +150,8 @@ fn task_shapes() {
     // A recurring task names its kind in words and leaves out what is empty;
     // a task from before recurring tasks existed still reads.
     let recurring = Task {
-        repeat: Some(protocol::task::Repeat {
-            kind: protocol::task::RepeatKind::Plant,
+        repeat: Some(app::protocol::task::Repeat {
+            kind: app::protocol::task::RepeatKind::Plant,
             every_days: 3,
             checked: Some("2026-03-02".into()),
             previous: None,
@@ -190,8 +190,8 @@ fn task_shapes() {
 
 #[test]
 fn contact_shapes() {
-    use protocol::contact::{Contact, ContactFields, CreateContact, call_link, email_link};
-    use protocol::task::TaskSpace;
+    use app::protocol::contact::{Contact, ContactFields, CreateContact, call_link, email_link};
+    use app::protocol::task::TaskSpace;
     // The fields sit beside the id, empty ones are left out, and a deleted
     // contact says so.
     let contact = Contact {
@@ -228,8 +228,8 @@ fn contact_shapes() {
 
 #[test]
 fn item_shapes() {
-    use protocol::inventory::{CreateItem, Item, ItemFields, ItemProblem, matches};
-    use protocol::task::TaskSpace;
+    use app::protocol::inventory::{CreateItem, Item, ItemFields, ItemProblem, matches};
+    use app::protocol::task::TaskSpace;
     let item = Item {
         id: 3,
         space: TaskSpace::Personal,
@@ -274,8 +274,8 @@ fn item_shapes() {
 
 #[test]
 fn note_shapes() {
-    use protocol::note::{CreateNote, Note};
-    use protocol::task::TaskSpace;
+    use app::protocol::note::{CreateNote, Note};
+    use app::protocol::task::TaskSpace;
     // Empty fields and a false `deleted` are left out.
     let note = Note {
         id: 2,
@@ -303,8 +303,8 @@ fn note_shapes() {
 
 #[test]
 fn calendar_shapes() {
-    use protocol::UserId;
-    use protocol::calendar::{CalendarEntry, EntrySpace};
+    use app::protocol::UserId;
+    use app::protocol::calendar::{CalendarEntry, EntrySpace};
     let entry = CalendarEntry {
         id: 1,
         space: EntrySpace::Personal,

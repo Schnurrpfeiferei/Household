@@ -1,11 +1,11 @@
 //! Households and the invite links into them. Who may do what is decided in
 //! the store, in the same step as the change.
 
-use protocol::UserId;
-use protocol::household::{
+use crate::protocol::UserId;
+use crate::protocol::household::{
     Household, HouseholdDetails, HouseholdsResponse, InvitePreview, MAX_HOUSEHOLD_NAME_CHARS,
 };
-use protocol::rest::{CreatedInvite, RegistrationMode};
+use crate::protocol::rest::{CreatedInvite, RegistrationMode};
 
 use super::{HouseholdService, Result, ServiceError, expiry, new_token, now_ms, token_hash};
 

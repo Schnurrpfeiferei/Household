@@ -1,10 +1,10 @@
 //! To-do tasks. Who may see or change one is decided in the store, in the same
 //! step as the change.
 
-use jiff::civil::Date;
-use protocol::task::{
+use crate::protocol::task::{
     CreateTask, MAX_TASK_NOTE_CHARS, MAX_TASK_TITLE_CHARS, Task, TasksResponse, UpdateTask,
 };
+use jiff::civil::Date;
 
 use super::{HouseholdService, Result, ServiceError};
 

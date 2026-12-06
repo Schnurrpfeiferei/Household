@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/protocol",
     "apps/server",
     "xtask",
 ]
@@ -13,8 +12,6 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-protocol = { path = "crates/protocol" }
-
 anyhow = "1"
 base64 = "0.22"
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }

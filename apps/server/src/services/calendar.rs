@@ -1,10 +1,10 @@
 //! Calendar entries. Who may see or change one is decided in the store, in the
 //! same step as the change.
 
-use jiff::civil::Date;
-use protocol::calendar::{
+use crate::protocol::calendar::{
     CalendarEntry, CalendarResponse, CreateEntry, ENTRY_COLORS, MAX_ENTRY_TITLE_CHARS, UpdateEntry,
 };
+use jiff::civil::Date;
 
 use super::{HouseholdService, Result, ServiceError};
 
