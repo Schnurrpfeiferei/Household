@@ -512,9 +512,7 @@ fn shopping_shapes() {
 
 #[test]
 fn pantry_shapes() {
-    use app::protocol::pantry::{
-        AddStaple, PantryQuery, default_staples, staple_key, tidy_staple,
-    };
+    use app::protocol::pantry::{AddStaple, PantryQuery, default_staples, staple_key, tidy_staple};
     let add: AddStaple = serde_json::from_value(
         json!({"space": {"kind": "household", "id": 3}, "name": "Salt", "language": "de"}),
     )
