@@ -19,8 +19,7 @@ fn list_columns() -> String {
     format!("t.id, t.household_id, t.name, t.deleted, t.version, {CAN_DELETE} AS can_delete")
 }
 
-const ITEM_COLUMNS: &str =
-    "t.id, t.household_id, t.list_id, t.name, t.amount, t.unit, t.ticked, t.deleted, t.version";
+const ITEM_COLUMNS: &str = "t.id, t.household_id, t.list_id, t.name, t.amount, t.unit, t.ticked, t.shop, t.deleted, t.version";
 
 fn list(row: &PgRow) -> core::result::Result<ShoppingList, laravel::db::sqlx::Error> {
     Ok(ShoppingList {
@@ -43,6 +42,7 @@ fn item(row: &PgRow) -> core::result::Result<ShoppingItem, laravel::db::sqlx::Er
             amount: row.try_get("amount")?,
             unit: row.try_get("unit")?,
             ticked: row.try_get("ticked")?,
+            shop: row.try_get("shop")?,
         },
         deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
@@ -190,7 +190,7 @@ impl Repository {
             let item_id: i64 = row.try_get("id")?;
             let item_version = next_version(&mut tx, "shopping_item_head").await?;
             tx.query(
-                "UPDATE shopping_items SET name = '', amount = NULL, unit = NULL, ticked = false,
+                "UPDATE shopping_items SET name = '', amount = NULL, unit = NULL, ticked = false, shop = NULL,
                  deleted = true, version = $2 WHERE id = $1",
             )
             .bind(item_id)
@@ -269,8 +269,8 @@ impl Repository {
         let f = &new.fields;
         let row = tx
             .query(AssertSqlSafe(format!(
-                "INSERT INTO shopping_items AS t (owner_id, household_id, list_id, name, amount, unit, ticked, version)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {ITEM_COLUMNS}"
+                "INSERT INTO shopping_items AS t (owner_id, household_id, list_id, name, amount, unit, ticked, shop, version)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {ITEM_COLUMNS}"
             )))
             .bind(me)
             .bind(household)
@@ -279,6 +279,7 @@ impl Repository {
             .bind(f.amount)
             .bind(&f.unit)
             .bind(f.ticked)
+            .bind(&f.shop)
             .bind(version)
             .fetch_one()
             .await?;
@@ -312,13 +313,14 @@ impl Repository {
         if found.fields != *fields {
             tx.query(
                 "UPDATE shopping_items SET name = $2, amount = $3, unit = $4, ticked = $5,
-                 version = $6 WHERE id = $1",
+                 shop = $6, version = $7 WHERE id = $1",
             )
             .bind(to_db(id))
             .bind(&fields.name)
             .bind(fields.amount)
             .bind(&fields.unit)
             .bind(fields.ticked)
+            .bind(&fields.shop)
             .bind(version)
             .execute()
             .await?;
@@ -335,7 +337,7 @@ impl Repository {
         let mut found = visible_item(&mut tx, user, id).await?;
         if !found.deleted {
             tx.query(
-                "UPDATE shopping_items SET name = '', amount = NULL, unit = NULL, ticked = false,
+                "UPDATE shopping_items SET name = '', amount = NULL, unit = NULL, ticked = false, shop = NULL,
                  deleted = true, version = $2 WHERE id = $1",
             )
             .bind(to_db(id))
@@ -451,6 +453,7 @@ impl Repository {
                 amount: ingredient.amount.map(|a| a * factor),
                 unit: ingredient.unit.clone(),
                 ticked: false,
+                shop: None,
             };
             if wanted.tidy().is_err() {
                 continue;

@@ -150,6 +150,8 @@ pub enum ServiceError {
     InvalidShoppingName,
     #[error("a shopping amount must be above 0")]
     InvalidShoppingAmount,
+    #[error("a shop is a short identifier of lower case letters, digits and dashes")]
+    InvalidShoppingShop,
     #[error("a shopping unit must be one of the list, and needs an amount")]
     InvalidShoppingUnit,
     #[error("a document or folder needs a name of 1 to 200 characters")]
@@ -226,6 +228,7 @@ impl ServiceError {
             Self::InvalidShoppingName => ErrorCode::InvalidName,
             Self::InvalidShoppingAmount => ErrorCode::InvalidAmount,
             Self::InvalidShoppingUnit => ErrorCode::InvalidUnit,
+            Self::InvalidShoppingShop => ErrorCode::InvalidShop,
             Self::Store(StoreError::NoSuchRecipe) => ErrorCode::NotFound,
             Self::InvalidRecipe(problem) => {
                 use crate::protocol::recipe::RecipeProblem;

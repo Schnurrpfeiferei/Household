@@ -13,6 +13,7 @@ fn problem(problem: ShoppingProblem) -> ServiceError {
         ShoppingProblem::Name => ServiceError::InvalidShoppingName,
         ShoppingProblem::Amount => ServiceError::InvalidShoppingAmount,
         ShoppingProblem::Unit => ServiceError::InvalidShoppingUnit,
+        ShoppingProblem::Shop => ServiceError::InvalidShoppingShop,
     }
 }
 
