@@ -91,6 +91,13 @@ within themselves; spoons and counts stay; a cup is never turned into grams.
 The unit chooser of the editor offers the units of the chosen system and keeps a
 saved foreign unit visible. See decision 120.
 
+Recipes can be exported (all, or one from its page) as a JSON backup, Markdown
+or schema.org Recipe, and imported from a JSON backup or a schema.org Recipe
+file. Import skips recipes that already exist (same title and ingredients),
+counts unusable ones and reports both; a broken file imports nothing. Units
+and tags are matched in all five languages; an unknown unit goes into the
+ingredient's note. See decision 121.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a
