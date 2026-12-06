@@ -19,6 +19,9 @@ use app::protocol::recipe::{
     CreateRecipe, Ingredient, IngredientGroup, RecipeFields, RecipeProblem, StepGroup,
 };
 use app::protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
+use app::protocol::shopping::{
+    AddRecipe, CreateShoppingItem, CreateShoppingList, ItemFields as ShoppingFields,
+};
 use app::protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
 use app::protocol::wishlist::{CreatePerson, CreateWish, WishFields};
 use app::protocol::{ChannelId, ErrorCode, Uuid};
@@ -583,6 +586,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     wishlists(&chat, &ada.token).await;
     documents(&chat, &ada.token).await;
     recipes(&chat, &ada.token).await;
+    shopping(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -2358,4 +2362,295 @@ async fn recipes(chat: &HouseholdService, ada: &str) {
         chat.update_recipe(ada, shared.id, updated.fields).await,
         Err(ServiceError::Store(StoreError::NoSuchRecipe))
     ));
+}
+
+/// What every store does with shopping lists and their items.
+async fn shopping(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("shopping-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Market Street").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+    let new_list = |space, name: &str| CreateShoppingList {
+        key: Uuid::new_v4(),
+        space,
+        name: name.into(),
+    };
+    let line =
+        |space, list, name: &str, amount: Option<f64>, unit: Option<&str>| CreateShoppingItem {
+            key: Uuid::new_v4(),
+            space,
+            fields: ShoppingFields {
+                list,
+                name: name.into(),
+                amount,
+                unit: unit.map(str::to_owned),
+                ticked: false,
+            },
+        };
+
+    // A list is made once per key, tidied, and seen only by whoever may.
+    let key = Uuid::new_v4();
+    let same = |name: &str| CreateShoppingList {
+        key,
+        space,
+        name: name.into(),
+    };
+    let weekly = chat
+        .create_shopping_list(ada, same("  Weekly "))
+        .await
+        .unwrap();
+    assert_eq!(weekly.name, "Weekly");
+    assert!(weekly.can_delete);
+    assert_eq!(
+        chat.create_shopping_list(ada, same("Weekly"))
+            .await
+            .unwrap(),
+        weekly
+    );
+    assert!(matches!(
+        chat.create_shopping_list(ada, new_list(space, "  ")).await,
+        Err(ServiceError::InvalidShoppingName)
+    ));
+    assert_eq!(chat.shopping_lists(bo, 0).await.unwrap().lists.len(), 1);
+    assert!(!chat.shopping_lists(bo, 0).await.unwrap().lists[0].can_delete);
+    assert!(chat.shopping_lists(ev, 0).await.unwrap().lists.is_empty());
+    assert!(matches!(
+        chat.rename_shopping_list(ev, weekly.id, "X".into()).await,
+        Err(ServiceError::Store(StoreError::NoSuchShopping))
+    ));
+    assert_eq!(
+        chat.rename_shopping_list(bo, weekly.id, "Groceries".into())
+            .await
+            .unwrap()
+            .name,
+        "Groceries"
+    );
+
+    // Items are tidied and refused when they make no sense.
+    let flour = chat
+        .create_shopping_item(
+            bo,
+            line(space, weekly.id, " Flour ", Some(100.0), Some("g")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(flour.fields.name, "Flour");
+    for (amount, unit) in [
+        (Some(0.0), None),
+        (Some(-1.0), None),
+        (Some(f64::NAN), None),
+        (None, Some("g")),
+        (Some(1.0), Some("bucket")),
+    ] {
+        assert!(
+            chat.create_shopping_item(bo, line(space, weekly.id, "X", amount, unit))
+                .await
+                .is_err()
+        );
+    }
+    assert!(
+        chat.create_shopping_item(ev, line(space, weekly.id, "X", None, None))
+            .await
+            .is_err()
+    );
+    let mine = chat
+        .create_shopping_list(ada, new_list(TaskSpace::Personal, "Mine"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.create_shopping_item(ada, line(space, mine.id, "X", None, None))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidList))
+    ));
+    assert!(chat.shopping_items(bo, 0).await.unwrap().items.len() == 1);
+    assert!(chat.shopping_items(ev, 0).await.unwrap().items.is_empty());
+
+    // A recipe adds its ingredients, scaled, and merges into open lines.
+    let ingredient = |name: &str, amount, unit: Option<&str>| Ingredient {
+        name: name.into(),
+        amount,
+        unit: unit.map(str::to_owned),
+        note: None,
+    };
+    let mut cake = CreateRecipe {
+        key: Uuid::new_v4(),
+        space,
+        fields: RecipeFields {
+            title: "Cake".into(),
+            servings: Some(2),
+            ..RecipeFields::default()
+        },
+    };
+    cake.fields.ingredient_groups = vec![IngredientGroup {
+        name: None,
+        ingredients: vec![
+            ingredient("flour", Some(200.0), Some("g")),
+            ingredient("Flour", Some(1.0), Some("cup")),
+            ingredient("Salt", None, None),
+            ingredient("Flour", Some(50.0), Some("g")),
+        ],
+    }];
+    let cake = chat.create_recipe(ada, cake).await.unwrap();
+    let report = chat
+        .add_recipe_to_list(
+            bo,
+            weekly.id,
+            AddRecipe {
+                recipe: cake.id,
+                servings: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!((report.added, report.merged), (2, 2));
+    let items = chat.shopping_items(bo, 0).await.unwrap().items;
+    let find = |name: &str, unit: Option<&str>| {
+        items
+            .iter()
+            .find(|i| {
+                !i.deleted && i.fields.merge_name() == name && i.fields.unit.as_deref() == unit
+            })
+            .cloned()
+    };
+    // 100 g + 200 g + 50 g is one line; cups and grams stay apart.
+    assert_eq!(find("flour", Some("g")).unwrap().fields.amount, Some(350.0));
+    assert_eq!(find("flour", Some("cup")).unwrap().fields.amount, Some(1.0));
+    assert_eq!(find("salt", None).unwrap().fields.amount, None);
+    assert_eq!(items.iter().filter(|i| !i.deleted).count(), 3);
+
+    // A ticked line is not merged into; scaling follows the servings.
+    let mut ticked = find("flour", Some("g")).unwrap();
+    ticked.fields.ticked = true;
+    chat.update_shopping_item(ada, ticked.id, ticked.fields.clone())
+        .await
+        .unwrap();
+    let report = chat
+        .add_recipe_to_list(
+            ada,
+            weekly.id,
+            AddRecipe {
+                recipe: cake.id,
+                servings: Some(4),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.added, 1);
+    let items = chat.shopping_items(ada, 0).await.unwrap().items;
+    let flours: Vec<_> = items
+        .iter()
+        .filter(|i| !i.deleted && i.fields.unit.as_deref() == Some("g"))
+        .collect();
+    assert_eq!(flours.len(), 2);
+    assert!(
+        flours
+            .iter()
+            .any(|i| i.fields.ticked && i.fields.amount == Some(350.0))
+    );
+    assert!(
+        flours
+            .iter()
+            .any(|i| !i.fields.ticked && i.fields.amount == Some(500.0))
+    );
+    // Things the caller cannot see are not found; a recipe for no servings is refused.
+    assert!(matches!(
+        chat.add_recipe_to_list(
+            ev,
+            weekly.id,
+            AddRecipe {
+                recipe: cake.id,
+                servings: None
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchShopping))
+    ));
+    assert!(matches!(
+        chat.add_recipe_to_list(
+            bo,
+            weekly.id,
+            AddRecipe {
+                recipe: cake.id + 1000,
+                servings: None
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchRecipe))
+    ));
+    assert!(
+        chat.add_recipe_to_list(
+            bo,
+            weekly.id,
+            AddRecipe {
+                recipe: cake.id,
+                servings: Some(0)
+            }
+        )
+        .await
+        .is_err()
+    );
+
+    // Only whoever made a list or owns its household may delete it; its items go too.
+    let theirs = chat
+        .create_shopping_list(bo, new_list(space, "Bob's"))
+        .await
+        .unwrap();
+    chat.create_shopping_item(bo, line(space, theirs.id, "Tea", None, None))
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.delete_shopping_list(bo, weekly.id).await,
+        Err(ServiceError::Store(StoreError::NotUploader))
+    ));
+    let gone = chat.delete_shopping_list(ada, theirs.id).await.unwrap();
+    assert!(gone.deleted && gone.name.is_empty());
+    assert_eq!(
+        chat.delete_shopping_list(bo, theirs.id).await.unwrap(),
+        gone
+    );
+    let after = chat.shopping_items(bo, 0).await.unwrap().items;
+    assert!(
+        after
+            .iter()
+            .filter(|i| i.fields.list == theirs.id)
+            .all(|i| i.deleted && i.fields.name.is_empty())
+    );
+    assert!(matches!(
+        chat.create_shopping_item(bo, line(space, theirs.id, "Tea", None, None))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidList))
+    ));
+    let tea = after.iter().find(|i| i.fields.list == theirs.id).unwrap();
+    assert!(matches!(
+        chat.update_shopping_item(
+            bo,
+            tea.id,
+            ShoppingFields {
+                name: "Tea".into(),
+                ..tea.fields.clone()
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchShopping))
+    ));
+    // Changes after a version are told once.
+    let head = chat.shopping_items(bo, 0).await.unwrap().head;
+    assert!(
+        chat.shopping_items(bo, head)
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
 }

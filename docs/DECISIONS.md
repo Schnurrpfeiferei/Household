@@ -821,3 +821,19 @@ wasm for the web.
     other languages are not accepted, to avoid false matches. "Stop timer" ends a
     ringing timer first, else the last one started. The switch is stored in the
     device's token store, as the app has no other local settings store.
+
+## Shopping lists (#20)
+
+124. **Manual lines merge on the device, recipe lines on the server.** A line
+    added by hand is merged into an open line in the app (`mergesWith`, the same
+    rule as the server's `merges_with`), so it works offline; two devices adding
+    the same item offline can still make two lines. A recipe is added by
+    `POST /api/shopping-lists/{id}/recipe`: the server locks the list row, merges
+    each ingredient (scaled by shown servings over the recipe's servings, kept as
+    written without servings) into open lines or adds a line, and answers with
+    the counts, so concurrent additions are not lost. Amounts are rounded to four
+    decimals, and a unit needs an amount and must be a recipe unit. An item stays
+    on its list and is created with the list's space; deleting a list marks its
+    items deleted in the same step. Only the maker of a list or the owner of its
+    household may delete it (`can_delete`); every member may rename it and change
+    its items.

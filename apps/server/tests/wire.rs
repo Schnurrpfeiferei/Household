@@ -453,3 +453,58 @@ fn recipe_shapes() {
         json!("invalid_unit")
     );
 }
+
+#[test]
+fn shopping_shapes() {
+    use app::protocol::shopping::{
+        AddRecipe, ItemFields, ShoppingItem, ShoppingList, ShoppingProblem, shopping_recipe_path,
+    };
+    let item: ShoppingItem = serde_json::from_value(json!({
+        "id": 3, "space": {"kind": "personal"}, "list": 2, "name": "Flour",
+        "amount": 200.0, "unit": "g", "ticked": false, "version": 9
+    }))
+    .unwrap();
+    assert_eq!(item.fields.list, 2);
+    let wire = serde_json::to_value(&item).unwrap();
+    assert_eq!(wire["unit"], "g");
+    assert_eq!(wire["list"], 2);
+    let list: ShoppingList = serde_json::from_value(
+        json!({"id": 1, "space": {"kind": "household", "id": 4}, "name": "Weekly", "version": 2}),
+    )
+    .unwrap();
+    assert!(!list.can_delete && !list.deleted);
+    assert_eq!(
+        serde_json::to_value(AddRecipe {
+            recipe: 5,
+            servings: None
+        })
+        .unwrap(),
+        json!({"recipe": 5})
+    );
+    assert_eq!(shopping_recipe_path(7), "/api/shopping-lists/7/recipe");
+
+    let line = |name: &str, amount, unit: Option<&str>, ticked| ItemFields {
+        list: 1,
+        name: name.into(),
+        amount,
+        unit: unit.map(str::to_owned),
+        ticked,
+    };
+    // Name and unit match (case and spaces ignored), nothing ticked, amounts both or neither.
+    let flour = line("Flour", Some(200.0), Some("g"), false);
+    assert!(flour.merges_with(&line(" flour ", Some(100.0), Some("g"), false)));
+    assert!(!flour.merges_with(&line("Flour", Some(1.0), Some("cup"), false)));
+    assert!(!flour.merges_with(&line("Flour", Some(1.0), Some("g"), true)));
+    assert!(!flour.merges_with(&line("Flour", None, None, false)));
+    assert!(line("Salt", None, None, false).merges_with(&line("salt", None, None, false)));
+    let mut sum = flour.clone();
+    sum.absorb(&line("flour", Some(100.0), Some("g"), false));
+    assert_eq!(sum.amount, Some(300.0));
+
+    let mut bad = line("X", Some(1.0), Some("bucket"), false);
+    assert_eq!(bad.tidy(), Err(ShoppingProblem::Unit));
+    let mut bad = line("X", None, Some("g"), false);
+    assert_eq!(bad.tidy(), Err(ShoppingProblem::Unit));
+    let mut bad = line("X", Some(0.0), None, false);
+    assert_eq!(bad.tidy(), Err(ShoppingProblem::Amount));
+}

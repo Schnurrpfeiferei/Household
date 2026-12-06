@@ -27,6 +27,7 @@ const known: Record<string, string> = {
   file_too_large: 'error-doc-too-large-server',
   file_type_not_allowed: 'error-doc-type',
   invalid_folder: 'error-doc-folder',
+  invalid_list: 'error-shopping-list',
 };
 
 /** Why a request failed, in words: the server could not be reached, or what it answered. */

@@ -72,6 +72,8 @@ pub enum ErrorCode {
     InvalidLink,
     /// A wish that names a person of another space, or one that is gone.
     InvalidPerson,
+    /// A shopping item on a list of another space, or one that is gone.
+    InvalidList,
     /// A file larger than the server accepts.
     FileTooLarge,
     /// A file of a type the server does not accept.

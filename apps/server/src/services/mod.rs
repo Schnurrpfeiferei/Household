@@ -144,6 +144,12 @@ pub enum ServiceError {
     WishFieldTooLong,
     #[error("a wish link must be an http or https address")]
     InvalidWishLink,
+    #[error("the list or item needs a name of 1 to 200 characters")]
+    InvalidShoppingName,
+    #[error("a shopping amount must be above 0")]
+    InvalidShoppingAmount,
+    #[error("a shopping unit must be one of the list, and needs an amount")]
+    InvalidShoppingUnit,
     #[error("a document or folder needs a name of 1 to 200 characters")]
     InvalidDocumentName,
     #[error("the file is larger than the server accepts")]
@@ -211,6 +217,11 @@ impl ServiceError {
             Self::InvalidDocumentName => ErrorCode::InvalidName,
             Self::FileTooLarge => ErrorCode::FileTooLarge,
             Self::FileTypeNotAllowed => ErrorCode::FileTypeNotAllowed,
+            Self::Store(StoreError::NoSuchShopping) => ErrorCode::NotFound,
+            Self::Store(StoreError::InvalidList) => ErrorCode::InvalidList,
+            Self::InvalidShoppingName => ErrorCode::InvalidName,
+            Self::InvalidShoppingAmount => ErrorCode::InvalidAmount,
+            Self::InvalidShoppingUnit => ErrorCode::InvalidUnit,
             Self::Store(StoreError::NoSuchRecipe) => ErrorCode::NotFound,
             Self::InvalidRecipe(problem) => {
                 use crate::protocol::recipe::RecipeProblem;
@@ -269,6 +280,7 @@ mod item;
 mod note;
 mod profile;
 mod recipe;
+mod shopping;
 mod task;
 mod wishlist;
 

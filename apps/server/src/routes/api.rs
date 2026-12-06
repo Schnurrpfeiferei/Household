@@ -2,7 +2,8 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    calendar, contact, document, household, inventory, note, profile, recipe, rest, task, wishlist,
+    calendar, contact, document, household, inventory, note, profile, recipe, rest, shopping, task,
+    wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -111,6 +112,17 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.post(path(wishlist::WISHES_PATH), h::create_wish);
         route.put("/wishes/{wish}", h::update_wish);
         route.delete("/wishes/{wish}", h::delete_wish);
+
+        route.get(path(shopping::SHOPPING_LISTS_PATH), h::shopping_lists);
+        route.post(path(shopping::SHOPPING_LISTS_PATH), h::create_shopping_list);
+        route.put("/shopping-lists/{list}", h::rename_shopping_list);
+        route.delete("/shopping-lists/{list}", h::delete_shopping_list);
+        route.post("/shopping-lists/{list}/recipe", h::add_recipe_to_list);
+
+        route.get(path(shopping::SHOPPING_ITEMS_PATH), h::shopping_items);
+        route.post(path(shopping::SHOPPING_ITEMS_PATH), h::create_shopping_item);
+        route.put("/shopping-items/{item}", h::update_shopping_item);
+        route.delete("/shopping-items/{item}", h::delete_shopping_item);
 
         route.get(path(task::TASKS_PATH), h::tasks);
         route.post(path(task::TASKS_PATH), h::create_task);
