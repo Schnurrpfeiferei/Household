@@ -919,3 +919,22 @@ wasm for the web.
     range outside skipped days and meals. Because closest-first comes before
     use count, a calorie goal can repeat one recipe on many days when only it
     fits; ties are the only place rotation applies.
+
+## Expenses (#30)
+
+130. Amounts are whole cents everywhere (`BIGINT`), so sums are exact; the app
+    only divides by 100 to show them. Typing accepts `12`, `12,50`, `12.5`
+    and `1.234,56`; `1.234` is refused because it could be a thousand or a
+    decimal, and `1,234.56` and spaces inside a number are refused too. An
+    expense must be above zero and at most 100 million in the major unit; a
+    refund is not a negative expense. Currencies are a fixed list of ISO codes
+    that all have two decimals (no yen), one per space in `money_currencies`;
+    it is a plain request, not an offline list, and the device remembers the
+    last value, so changing it needs a connection. Built-in categories are
+    created by the app, not the server: on first use of a space it adds ten
+    ordinary categories in the app language under fixed keys derived from the
+    space and the category (`stableKey`), so two devices doing it at once make
+    one set, and a per-device note stops it from adding them again after
+    people deleted some. The server therefore has no list of built-in names.
+    Deleting a category sets the category of its expenses to none in the same
+    step and bumps their versions, so offline devices learn of it.

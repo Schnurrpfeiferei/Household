@@ -163,6 +163,13 @@ optional goals (calories per day, diet, longest time, 1 to 4 weeks, servings,
 keep or replace), skipped days and meals, then a preview with unfilled slots and
 recipes left out for missing data. The same input gives the same plan. See
 decision 129.
+Money (Money area, follows the space switcher): expenses typed in with an amount
+in whole cents (`12,50`, `12.5` and `1.234,56` are read, the rest refused), a day,
+a category and a note, shown per month with the total, the sum per category,
+search and a category filter. A space has one currency (euro by default, set
+from the Money screen, needs a connection). A new space gets ten built-in
+categories in the app's language; add, rename and delete work, and a deleted
+category leaves its expenses without one. Works offline. See decision 130.
 
 ## Documents
 

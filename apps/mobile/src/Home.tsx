@@ -21,6 +21,7 @@ import { TodayScreen } from './screens/Today';
 import { AvatarStack, type Person } from './ui/Avatar';
 import { DockProvider, useDockState } from './ui/dock';
 import { PlannerScreen } from './screens/Planner';
+import { MoneyScreen } from './screens/Money';
 import { PantryScreen } from './screens/Pantry';
 import { ShoppingScreen } from './screens/Shopping';
 import { Choice, Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
@@ -115,7 +116,7 @@ export function Home({
   const area = place.area;
   const section = 'section' in place ? place.section : null;
   const page = 'page' in place ? place.page : null;
-  const spaced = (section !== null && SPACED.includes(section)) || area === 'kitchen';
+  const spaced = (section !== null && SPACED.includes(section)) || area === 'kitchen' || area === 'money';
   const PAGE_TITLES: Record<SettingsPage, string> = {
     profile: 'screen-profile',
     households: 'screen-household',
@@ -260,10 +261,7 @@ export function Home({
         </View>
       ) : null}
       {area === 'money' ? (
-        <View style={[styles.sheet, styles.sheetFlat, { gap: space.s2 }]}>
-          <Text style={styles.name}>{t('money-empty-title')}</Text>
-          <Text style={styles.note}>{t('money-empty-note')}</Text>
-        </View>
+        <MoneyScreen space={current} />
       ) : null}
       {area === 'home' && !section ? (
         <View style={{ gap: space.s3 }} accessibilityLabel={t('area-home')}>

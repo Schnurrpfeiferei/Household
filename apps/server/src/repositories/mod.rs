@@ -79,6 +79,12 @@ pub enum StoreError {
     /// A meal in a plan of another space, or with a recipe of another space or one that is gone.
     #[error("the plan or recipe does not belong to the same space")]
     InvalidMeal,
+    /// Also for an expense or expense category the caller may not see.
+    #[error("not found")]
+    NoSuchMoney,
+    /// An expense with a category of another space, or one that is gone.
+    #[error("the category does not belong to the same space")]
+    InvalidExpense,
     /// A leftover that breaks the rules of meal prep.
     #[error("a leftover comes after its cooking meal and keeps its recipe")]
     MealPrep,

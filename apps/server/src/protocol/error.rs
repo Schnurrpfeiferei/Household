@@ -74,6 +74,10 @@ pub enum ErrorCode {
     InvalidPerson,
     /// A meal with a bad day, slot or servings, or a plan or recipe of another space.
     InvalidMeal,
+    /// An expense with a bad amount, day or note, or a category of another space.
+    InvalidExpense,
+    /// A currency the server does not offer.
+    InvalidCurrency,
     /// A leftover before its cooking meal, with another recipe, or a cooking meal that would break its leftovers.
     MealPrep,
     /// A day range that is not valid, or in which nothing is planned.

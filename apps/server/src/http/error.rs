@@ -46,6 +46,10 @@ impl IntoResponse for ApiFailure {
             | ServiceError::Store(
                 StoreError::InvalidMeal | StoreError::EmptyRange | StoreError::MealPrep,
             )
+            | ServiceError::InvalidExpenseFields
+            | ServiceError::InvalidCategoryName
+            | ServiceError::InvalidCurrency
+            | ServiceError::Store(StoreError::InvalidExpense)
             | ServiceError::InvalidStapleName
             | ServiceError::InvalidShoppingName
             | ServiceError::InvalidShoppingAmount
@@ -91,6 +95,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchShopping
                 | StoreError::NoSuchPantry
                 | StoreError::NoSuchMeal
+                | StoreError::NoSuchMoney
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry
                 | StoreError::Invite(InviteProblem::Unknown),

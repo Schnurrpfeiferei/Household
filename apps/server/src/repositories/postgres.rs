@@ -20,6 +20,7 @@ use super::{
 
 mod documents;
 mod meals;
+mod money;
 mod pantry;
 mod recipes;
 mod shopping;
