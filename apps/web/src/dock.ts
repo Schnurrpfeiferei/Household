@@ -13,6 +13,7 @@ export type Openers = Partial<Record<HomeSection, () => void>>;
 // Pages whose search is a text, with the label of its field.
 const searchLabels: Partial<Record<HomeSection, string>> = {
   contacts: "contacts-search",
+  inventory: "inventory-search",
   notes: "notes-search",
 };
 
@@ -46,6 +47,7 @@ export function setUpDock(send: (event: Event) => void, adds: Openers) {
   });
   input.addEventListener("input", () => {
     if (current === "contacts") send({ type: "set_contact_search", query: input.value });
+    if (current === "inventory") send({ type: "set_inventory_search", query: input.value });
     if (current === "notes") send({ type: "set_note_search", query: input.value });
   });
 }
@@ -55,6 +57,7 @@ export function drawDock(vm: ViewModel) {
   const changed = section !== current;
   // Leaving a page ends its search, so that coming back shows the whole list.
   if (changed && current === "contacts") forward({ type: "set_contact_search", query: "" });
+  if (changed && current === "inventory") forward({ type: "set_inventory_search", query: "" });
   if (changed && current === "notes") forward({ type: "set_note_search", query: "" });
   current = section;
   const canAdd = section !== null && openers[section] !== undefined;

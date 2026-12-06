@@ -108,6 +108,7 @@ action-back-to-settings = Volver a ajustes
 action-back-to-home = Volver al resumen
 home-section-tasks = Tareas
 home-section-contacts = Contactos
+home-section-inventory = Inventario
 home-section-notes = Notas
 home-section-routines = Rutinas
 home-section-calendar = Calendario
@@ -412,6 +413,32 @@ error-contact-name = Un contacto necesita un nombre de 1 a 200 caracteres.
 error-contact-email = Eso no es una dirección de correo. Escríbela así: nombre@example.org.
 error-contact-phone = Eso no es un número de teléfono. Usa cifras, con un + al principio si quieres.
 error-contact-long = La función y el teléfono pueden tener hasta 200 caracteres y la nota hasta 2000.
+
+## Inventario
+inventory-heading = Inventario
+inventory-search = Buscar en el inventario
+inventory-add-heading = Nuevo objeto
+inventory-edit-heading = Editar objeto
+inventory-field-name = Nombre
+inventory-field-place = Lugar
+inventory-field-quantity = Cantidad
+inventory-field-note = Nota
+inventory-add = Añadir objeto
+inventory-save = Guardar
+inventory-cancel = Cancelar
+inventory-edit = Editar
+inventory-delete = Eliminar
+# $name is the item's name.
+inventory-edit-named = Editar { $name }
+inventory-delete-named = Eliminar { $name }
+inventory-empty-title = Aún no hay objetos aquí
+inventory-empty-note = Añade arriba lo que tienes y dónde está, para encontrarlo después. Funciona sin conexión.
+inventory-no-match-title = No se encontró ningún objeto
+inventory-no-match-note = Nada coincide con tu búsqueda. Cada palabra que escribas debe aparecer en el nombre, el lugar o la nota.
+error-item-refused = El servidor no aceptó un cambio en un objeto, así que se descartó. { $reason }
+error-item-name = Un objeto necesita un nombre de 1 a 200 caracteres.
+error-item-quantity = La cantidad debe ser un número entero de 1 a 1000000.
+error-item-long = El lugar puede tener hasta 200 caracteres y la nota hasta 2000.
 
 ## Notas
 error-note-refused = El servidor no aceptó un cambio en una nota, así que se descartó. { $reason }

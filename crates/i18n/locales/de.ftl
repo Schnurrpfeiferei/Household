@@ -108,6 +108,7 @@ action-back-to-settings = Zurück zu den Einstellungen
 action-back-to-home = Zurück zur Übersicht
 home-section-tasks = Aufgaben
 home-section-contacts = Kontakte
+home-section-inventory = Inventar
 home-section-notes = Notizen
 home-section-routines = Routinen
 home-section-calendar = Kalender
@@ -412,6 +413,32 @@ error-contact-name = Ein Kontakt braucht einen Namen mit 1 bis 200 Zeichen.
 error-contact-email = Das ist keine E-Mail-Adresse. Schreibe sie so: name@example.org.
 error-contact-phone = Das ist keine Telefonnummer. Nutze Ziffern, gern mit einem + am Anfang.
 error-contact-long = Rolle und Telefonnummer dürfen bis zu 200 Zeichen haben, die Notiz bis zu 2000.
+
+## Inventar
+inventory-heading = Inventar
+inventory-search = Inventar durchsuchen
+inventory-add-heading = Neuer Gegenstand
+inventory-edit-heading = Gegenstand bearbeiten
+inventory-field-name = Name
+inventory-field-place = Ort
+inventory-field-quantity = Anzahl
+inventory-field-note = Notiz
+inventory-add = Gegenstand hinzufügen
+inventory-save = Speichern
+inventory-cancel = Abbrechen
+inventory-edit = Bearbeiten
+inventory-delete = Löschen
+# $name is the item's name.
+inventory-edit-named = Bearbeiten: { $name }
+inventory-delete-named = Löschen: { $name }
+inventory-empty-title = Hier gibt es noch keine Gegenstände
+inventory-empty-note = Füge oben hinzu, was du besitzt und wo es liegt, damit du es später findest. Das geht auch ohne Verbindung.
+inventory-no-match-title = Kein Gegenstand gefunden
+inventory-no-match-note = Zu deiner Suche passt nichts. Jedes Wort, das du eingibst, muss in Name, Ort oder Notiz vorkommen.
+error-item-refused = Der Server hat eine Änderung an einem Gegenstand nicht angenommen, sie wurde verworfen. { $reason }
+error-item-name = Ein Gegenstand braucht einen Namen mit 1 bis 200 Zeichen.
+error-item-quantity = Die Anzahl muss eine ganze Zahl von 1 bis 1000000 sein.
+error-item-long = Der Ort darf bis zu 200 Zeichen haben, die Notiz bis zu 2000.
 
 ## Notizen
 error-note-refused = Der Server hat eine Änderung an einer Notiz nicht angenommen, sie wurde verworfen. { $reason }

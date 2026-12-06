@@ -243,6 +243,24 @@ export interface ContactRow {
   delete_label: string;
 }
 
+export interface InventoryRow {
+  id: string;
+  name: string;
+  place: string | null;
+  quantity: number;
+  note: string | null;
+  waiting: boolean;
+  edit_label: string;
+  delete_label: string;
+}
+
+export interface InventoryView {
+  rows: InventoryRow[];
+  total: number;
+  saved: number;
+  sync: SyncView;
+}
+
 export interface ContactsView {
   rows: ContactRow[];
   total: number;
@@ -307,6 +325,7 @@ export interface CalendarView {
 export type HomeSection =
   | "tasks"
   | "contacts"
+  | "inventory"
   | "notes"
   | "routines"
   | "calendar";
@@ -332,6 +351,8 @@ export interface ViewModel {
   tasks: TasksView | null;
   contacts: ContactsView | null;
   contact_query: string;
+  inventory: InventoryView | null;
+  item_query: string;
   notes: NotesView | null;
   calendar: CalendarView | null;
   join: JoinView | null;
@@ -383,6 +404,10 @@ export type Event =
   | { type: "edit_contact"; id: string; name: string; role: string | null; phone: string | null; email: string | null; note: string | null }
   | { type: "delete_contact"; id: string }
   | { type: "set_contact_search"; query: string }
+  | { type: "add_item"; name: string; place: string | null; quantity: number; note: string | null }
+  | { type: "edit_item"; id: string; name: string; place: string | null; quantity: number; note: string | null }
+  | { type: "delete_item"; id: string }
+  | { type: "set_inventory_search"; query: string }
   | { type: "add_note"; title: string | null; text: string | null }
   | { type: "edit_note"; id: string; title: string | null; text: string | null }
   | { type: "delete_note"; id: string }

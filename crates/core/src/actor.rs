@@ -13,6 +13,7 @@ use platform::{Http, HttpRequest, Method, UnboundedReceiver, UnboundedSender};
 use protocol::calendar::{CalendarEntry, CalendarResponse};
 use protocol::contact::{Contact, ContactFields, ContactsResponse};
 use protocol::household::InvitePreview;
+use protocol::inventory::{Item, ItemFields, ItemsResponse};
 use protocol::note::{Note, NotesResponse};
 use protocol::profile::{self as wire, Picture, Profile, ProfileUpdate};
 use protocol::rest::{
@@ -28,6 +29,7 @@ use crate::admin::Admin;
 use crate::calendar::{Calendar, Entered as EntryEntered};
 use crate::contacts::Contacts;
 use crate::households::{Confirm, Households, JOIN_ADDRESS, Offer};
+use crate::inventory::Inventory;
 use crate::invite::{self, INVITE_ADDRESS, LinkState};
 use crate::navigation::Navigation;
 use crate::notes::Notes;
@@ -45,6 +47,7 @@ use protocol::task::NewRepeat;
 mod calendar;
 mod contacts;
 mod households;
+mod inventory;
 mod notes;
 mod tasks;
 
@@ -170,6 +173,14 @@ pub(crate) enum Msg {
         session: u64,
         result: Result<ContactsResponse, Failure>,
     },
+    ItemSent {
+        session: u64,
+        result: Result<Item, Failure>,
+    },
+    ItemsFetched {
+        session: u64,
+        result: Result<ItemsResponse, Failure>,
+    },
     TasksFetched {
         session: u64,
         result: Result<TasksResponse, Failure>,
@@ -218,6 +229,8 @@ pub(crate) struct Actor {
     tasks: Tasks,
     contacts: Contacts,
     contact_query: String,
+    inventory: Inventory,
+    item_query: String,
     notes: Notes,
     calendar: Calendar,
     token: Option<String>,
@@ -274,6 +287,8 @@ impl Actor {
             tasks: Tasks::default(),
             contacts: Contacts::default(),
             contact_query: String::new(),
+            inventory: Inventory::default(),
+            item_query: String::new(),
             notes: Notes::default(),
             calendar: Calendar::default(),
             token: None,
@@ -398,6 +413,12 @@ impl Actor {
             Msg::ContactsFetched { session, result } if session == self.session => {
                 self.contacts_fetched(result).await;
             }
+            Msg::ItemSent { session, result } if session == self.session => {
+                self.item_sent(result).await;
+            }
+            Msg::ItemsFetched { session, result } if session == self.session => {
+                self.items_fetched(result).await;
+            }
             Msg::TasksFetched { session, result } if session == self.session => {
                 self.tasks_fetched(result).await;
             }
@@ -441,7 +462,8 @@ impl Actor {
         let queued = self.tasks.queued()
             + self.notes.queued()
             + self.calendar.queued()
-            + self.contacts.queued();
+            + self.contacts.queued()
+            + self.inventory.queued();
         let now = self.deps.clock.now_ms();
         if queued == 0 {
             self.waiting_since = None;
@@ -456,6 +478,7 @@ impl Actor {
         self.notes.show_waiting = show;
         self.calendar.show_waiting = show;
         self.contacts.show_waiting = show;
+        self.inventory.show_waiting = show;
     }
 
     fn publish(&mut self) {
@@ -508,6 +531,8 @@ impl Actor {
         vm.tasks = self.token.is_some().then(|| self.tasks_view(&texts));
         vm.contacts = self.token.is_some().then(|| self.contacts_view(&texts));
         vm.contact_query = self.contact_query.clone();
+        vm.inventory = self.token.is_some().then(|| self.items_view(&texts));
+        vm.item_query = self.item_query.clone();
         vm.notes = self.token.is_some().then(|| self.notes_view(&texts));
         vm.calendar = self.token.is_some().then(|| self.calendar_view(&texts));
         if self.token.is_some() {
@@ -588,6 +613,7 @@ impl Actor {
                 }
                 self.sync_tasks();
                 self.sync_contacts();
+                self.sync_items();
                 self.sync_notes();
                 self.sync_calendar();
             }
@@ -714,6 +740,37 @@ impl Actor {
             }
             Event::DeleteContact { id } => self.delete_contact(&id).await,
             Event::SetContactSearch { query } => self.contact_query = query,
+            Event::AddItem {
+                name,
+                place,
+                quantity,
+                note,
+            } => {
+                let fields = ItemFields {
+                    name,
+                    place,
+                    quantity,
+                    note,
+                };
+                self.add_item(fields).await;
+            }
+            Event::EditItem {
+                id,
+                name,
+                place,
+                quantity,
+                note,
+            } => {
+                let fields = ItemFields {
+                    name,
+                    place,
+                    quantity,
+                    note,
+                };
+                self.edit_item(&id, fields).await;
+            }
+            Event::DeleteItem { id } => self.delete_item(&id).await,
+            Event::SetInventorySearch { query } => self.item_query = query,
             Event::AddNote { title, text } => self.add_note(title, text).await,
             Event::EditNote { id, title, text } => self.edit_note(&id, title, text).await,
             Event::DeleteNote { id } => self.delete_note(&id).await,
@@ -1001,6 +1058,7 @@ impl Actor {
         self.restore_households().await;
         self.load_tasks().await;
         self.load_contacts().await;
+        self.load_items().await;
         self.load_notes().await;
         self.load_calendar().await;
         match self.deps.keychain.get(TOKEN_KEY).await {
@@ -1395,6 +1453,7 @@ impl Actor {
         self.forget_households().await;
         self.forget_tasks().await;
         self.forget_contacts().await;
+        self.forget_items().await;
         self.forget_notes().await;
         self.forget_calendar().await;
         self.sign_out(None).await;
@@ -1445,6 +1504,7 @@ impl Actor {
                 self.navigation.joining = None;
                 self.tasks_for(response.user.id);
                 self.contacts_for(response.user.id);
+                self.items_for(response.user.id);
                 self.notes_for(response.user.id);
                 self.calendar_for(response.user.id);
                 self.chat.me = Some(response.user);
@@ -1522,6 +1582,9 @@ impl Actor {
         self.contacts.sending = false;
         self.contacts.fetching = false;
         self.contacts.unreachable = false;
+        self.inventory.sending = false;
+        self.inventory.fetching = false;
+        self.inventory.unreachable = false;
         self.notes.sending = false;
         self.notes.fetching = false;
         self.notes.unreachable = false;
@@ -1970,6 +2033,8 @@ impl Actor {
         self.tasks.fetch_due = true;
         self.contacts_for(user.id);
         self.contacts.fetch_due = true;
+        self.items_for(user.id);
+        self.inventory.fetch_due = true;
         self.notes_for(user.id);
         self.notes.fetch_due = true;
         self.calendar_for(user.id);
@@ -1991,6 +2056,7 @@ impl Actor {
         self.ensure_data();
         self.sync_tasks();
         self.sync_contacts();
+        self.sync_items();
         self.sync_notes();
         self.sync_calendar();
     }
@@ -2032,6 +2098,7 @@ impl Actor {
     fn tick(&mut self) {
         self.sync_tasks();
         self.sync_contacts();
+        self.sync_items();
         self.sync_notes();
         self.sync_calendar();
         if !self.may_connect() || self.background {
@@ -2043,6 +2110,7 @@ impl Actor {
             self.refresh_households();
             self.tasks.fetch_due = true;
             self.contacts.fetch_due = true;
+            self.inventory.fetch_due = true;
             self.notes.fetch_due = true;
             self.calendar.fetch_due = true;
             self.refresh_chat();
@@ -2090,6 +2158,7 @@ fn home_overview(vm: &ViewModel) -> Vec<HomeEntry> {
                         .map(|t| t.home.iter().filter(|task| !task.done).count()),
                 ),
                 HomeSection::Contacts => vm.contacts.as_ref().map(|c| c.total),
+                HomeSection::Inventory => vm.inventory.as_ref().map(|i| i.total),
                 HomeSection::Notes => count(
                     vm.notes
                         .as_ref()

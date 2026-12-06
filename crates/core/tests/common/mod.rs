@@ -18,6 +18,7 @@ use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdsResponse, InvitePreview, Member,
     Role,
 };
+use protocol::inventory::{CreateItem, Item, ItemFields, ItemsResponse, UpdateItem};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
@@ -130,6 +131,8 @@ pub struct FakeHttp {
     pub tasks: Mutex<FakeTasks>,
     /// The server's contacts.
     pub contacts: Mutex<FakeContacts>,
+    /// The server's inventory.
+    pub inventory: Mutex<FakeInventory>,
     /// The server's notes.
     pub notes: Mutex<FakeNotes>,
     /// The server's calendar entries.
@@ -163,6 +166,33 @@ impl FakeContacts {
         };
         self.list.push(contact.clone());
         contact
+    }
+}
+
+#[derive(Default)]
+pub struct FakeInventory {
+    pub list: Vec<Item>,
+    keys: Vec<(Uuid, u64)>,
+    pub head: u64,
+}
+
+impl FakeInventory {
+    /// A change made by someone else.
+    pub fn put(&mut self, name: &str, space: TaskSpace) -> Item {
+        self.head += 1;
+        let item = Item {
+            id: self.list.len() as u64 + 100,
+            space,
+            fields: ItemFields {
+                name: name.into(),
+                quantity: 1,
+                ..ItemFields::default()
+            },
+            deleted: false,
+            version: self.head,
+        };
+        self.list.push(item.clone());
+        item
     }
 }
 
@@ -307,6 +337,7 @@ impl Default for FakeHttp {
             members: Mutex::default(),
             tasks: Mutex::default(),
             contacts: Mutex::default(),
+            inventory: Mutex::default(),
             notes: Mutex::default(),
             calendar: Mutex::default(),
             unreachable: Mutex::default(),
@@ -499,6 +530,8 @@ impl FakeHttp {
             }
         } else if path.starts_with("/api/contacts") {
             return self.contacts_reply(request, path);
+        } else if path.starts_with("/api/items") {
+            return self.items_reply(request, path);
         } else if path.starts_with("/api/notes") {
             return self.notes_reply(request, path);
         } else if path.starts_with("/api/calendar") {
@@ -606,6 +639,92 @@ impl FakeHttp {
                     body: serde_json::to_string(&ContactsResponse {
                         contacts: list,
                         head: contacts.head,
+                    })
+                    .unwrap(),
+                }
+            }
+        }
+    }
+
+    /// The inventory endpoints, as the server answers them.
+    fn items_reply(&self, request: &HttpRequest, path: &str) -> HttpResponse {
+        let mut stock = self.inventory.lock().unwrap();
+        let ok = |item: &Item| HttpResponse {
+            status: 200,
+            body: serde_json::to_string(item).unwrap(),
+        };
+        let missing = || HttpResponse {
+            status: 404,
+            body: r#"{"code":"not_found","message":""}"#.into(),
+        };
+        let body = request.json_body.as_deref().unwrap_or_default();
+        let id = path
+            .rsplit('/')
+            .next()
+            .and_then(|id| id.parse::<u64>().ok());
+        match request.method {
+            Method::Post => {
+                let new: CreateItem = serde_json::from_str(body).unwrap();
+                if let Some((_, id)) = stock.keys.iter().find(|(key, _)| *key == new.key) {
+                    return ok(stock.list.iter().find(|i| i.id == *id).unwrap());
+                }
+                stock.head += 1;
+                let item = Item {
+                    id: stock.list.len() as u64 + 100,
+                    space: new.space,
+                    fields: new.fields,
+                    deleted: false,
+                    version: stock.head,
+                };
+                stock.list.push(item.clone());
+                stock.keys.push((new.key, item.id));
+                ok(&item)
+            }
+            Method::Put => {
+                let update: UpdateItem = serde_json::from_str(body).unwrap();
+                stock.head += 1;
+                let head = stock.head;
+                match stock
+                    .list
+                    .iter_mut()
+                    .find(|i| Some(i.id) == id && !i.deleted)
+                {
+                    Some(item) => {
+                        item.fields = update.fields;
+                        item.version = head;
+                        ok(&item.clone())
+                    }
+                    None => missing(),
+                }
+            }
+            Method::Delete => {
+                stock.head += 1;
+                let head = stock.head;
+                match stock.list.iter_mut().find(|i| Some(i.id) == id) {
+                    Some(item) => {
+                        item.fields = ItemFields::default();
+                        item.deleted = true;
+                        item.version = head;
+                        ok(&item.clone())
+                    }
+                    None => missing(),
+                }
+            }
+            Method::Get => {
+                let since: u64 = path
+                    .split_once("since=")
+                    .map_or(0, |(_, n)| n.parse().unwrap());
+                let list: Vec<Item> = stock
+                    .list
+                    .iter()
+                    .filter(|i| i.version > since)
+                    .cloned()
+                    .collect();
+                HttpResponse {
+                    status: 200,
+                    body: serde_json::to_string(&ItemsResponse {
+                        items: list,
+                        head: stock.head,
                     })
                     .unwrap(),
                 }

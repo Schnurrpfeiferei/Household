@@ -184,6 +184,37 @@ pub enum Event {
     SetContactSearch {
         query: String,
     },
+    /// Add an item to the current space's inventory. Works without a
+    /// connection. An item that cannot be saved is reported in
+    /// [`ViewModel::error`](crate::ViewModel); an empty place or note is no
+    /// value. `quantity` is 1 or more.
+    AddItem {
+        name: String,
+        #[serde(default)]
+        place: Option<String>,
+        quantity: u32,
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Replace every field of an item. `id` is an
+    /// [`InventoryRow::id`](crate::InventoryRow).
+    EditItem {
+        id: String,
+        name: String,
+        #[serde(default)]
+        place: Option<String>,
+        quantity: u32,
+        #[serde(default)]
+        note: Option<String>,
+    },
+    DeleteItem {
+        id: String,
+    },
+    /// Filter the inventory; every word has to be found in an item's name,
+    /// place or note. Empty shows every item.
+    SetInventorySearch {
+        query: String,
+    },
     /// Add a note to the current space. Works without a connection. A note
     /// with neither title nor text is not saved and is reported in
     /// [`ViewModel::error`](crate::ViewModel).

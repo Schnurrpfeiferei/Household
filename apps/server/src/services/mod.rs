@@ -87,6 +87,12 @@ pub enum ServiceError {
     InvalidContactPhone,
     #[error("a contact's role, phone number or note is too long")]
     ContactFieldTooLong,
+    #[error("the item needs a name of 1 to 200 characters")]
+    InvalidItemName,
+    #[error("an item's place or note is too long")]
+    ItemFieldTooLong,
+    #[error("an item's quantity must be from 1 to 1000000")]
+    InvalidItemQuantity,
     #[error("the note has neither a title nor text")]
     NoteEmpty,
     #[error("the note text is longer than {MAX_NOTE_TEXT_CHARS} characters")]
@@ -134,6 +140,10 @@ impl ServiceError {
             Self::InvalidContactPhone => ErrorCode::InvalidContactPhone,
             Self::ContactFieldTooLong => ErrorCode::ContactFieldTooLong,
             Self::Store(StoreError::NoSuchNote) => ErrorCode::NotFound,
+            Self::Store(StoreError::NoSuchItem) => ErrorCode::NotFound,
+            Self::InvalidItemName => ErrorCode::InvalidName,
+            Self::ItemFieldTooLong => ErrorCode::ItemFieldTooLong,
+            Self::InvalidItemQuantity => ErrorCode::InvalidItemQuantity,
             Self::NoteEmpty => ErrorCode::NoteEmpty,
             Self::NoteTextTooLong => ErrorCode::NoteTextTooLong,
             Self::NoteTooLong => ErrorCode::NoteTooLong,
@@ -174,6 +184,7 @@ type Result<T> = std::result::Result<T, ServiceError>;
 mod calendar;
 mod contact;
 mod household;
+mod item;
 mod note;
 mod profile;
 mod task;

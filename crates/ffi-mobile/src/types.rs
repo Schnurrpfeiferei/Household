@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::{
-    CalendarView, ContactsView, JoinView, NotesView, OnboardingView, ProfileView, RegionSetting,
-    SpacesView, TasksView,
+    CalendarView, ContactsView, InventoryView, JoinView, NotesView, OnboardingView, ProfileView,
+    RegionSetting, SpacesView, TasksView,
 };
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -75,6 +75,7 @@ pub enum Destination {
 pub enum HomeSection {
     Tasks,
     Contacts,
+    Inventory,
     Notes,
     Routines,
     Calendar,
@@ -132,6 +133,10 @@ pub struct HouseholdSnapshot {
     pub contacts: Option<ContactsView>,
     /// The search the contact list is filtered by.
     pub contact_query: String,
+    /// Present while somebody is signed in, with or without a connection.
+    pub inventory: Option<InventoryView>,
+    /// The search the inventory is filtered by.
+    pub item_query: String,
     /// Present while somebody is signed in, with or without a connection.
     pub notes: Option<NotesView>,
     /// Present while somebody is signed in, with or without a connection.
@@ -242,6 +247,29 @@ pub enum HouseholdEvent {
         id: String,
     },
     SetContactSearch {
+        query: String,
+    },
+    /// Adds an item to the current space's inventory. Works without a
+    /// connection. `quantity` is 1 or more.
+    AddItem {
+        name: String,
+        place: Option<String>,
+        quantity: u32,
+        note: Option<String>,
+    },
+    /// Replaces every field of an item; `id` is an inventory row's id.
+    EditItem {
+        id: String,
+        name: String,
+        place: Option<String>,
+        quantity: u32,
+        note: Option<String>,
+    },
+    DeleteItem {
+        id: String,
+    },
+    /// Every typed word has to be found in an item's name, place or note.
+    SetInventorySearch {
         query: String,
     },
     /// Adds a note to the current space. Works without a connection.
@@ -462,6 +490,32 @@ impl HouseholdEvent {
             },
             Self::DeleteContact { id } => Event::DeleteContact { id },
             Self::SetContactSearch { query } => Event::SetContactSearch { query },
+            Self::AddItem {
+                name,
+                place,
+                quantity,
+                note,
+            } => Event::AddItem {
+                name,
+                place,
+                quantity,
+                note,
+            },
+            Self::EditItem {
+                id,
+                name,
+                place,
+                quantity,
+                note,
+            } => Event::EditItem {
+                id,
+                name,
+                place,
+                quantity,
+                note,
+            },
+            Self::DeleteItem { id } => Event::DeleteItem { id },
+            Self::SetInventorySearch { query } => Event::SetInventorySearch { query },
             Self::AddNote { title, text } => Event::AddNote { title, text },
             Self::EditNote { id, title, text } => Event::EditNote { id, title, text },
             Self::DeleteNote { id } => Event::DeleteNote { id },
@@ -608,6 +662,7 @@ impl From<core::HomeSection> for HomeSection {
         match value {
             core::HomeSection::Tasks => Self::Tasks,
             core::HomeSection::Contacts => Self::Contacts,
+            core::HomeSection::Inventory => Self::Inventory,
             core::HomeSection::Notes => Self::Notes,
             core::HomeSection::Routines => Self::Routines,
             core::HomeSection::Calendar => Self::Calendar,
@@ -620,6 +675,7 @@ impl From<HomeSection> for core::HomeSection {
         match value {
             HomeSection::Tasks => Self::Tasks,
             HomeSection::Contacts => Self::Contacts,
+            HomeSection::Inventory => Self::Inventory,
             HomeSection::Notes => Self::Notes,
             HomeSection::Routines => Self::Routines,
             HomeSection::Calendar => Self::Calendar,
@@ -738,6 +794,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             tasks,
             contacts,
             contact_query,
+            inventory,
+            item_query,
             notes,
             calendar,
             join,
@@ -778,6 +836,8 @@ impl From<core::ViewModel> for HouseholdSnapshot {
             tasks: tasks.map(Into::into),
             contacts: contacts.map(Into::into),
             contact_query,
+            inventory: inventory.map(Into::into),
+            item_query,
             notes: notes.map(Into::into),
             calendar: calendar.map(Into::into),
             join: join.map(Into::into),

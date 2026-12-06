@@ -6,7 +6,7 @@ shells for desktop (GPUI), iOS (SwiftUI), Android (Jetpack Compose) and the web
 (TypeScript over wasm), and an axum server sharing the wire types.
 
 **Early days:** people can form [households](#households) and keep a shared
-to-do list, [contact list](#contacts), [notes](#notes) and [calendar](#shared-calendar) that work [offline](#to-do-tasks), on
+to-do list, [contact list](#contacts), [home inventory](#home-inventory), [notes](#notes) and [calendar](#shared-calendar) that work [offline](#to-do-tasks), on
 the web and desktop apps (the Android and iOS apps do not show them yet). Every app has the Kiesel design,
 sign-in, the four areas (Today, Kitchen, Money, Home), a light or dark
 appearance, and English,
@@ -44,6 +44,20 @@ which open the system's phone or mail app; an empty field has no action. An emai
 address that cannot be one is refused with a message. Contacts belong to the
 current space (personal or household), follow the space switcher and work
 offline like tasks. See decisions 96 to 99.
+
+## Home inventory
+
+Home also keeps an inventory of what you own and where it is: an item has a name
+(required, up to 200 characters), a place, a quantity (a whole number from 1,
+shown as 1 until you change it) and a note. Items can be added, edited and
+deleted. Search takes several words and shows only the items whose name, place
+and note together contain every one of them, ignoring case. Items belong to the
+current space (personal or household), follow the space switcher and work
+offline like contacts. An empty place or note stays empty. Built on web and
+desktop; the Android and iOS apps have the view models and events in
+`ffi-mobile` but no screen yet, as for contacts. The server database tests for
+it (`apps/server/tests/behaviour.rs`) need `TEST_DATABASE_URL`. See decision
+115.
 
 ## Notes
 

@@ -12,6 +12,7 @@
 mod calendar;
 mod contacts;
 mod households;
+mod inventory;
 mod keychain;
 mod mascot;
 mod motion;

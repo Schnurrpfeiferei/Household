@@ -52,6 +52,10 @@ pub(crate) enum Notice {
     ContactRefused(Reason),
     /// A contact that was not saved, and why.
     ContactNotSaved(ErrorCode),
+    /// A change to an inventory item that the server refused, so that it was dropped.
+    ItemRefused(Reason),
+    /// An inventory item that was not saved, and why.
+    ItemNotSaved(ErrorCode),
     /// A change to a note that the server refused, so that it was dropped.
     NoteRefused(Reason),
     /// A note that was not saved, and why.
@@ -120,6 +124,12 @@ impl Notice {
                 ErrorCode::ContactFieldTooLong => "error-contact-long",
                 _ => "error-contact-name",
             }),
+            Self::ItemRefused(reason) => with_reason("error-item-refused", reason),
+            Self::ItemNotSaved(code) => texts.get(match code {
+                ErrorCode::InvalidItemQuantity => "error-item-quantity",
+                ErrorCode::ItemFieldTooLong => "error-item-long",
+                _ => "error-item-name",
+            }),
             Self::NoteRefused(reason) => with_reason("error-note-refused", reason),
             Self::NoteNotSaved(code) => texts.get(match code {
                 ErrorCode::NoteEmpty => "error-note-empty",
@@ -186,6 +196,8 @@ fn describe(code: ErrorCode, texts: &Texts) -> String {
         ErrorCode::InvalidContactEmail => "error-contact-email",
         ErrorCode::InvalidContactPhone => "error-contact-phone",
         ErrorCode::ContactFieldTooLong => "error-contact-long",
+        ErrorCode::InvalidItemQuantity => "error-item-quantity",
+        ErrorCode::ItemFieldTooLong => "error-item-long",
         ErrorCode::NoteEmpty => "error-note-empty",
         ErrorCode::NoteTextTooLong => "error-note-text",
         ErrorCode::InvalidInterval => "error-task-interval",

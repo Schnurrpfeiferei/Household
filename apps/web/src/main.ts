@@ -8,6 +8,7 @@ import { drawNotes, openNoteAdd, setUpNotes } from "./notes";
 import { drawProfile, setUpProfile } from "./profile";
 import { drawShell, setUpShell, text } from "./shell";
 import { drawContacts, openContactAdd, setUpContacts } from "./contacts";
+import { drawInventory, openItemAdd, setUpInventory } from "./inventory";
 import { drawCalendar, openEntryAdd, setUpCalendar } from "./calendar";
 import { drawTasks, openRoutineAdd, openTaskAdd, setUpTasks } from "./tasks";
 import { drawDock, setUpDock } from "./dock";
@@ -120,6 +121,7 @@ async function main() {
     drawSpaces(vm);
     drawTasks(vm, send);
     drawContacts(vm);
+    drawInventory(vm);
     drawNotes(vm);
     drawCalendar(vm);
     drawDock(vm);
@@ -166,11 +168,13 @@ async function main() {
   setUpConfirm();
   setUpTasks(send);
   setUpContacts(send);
+  setUpInventory(send);
   setUpNotes(send);
   setUpCalendar(send);
   setUpDock(send, {
     tasks: openTaskAdd,
     contacts: openContactAdd,
+    inventory: openItemAdd,
     notes: openNoteAdd,
     routines: openRoutineAdd,
     calendar: openEntryAdd,

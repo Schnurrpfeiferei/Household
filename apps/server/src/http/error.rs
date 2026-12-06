@@ -36,6 +36,9 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidContactEmail
             | ServiceError::InvalidContactPhone
             | ServiceError::ContactFieldTooLong
+            | ServiceError::InvalidItemName
+            | ServiceError::ItemFieldTooLong
+            | ServiceError::InvalidItemQuantity
             | ServiceError::NoteEmpty
             | ServiceError::NoteTextTooLong
             | ServiceError::InvalidDueDay
@@ -62,6 +65,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchMember
                 | StoreError::NoSuchTask
                 | StoreError::NoSuchContact
+                | StoreError::NoSuchItem
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry
                 | StoreError::Invite(InviteProblem::Unknown),

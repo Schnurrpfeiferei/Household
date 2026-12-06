@@ -108,6 +108,7 @@ action-back-to-settings = Torna alle impostazioni
 action-back-to-home = Torna alla panoramica
 home-section-tasks = Attività
 home-section-contacts = Contatti
+home-section-inventory = Inventario
 home-section-notes = Note
 home-section-routines = Routine
 home-section-calendar = Calendario
@@ -412,6 +413,32 @@ error-contact-name = Un contatto ha bisogno di un nome da 1 a 200 caratteri.
 error-contact-email = Non è un indirizzo e-mail. Scrivilo così: nome@example.org.
 error-contact-phone = Non è un numero di telefono. Usa le cifre, con un + all’inizio se vuoi.
 error-contact-long = Ruolo e telefono possono avere fino a 200 caratteri, la nota fino a 2000.
+
+## Inventario
+inventory-heading = Inventario
+inventory-search = Cerca nell'inventario
+inventory-add-heading = Nuovo oggetto
+inventory-edit-heading = Modifica oggetto
+inventory-field-name = Nome
+inventory-field-place = Posto
+inventory-field-quantity = Quantità
+inventory-field-note = Nota
+inventory-add = Aggiungi oggetto
+inventory-save = Salva
+inventory-cancel = Annulla
+inventory-edit = Modifica
+inventory-delete = Elimina
+# $name is the item's name.
+inventory-edit-named = Modifica { $name }
+inventory-delete-named = Elimina { $name }
+inventory-empty-title = Qui non ci sono ancora oggetti
+inventory-empty-note = Aggiungi qui sopra ciò che possiedi e dove si trova, per ritrovarlo in seguito. Funziona anche senza connessione.
+inventory-no-match-title = Nessun oggetto trovato
+inventory-no-match-note = Nessun risultato per la tua ricerca. Ogni parola digitata deve comparire nel nome, nel posto o nella nota.
+error-item-refused = Il server non ha accettato una modifica a un oggetto, quindi è stata scartata. { $reason }
+error-item-name = Un oggetto ha bisogno di un nome da 1 a 200 caratteri.
+error-item-quantity = La quantità deve essere un numero intero da 1 a 1000000.
+error-item-long = Il posto può avere fino a 200 caratteri e la nota fino a 2000.
 
 ## Note
 error-note-refused = Il server non ha accettato una modifica a una nota, quindi è stata scartata. { $reason }

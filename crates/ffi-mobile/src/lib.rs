@@ -6,6 +6,7 @@
 mod calendar;
 mod contacts;
 mod households;
+mod inventory;
 mod mascot;
 mod notes;
 mod profile;
@@ -26,6 +27,7 @@ pub use households::{
     AvatarView, ConfirmView, HouseholdView, InviteRow, InvitesView, JoinStep, JoinView, MemberRow,
     SpaceChoice, SpacesView, ValidityChoice,
 };
+pub use inventory::{InventoryRow, InventoryView};
 pub use mascot::{
     MascotMove, MascotPaint, MascotSegment, MascotShape, mascot_duration_ms, mascot_frame,
     mascot_view_box,

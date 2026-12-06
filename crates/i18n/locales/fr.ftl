@@ -108,6 +108,7 @@ action-back-to-settings = Retour aux réglages
 action-back-to-home = Retour à l'aperçu
 home-section-tasks = Tâches
 home-section-contacts = Contacts
+home-section-inventory = Inventaire
 home-section-notes = Notes
 home-section-routines = Routines
 home-section-calendar = Calendrier
@@ -412,6 +413,32 @@ error-contact-name = Un contact a besoin d’un nom de 1 à 200 caractères.
 error-contact-email = Ce n’est pas une adresse e-mail. Écrivez-la ainsi : nom@example.org.
 error-contact-phone = Ce n’est pas un numéro de téléphone. Utilisez des chiffres, avec un + au début si vous voulez.
 error-contact-long = La fonction et le téléphone peuvent avoir jusqu’à 200 caractères, la note jusqu’à 2000.
+
+## Inventaire
+inventory-heading = Inventaire
+inventory-search = Rechercher dans l'inventaire
+inventory-add-heading = Nouvel objet
+inventory-edit-heading = Modifier l'objet
+inventory-field-name = Nom
+inventory-field-place = Lieu
+inventory-field-quantity = Quantité
+inventory-field-note = Note
+inventory-add = Ajouter l'objet
+inventory-save = Enregistrer
+inventory-cancel = Annuler
+inventory-edit = Modifier
+inventory-delete = Supprimer
+# $name is the item's name.
+inventory-edit-named = Modifier { $name }
+inventory-delete-named = Supprimer { $name }
+inventory-empty-title = Aucun objet ici pour l'instant
+inventory-empty-note = Ajoutez ci-dessus ce que vous possédez et où cela se trouve, pour le retrouver plus tard. Cela fonctionne sans connexion.
+inventory-no-match-title = Aucun objet trouvé
+inventory-no-match-note = Rien ne correspond à votre recherche. Chaque mot saisi doit se trouver dans le nom, le lieu ou la note.
+error-item-refused = Le serveur n'a pas accepté une modification d'un objet, elle a donc été abandonnée. { $reason }
+error-item-name = Un objet a besoin d'un nom de 1 à 200 caractères.
+error-item-quantity = La quantité doit être un nombre entier de 1 à 1000000.
+error-item-long = Le lieu peut compter jusqu'à 200 caractères et la note jusqu'à 2000.
 
 ## Notes
 error-note-refused = Le serveur n’a pas accepté une modification d’une note, elle a donc été abandonnée. { $reason }

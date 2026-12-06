@@ -112,6 +112,7 @@ action-back-to-settings = Back to settings
 action-back-to-home = Back to overview
 home-section-tasks = Tasks
 home-section-contacts = Contacts
+home-section-inventory = Inventory
 home-section-notes = Notes
 home-section-routines = Routines
 home-section-calendar = Calendar
@@ -423,6 +424,32 @@ error-contact-name = A contact needs a name of 1 to 200 characters.
 error-contact-email = That is not an email address. Write it like name@example.org.
 error-contact-phone = That is not a phone number. Use digits, with a leading + if you like.
 error-contact-long = A role or phone number can have up to 200 characters and a note up to 2000.
+
+## Inventory
+inventory-heading = Inventory
+inventory-search = Search inventory
+inventory-add-heading = New item
+inventory-edit-heading = Edit item
+inventory-field-name = Name
+inventory-field-place = Place
+inventory-field-quantity = Quantity
+inventory-field-note = Note
+inventory-add = Add item
+inventory-save = Save
+inventory-cancel = Cancel
+inventory-edit = Edit
+inventory-delete = Delete
+# $name is the item's name.
+inventory-edit-named = Edit { $name }
+inventory-delete-named = Delete { $name }
+inventory-empty-title = No items here yet
+inventory-empty-note = Add what you own and where it is above, so you can find it later. It works without a connection.
+inventory-no-match-title = No item found
+inventory-no-match-note = Nothing matches your search. Every word you type has to be found in the name, place or note.
+error-item-refused = The server did not accept a change to an item, so it was dropped. { $reason }
+error-item-name = An item needs a name of 1 to 200 characters.
+error-item-quantity = The quantity must be a whole number from 1 to 1000000.
+error-item-long = A place can have up to 200 characters and a note up to 2000.
 
 ## Notes
 error-note-refused = The server did not accept a change to a note, so it was dropped. { $reason }

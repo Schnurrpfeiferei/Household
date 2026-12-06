@@ -13,6 +13,7 @@ use protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
 };
+use protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
 use protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{
@@ -377,6 +378,44 @@ pub async fn delete_contact(
 ) -> Result<Json<Contact>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_contact(&token, id).await?))
+}
+
+pub async fn items(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<ItemsQuery>, QueryRejection>,
+) -> Result<Json<ItemsResponse>, ApiFailure> {
+    let Query(ItemsQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.items(&token, since).await?))
+}
+
+pub async fn create_item(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateItem>, JsonRejection>,
+) -> Result<Json<Item>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_item(&token, request).await?))
+}
+
+pub async fn update_item(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateItem>, JsonRejection>,
+) -> Result<Json<Item>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_item(&token, id, request.fields).await?))
+}
+
+pub async fn delete_item(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Item>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_item(&token, id).await?))
 }
 
 pub async fn notes(

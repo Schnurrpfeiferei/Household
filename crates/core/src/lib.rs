@@ -12,6 +12,7 @@ mod calendar;
 mod contacts;
 mod event;
 mod households;
+mod inventory;
 mod invite;
 mod mascot;
 mod navigation;
@@ -40,10 +41,10 @@ pub use view::{
     AdminView, Appearance, AssigneeChoice, AvatarView, CalendarView, ChannelRow, ChoiceRow,
     ColorChoice, ConfirmView, ConnectionState, ContactRow, ContactsView, DayCell, DayDetail,
     DeliveryStatus, Destination, EntryRow, EntrySpaceChoice, HomeEntry, HomeSection, HouseholdView,
-    InviteRow, InviteStep, InviteView, InvitesView, JoinStep, JoinView, MemberRow, MessageRow,
-    NoteRow, NotesView, OnboardingStep, OnboardingView, ProfileErrors, ProfileView, RegionSetting,
-    RegionView, RoutineRow, SettingView, SpaceChoice, SpacesView, SyncView, TaskRow, TasksView,
-    UserRow, ValidityChoice, ViewModel,
+    InventoryRow, InventoryView, InviteRow, InviteStep, InviteView, InvitesView, JoinStep,
+    JoinView, MemberRow, MessageRow, NoteRow, NotesView, OnboardingStep, OnboardingView,
+    ProfileErrors, ProfileView, RegionSetting, RegionView, RoutineRow, SettingView, SpaceChoice,
+    SpacesView, SyncView, TaskRow, TasksView, UserRow, ValidityChoice, ViewModel,
 };
 
 use actor::{Actor, Msg};
