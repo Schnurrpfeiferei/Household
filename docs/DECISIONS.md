@@ -974,3 +974,23 @@ wasm for the web.
     the budget is still "nearly used". The status is worked out on the device
     from the month's expenses, and is shown as a word and a figure as well as a
     bar. Amounts for months are not stored: there is no budget per single month.
+
+## Bills and savings goals (#33)
+
+133. A bill keeps an `anchor`, the day of the month it was first due on, set by
+    the server from the due day whenever that is set or edited, so that
+    repeating monthly, quarterly or yearly uses `min(anchor, days in month)`:
+    31 January, 28 February, 31 March. The app computes the same next day so a
+    payment shows at once offline. "Mark as paid" is `POST /api/bills/{id}/pay`
+    with a key. The key is also the key of the expense: the app creates the
+    expense under it (so it is visible offline) and the server, whichever
+    request comes first, makes one expense per key; a table of used payment keys
+    makes the due day move once. A paid bill that does not repeat is removed, as
+    a deleted bill. The server remembers the last payer and split of a bill and
+    returns them as `last_payer` and `last_split` to preset the next payment.
+    Savings entries are a signed amount in cents (deposit or withdrawal) with a
+    day and a note; the server refuses a withdrawal that leaves less than
+    nothing and the removal of a deposit that later withdrawals need, so a goal
+    never holds less than nothing. The monthly amount needed is the rest divided
+    by the whole months to the goal's day (at least one), rounded up. Today
+    shows bill names and days, not amounts, because it has no currency of its own.

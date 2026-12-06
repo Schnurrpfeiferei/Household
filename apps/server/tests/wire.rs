@@ -705,3 +705,75 @@ fn budget_shapes() {
         );
     }
 }
+
+#[test]
+fn bill_and_saving_shapes() {
+    use app::protocol::money::{
+        BillFields, MoneyProblem, Repeat, SavingEntryFields, SavingGoalFields, next_due,
+    };
+    let mut bill: BillFields = serde_json::from_value(json!({
+        "name": " Rent ", "amount": 80000, "due": "2026-01-31", "repeat": "monthly"
+    }))
+    .unwrap();
+    assert_eq!(bill.tidy(), Ok(()));
+    assert_eq!(bill.name, "Rent");
+    assert_eq!(bill.repeat, Repeat::Monthly);
+    let once: BillFields =
+        serde_json::from_value(json!({ "name": "x", "amount": 1, "due": "2026-01-31" })).unwrap();
+    assert_eq!(once.repeat, Repeat::Once);
+    // The end of the month stays the end of the month.
+    assert_eq!(
+        next_due("2026-01-31", 31, Repeat::Monthly).as_deref(),
+        Some("2026-02-28")
+    );
+    assert_eq!(
+        next_due("2026-02-28", 31, Repeat::Monthly).as_deref(),
+        Some("2026-03-31")
+    );
+    assert_eq!(
+        next_due("2028-01-31", 31, Repeat::Monthly).as_deref(),
+        Some("2028-02-29")
+    );
+    assert_eq!(
+        next_due("2026-11-30", 30, Repeat::Quarterly).as_deref(),
+        Some("2027-02-28")
+    );
+    assert_eq!(
+        next_due("2028-02-29", 29, Repeat::Yearly).as_deref(),
+        Some("2029-02-28")
+    );
+    assert_eq!(
+        next_due("2029-02-28", 29, Repeat::Yearly).as_deref(),
+        Some("2030-02-28")
+    );
+    assert_eq!(
+        next_due("2026-12-31", 31, Repeat::Monthly).as_deref(),
+        Some("2027-01-31")
+    );
+    assert_eq!(
+        next_due("2026-12-28", 28, Repeat::Weekly).as_deref(),
+        Some("2027-01-04")
+    );
+    assert_eq!(next_due("2026-12-28", 28, Repeat::Once), None);
+    let mut zero = bill.clone();
+    zero.amount = 0;
+    assert_eq!(zero.tidy(), Err(MoneyProblem::Amount));
+    let mut goal = SavingGoalFields {
+        name: "Holiday".into(),
+        target: 1,
+        date: Some("2027-02-30".into()),
+    };
+    assert_eq!(goal.tidy(), Err(MoneyProblem::Day));
+    goal.date = None;
+    assert_eq!(goal.tidy(), Ok(()));
+    let mut entry = SavingEntryFields {
+        goal: 1,
+        amount: -5,
+        day: "2026-12-01".into(),
+        note: " x ".into(),
+    };
+    assert_eq!(entry.tidy(), Ok(()));
+    assert_eq!(entry.note, "x");
+    entry.amount = 0;
+    assert_eq!(entry.tidy(), Err(MoneyProblem::Amount));
+}

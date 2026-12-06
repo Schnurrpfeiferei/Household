@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { useHub } from '../data/hub';
-import { plusDays, today } from '../features/text';
+import { dueBills } from '../features/bills';
+import { formatDay, plusDays, today } from '../features/text';
 import { Card, Text, colors, space, styles } from '../ui/kit';
 import { Chip, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -11,14 +12,16 @@ import { TaskItem } from './Tasks';
 
 /** What is due today or earlier from every space, and the next two days of the calendar. */
 export function TodayScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const hub = useHub();
   const day = today();
   const due = hub.tasks.dueToday(day);
   const routines = hub.tasks.routines(null, day).filter((r) => r.dueNow);
   const meals = hub.meals.onDay(day, hub.offline);
   const shopping = hub.shoppingItems.withOpen();
-  const empty = due.length + routines.length + shopping.length + meals.length === 0;
+  const bills = dueBills(hub.bills.rows(null, false), day);
+  const billsDue = [...bills.overdue, ...bills.today];
+  const empty = due.length + routines.length + shopping.length + meals.length + billsDue.length === 0;
 
   const entries = (d: string, emptyKey: string) => {
     const rows = hub.calendar.on(d, hub.offline);
@@ -56,6 +59,14 @@ export function TodayScreen() {
               <Text key={m.id}>{t('plan-today-line', { slot: t(`plan-slot-${m.slot}`), title: m.title, count: m.servings })}</Text>
             )),
           )}
+        </Card>
+      ) : null}
+      {billsDue.length > 0 ? (
+        <Card>
+          <Text style={styles.label}>{t('bills-today')}</Text>
+          {billsDue.map((b) => (
+            <Text key={b.id}>{t(b.due < day ? 'bills-today-overdue-line' : 'bills-today-line', { name: b.name, date: formatDay(b.due, i18n.language) })}</Text>
+          ))}
         </Card>
       ) : null}
       {shopping.length > 0 ? (

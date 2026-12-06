@@ -6,6 +6,7 @@
 //! makes a retry safe. A deleted expense or category stays as an empty record
 //! marked `deleted`, so that a device that was offline learns of it.
 
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -295,5 +296,259 @@ pub struct UpdateBudget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BudgetsResponse {
     pub budgets: Vec<Budget>,
+    pub head: u64,
+}
+
+// --- Bills ---
+
+pub const BILLS_PATH: &str = "/api/bills";
+pub const SAVING_GOALS_PATH: &str = "/api/saving-goals";
+pub const SAVING_ENTRIES_PATH: &str = "/api/saving-entries";
+
+pub fn bill_path(bill: u64) -> String {
+    format!("{BILLS_PATH}/{bill}")
+}
+
+/// Marks a bill paid: makes the expense and moves the due day, once per key.
+pub fn bill_pay_path(bill: u64) -> String {
+    format!("{BILLS_PATH}/{bill}/pay")
+}
+
+pub fn saving_goal_path(goal: u64) -> String {
+    format!("{SAVING_GOALS_PATH}/{goal}")
+}
+
+pub fn saving_entry_path(entry: u64) -> String {
+    format!("{SAVING_ENTRIES_PATH}/{entry}")
+}
+
+/// How often a bill comes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Repeat {
+    #[default]
+    Once,
+    Weekly,
+    Monthly,
+    Quarterly,
+    Yearly,
+}
+
+/// The day after `due` for a bill that repeats; `None` for a bill that does
+/// not. `anchor` is the day of the month the bill was first due on, so a bill
+/// due on the 31st moves to the end of a short month and back to the 31st.
+pub fn next_due(due: &str, anchor: u32, repeat: Repeat) -> Option<String> {
+    use jiff::ToSpan;
+    let date: Date = due.parse().ok()?;
+    let months = match repeat {
+        Repeat::Once => return None,
+        Repeat::Weekly => return Some(date.checked_add(7.days()).ok()?.to_string()),
+        Repeat::Monthly => 1,
+        Repeat::Quarterly => 3,
+        Repeat::Yearly => 12,
+    };
+    let index = i32::from(date.year()) * 12 + i32::from(date.month()) - 1 + months;
+    let (year, month) = (index.div_euclid(12), index.rem_euclid(12) + 1);
+    let first = Date::new(i16::try_from(year).ok()?, i8::try_from(month).ok()?, 1).ok()?;
+    let day = i8::try_from(anchor).ok()?.min(first.days_in_month());
+    Some(
+        Date::new(first.year(), first.month(), day)
+            .ok()?
+            .to_string(),
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct BillFields {
+    pub name: String,
+    /// Whole cents, from 1 to [`MAX_AMOUNT_CENTS`].
+    pub amount: i64,
+    /// The next day it is due, `YYYY-MM-DD`.
+    pub due: String,
+    #[serde(default)]
+    pub repeat: Repeat,
+    /// The category its expense gets when it is paid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<u64>,
+}
+
+impl BillFields {
+    pub fn tidy(&mut self) -> Result<(), MoneyProblem> {
+        tidy_category_name(&mut self.name)?;
+        if !(1..=MAX_AMOUNT_CENTS).contains(&self.amount) {
+            return Err(MoneyProblem::Amount);
+        }
+        if !is_day(&self.due) {
+            return Err(MoneyProblem::Day);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bill {
+    pub id: u64,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: BillFields,
+    /// The day of the month it was first due on, which later due days keep to
+    /// (the end of a short month, then back). Set by the server.
+    #[serde(default)]
+    pub anchor: u32,
+    /// Who paid it last, and how it was shared: what the next payment starts from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_payer: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_split: Option<Split>,
+    /// Removed, or a bill that does not repeat and was paid.
+    #[serde(default)]
+    pub deleted: bool,
+    pub version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateBill {
+    pub key: Uuid,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: BillFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateBill {
+    #[serde(flatten)]
+    pub fields: BillFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BillsResponse {
+    pub bills: Vec<Bill>,
+    pub head: u64,
+}
+
+/// Pays a bill. The key makes a retry safe: the expense is the one with this
+/// key, so using it again makes no second expense and moves nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PayBill {
+    pub key: Uuid,
+    /// The day it was paid, which is the day of the expense.
+    pub day: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payer: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Split>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Paid {
+    pub bill: Bill,
+    pub expense: Expense,
+}
+
+// --- Savings goals ---
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SavingGoalFields {
+    pub name: String,
+    /// Whole cents to save, from 1 to [`MAX_AMOUNT_CENTS`].
+    pub target: i64,
+    /// A day to reach it by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+}
+
+impl SavingGoalFields {
+    pub fn tidy(&mut self) -> Result<(), MoneyProblem> {
+        tidy_category_name(&mut self.name)?;
+        if !(1..=MAX_AMOUNT_CENTS).contains(&self.target) {
+            return Err(MoneyProblem::Amount);
+        }
+        if self.date.as_deref().is_some_and(|d| !is_day(d)) {
+            return Err(MoneyProblem::Day);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavingGoal {
+    pub id: u64,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: SavingGoalFields,
+    #[serde(default)]
+    pub deleted: bool,
+    pub version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateSavingGoal {
+    pub key: Uuid,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: SavingGoalFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateSavingGoal {
+    #[serde(flatten)]
+    pub fields: SavingGoalFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavingGoalsResponse {
+    pub goals: Vec<SavingGoal>,
+    pub head: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SavingEntryFields {
+    pub goal: u64,
+    /// Whole cents: positive for a deposit, negative for a withdrawal.
+    pub amount: i64,
+    pub day: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+impl SavingEntryFields {
+    pub fn tidy(&mut self) -> Result<(), MoneyProblem> {
+        if self.amount == 0 || self.amount.abs() > MAX_AMOUNT_CENTS {
+            return Err(MoneyProblem::Amount);
+        }
+        if !is_day(&self.day) {
+            return Err(MoneyProblem::Day);
+        }
+        let note = self.note.trim();
+        if note.chars().count() > MAX_NOTE_CHARS || note.chars().any(char::is_control) {
+            return Err(MoneyProblem::Note);
+        }
+        self.note = note.to_owned();
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavingEntry {
+    pub id: u64,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: SavingEntryFields,
+    #[serde(default)]
+    pub deleted: bool,
+    pub version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateSavingEntry {
+    pub key: Uuid,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: SavingEntryFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavingEntriesResponse {
+    pub entries: Vec<SavingEntry>,
     pub head: u64,
 }

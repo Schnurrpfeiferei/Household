@@ -20,9 +20,11 @@ use crate::protocol::meal::{
     UpdateMeal, UpdateMealPlan,
 };
 use crate::protocol::money::{
-    Budget, BudgetsResponse, CreateBudget, CreateExpense, CreateExpenseCategory, Currency,
-    CurrencyQuery, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse,
-    SetCurrency, UpdateBudget, UpdateExpense, UpdateExpenseCategory,
+    Bill, BillsResponse, Budget, BudgetsResponse, CreateBill, CreateBudget, CreateExpense,
+    CreateExpenseCategory, CreateSavingEntry, CreateSavingGoal, Currency, CurrencyQuery, Expense,
+    ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse, Paid, PayBill,
+    SavingEntriesResponse, SavingEntry, SavingGoal, SavingGoalsResponse, SetCurrency, UpdateBill,
+    UpdateBudget, UpdateExpense, UpdateExpenseCategory, UpdateSavingGoal,
 };
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
@@ -1190,4 +1192,120 @@ pub async fn delete_budget(
 ) -> Result<Json<Budget>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_budget(&token, id).await?))
+}
+
+pub async fn bills(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<BillsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.bills(&token, since).await?))
+}
+
+pub async fn create_bill(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateBill>, JsonRejection>,
+) -> Result<Json<Bill>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_bill(&token, request).await?))
+}
+
+pub async fn update_bill(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateBill>, JsonRejection>,
+) -> Result<Json<Bill>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_bill(&token, id, request.fields).await?))
+}
+
+pub async fn delete_bill(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Bill>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_bill(&token, id).await?))
+}
+
+pub async fn pay_bill(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<PayBill>, JsonRejection>,
+) -> Result<Json<Paid>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.pay_bill(&token, id, request).await?))
+}
+
+pub async fn saving_goals(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<SavingGoalsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.saving_goals(&token, since).await?))
+}
+
+pub async fn create_saving_goal(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateSavingGoal>, JsonRejection>,
+) -> Result<Json<SavingGoal>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_saving_goal(&token, request).await?))
+}
+
+pub async fn update_saving_goal(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateSavingGoal>, JsonRejection>,
+) -> Result<Json<SavingGoal>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.update_saving_goal(&token, id, request.fields).await?,
+    ))
+}
+
+pub async fn delete_saving_goal(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<SavingGoal>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_saving_goal(&token, id).await?))
+}
+
+pub async fn saving_entries(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<SavingEntriesResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.saving_entries(&token, since).await?))
+}
+
+pub async fn create_saving_entry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateSavingEntry>, JsonRejection>,
+) -> Result<Json<SavingEntry>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_saving_entry(&token, request).await?))
+}
+
+pub async fn delete_saving_entry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<SavingEntry>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_saving_entry(&token, id).await?))
 }

@@ -34,6 +34,8 @@ import { Button, Choice, Field, Text, colors, space as gap, styles } from '../ui
 import { useDock } from '../ui/dock';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
+import { BillsView } from './Bills';
+import { SavingsView } from './Savings';
 
 const refusalKeys: Record<Refusal, string> = {
   name: 'error-money-name',
@@ -56,7 +58,7 @@ interface Draft {
   percents: Record<number, string>;
 }
 
-export function MoneyScreen({ space }: { space: Space }) {
+function ExpensesView({ space }: { space: Space }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const { expenses, expenseCategories: categories, budgets } = hub;
@@ -399,6 +401,27 @@ export function MoneyScreen({ space }: { space: Space }) {
         <Button outline label={t('money-category-add')} onPress={() => { setError(null); setManage({ row: null, name: '' }); }} />
         <Button outline label={t('money-currency-open', { currency })} onPress={() => setPicking(true)} />
       </View>
+    </View>
+  );
+}
+
+/** The money area: expenses, bills and savings goals. */
+export function MoneyScreen({ space }: { space: Space }) {
+  const { t } = useTranslation();
+  const [view, setView] = useState<'expenses' | 'bills' | 'savings'>('expenses');
+  return (
+    <View style={{ gap: gap.s4 }}>
+      <Choice
+        label={t('money-view')}
+        value={view}
+        options={[
+          { value: 'expenses' as const, label: t('money-view-expenses') },
+          { value: 'bills' as const, label: t('money-view-bills') },
+          { value: 'savings' as const, label: t('money-view-savings') },
+        ]}
+        onChange={setView}
+      />
+      {view === 'expenses' ? <ExpensesView space={space} /> : view === 'bills' ? <BillsView space={space} /> : <SavingsView space={space} />}
     </View>
   );
 }

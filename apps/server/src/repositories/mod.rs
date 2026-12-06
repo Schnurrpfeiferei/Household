@@ -82,6 +82,10 @@ pub enum StoreError {
     /// Also for an expense or expense category the caller may not see.
     #[error("not found")]
     NoSuchMoney,
+    /// A saving entry for a goal of another space or one that is gone, or a
+    /// withdrawal of more than the goal holds.
+    #[error("the goal does not belong to the same space, or holds less than that")]
+    InvalidSaving,
     /// An expense with a category of another space, or one that is gone.
     #[error("the category does not belong to the same space")]
     InvalidExpense,

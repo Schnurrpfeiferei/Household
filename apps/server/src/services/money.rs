@@ -2,9 +2,11 @@
 //! store, in the same step as the change.
 
 use crate::protocol::money::{
-    Budget, BudgetsResponse, CURRENCIES, CreateBudget, CreateExpense, CreateExpenseCategory,
-    Currency, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpenseFields, ExpensesResponse,
-    MoneyProblem, SetCurrency, tidy_category_name,
+    Bill, BillFields, BillsResponse, Budget, BudgetsResponse, CURRENCIES, CreateBill, CreateBudget,
+    CreateExpense, CreateExpenseCategory, CreateSavingEntry, CreateSavingGoal, Currency, Expense,
+    ExpenseCategoriesResponse, ExpenseCategory, ExpenseFields, ExpensesResponse, MoneyProblem,
+    Paid, PayBill, SavingEntriesResponse, SavingEntry, SavingGoal, SavingGoalFields,
+    SavingGoalsResponse, SetCurrency, tidy_category_name,
 };
 use crate::protocol::task::TaskSpace;
 
@@ -121,6 +123,99 @@ impl HouseholdService {
     pub async fn budgets(&self, token: &str, since: u64) -> Result<BudgetsResponse> {
         let user = self.authenticate(token).await?;
         Ok(self.store.budgets_since(user.id, since).await?)
+    }
+
+    pub async fn create_bill(&self, token: &str, mut new: CreateBill) -> Result<Bill> {
+        let user = self.authenticate(token).await?;
+        new.fields.tidy().map_err(problem)?;
+        Ok(self.store.create_bill(user.id, &new).await?)
+    }
+
+    pub async fn update_bill(
+        &self,
+        token: &str,
+        bill: u64,
+        mut fields: BillFields,
+    ) -> Result<Bill> {
+        let user = self.authenticate(token).await?;
+        fields.tidy().map_err(problem)?;
+        Ok(self.store.update_bill(user.id, bill, &fields).await?)
+    }
+
+    pub async fn delete_bill(&self, token: &str, bill: u64) -> Result<Bill> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.delete_bill(user.id, bill).await?)
+    }
+
+    pub async fn bills(&self, token: &str, since: u64) -> Result<BillsResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.bills_since(user.id, since).await?)
+    }
+
+    /// Marks a bill paid: the expense and the next due day, once per key.
+    pub async fn pay_bill(&self, token: &str, bill: u64, pay: PayBill) -> Result<Paid> {
+        let user = self.authenticate(token).await?;
+        if !crate::protocol::meal::is_day(&pay.day) {
+            return Err(problem(MoneyProblem::Day));
+        }
+        if let Some(split) = &pay.split {
+            split.check().map_err(problem)?;
+        }
+        Ok(self.store.pay_bill(user.id, bill, &pay).await?)
+    }
+
+    pub async fn create_saving_goal(
+        &self,
+        token: &str,
+        mut new: CreateSavingGoal,
+    ) -> Result<SavingGoal> {
+        let user = self.authenticate(token).await?;
+        new.fields.tidy().map_err(problem)?;
+        Ok(self.store.create_saving_goal(user.id, &new).await?)
+    }
+
+    pub async fn update_saving_goal(
+        &self,
+        token: &str,
+        goal: u64,
+        mut fields: SavingGoalFields,
+    ) -> Result<SavingGoal> {
+        let user = self.authenticate(token).await?;
+        fields.tidy().map_err(problem)?;
+        Ok(self
+            .store
+            .update_saving_goal(user.id, goal, &fields)
+            .await?)
+    }
+
+    pub async fn delete_saving_goal(&self, token: &str, goal: u64) -> Result<SavingGoal> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.delete_saving_goal(user.id, goal).await?)
+    }
+
+    pub async fn saving_goals(&self, token: &str, since: u64) -> Result<SavingGoalsResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.saving_goals_since(user.id, since).await?)
+    }
+
+    pub async fn create_saving_entry(
+        &self,
+        token: &str,
+        mut new: CreateSavingEntry,
+    ) -> Result<SavingEntry> {
+        let user = self.authenticate(token).await?;
+        new.fields.tidy().map_err(problem)?;
+        Ok(self.store.create_saving_entry(user.id, &new).await?)
+    }
+
+    pub async fn delete_saving_entry(&self, token: &str, entry: u64) -> Result<SavingEntry> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.delete_saving_entry(user.id, entry).await?)
+    }
+
+    pub async fn saving_entries(&self, token: &str, since: u64) -> Result<SavingEntriesResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.saving_entries_since(user.id, since).await?)
     }
 
     pub async fn currency(&self, token: &str, space: TaskSpace) -> Result<Currency> {

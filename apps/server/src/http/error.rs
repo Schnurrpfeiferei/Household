@@ -50,6 +50,7 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidCategoryName
             | ServiceError::InvalidCurrency
             | ServiceError::InvalidSplit
+            | ServiceError::Store(StoreError::InvalidSaving)
             | ServiceError::Store(StoreError::InvalidExpense)
             | ServiceError::InvalidStapleName
             | ServiceError::InvalidShoppingName

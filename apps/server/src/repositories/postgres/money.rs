@@ -105,7 +105,7 @@ async fn visible_expense(connection: &mut Tx<'_>, user: UserId, id: u64) -> Resu
 }
 
 /// A category of an expense must be there and of the expense's own space.
-async fn check_category(
+pub(super) async fn check_category(
     connection: &mut Tx<'_>,
     user: UserId,
     space: TaskSpace,
@@ -122,7 +122,7 @@ async fn check_category(
 /// The payer and the people of a split must be members of the expense's
 /// household, and a personal expense has neither. Returns the fields as they
 /// are stored: a household split without a payer gets `user` as payer.
-async fn check_people(
+pub(super) async fn check_people(
     connection: &mut Tx<'_>,
     user: UserId,
     space: TaskSpace,
@@ -156,12 +156,62 @@ async fn check_people(
     Ok(fields)
 }
 
-fn split_json(fields: &ExpenseFields) -> Result<Option<String>> {
+pub(super) fn split_json(fields: &ExpenseFields) -> Result<Option<String>> {
     fields
         .split
         .as_ref()
         .map(|s| serde_json::to_string(s).map_err(|error| StoreError::Backend(error.to_string())))
         .transpose()
+}
+
+/// Makes the expense of `new` inside a transaction the caller commits; the same
+/// key again returns the first.
+pub(super) async fn make_expense(
+    tx: &mut Tx<'_>,
+    user: UserId,
+    new: &CreateExpense,
+) -> Result<Expense> {
+    let me = to_db(user.0);
+    let existing = tx
+        .query(AssertSqlSafe(format!(
+            "SELECT {EXPENSE_COLUMNS} FROM expense_keys k
+             JOIN expenses t ON t.id = k.expense_id WHERE k.user_id = $1 AND k.key = $2"
+        )))
+        .bind(me)
+        .bind(new.key)
+        .fetch_optional()
+        .await?;
+    if let Some(row) = existing {
+        return Ok(expense(&row)?);
+    }
+    let version = next_version(tx, "expense_head").await?;
+    let household = household_of(tx, user, new.space).await?;
+    check_category(tx, user, new.space, new.fields.category).await?;
+    let f = &check_people(tx, user, new.space, &new.fields).await?;
+    let row = tx
+        .query(AssertSqlSafe(format!(
+            "INSERT INTO expenses AS t (owner_id, household_id, amount_cents, day, category_id, note, payer_id, split, version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING {EXPENSE_COLUMNS}"
+        )))
+        .bind(me)
+        .bind(household)
+        .bind(f.amount)
+        .bind(&f.day)
+        .bind(f.category.map(to_db))
+        .bind(&f.note)
+        .bind(f.payer.map(to_db))
+        .bind(split_json(f)?)
+        .bind(version)
+        .fetch_one()
+        .await?;
+    let created = expense(&row)?;
+    tx.query("INSERT INTO expense_keys (user_id, key, expense_id) VALUES ($1, $2, $3)")
+        .bind(me)
+        .bind(new.key)
+        .bind(to_db(created.id))
+        .execute()
+        .await?;
+    Ok(created)
 }
 
 impl Repository {
@@ -327,47 +377,7 @@ impl Repository {
     /// that is gone.
     pub async fn create_expense(&self, user: UserId, new: &CreateExpense) -> Result<Expense> {
         let mut tx = conn()?.begin().await?;
-        let me = to_db(user.0);
-        let version = next_version(&mut tx, "expense_head").await?;
-        let existing = tx
-            .query(AssertSqlSafe(format!(
-                "SELECT {EXPENSE_COLUMNS} FROM expense_keys k
-                 JOIN expenses t ON t.id = k.expense_id WHERE k.user_id = $1 AND k.key = $2"
-            )))
-            .bind(me)
-            .bind(new.key)
-            .fetch_optional()
-            .await?;
-        if let Some(row) = existing {
-            return Ok(expense(&row)?);
-        }
-        let household = household_of(&mut tx, user, new.space).await?;
-        check_category(&mut tx, user, new.space, new.fields.category).await?;
-        let checked = check_people(&mut tx, user, new.space, &new.fields).await?;
-        let f = &checked;
-        let row = tx
-            .query(AssertSqlSafe(format!(
-                "INSERT INTO expenses AS t (owner_id, household_id, amount_cents, day, category_id, note, payer_id, split, version)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING {EXPENSE_COLUMNS}"
-            )))
-            .bind(me)
-            .bind(household)
-            .bind(f.amount)
-            .bind(&f.day)
-            .bind(f.category.map(to_db))
-            .bind(&f.note)
-            .bind(f.payer.map(to_db))
-            .bind(split_json(f)?)
-            .bind(version)
-            .fetch_one()
-            .await?;
-        let created = expense(&row)?;
-        tx.query("INSERT INTO expense_keys (user_id, key, expense_id) VALUES ($1, $2, $3)")
-            .bind(me)
-            .bind(new.key)
-            .bind(to_db(created.id))
-            .execute()
-            .await?;
+        let created = make_expense(&mut tx, user, new).await?;
         tx.commit().await?;
         Ok(created)
     }

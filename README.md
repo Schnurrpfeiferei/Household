@@ -178,6 +178,14 @@ Budgets: a monthly limit for everything or for one category, applying to every
 month, with a meter, the amount spent and left, and a word (on track, nearly used
 from 80 %, over budget) so that it reads without colour. Spending comes from
 expenses only; deleting a category removes its budget. See decision 132.
+Bills (Money, Bills) have an amount, a due day and a repeat (once, weekly, monthly,
+quarterly, yearly) and show on Today when due or overdue. "Mark as paid" makes the
+expense and moves the due day in one step, asking payer and split in a household
+(starting from the last payment); a bill due on 31 January goes to 28 February
+and then 31 March, and a bill that does not repeat ends when paid. Paying again
+after a retry makes no second expense. Savings goals (Money, Savings) have a
+target and an optional day, deposits and withdrawals with a history (never below
+nothing), progress and the monthly amount needed, rounded up. See decision 133.
 
 ## Documents
 
