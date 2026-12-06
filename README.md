@@ -53,9 +53,10 @@ shown as 1 until you change it) and a note. Items can be added, edited and
 deleted. Search takes several words and shows only the items whose name, place
 and note together contain every one of them, ignoring case. Items belong to the
 current space (personal or household), follow the space switcher and work
-offline like contacts. An empty place or note stays empty. Built on web and
-desktop; the Android and iOS apps have the view models and events in
-`ffi-mobile` but no screen yet, as for contacts. The server database tests for
+offline like contacts. An empty place or note stays empty. Built on web,
+desktop, Android and iOS. On Android and iOS it is the only page of Home so
+far: Home lists it, and the other sections appear once they have a screen there.
+The Android and iOS code is unverified until built (iOS needs a Mac). The server database tests for
 it (`apps/server/tests/behaviour.rs`) need `TEST_DATABASE_URL`. See decision
 115.
 

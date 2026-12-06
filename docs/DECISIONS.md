@@ -634,6 +634,7 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      message. A deleted item keeps quantity 0.
      Search is `protocol::inventory::matches`: the query is split at white space
      and every word has to occur, ignoring case, in the name, place or note.
-     Android and iOS get no screen in this change (as
-     for tasks and contacts); `HomeSection::Inventory` and the events are in
-     `ffi-mobile`.
+     Android and iOS draw it too (`Inventory.kt`, `Inventory.swift`). Their Home
+     shows only the sections that have a screen there, so today one entry,
+     rather than buttons that lead to empty pages; the "Nothing at home yet"
+     texts went, as no app used them any more.

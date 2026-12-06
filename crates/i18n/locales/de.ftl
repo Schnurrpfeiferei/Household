@@ -119,8 +119,6 @@ kitchen-empty-title = Die Küche ist leer
 kitchen-empty-note = Rezepte, Essenspläne und Einkaufen gibt es noch nicht.
 money-empty-title = Noch keine Geldsachen
 money-empty-note = Ausgaben, Budgets und Rechnungen gibt es noch nicht.
-home-empty-title = Zuhause ist noch nichts los
-home-empty-note = Aufgaben, Kalender und Notizen gibt es noch nicht.
 
 admin-registration = Registrierung
 admin-registration-note = Wer auf diesem Server ein Konto anlegen darf.

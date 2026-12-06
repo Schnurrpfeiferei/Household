@@ -123,8 +123,6 @@ kitchen-empty-title = The kitchen is empty
 kitchen-empty-note = Recipes, meal plans and shopping are not built yet.
 money-empty-title = No money matters yet
 money-empty-note = Expenses, budgets and bills are not built yet.
-home-empty-title = Nothing at home yet
-home-empty-note = Tasks, the calendar and notes are not built yet.
 
 ## Admin: only on the web
 
