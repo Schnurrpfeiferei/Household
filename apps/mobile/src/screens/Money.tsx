@@ -11,6 +11,7 @@ import { useHub } from '../data/hub';
 import {
   CURRENCIES,
   balances,
+  budgetLines,
   parsePercent,
   settle,
   type Split,
@@ -29,7 +30,7 @@ import {
 } from '../features/money';
 import { formatDay, today } from '../features/text';
 import type { Space } from '../offline/collection';
-import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
+import { Button, Choice, Field, Text, colors, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -58,13 +59,14 @@ interface Draft {
 export function MoneyScreen({ space }: { space: Space }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
-  const { expenses, expenseCategories: categories } = hub;
+  const { expenses, expenseCategories: categories, budgets } = hub;
   const [month, setMonth] = useState(monthOf(today()));
   const [filter, setFilter] = useState<Filter>({ category: null, search: '' });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [manage, setManage] = useState<{ row: string | null; name: string } | null>(null);
   const [removing, setRemoving] = useState<{ row: string; name: string } | null>(null);
   const [picking, setPicking] = useState(false);
+  const [budget, setBudget] = useState<{ category: string; amount: string } | null>(null);
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
@@ -106,6 +108,7 @@ export function MoneyScreen({ space }: { space: Space }) {
   const options = categories.inSpace(space);
   const rows = expenses.rows(space, month, filter, hub.offline);
   const { total, byCategory } = summarize(rows);
+  const lines = budgetLines(budgets.rows(space, hub.offline), { total, byCategory });
   const payments = people.length > 1 ? settle(balances(expenses.all(space), people.map((m) => m.id))) : [];
   const money = (cents: number) => formatMoney(cents, currency, i18n.language);
   const monthLabel = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T12:00:00`));
@@ -171,6 +174,15 @@ export function MoneyScreen({ space }: { space: Space }) {
     hub.save();
   };
 
+  const saveBudget = () => {
+    if (!budget) return;
+    const refusal = budgets.set(space, budget.category || null, budget.amount, randomUUID());
+    if (refusal) return setError(t(refusalKeys[refusal]));
+    setBudget(null);
+    setError(null);
+    hub.save();
+  };
+
   const chooseCurrency = async (next: string) => {
     setPicking(false);
     setReport(null);
@@ -232,6 +244,19 @@ export function MoneyScreen({ space }: { space: Space }) {
           </>
         ) : null}
       </Dialog>
+      <Dialog visible={budget !== null} title={t('money-budget-set')} error={error} onClose={() => { setBudget(null); setError(null); }}>
+        {budget ? (
+          <>
+            <Choice label={t('money-field-category')} value={budget.category} options={[{ value: '', label: t('money-budget-total') }, ...options.map((c) => ({ value: c.id, label: c.name }))]} onChange={(category) => setBudget({ ...budget, category })} />
+            <Field label={t('money-budget-amount', { currency })} value={budget.amount} keyboardType="decimal-pad" onChangeText={(amount) => setBudget({ ...budget, amount })} />
+            <Text style={styles.note}>{t('money-budget-note')}</Text>
+            <View style={styles.row}>
+              <Button primary label={t('money-save')} onPress={saveBudget} />
+              <Button outline label={t('money-cancel')} onPress={() => { setBudget(null); setError(null); }} />
+            </View>
+          </>
+        ) : null}
+      </Dialog>
       <Dialog visible={picking} title={t('money-currency')} onClose={() => setPicking(false)}>
         <Text style={styles.note}>{t('money-currency-note')}</Text>
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
@@ -274,6 +299,38 @@ export function MoneyScreen({ space }: { space: Space }) {
           </View>
         ))}
       </RowsCard>
+
+      <Text accessibilityRole="header" style={styles.subheading}>{t('money-budgets')}</Text>
+      <RowsCard>
+        {lines.length === 0 ? <Text style={styles.note}>{t('money-budget-none')}</Text> : null}
+        {lines.map((l) => (
+          <View key={l.id} style={{ gap: gap.s2 }}>
+            <Text style={styles.name}>{`${l.name ?? t('money-budget-total')} · ${t(`money-budget-${l.state}`)}`}</Text>
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: gap.s2, borderRadius: gap.s2, backgroundColor: colors['ink-soft'], opacity: 0.25 }}>
+              <View style={{ height: gap.s2, borderRadius: gap.s2, width: `${Math.min(l.percent, 100)}%`, backgroundColor: colors.ink }} />
+            </View>
+            <Text style={styles.meta}>
+              {l.left >= 0 ? t('money-budget-left', { spent: money(l.spent), amount: money(l.amount), left: money(l.left), percent: l.percent }) : t('money-budget-over-line', { spent: money(l.spent), amount: money(l.amount), over: money(-l.left), percent: l.percent })}
+            </Text>
+            <View style={styles.row}>
+              <Button small label={t('money-change')} a11y={t('money-budget-change-named', { name: l.name ?? t('money-budget-total') })} onPress={() => { setError(null); setBudget({ category: l.category ?? '', amount: centsToInput(l.amount) }); }} />
+              <Button
+                small
+                label={t('money-remove')}
+                a11y={t('money-budget-remove-named', { name: l.name ?? t('money-budget-total') })}
+                onPress={() => {
+                  const target = budgets.target(l.id);
+                  if (target) {
+                    budgets.remove(target);
+                    hub.save();
+                  }
+                }}
+              />
+            </View>
+          </View>
+        ))}
+      </RowsCard>
+      <Button outline label={t('money-budget-set')} onPress={() => { setError(null); setBudget({ category: '', amount: '' }); }} />
 
       {people.length > 1 ? (
         <>

@@ -960,3 +960,17 @@ wasm for the web.
     the split is worked out from today's members list: an old equal expense is
     recomputed with the current members. That is a known simplification;
     pin the members in the split if that matters.
+
+## Budgets (#32)
+
+132. A budget is a row with an optional category and an amount in cents a month
+    (migration 23); a space has at most one for everything and one per
+    category. Creating a second one for the same thing changes the first, on
+    the server, so two devices that both set it offline end with the later
+    amount instead of one of them being refused and lost. The category of a
+    budget cannot change; deleting a category deletes its budgets in the same
+    step. "Nearly used" starts at 80 % (computed in integers: spent x 5 >=
+    amount x 4) and "over budget" is strictly above 100 %, so spending exactly
+    the budget is still "nearly used". The status is worked out on the device
+    from the month's expenses, and is shown as a word and a figure as well as a
+    bar. Amounts for months are not stored: there is no budget per single month.

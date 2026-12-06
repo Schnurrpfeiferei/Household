@@ -319,6 +319,117 @@ export class Expenses extends Collection<Expense, CreateExpense, ExpenseOp> {
   }
 }
 
+// --- Budgets ---
+
+export interface BudgetFields {
+  amount: number;
+  /** The server's id of the category, or the creation key of one made on this device; none for the budget of everything. */
+  category?: number | null;
+  categoryKey?: string | null;
+}
+export interface Budget extends Entity, BudgetFields {}
+export interface CreateBudget extends Creation, BudgetFields {}
+export type BudgetOp = { amount: number } | { delete: true };
+
+const budgetDefinition = (categories: ExpenseCategories): Definition<Budget, CreateBudget, BudgetOp> => ({
+  fromCreate: ({ key: _key, ...rest }) => ({ ...rest, id: 0, version: 0 }),
+  apply: (budget, op) => ('amount' in op ? { ...budget, amount: op.amount } : null),
+  createRequest: ({ key, space, amount, category, categoryKey }) => {
+    const alias = categoryKey ? categories.aliasOf(categoryKey) : undefined;
+    const id = alias !== undefined ? alias : category;
+    return { method: 'POST', path: '/api/budgets', body: { key, space, amount, ...(id != null ? { category: id } : {}) } };
+  },
+  opRequest: (op, id) => ('amount' in op ? { method: 'PUT', path: `/api/budgets/${id}`, body: { amount: op.amount } } : { method: 'DELETE', path: `/api/budgets/${id}` }),
+});
+
+export interface BudgetRow {
+  id: string;
+  /** The row id of the category; null for the budget of everything. */
+  category: string | null;
+  name: string | null;
+  amount: number;
+  waiting: boolean;
+}
+
+export class Budgets extends Collection<Budget, CreateBudget, BudgetOp> {
+  constructor(private readonly categories: ExpenseCategories) {
+    super(budgetDefinition(categories));
+  }
+
+  /** A budget waits until the server has its category; if that was refused, the budget is dropped. */
+  override next(): Pending<CreateBudget, BudgetOp> | null {
+    for (;;) {
+      const pending = super.next();
+      if (!pending) return null;
+      const key = 'create' in pending ? pending.create.categoryKey : null;
+      if (!key || this.categories.aliasOf(key) !== undefined) return pending;
+      if (this.categories.hasCreate(key)) return null;
+      this.refused();
+    }
+  }
+
+  private categoryRow(b: BudgetFields): string | null {
+    if (b.categoryKey) {
+      const alias = this.categories.aliasOf(b.categoryKey);
+      return alias !== undefined ? `s${alias}` : `l${b.categoryKey}`;
+    }
+    return b.category != null ? `s${b.category}` : null;
+  }
+
+  /** The budgets of a space. One whose category is gone is not shown: it goes with its category. */
+  rows(space: Space, showWaiting: boolean): BudgetRow[] {
+    const names = new Map(this.categories.inSpace(space).map((c) => [c.id, c.name]));
+    const rows: BudgetRow[] = [];
+    for (const e of this.entries()) {
+      if (!sameSpace(e.data.space, space)) continue;
+      const category = this.categoryRow(e.data);
+      if (category !== null && !names.has(category)) continue;
+      rows.push({ id: rowId(e.target), category, name: category === null ? null : (names.get(category) ?? null), amount: e.data.amount, waiting: showWaiting && e.waiting });
+    }
+    return rows.sort((a, b) => (a.category === null ? -1 : b.category === null ? 1 : (a.name ?? '').toLowerCase().localeCompare((b.name ?? '').toLowerCase())));
+  }
+
+  /** Sets the budget of a category, or of everything: changes the one there is, or makes it. */
+  set(space: Space, categoryRow: string | null, amountText: string, key: string): Refusal | null {
+    const amount = parseMoney(amountText);
+    if (amount === null) return 'amount';
+    const existing = this.rows(space, false).find((r) => r.category === categoryRow);
+    if (existing) {
+      const target = this.target(existing.id);
+      if (target) this.change(target, { amount });
+      return null;
+    }
+    let parts: Pick<BudgetFields, 'category' | 'categoryKey'> = { category: null, categoryKey: null };
+    if (categoryRow !== null) {
+      const found = this.categories.entries().find((e) => rowId(e.target) === categoryRow);
+      if (!found || !sameSpace(found.data.space, space)) return 'category';
+      parts = 'server' in found.target ? { category: found.target.server, categoryKey: null } : { category: null, categoryKey: found.target.local };
+    }
+    this.create({ key, space, amount, ...parts });
+    return null;
+  }
+
+  remove(target: Target): void {
+    this.change(target, { delete: true });
+  }
+}
+
+export type BudgetState = 'on_track' | 'nearly' | 'over';
+
+/** How much of a budget is used: whole percent (not capped), what is left (negative when over), and a state: nearly from 80 %, over above 100 %. */
+export function budgetStatus(spent: number, amount: number): { state: BudgetState; percent: number; left: number } {
+  const state: BudgetState = spent > amount ? 'over' : spent * 5 >= amount * 4 ? 'nearly' : 'on_track';
+  return { state, percent: Math.floor((spent * 100) / amount), left: amount - spent };
+}
+
+/** Each budget with what was spent in the month: from the expenses only. */
+export function budgetLines(budgets: BudgetRow[], summary: ReturnType<typeof summarize>): (BudgetRow & { spent: number; state: BudgetState; percent: number; left: number })[] {
+  return budgets.map((b) => {
+    const spent = b.category === null ? summary.total : (summary.byCategory.find((c) => c.category === b.category)?.cents ?? 0);
+    return { ...b, spent, ...budgetStatus(spent, b.amount) };
+  });
+}
+
 // --- Shares and balances ---
 
 /** The problem with a split, or null when it is well formed. */

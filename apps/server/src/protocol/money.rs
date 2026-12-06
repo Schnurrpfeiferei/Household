@@ -15,6 +15,11 @@ use crate::protocol::task::TaskSpace;
 pub const EXPENSE_CATEGORIES_PATH: &str = "/api/expense-categories";
 pub const EXPENSES_PATH: &str = "/api/expenses";
 pub const MONEY_CURRENCY_PATH: &str = "/api/money/currency";
+pub const BUDGETS_PATH: &str = "/api/budgets";
+
+pub fn budget_path(budget: u64) -> String {
+    format!("{BUDGETS_PATH}/{budget}")
+}
 
 pub fn expense_category_path(category: u64) -> String {
     format!("{EXPENSE_CATEGORIES_PATH}/{category}")
@@ -238,4 +243,57 @@ pub struct Currency {
 pub struct SetCurrency {
     pub space: TaskSpace,
     pub currency: String,
+}
+
+/// A monthly limit: for all expenses of a space, or for one category.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct BudgetFields {
+    /// A category of the same space; none for the budget of everything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<u64>,
+    /// Whole cents a month, from 1 to [`MAX_AMOUNT_CENTS`].
+    pub amount: i64,
+}
+
+impl BudgetFields {
+    pub fn tidy(&self) -> Result<(), MoneyProblem> {
+        if (1..=MAX_AMOUNT_CENTS).contains(&self.amount) {
+            Ok(())
+        } else {
+            Err(MoneyProblem::Amount)
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Budget {
+    pub id: u64,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: BudgetFields,
+    /// Removed, or its category was deleted. The amount is then 0.
+    #[serde(default)]
+    pub deleted: bool,
+    pub version: u64,
+}
+
+/// Creating a budget for a category that already has one changes that one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateBudget {
+    pub key: Uuid,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: BudgetFields,
+}
+
+/// Only the amount of a budget changes; its category stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateBudget {
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BudgetsResponse {
+    pub budgets: Vec<Budget>,
+    pub head: u64,
 }

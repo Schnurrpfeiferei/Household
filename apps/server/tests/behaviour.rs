@@ -15,7 +15,8 @@ use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::meal::{AddPlanToList, CreateMeal, CreateMealPlan, MealFields};
 use app::protocol::money::{
-    CreateExpense, CreateExpenseCategory, ExpenseFields, SetCurrency, Share, Split,
+    BudgetFields, CreateBudget, CreateExpense, CreateExpenseCategory, ExpenseFields, SetCurrency,
+    Share, Split,
 };
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::pantry::{AddStaple, ResetPantry};
@@ -3523,6 +3524,77 @@ async fn money(chat: &HouseholdService, ada: &str) {
         .await
         .is_err()
     );
+
+    // Budgets: a monthly limit in total or per category, one of each, seen by the space.
+    let budget = |space, category, amount| CreateBudget {
+        key: Uuid::new_v4(),
+        space,
+        fields: BudgetFields { category, amount },
+    };
+    let fun = chat
+        .create_expense_category(ada, category(space, "Fun"))
+        .await
+        .unwrap();
+    for bad in [0, -1, 100_000_000_001] {
+        assert!(
+            chat.create_budget(ada, budget(space, None, bad))
+                .await
+                .is_err()
+        );
+    }
+    assert!(matches!(
+        chat.create_budget(ada, budget(space, Some(mine.id), 5_000))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidExpense))
+    ));
+    let total = chat
+        .create_budget(ada, budget(space, None, 80_000))
+        .await
+        .unwrap();
+    let on_fun = chat
+        .create_budget(bo, budget(space, Some(fun.id), 5_000))
+        .await
+        .unwrap();
+    // A second budget for the same thing changes the first.
+    let again = chat
+        .create_budget(bo, budget(space, Some(fun.id), 6_000))
+        .await
+        .unwrap();
+    assert_eq!((again.id, again.fields.amount), (on_fun.id, 6_000));
+    let live =
+        |all: Vec<app::protocol::money::Budget>| all.into_iter().filter(|b| !b.deleted).count();
+    assert_eq!(live(chat.budgets(ada, 0).await.unwrap().budgets), 2);
+    assert!(chat.budgets(ev, 0).await.unwrap().budgets.is_empty());
+    let own = chat
+        .create_budget(ada, budget(TaskSpace::Personal, None, 1_000))
+        .await
+        .unwrap();
+    assert_ne!(own.id, total.id);
+    assert!(matches!(
+        chat.update_budget(ev, total.id, 1).await,
+        Err(ServiceError::Store(StoreError::NoSuchMoney))
+    ));
+    assert_eq!(
+        chat.update_budget(bo, total.id, 90_000)
+            .await
+            .unwrap()
+            .fields
+            .amount,
+        90_000
+    );
+    assert!(chat.update_budget(bo, total.id, 0).await.is_err());
+    // Deleting a category removes its budget; deleting a budget keeps the category.
+    chat.delete_expense_category(ada, fun.id).await.unwrap();
+    let after = chat.budgets(ada, 0).await.unwrap().budgets;
+    let gone = after.iter().find(|b| b.id == on_fun.id).unwrap();
+    assert!(gone.deleted && gone.fields.amount == 0);
+    chat.delete_budget(ada, total.id).await.unwrap();
+    assert_eq!(live(chat.budgets(bo, 0).await.unwrap().budgets), 0);
+    let fresh = chat
+        .create_budget(ada, budget(space, None, 70_000))
+        .await
+        .unwrap();
+    assert_ne!(fresh.id, total.id);
 
     // One currency per space: the euro until one is set, only the offered ones.
     assert_eq!(chat.currency(ada, space).await.unwrap().currency, "EUR");

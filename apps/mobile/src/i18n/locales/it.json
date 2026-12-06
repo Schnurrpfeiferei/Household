@@ -990,5 +990,18 @@
   "money-owes": "Chi deve a chi",
   "money-settled": "Tutto è pareggiato.",
   "money-pays": "{{from}} paga {{amount}} a {{to}}",
-  "money-paid-by": "pagato da {{name}}"
+  "money-paid-by": "pagato da {{name}}",
+  "money-budgets": "Budget",
+  "money-budget-set": "Imposta un budget",
+  "money-budget-total": "Tutto",
+  "money-budget-amount": "Al mese ({{currency}})",
+  "money-budget-note": "Un budget vale per ogni mese. Reimpostarlo per la stessa categoria lo modifica.",
+  "money-budget-none": "Ancora nessun budget.",
+  "money-budget-on_track": "In linea",
+  "money-budget-nearly": "Quasi esaurito",
+  "money-budget-over": "Budget superato",
+  "money-budget-left": "{{spent}} su {{amount}} spesi ({{percent}} %), restano {{left}}",
+  "money-budget-change-named": "Modifica il budget di {{name}}",
+  "money-budget-remove-named": "Rimuovi il budget di {{name}}",
+  "money-budget-over-line": "{{spent}} su {{amount}} spesi ({{percent}} %), {{over}} in più"
 }

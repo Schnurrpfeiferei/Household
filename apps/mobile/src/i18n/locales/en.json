@@ -990,5 +990,18 @@
   "money-owes": "Who owes whom",
   "money-settled": "Everything is even.",
   "money-pays": "{{from}} pays {{to}} {{amount}}",
-  "money-paid-by": "paid by {{name}}"
+  "money-paid-by": "paid by {{name}}",
+  "money-budgets": "Budgets",
+  "money-budget-set": "Set a budget",
+  "money-budget-total": "Everything",
+  "money-budget-amount": "Per month ({{currency}})",
+  "money-budget-note": "A budget applies to every month. Setting one again for the same category changes it.",
+  "money-budget-none": "No budget yet.",
+  "money-budget-on_track": "On track",
+  "money-budget-nearly": "Nearly used",
+  "money-budget-over": "Over budget",
+  "money-budget-left": "{{spent}} of {{amount}} spent ({{percent}} %), {{left}} left",
+  "money-budget-change-named": "Change the budget for {{name}}",
+  "money-budget-remove-named": "Remove the budget for {{name}}",
+  "money-budget-over-line": "{{spent}} of {{amount}} spent ({{percent}} %), {{over}} over"
 }
