@@ -6,7 +6,9 @@ mod api;
 mod app;
 mod cors;
 mod database;
+mod documents;
 mod server;
 
 pub use api::{ApiLimits, TrustedProxies};
+pub use documents::Documents;
 pub use server::DEFAULT_PORT;

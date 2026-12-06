@@ -18,6 +18,7 @@ use super::{
     NoteChange, Offer, Result, StoreError, TaskChange,
 };
 
+mod documents;
 mod wishlist;
 
 /// Storage in Postgres, through Laravel's default connection, so that every

@@ -66,6 +66,34 @@ title, note and link. People and wishes belong to the current space and work
 offline: a wish for a person made offline waits until the server has the person.
 See decision 117.
 
+## Documents
+
+Contracts, warranties and scans are kept on the server's own disk, without a
+cloud storage service. A person uploads a file from the file picker (and the
+camera on phones), gives it a name, and can rename, move, download and delete
+it. There is one level of folders, each with a name and a colour; deleting a
+folder deletes its files after saying how many. A personal file is seen only by
+its uploader. A household's files are seen by every member and changed by the
+uploader and the household's owners. Documents need a connection, and the app
+says so when offline.
+
+The server's settings are environment variables: `DOCUMENTS_DIR` (the folder,
+default `storage/documents`; the compose file mounts the volume
+`household-documents` at `/data/documents`), `DOCUMENTS_MAX_MB` (default 25) and
+`DOCUMENTS_TYPES` (comma separated, `image/*` allows a whole group; empty means
+PDF, images, plain text and common office files). A too large file or a type
+not allowed is refused with a message. The bytes are written under a random
+name, so no file name can reach another path, and they are served only as
+downloads (`application/octet-stream`, `nosniff`, a sandboxing policy). Deleting
+a document removes its file. See decision 118.
+
+**Backups.** The database and the documents folder belong together. Back up both
+at the same time, for example `pg_dump` of the database and a copy of the
+`household-documents` volume (`docker run --rm -v household-documents:/d -v
+"$PWD":/b alpine tar czf /b/documents.tgz -C /d .`), and restore both together.
+A file whose record is gone is never read; a record whose file is gone answers
+"not found" on download.
+
 ## Notes
 
 Home also lists the current space's plain-text notes, newest first. A note has
@@ -249,8 +277,10 @@ $env:TEST_DATABASE_URL = "postgres://household:household@localhost:5432/househol
 
 ## Known limitations
 
-- No password reset by email, account deletion, channel
-  management or uploads other than the profile picture. Sessions last 30 days.
+- No password reset by email, account deletion or channel
+  management. Files are only uploaded as documents and the profile picture.
+  Deleting an account or a household does not remove the files of its documents
+  from disk. Sessions last 30 days.
 - The mobile app was never run on a device or emulator.
 - A household has one owner, who cannot hand it on, and cannot be renamed.
 - Another app on a phone could also claim `household://` links.

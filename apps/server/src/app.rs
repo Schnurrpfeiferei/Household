@@ -5,29 +5,34 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Response, StatusCode};
 use laravel::{Application, inertia};
 
-use crate::config::{ApiLimits, TrustedProxies};
+use crate::config::{ApiLimits, Documents, TrustedProxies};
 use crate::http::error::error_response;
 use crate::http::handlers::api as handlers;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
-use crate::services::{HouseholdService, ServiceConfig};
+use crate::services::{DocumentSettings, HouseholdService, ServiceConfig};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
-            app.singleton(async |_app| {
-                HouseholdService::new(ServiceConfig::default())
-                    .await
-                    .map_err(|error| laravel::Error::msg(error.to_string()))
+            app.singleton(async |app| {
+                let documents = DocumentSettings::from(app.config().section::<Documents>());
+                HouseholdService::new(ServiceConfig {
+                    documents,
+                    ..ServiceConfig::default()
+                })
+                .await
+                .map_err(|error| laravel::Error::msg(error.to_string()))
             });
         })
         .with_routing(|routing, config| {
             let limits = config.section::<ApiLimits>().clone();
+            let documents = config.section::<Documents>().clone();
             routing
                 .web(routes::web::routes)
-                .api(move |route| routes::api::routes(route, &limits))
+                .api(move |route| routes::api::routes(route, &limits, &documents))
                 .routes(|route| {
                     route.get(crate::protocol::rest::HEALTH_PATH, handlers::health);
                 })

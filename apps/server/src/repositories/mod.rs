@@ -56,6 +56,14 @@ pub enum StoreError {
     /// Also for a person or wish the caller may not see.
     #[error("not found")]
     NoSuchWishlist,
+    /// Also for a document or folder the caller may not see.
+    #[error("not found")]
+    NoSuchDocument,
+    #[error("only the uploader or an owner of the household may do that")]
+    NotUploader,
+    /// A document in a folder of another space, or one that is gone.
+    #[error("the folder does not belong to the same space")]
+    InvalidFolder,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]

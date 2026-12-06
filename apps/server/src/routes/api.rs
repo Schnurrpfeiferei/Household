@@ -2,12 +2,12 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    calendar, contact, household, inventory, note, profile, rest, task, wishlist,
+    calendar, contact, document, household, inventory, note, profile, rest, task, wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
 
-use crate::config::ApiLimits;
+use crate::config::{ApiLimits, Documents};
 use crate::http::handlers::api as h;
 use crate::http::middleware::authenticate;
 
@@ -16,7 +16,7 @@ fn path(full: &'static str) -> &'static str {
     full.strip_prefix("/api").unwrap_or(full)
 }
 
-pub fn routes(route: &mut Router, limits: &ApiLimits) {
+pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
     // Guessing passwords or invites and creating accounts get a tighter limit.
     route
         .middleware(Throttle::per_minute(limits.sign_ins_per_minute).bucket("sign-in"))
@@ -82,6 +82,20 @@ pub fn routes(route: &mut Router, limits: &ApiLimits) {
         route.post(path(inventory::ITEMS_PATH), h::create_item);
         route.put("/items/{item}", h::update_item);
         route.delete("/items/{item}", h::delete_item);
+
+        route.get(path(document::DOCUMENTS_PATH), h::documents);
+        route.put("/documents/{document}", h::update_document);
+        route.delete("/documents/{document}", h::delete_document);
+        route.get("/documents/{document}/file", h::download_document);
+        route.post(path(document::FOLDERS_PATH), h::create_folder);
+        route.put("/document-folders/{folder}", h::update_folder);
+        route.delete("/document-folders/{folder}", h::delete_folder);
+        // The file is the body; room for the largest one and a little more.
+        route
+            .middleware(LimitBody::megabytes(documents.max_mb as usize + 1))
+            .group(|route| {
+                route.post(path(document::DOCUMENTS_PATH), h::upload_document);
+            });
 
         route.get(path(wishlist::PEOPLE_PATH), h::people);
         route.post(path(wishlist::PEOPLE_PATH), h::create_person);

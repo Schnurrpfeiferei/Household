@@ -33,6 +33,12 @@ services:
       # nginx in the web service is the proxy in front of the server. It reaches
       # the server over the private network of this file.
       TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      # Uploaded documents are files on this volume. Back it up with the database.
+      DOCUMENTS_DIR: /data/documents
+      # DOCUMENTS_MAX_MB: 25
+      # DOCUMENTS_TYPES: application/pdf,image/*
+    volumes:
+      - household-documents:/data/documents
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,3 +58,4 @@ services:
 
 volumes:
   household-db:
+  household-documents:

@@ -24,6 +24,9 @@ const known: Record<string, string> = {
   invite_cancelled: 'error-invite-cancelled',
   owner_must_stay: 'error-owner-must-stay',
   not_owner: 'error-not-owner',
+  file_too_large: 'error-doc-too-large-server',
+  file_type_not_allowed: 'error-doc-type',
+  invalid_folder: 'error-doc-folder',
 };
 
 /** Why a request failed, in words: the server could not be reached, or what it answered. */

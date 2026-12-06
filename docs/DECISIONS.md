@@ -732,3 +732,23 @@ wasm for the web.
     (`invalid_person`), and a link that is not `http` or `https` with a host
     (`invalid_link`). Deleting a person deletes their wishes in the same
     transaction, leaving empty records for each; the app counts them first.
+
+## Documents (#14)
+
+118. **Documents are plain REST, not an offline collection, and the file is the
+    request body.** The ticket says they need a connection, so there is no
+    version head or queue. The upload is `POST /api/documents?name=&household=&folder=`
+    with the bytes as the body and their type in `Content-Type`; this works the
+    same from a browser `File`, a native `Blob` and `curl`, and avoids base64.
+    Files are written to `DOCUMENTS_DIR` under a UUID the server makes; the name
+    a person gives is only a column. Downloads are always
+    `application/octet-stream` with `Content-Disposition: attachment`, `nosniff`
+    and a sandbox policy. The size limit, folder and allowed types are
+    environment variables, not rows of the admin settings page: they belong to
+    the deployment (the volume) and the admin page is for choices people make
+    while the server runs. The allowed type is the one the client declares;
+    the server does not sniff content. Folder colours are the calendar's four.
+    A member who is not the uploader or an owner can see and download a
+    household file but gets 403 when changing it. Deleting a user or household
+    cascades the records but not the files; an operator can find orphans by
+    comparing the folder with the `documents.storage_key` column.

@@ -10,6 +10,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use app::protocol::contact::{ContactFields, CreateContact};
+use app::protocol::document::{CreateFolder, UpdateDocument, UpdateFolder, UploadQuery};
 use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::note::{CreateNote, UpdateNote};
@@ -577,6 +578,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     contacts(&chat, &ada.token).await;
     inventory(&chat, &ada.token).await;
     wishlists(&chat, &ada.token).await;
+    documents(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -1954,4 +1956,236 @@ async fn wishlists(chat: &HouseholdService, ada: &str) {
             .await,
         Err(ServiceError::Store(StoreError::InvalidPerson))
     ));
+}
+
+/// How many files the documents folder holds.
+fn stored_files() -> usize {
+    std::fs::read_dir(app::testing::documents_dir())
+        .map(|entries| entries.count())
+        .unwrap_or(0)
+}
+
+/// What every store does with documents. Needs the documents folder of
+/// `app::testing`.
+async fn documents(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("documents-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, cy, eve) = (join("bob").await, join("cy").await, join("eve").await);
+    let (bo, cy, ev) = (bob.token.as_str(), cy.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Paper Street").await.unwrap();
+    for token in [bo, cy] {
+        let invite = chat
+            .create_household_invite(ada, home.id, None)
+            .await
+            .unwrap();
+        chat.accept_household_invite(token, &invite.token)
+            .await
+            .unwrap();
+    }
+    let upload = |name: &str, household, folder| UploadQuery {
+        name: name.into(),
+        household,
+        folder,
+    };
+    let pdf = "application/pdf";
+    let before = stored_files();
+
+    // A personal file is its uploader's alone; others cannot tell it exists.
+    let mine = chat
+        .upload_document(
+            ada,
+            upload("  ../../etc/passwd ", None, None),
+            pdf,
+            b"%PDF-1",
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (mine.name.as_str(), mine.size, mine.can_change),
+        ("../../etc/passwd", 6, true)
+    );
+    assert_eq!(stored_files(), before + 1);
+    // The name never reached a path: the only new file has a name the server made.
+    let dir = app::testing::documents_dir();
+    assert!(!dir.join("etc").exists() && !dir.parent().unwrap().join("etc").exists());
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(name.parse::<Uuid>().is_ok(), "{name}");
+    }
+    assert_eq!(chat.documents(ada).await.unwrap().documents.len(), 1);
+    assert!(chat.documents(bo).await.unwrap().documents.is_empty());
+    assert!(matches!(
+        chat.download_document(bo, mine.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchDocument))
+    ));
+    assert!(matches!(
+        chat.delete_document(ev, mine.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchDocument))
+    ));
+    let (_, bytes) = chat.download_document(ada, mine.id).await.unwrap();
+    assert_eq!(bytes, b"%PDF-1");
+
+    // Too large, wrong type, empty and unnamed files are refused, writing nothing.
+    let settings = chat.documents(ada).await.unwrap();
+    let big = vec![0u8; settings.max_bytes as usize + 1];
+    assert!(matches!(
+        chat.upload_document(ada, upload("big.pdf", None, None), pdf, &big)
+            .await,
+        Err(ServiceError::FileTooLarge)
+    ));
+    for kind in ["text/html", "application/x-msdownload", ""] {
+        assert!(
+            matches!(
+                chat.upload_document(ada, upload("a", None, None), kind, b"x")
+                    .await,
+                Err(ServiceError::FileTypeNotAllowed)
+            ),
+            "{kind}"
+        );
+    }
+    assert!(
+        chat.upload_document(ada, upload("photo.png", None, None), "image/png", b"x")
+            .await
+            .is_ok()
+    );
+    assert!(matches!(
+        chat.upload_document(ada, upload(" ", None, None), pdf, b"x")
+            .await,
+        Err(ServiceError::InvalidDocumentName)
+    ));
+    assert!(matches!(
+        chat.upload_document(ada, upload("a", None, None), pdf, b"")
+            .await,
+        Err(ServiceError::BadRequest)
+    ));
+    assert_eq!(stored_files(), before + 2);
+
+    // Deleting removes the file from disk.
+    chat.delete_document(ada, mine.id).await.unwrap();
+    assert_eq!(stored_files(), before + 1);
+
+    // Household files: members see them, the uploader and owners change them.
+    let shared = chat
+        .upload_document(bo, upload("Lease", Some(home.id), None), pdf, b"lease")
+        .await
+        .unwrap();
+    assert!(
+        chat.documents(cy)
+            .await
+            .unwrap()
+            .documents
+            .iter()
+            .any(|d| d.id == shared.id && !d.can_change)
+    );
+    assert!(
+        chat.documents(ada)
+            .await
+            .unwrap()
+            .documents
+            .iter()
+            .any(|d| d.id == shared.id && d.can_change)
+    );
+    assert!(chat.documents(ev).await.unwrap().documents.is_empty());
+    assert_eq!(
+        chat.download_document(cy, shared.id).await.unwrap().1,
+        b"lease"
+    );
+    let rename = |name: &str, folder| UpdateDocument {
+        name: name.into(),
+        folder,
+    };
+    assert!(matches!(
+        chat.update_document(cy, shared.id, rename("Mine now", None))
+            .await,
+        Err(ServiceError::Store(StoreError::NotUploader))
+    ));
+    assert!(matches!(
+        chat.delete_document(cy, shared.id).await,
+        Err(ServiceError::Store(StoreError::NotUploader))
+    ));
+    assert!(matches!(
+        chat.upload_document(ev, upload("Sneak", Some(home.id), None), pdf, b"x")
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+    assert_eq!(
+        chat.update_document(ada, shared.id, rename("Lease 2026", None))
+            .await
+            .unwrap()
+            .name,
+        "Lease 2026"
+    );
+
+    // Folders have a name and a colour, and hold files of their own space only.
+    let folder = |space, name: &str, color: &str| CreateFolder {
+        space,
+        name: name.into(),
+        color: color.into(),
+    };
+    let space = TaskSpace::Household(home.id);
+    assert!(matches!(
+        chat.create_folder(ada, folder(space, "Bad", "pink")).await,
+        Err(ServiceError::InvalidColor)
+    ));
+    let contracts = chat
+        .create_folder(bo, folder(space, " Contracts ", "home"))
+        .await
+        .unwrap();
+    assert_eq!(contracts.name, "Contracts");
+    let personal = chat
+        .create_folder(ada, folder(TaskSpace::Personal, "Mine", "money"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.update_document(bo, shared.id, rename("Lease", Some(personal.id)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidFolder))
+    ));
+    assert!(matches!(
+        chat.upload_document(ada, upload("x", None, Some(contracts.id)), pdf, b"x")
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidFolder))
+    ));
+    chat.update_document(ada, shared.id, rename("Lease", Some(contracts.id)))
+        .await
+        .unwrap();
+    let second = chat
+        .upload_document(
+            bo,
+            upload("Insurance", Some(home.id), Some(contracts.id)),
+            pdf,
+            b"ins",
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.folder, Some(contracts.id));
+    assert!(matches!(
+        chat.delete_folder(cy, contracts.id).await,
+        Err(ServiceError::Store(StoreError::NotUploader))
+    ));
+    assert!(matches!(
+        chat.update_folder(
+            ev,
+            contracts.id,
+            UpdateFolder {
+                name: "x".into(),
+                color: "home".into()
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::NoSuchDocument))
+    ));
+    // Deleting a folder deletes its files, from disk too.
+    let on_disk = stored_files();
+    assert_eq!(
+        chat.delete_folder(ada, contracts.id)
+            .await
+            .unwrap()
+            .documents,
+        2
+    );
+    assert_eq!(stored_files(), on_disk - 2);
+    assert!(chat.documents(bo).await.unwrap().documents.is_empty());
 }

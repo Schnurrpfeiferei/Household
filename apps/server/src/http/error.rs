@@ -37,6 +37,8 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidContactPhone
             | ServiceError::ContactFieldTooLong
             | ServiceError::InvalidItemName
+            | ServiceError::InvalidDocumentName
+            | ServiceError::Store(StoreError::InvalidFolder)
             | ServiceError::InvalidWishTitle
             | ServiceError::WishFieldTooLong
             | ServiceError::InvalidWishLink
@@ -70,12 +72,17 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchTask
                 | StoreError::NoSuchContact
                 | StoreError::NoSuchItem
+                | StoreError::NoSuchDocument
                 | StoreError::NoSuchWishlist
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry
                 | StoreError::Invite(InviteProblem::Unknown),
             ) => StatusCode::NOT_FOUND,
-            ServiceError::Store(StoreError::NotOwner) => StatusCode::FORBIDDEN,
+            ServiceError::Store(StoreError::NotOwner | StoreError::NotUploader) => {
+                StatusCode::FORBIDDEN
+            }
+            ServiceError::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ServiceError::FileTypeNotAllowed => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ServiceError::Store(StoreError::InvalidAssignee) => StatusCode::BAD_REQUEST,
             ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
