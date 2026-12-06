@@ -64,6 +64,9 @@ pub enum StoreError {
     /// A document in a folder of another space, or one that is gone.
     #[error("the folder does not belong to the same space")]
     InvalidFolder,
+    /// Also for a recipe the caller may not see.
+    #[error("not found")]
+    NoSuchRecipe,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]

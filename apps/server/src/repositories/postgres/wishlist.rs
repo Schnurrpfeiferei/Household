@@ -9,7 +9,7 @@ const PERSON_COLUMNS: &str = "t.id, t.household_id, t.name, t.deleted, t.version
 const WISH_COLUMNS: &str =
     "t.id, t.household_id, t.person_id, t.title, t.note, t.link, t.got, t.deleted, t.version";
 
-fn space_of(household: Option<i64>) -> TaskSpace {
+pub(super) fn space_of(household: Option<i64>) -> TaskSpace {
     household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id)))
 }
 
@@ -40,7 +40,7 @@ fn wish(row: &PgRow) -> core::result::Result<Wish, laravel::db::sqlx::Error> {
     })
 }
 
-async fn next_version(connection: &mut Tx<'_>, head: &'static str) -> Result<i64> {
+pub(super) async fn next_version(connection: &mut Tx<'_>, head: &'static str) -> Result<i64> {
     let row = connection
         .query(AssertSqlSafe(format!(
             "UPDATE {head} SET head = head + 1 WHERE id = 1 RETURNING head"
@@ -52,7 +52,7 @@ async fn next_version(connection: &mut Tx<'_>, head: &'static str) -> Result<i64
 
 /// The household column a new thing of `space` gets; a household needs `user`
 /// as a member.
-async fn household_of(
+pub(super) async fn household_of(
     connection: &mut Tx<'_>,
     user: UserId,
     space: TaskSpace,

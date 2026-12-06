@@ -15,6 +15,9 @@ use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::profile::{Picture, Profile, ProfileUpdate};
+use app::protocol::recipe::{
+    CreateRecipe, Ingredient, IngredientGroup, RecipeFields, RecipeProblem, StepGroup,
+};
 use app::protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use app::protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
 use app::protocol::wishlist::{CreatePerson, CreateWish, WishFields};
@@ -579,6 +582,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     inventory(&chat, &ada.token).await;
     wishlists(&chat, &ada.token).await;
     documents(&chat, &ada.token).await;
+    recipes(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -2188,4 +2192,157 @@ async fn documents(chat: &HouseholdService, ada: &str) {
     );
     assert_eq!(stored_files(), on_disk - 2);
     assert!(chat.documents(bo).await.unwrap().documents.is_empty());
+}
+
+/// What every store does with recipes.
+async fn recipes(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("recipes-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Kitchen Street").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+    let make = |space, title: &str| CreateRecipe {
+        key: Uuid::new_v4(),
+        space,
+        fields: RecipeFields {
+            title: title.into(),
+            ..RecipeFields::default()
+        },
+    };
+
+    // Sections, rows, tags and units are kept exactly; text is tidied.
+    let mut pizza = make(TaskSpace::Personal, "  Pizza ");
+    pizza.fields.servings = Some(4);
+    pizza.fields.tags = vec!["italian".into(), "main".into(), "midday".into()];
+    pizza.fields.ingredient_groups = vec![
+        IngredientGroup {
+            name: Some(" Dough ".into()),
+            ingredients: vec![
+                Ingredient {
+                    name: " Flour ".into(),
+                    amount: Some(500.0),
+                    unit: Some("g".into()),
+                    note: None,
+                },
+                Ingredient {
+                    name: "  ".into(),
+                    ..Ingredient::default()
+                },
+            ],
+        },
+        IngredientGroup {
+            name: None,
+            ingredients: vec![Ingredient {
+                name: "Salt".into(),
+                ..Ingredient::default()
+            }],
+        },
+    ];
+    pizza.fields.step_groups = vec![StepGroup {
+        name: None,
+        steps: vec![" Knead ".into(), "".into(), "Bake 30 minutes".into()],
+    }];
+    let made = chat.create_recipe(ada, pizza.clone()).await.unwrap();
+    assert_eq!(made.fields.title, "Pizza");
+    assert_eq!(
+        made.fields.ingredient_groups[0].name.as_deref(),
+        Some("Dough")
+    );
+    assert_eq!(made.fields.ingredient_groups[0].ingredients.len(), 1);
+    assert_eq!(made.fields.ingredient_groups[1].ingredients[0].amount, None);
+    assert_eq!(
+        made.fields.step_groups[0].steps,
+        ["Knead", "Bake 30 minutes"]
+    );
+    assert!(made.created > 0 && !made.deleted);
+    assert_eq!(chat.create_recipe(ada, pizza.clone()).await.unwrap(), made);
+
+    // Unlisted units and tags, bad amounts and a second meal tag are refused.
+    let refused = async |change: &dyn Fn(&mut RecipeFields), expected: RecipeProblem| {
+        let mut bad = make(TaskSpace::Personal, "Bad");
+        bad.fields.ingredient_groups = vec![IngredientGroup {
+            name: None,
+            ingredients: vec![Ingredient {
+                name: "x".into(),
+                ..Ingredient::default()
+            }],
+        }];
+        change(&mut bad.fields);
+        match chat.create_recipe(ada, bad).await {
+            Err(ServiceError::InvalidRecipe(problem)) => assert_eq!(problem, expected),
+            other => panic!("expected {expected:?}, got {:?}", other.map(|r| r.id)),
+        }
+    };
+    refused(
+        &|f| f.ingredient_groups[0].ingredients[0].unit = Some("handful".into()),
+        RecipeProblem::Unit,
+    )
+    .await;
+    refused(&|f| f.tags = vec!["tasty".into()], RecipeProblem::Tag).await;
+    refused(
+        &|f| f.tags = vec!["breakfast".into(), "snack".into()],
+        RecipeProblem::Tag,
+    )
+    .await;
+    refused(
+        &|f| f.tags = vec!["vegan".into(), "vegan".into()],
+        RecipeProblem::Tag,
+    )
+    .await;
+    refused(
+        &|f| f.ingredient_groups[0].ingredients[0].amount = Some(0.0),
+        RecipeProblem::Amount,
+    )
+    .await;
+    refused(
+        &|f| f.ingredient_groups[0].ingredients[0].amount = Some(-1.0),
+        RecipeProblem::Amount,
+    )
+    .await;
+    refused(&|f| f.servings = Some(0), RecipeProblem::Number).await;
+    refused(&|f| f.title = "  ".into(), RecipeProblem::Title).await;
+    assert_eq!(
+        ServiceError::InvalidRecipe(RecipeProblem::Unit).code(),
+        ErrorCode::InvalidUnit
+    );
+
+    // Only the owner sees a personal recipe; the household's members see theirs.
+    assert!(chat.recipes(bo, 0).await.unwrap().recipes.is_empty());
+    assert!(matches!(
+        chat.update_recipe(bo, made.id, made.fields.clone()).await,
+        Err(ServiceError::Store(StoreError::NoSuchRecipe))
+    ));
+    let shared = chat.create_recipe(ada, make(space, "Soup")).await.unwrap();
+    assert_eq!(chat.recipes(bo, 0).await.unwrap().recipes.len(), 1);
+    assert!(chat.recipes(ev, 0).await.unwrap().recipes.is_empty());
+    let mut fields = shared.fields.clone();
+    fields.cook_minutes = Some(20);
+    let updated = chat
+        .update_recipe(bo, shared.id, fields.clone())
+        .await
+        .unwrap();
+    assert!(updated.version > shared.version);
+    assert_eq!(
+        chat.update_recipe(ada, shared.id, fields)
+            .await
+            .unwrap()
+            .version,
+        updated.version
+    );
+    let gone = chat.delete_recipe(bo, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.fields == RecipeFields::default());
+    assert!(matches!(
+        chat.update_recipe(ada, shared.id, updated.fields).await,
+        Err(ServiceError::Store(StoreError::NoSuchRecipe))
+    ));
 }

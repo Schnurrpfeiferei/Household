@@ -12,6 +12,7 @@ pub mod household;
 pub mod inventory;
 pub mod note;
 pub mod profile;
+pub mod recipe;
 pub mod rest;
 pub mod task;
 pub mod types;

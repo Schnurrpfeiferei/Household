@@ -19,6 +19,7 @@ use super::{
 };
 
 mod documents;
+mod recipes;
 mod wishlist;
 
 /// Storage in Postgres, through Laravel's default connection, so that every

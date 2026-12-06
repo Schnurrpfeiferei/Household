@@ -78,6 +78,14 @@ pub enum ErrorCode {
     FileTypeNotAllowed,
     /// A folder of another space, or one that is gone.
     InvalidFolder,
+    /// A recipe with a bad title, text, number or too many rows.
+    InvalidRecipe,
+    /// A recipe amount that is not a number above 0.
+    InvalidAmount,
+    /// A recipe unit that is not in the list.
+    InvalidUnit,
+    /// A recipe tag that is not in the list, or a second meal tag.
+    InvalidTag,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

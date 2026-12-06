@@ -17,6 +17,7 @@ use crate::protocol::household::{
 use crate::protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
+use crate::protocol::recipe::{CreateRecipe, Recipe, RecipesResponse, UpdateRecipe};
 use crate::protocol::rest::{
     ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
@@ -783,4 +784,42 @@ pub async fn delete_folder(
 ) -> Result<Json<FolderDeleted>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_folder(&token, id).await?))
+}
+
+pub async fn recipes(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<RecipesResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.recipes(&token, since).await?))
+}
+
+pub async fn create_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateRecipe>, JsonRejection>,
+) -> Result<Json<Recipe>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_recipe(&token, request).await?))
+}
+
+pub async fn update_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateRecipe>, JsonRejection>,
+) -> Result<Json<Recipe>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_recipe(&token, id, request.fields).await?))
+}
+
+pub async fn delete_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Recipe>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_recipe(&token, id).await?))
 }

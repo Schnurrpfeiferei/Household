@@ -11,6 +11,7 @@ import { ContactsScreen } from './screens/Contacts';
 import { JoinOffer } from './screens/Households';
 import { InventoryScreen } from './screens/Inventory';
 import { DocumentsScreen } from './screens/Documents';
+import { RecipesScreen } from './screens/Recipes';
 import { WishlistScreen } from './screens/Wishlist';
 import { NotesScreen } from './screens/Notes';
 import { RoutinesScreen } from './screens/Routines';
@@ -110,7 +111,7 @@ export function Home({
   const area = place.area;
   const section = 'section' in place ? place.section : null;
   const page = 'page' in place ? place.page : null;
-  const spaced = section !== null && SPACED.includes(section);
+  const spaced = (section !== null && SPACED.includes(section)) || area === 'kitchen';
   const PAGE_TITLES: Record<SettingsPage, string> = {
     profile: 'screen-profile',
     households: 'screen-household',
@@ -238,12 +239,7 @@ export function Home({
   const body = (
     <>
       {area === 'today' ? <TodayScreen /> : null}
-      {area === 'kitchen' ? (
-        <View style={[styles.sheet, styles.sheetFlat, { gap: space.s2 }]}>
-          <Text style={styles.name}>{t('kitchen-empty-title')}</Text>
-          <Text style={styles.note}>{t('kitchen-empty-note')}</Text>
-        </View>
-      ) : null}
+      {area === 'kitchen' ? <RecipesScreen space={current} /> : null}
       {area === 'money' ? (
         <View style={[styles.sheet, styles.sheetFlat, { gap: space.s2 }]}>
           <Text style={styles.name}>{t('money-empty-title')}</Text>
