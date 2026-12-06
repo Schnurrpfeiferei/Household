@@ -15,6 +15,7 @@ import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
+import { AutoPlanDialog } from './AutoPlan';
 
 const refusalKeys: Record<Refusal, string> = {
   name: 'error-plan-name',
@@ -47,6 +48,7 @@ export function PlannerScreen({ space }: { space: Space }) {
   const [meal, setMeal] = useState<MealDraft | null>(null);
   const [plan, setPlan] = useState<{ row: string | null; name: string } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [auto, setAuto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [shopping, setShopping] = useState<{ kind: RangeKind; from: string; to: string; list: string } | null>(null);
@@ -200,6 +202,17 @@ export function PlannerScreen({ space }: { space: Space }) {
           </>
         ) : null}
       </Dialog>
+      {auto && current ? (
+        <AutoPlanDialog
+          space={space}
+          planRow={current.id}
+          start={week}
+          onClose={(done) => {
+            setAuto(false);
+            if (done) setReport(done);
+          }}
+        />
+      ) : null}
       <Confirm
         visible={asking}
         title={t('plan-delete-title', { name: current?.name ?? '' })}
@@ -288,6 +301,7 @@ export function PlannerScreen({ space }: { space: Space }) {
               </View>
             );
           })}
+          <Button outline label={t('autoplan-open')} onPress={() => { setReport(null); setAuto(true); }} />
           <Button outline label={t('plan-shopping-open')} onPress={() => { setReport(null); setError(null); setShopping({ kind: 'next3', from: today(), to: plusDays(today(), 2), list: lists[0]?.id ?? '' }); }} />
         </>
       )}

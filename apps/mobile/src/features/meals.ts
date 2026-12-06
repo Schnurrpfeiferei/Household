@@ -290,6 +290,17 @@ export class Meals extends Collection<Meal, CreateMeal, MealOp> {
     this.change(target, { delete: true });
   }
 
+  /** Puts an auto plan in the plan: clears what it replaces, then adds each meal. Returns how many were placed. */
+  applyAuto(space: Space, planRow: string, plan: { clear: string[]; place: { day: string; slot: string; recipe: string; servings: number }[] }, newKey: () => string): number {
+    for (const row of plan.clear) {
+      const target = this.target(row);
+      if (target) this.remove(target);
+    }
+    let placed = 0;
+    for (const p of plan.place) if (this.add(space, planRow, p.day, p.slot, p.recipe, p.servings, newKey()) === null) placed += 1;
+    return placed;
+  }
+
   /** The recipes a plan offers: those of its own space, by title. */
   recipesFor(space: Space): { id: string; title: string }[] {
     return this.recipes

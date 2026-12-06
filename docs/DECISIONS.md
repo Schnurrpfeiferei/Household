@@ -902,3 +902,20 @@ wasm for the web.
     a leftover whose cooking meal is gone as a normal meal. Ending the prep
     queues one edit per leftover. Leftover meals still count in the daily
     calorie estimate, as a meal eaten that day.
+
+## Auto planner (#25)
+
+129. The planner is a pure function in `features/autoplan.ts`; the server is not
+    involved, the result is added as ordinary meals (so it syncs like any
+    edit). Calories per day split 30/40/30 over breakfast, midday and
+    afternoon; a recipe fits a slot within 35 % of that share, closest first,
+    then the least used (counting meals already in the plan), then title, so
+    the same input always gives the same plan. Recipes with meal tags only go
+    in those slots, snack recipes are never planned, a recipe is not planned
+    twice on one day. Only missing data is reported (no calories with a
+    calorie goal, no time with a time limit); recipes that merely do not
+    match a diet or are too slow are not offered and not listed. With
+    "keep", occupied slots are untouched; "replace" removes the meals of the
+    range outside skipped days and meals. Because closest-first comes before
+    use count, a calorie goal can repeat one recipe on many days when only it
+    fits; ties are the only place rotation applies.

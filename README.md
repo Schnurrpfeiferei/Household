@@ -158,6 +158,11 @@ Meal prep: cook a recipe once and plan its leftovers on later slots (same recipe
 never before the cooking meal). The shopping list buys the cooked servings plus
 the leftover servings once; ending the prep, or deleting the cooking meal, turns
 the leftovers into normal meals. See decision 128.
+Fill the plan automatically (Plan, three-step wizard, no AI, all on the device):
+optional goals (calories per day, diet, longest time, 1 to 4 weeks, servings,
+keep or replace), skipped days and meals, then a preview with unfilled slots and
+recipes left out for missing data. The same input gives the same plan. See
+decision 129.
 
 ## Documents
 
