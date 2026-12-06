@@ -19,6 +19,11 @@ use crate::protocol::meal::{
     AddPlanToList, CreateMeal, CreateMealPlan, Meal, MealPlan, MealPlansResponse, MealsResponse,
     UpdateMeal, UpdateMealPlan,
 };
+use crate::protocol::money::{
+    CreateExpense, CreateExpenseCategory, Currency, CurrencyQuery, Expense,
+    ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse, SetCurrency, UpdateExpense,
+    UpdateExpenseCategory,
+};
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
@@ -1050,4 +1055,101 @@ pub async fn delete_meal(
 ) -> Result<Json<Meal>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_meal(&token, id).await?))
+}
+
+pub async fn expense_categories(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<ExpenseCategoriesResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.expense_categories(&token, since).await?))
+}
+
+pub async fn create_expense_category(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateExpenseCategory>, JsonRejection>,
+) -> Result<Json<ExpenseCategory>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_expense_category(&token, request).await?))
+}
+
+pub async fn rename_expense_category(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateExpenseCategory>, JsonRejection>,
+) -> Result<Json<ExpenseCategory>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.rename_expense_category(&token, id, request.name)
+            .await?,
+    ))
+}
+
+pub async fn delete_expense_category(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<ExpenseCategory>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_expense_category(&token, id).await?))
+}
+
+pub async fn expenses(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<ExpensesResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.expenses(&token, since).await?))
+}
+
+pub async fn create_expense(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateExpense>, JsonRejection>,
+) -> Result<Json<Expense>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_expense(&token, request).await?))
+}
+
+pub async fn update_expense(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateExpense>, JsonRejection>,
+) -> Result<Json<Expense>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_expense(&token, id, request.fields).await?))
+}
+
+pub async fn delete_expense(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Expense>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_expense(&token, id).await?))
+}
+
+pub async fn money_currency(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<CurrencyQuery>, QueryRejection>,
+) -> Result<Json<Currency>, ApiFailure> {
+    let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.currency(&token, query.space()).await?))
+}
+
+pub async fn set_money_currency(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<SetCurrency>, JsonRejection>,
+) -> Result<Json<Currency>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_currency(&token, request).await?))
 }

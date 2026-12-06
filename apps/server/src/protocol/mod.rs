@@ -11,6 +11,7 @@ pub mod error;
 pub mod household;
 pub mod inventory;
 pub mod meal;
+pub mod money;
 pub mod note;
 pub mod pantry;
 pub mod profile;

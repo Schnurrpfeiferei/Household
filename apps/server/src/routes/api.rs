@@ -2,8 +2,8 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    calendar, contact, document, household, inventory, meal, note, pantry, profile, recipe, rest,
-    shopping, task, wishlist,
+    calendar, contact, document, household, inventory, meal, money, note, pantry, profile, recipe,
+    rest, shopping, task, wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -129,6 +129,22 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.put("/meal-plans/{plan}", h::rename_meal_plan);
         route.delete("/meal-plans/{plan}", h::delete_meal_plan);
         route.post("/meal-plans/{plan}/shopping", h::add_plan_to_list);
+
+        route.get(path(money::EXPENSE_CATEGORIES_PATH), h::expense_categories);
+        route.post(
+            path(money::EXPENSE_CATEGORIES_PATH),
+            h::create_expense_category,
+        );
+        route.put("/expense-categories/{category}", h::rename_expense_category);
+        route.delete("/expense-categories/{category}", h::delete_expense_category);
+
+        route.get(path(money::EXPENSES_PATH), h::expenses);
+        route.post(path(money::EXPENSES_PATH), h::create_expense);
+        route.put("/expenses/{expense}", h::update_expense);
+        route.delete("/expenses/{expense}", h::delete_expense);
+
+        route.get(path(money::MONEY_CURRENCY_PATH), h::money_currency);
+        route.put(path(money::MONEY_CURRENCY_PATH), h::set_money_currency);
 
         route.get(path(meal::MEALS_PATH), h::meals);
         route.post(path(meal::MEALS_PATH), h::create_meal);

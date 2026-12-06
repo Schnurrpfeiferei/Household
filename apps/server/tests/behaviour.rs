@@ -14,6 +14,7 @@ use app::protocol::document::{CreateFolder, UpdateDocument, UpdateFolder, Upload
 use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::meal::{AddPlanToList, CreateMeal, CreateMealPlan, MealFields};
+use app::protocol::money::{CreateExpense, CreateExpenseCategory, ExpenseFields, SetCurrency};
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::pantry::{AddStaple, ResetPantry};
 use app::protocol::profile::{Picture, Profile, ProfileUpdate};
@@ -591,6 +592,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     shopping(&chat, &ada.token).await;
     pantry(&chat, &ada.token).await;
     meals(&chat, &ada.token).await;
+    money(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -3262,4 +3264,182 @@ async fn meals(chat: &HouseholdService, ada: &str) {
         .await,
         Err(ServiceError::Store(StoreError::InvalidMeal))
     ));
+}
+
+async fn money(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("money-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Purse Lane").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+    let category = |space, name: &str| CreateExpenseCategory {
+        key: Uuid::new_v4(),
+        space,
+        name: name.into(),
+    };
+    let expense = |space, amount, day: &str, category| CreateExpense {
+        key: Uuid::new_v4(),
+        space,
+        fields: ExpenseFields {
+            amount,
+            day: day.into(),
+            category,
+            note: " bread ".into(),
+        },
+    };
+
+    // Categories are tidied, made once per key, and seen only by whoever may.
+    let key = Uuid::new_v4();
+    let groceries = chat
+        .create_expense_category(
+            ada,
+            CreateExpenseCategory {
+                key,
+                space,
+                name: "  Food   shop ".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(groceries.name, "Food shop");
+    let again = chat
+        .create_expense_category(
+            ada,
+            CreateExpenseCategory {
+                key,
+                space,
+                name: "Other".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(again.id, groceries.id);
+    assert!(
+        chat.create_expense_category(ada, category(space, "  "))
+            .await
+            .is_err()
+    );
+    let mine = chat
+        .create_expense_category(ada, category(TaskSpace::Personal, "Mine"))
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.expense_categories(bo, 0)
+            .await
+            .unwrap()
+            .categories
+            .len(),
+        1
+    );
+    assert!(
+        chat.expense_categories(ev, 0)
+            .await
+            .unwrap()
+            .categories
+            .is_empty()
+    );
+    assert!(matches!(
+        chat.rename_expense_category(ev, groceries.id, "x".into())
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchMoney))
+    ));
+    assert_eq!(
+        chat.rename_expense_category(bo, groceries.id, "Groceries".into())
+            .await
+            .unwrap()
+            .name,
+        "Groceries"
+    );
+
+    // Expenses are whole cents and need a real day; a category must be of the same space.
+    for (amount, day) in [(0, "2026-12-07"), (-5, "2026-12-07"), (1_250, "2026-02-30")] {
+        assert!(
+            chat.create_expense(ada, expense(space, amount, day, None))
+                .await
+                .is_err(),
+            "{amount} {day}"
+        );
+    }
+    assert!(matches!(
+        chat.create_expense(ada, expense(space, 100, "2026-12-07", Some(mine.id)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidExpense))
+    ));
+    let bread = chat
+        .create_expense(ada, expense(space, 1_250, "2026-12-07", Some(groceries.id)))
+        .await
+        .unwrap();
+    assert_eq!(bread.fields.note, "bread");
+    let dime = chat
+        .create_expense(bo, expense(space, 10, "2026-12-08", Some(groceries.id)))
+        .await
+        .unwrap();
+    assert_eq!(chat.expenses(bo, 0).await.unwrap().expenses.len(), 2);
+    assert!(chat.expenses(ev, 0).await.unwrap().expenses.is_empty());
+    assert!(matches!(
+        chat.delete_expense(ev, bread.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchMoney))
+    ));
+    let edited = chat
+        .update_expense(
+            bo,
+            bread.id,
+            ExpenseFields {
+                amount: 1_300,
+                ..bread.fields.clone()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(edited.fields.amount, 1_300);
+
+    // Deleting a category keeps its expenses, without a category.
+    chat.delete_expense_category(ada, groceries.id)
+        .await
+        .unwrap();
+    let after = chat.expenses(ada, 0).await.unwrap().expenses;
+    for id in [bread.id, dime.id] {
+        let found = after.iter().find(|e| e.id == id).unwrap();
+        assert!(!found.deleted && found.fields.category.is_none());
+    }
+    assert!(matches!(
+        chat.create_expense(ada, expense(space, 100, "2026-12-07", Some(groceries.id)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidExpense))
+    ));
+    chat.delete_expense(ada, dime.id).await.unwrap();
+    let after = chat.expenses(ada, 0).await.unwrap().expenses;
+    let gone = after.iter().find(|e| e.id == dime.id).unwrap();
+    assert!(gone.deleted && gone.fields.amount == 0 && gone.fields.day.is_empty());
+
+    // One currency per space: the euro until one is set, only the offered ones.
+    assert_eq!(chat.currency(ada, space).await.unwrap().currency, "EUR");
+    let set = |space, currency: &str| SetCurrency {
+        space,
+        currency: currency.into(),
+    };
+    assert!(chat.set_currency(ada, set(space, "XYZ")).await.is_err());
+    chat.set_currency(bo, set(space, "USD")).await.unwrap();
+    assert_eq!(chat.currency(ada, space).await.unwrap().currency, "USD");
+    assert_eq!(
+        chat.currency(ada, TaskSpace::Personal)
+            .await
+            .unwrap()
+            .currency,
+        "EUR"
+    );
+    chat.set_currency(ada, set(space, "GBP")).await.unwrap();
+    assert_eq!(chat.currency(bo, space).await.unwrap().currency, "GBP");
+    assert!(chat.currency(ev, space).await.is_err());
+    assert!(chat.set_currency(ev, set(space, "USD")).await.is_err());
 }

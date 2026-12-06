@@ -150,6 +150,14 @@ pub enum ServiceError {
     InvalidMealFields,
     #[error("the days are not a valid range of at most a year")]
     InvalidMealRange,
+    #[error(
+        "an expense needs an amount in whole cents, a day and a note of at most 500 characters"
+    )]
+    InvalidExpenseFields,
+    #[error("a category needs a name of 1 to 100 characters")]
+    InvalidCategoryName,
+    #[error("that currency is not offered")]
+    InvalidCurrency,
     #[error("a staple needs a name of 1 to 100 characters")]
     InvalidStapleName,
     #[error("the list or item needs a name of 1 to 200 characters")]
@@ -236,6 +244,12 @@ impl ServiceError {
             }
             Self::Store(StoreError::EmptyRange) | Self::InvalidMealRange => ErrorCode::InvalidRange,
             Self::Store(StoreError::MealPrep) => ErrorCode::MealPrep,
+            Self::Store(StoreError::NoSuchMoney) => ErrorCode::NotFound,
+            Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
+                ErrorCode::InvalidExpense
+            }
+            Self::InvalidCategoryName => ErrorCode::InvalidName,
+            Self::InvalidCurrency => ErrorCode::InvalidCurrency,
             Self::InvalidPlanName => ErrorCode::InvalidName,
             Self::InvalidStapleName => ErrorCode::InvalidName,
             Self::InvalidShoppingName => ErrorCode::InvalidName,
@@ -298,6 +312,7 @@ mod document;
 mod household;
 mod item;
 mod meal;
+mod money;
 mod note;
 mod pantry;
 mod profile;

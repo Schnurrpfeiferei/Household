@@ -1,0 +1,116 @@
+//! Expenses and their categories. Who may see or change one is decided in the
+//! store, in the same step as the change.
+
+use crate::protocol::money::{
+    CURRENCIES, CreateExpense, CreateExpenseCategory, Currency, Expense, ExpenseCategoriesResponse,
+    ExpenseCategory, ExpenseFields, ExpensesResponse, MoneyProblem, SetCurrency,
+    tidy_category_name,
+};
+use crate::protocol::task::TaskSpace;
+
+use super::{HouseholdService, Result, ServiceError};
+
+fn problem(problem: MoneyProblem) -> ServiceError {
+    match problem {
+        MoneyProblem::Name => ServiceError::InvalidCategoryName,
+        MoneyProblem::Amount | MoneyProblem::Day | MoneyProblem::Note => {
+            ServiceError::InvalidExpenseFields
+        }
+        MoneyProblem::Currency => ServiceError::InvalidCurrency,
+    }
+}
+
+impl HouseholdService {
+    pub async fn create_expense_category(
+        &self,
+        token: &str,
+        mut new: CreateExpenseCategory,
+    ) -> Result<ExpenseCategory> {
+        let user = self.authenticate(token).await?;
+        tidy_category_name(&mut new.name).map_err(problem)?;
+        Ok(self.store.create_expense_category(user.id, &new).await?)
+    }
+
+    pub async fn rename_expense_category(
+        &self,
+        token: &str,
+        category: u64,
+        mut name: String,
+    ) -> Result<ExpenseCategory> {
+        let user = self.authenticate(token).await?;
+        tidy_category_name(&mut name).map_err(problem)?;
+        Ok(self
+            .store
+            .rename_expense_category(user.id, category, &name)
+            .await?)
+    }
+
+    /// Deletes a category; its expenses keep no category.
+    pub async fn delete_expense_category(
+        &self,
+        token: &str,
+        category: u64,
+    ) -> Result<ExpenseCategory> {
+        let user = self.authenticate(token).await?;
+        Ok(self
+            .store
+            .delete_expense_category(user.id, category)
+            .await?)
+    }
+
+    pub async fn expense_categories(
+        &self,
+        token: &str,
+        since: u64,
+    ) -> Result<ExpenseCategoriesResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.expense_categories_since(user.id, since).await?)
+    }
+
+    pub async fn create_expense(&self, token: &str, mut new: CreateExpense) -> Result<Expense> {
+        let user = self.authenticate(token).await?;
+        new.fields.tidy().map_err(problem)?;
+        Ok(self.store.create_expense(user.id, &new).await?)
+    }
+
+    pub async fn update_expense(
+        &self,
+        token: &str,
+        expense: u64,
+        mut fields: ExpenseFields,
+    ) -> Result<Expense> {
+        let user = self.authenticate(token).await?;
+        fields.tidy().map_err(problem)?;
+        Ok(self.store.update_expense(user.id, expense, &fields).await?)
+    }
+
+    pub async fn delete_expense(&self, token: &str, expense: u64) -> Result<Expense> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.delete_expense(user.id, expense).await?)
+    }
+
+    pub async fn expenses(&self, token: &str, since: u64) -> Result<ExpensesResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.expenses_since(user.id, since).await?)
+    }
+
+    pub async fn currency(&self, token: &str, space: TaskSpace) -> Result<Currency> {
+        let user = self.authenticate(token).await?;
+        Ok(Currency {
+            currency: self.store.currency(user.id, space).await?,
+        })
+    }
+
+    pub async fn set_currency(&self, token: &str, set: SetCurrency) -> Result<Currency> {
+        let user = self.authenticate(token).await?;
+        if !CURRENCIES.contains(&set.currency.as_str()) {
+            return Err(problem(MoneyProblem::Currency));
+        }
+        Ok(Currency {
+            currency: self
+                .store
+                .set_currency(user.id, set.space, &set.currency)
+                .await?,
+        })
+    }
+}

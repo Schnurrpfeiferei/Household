@@ -602,3 +602,44 @@ fn meal_shapes() {
     );
     assert_eq!(check_range("x", "2026-12-07"), Err(MealProblem::Day));
 }
+
+#[test]
+fn money_shapes() {
+    use app::protocol::money::{ExpenseFields, MoneyProblem, tidy_category_name};
+    let mut fields: ExpenseFields = serde_json::from_value(json!({
+        "amount": 1250, "day": "2026-12-07", "category": 3, "note": "  bread "
+    }))
+    .unwrap();
+    assert_eq!(fields.tidy(), Ok(()));
+    assert_eq!(fields.note, "bread");
+    // No category and no note are left out or empty.
+    let bare: ExpenseFields =
+        serde_json::from_value(json!({ "amount": 1, "day": "2026-12-07" })).unwrap();
+    assert_eq!(bare.category, None);
+    assert!(
+        serde_json::to_value(&bare)
+            .unwrap()
+            .get("category")
+            .is_none()
+    );
+    for (amount, day, problem) in [
+        (0, "2026-12-07", MoneyProblem::Amount),
+        (-1, "2026-12-07", MoneyProblem::Amount),
+        (100_000_000_001, "2026-12-07", MoneyProblem::Amount),
+        (1, "2026-02-30", MoneyProblem::Day),
+    ] {
+        let mut bad = ExpenseFields {
+            amount,
+            day: day.into(),
+            ..fields.clone()
+        };
+        assert_eq!(bad.tidy(), Err(problem), "{amount} {day}");
+    }
+    let mut name = "  Eating   out ".to_owned();
+    assert_eq!(tidy_category_name(&mut name), Ok(()));
+    assert_eq!(name, "Eating out");
+    assert_eq!(
+        tidy_category_name(&mut String::from(" ")),
+        Err(MoneyProblem::Name)
+    );
+}
