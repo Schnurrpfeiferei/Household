@@ -186,6 +186,14 @@ and then 31 March, and a bill that does not repeat ends when paid. Paying again
 after a retry makes no second expense. Savings goals (Money, Savings) have a
 target and an optional day, deposits and withdrawals with a history (never below
 nothing), progress and the monthly amount needed, rounded up. See decision 133.
+Receipts (Money, Receipts) are typed in: shop, day, total and items (a discount is
+a negative amount), each with an optional category, and a photo taken online. "Make
+expenses" creates one expense per category (items without one go to a category you
+pick, a receipt without items becomes one expense of the total), with the payer and
+split in a household; it is refused while the items do not add up to the total, which
+the app shows and can fix by taking the item sum. A receipt that has been made into
+expenses can no longer change, and doing it twice makes no second expense. See
+decision 134.
 
 ## Documents
 

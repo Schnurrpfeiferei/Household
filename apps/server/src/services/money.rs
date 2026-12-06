@@ -3,10 +3,11 @@
 
 use crate::protocol::money::{
     Bill, BillFields, BillsResponse, Budget, BudgetsResponse, CURRENCIES, CreateBill, CreateBudget,
-    CreateExpense, CreateExpenseCategory, CreateSavingEntry, CreateSavingGoal, Currency, Expense,
-    ExpenseCategoriesResponse, ExpenseCategory, ExpenseFields, ExpensesResponse, MoneyProblem,
-    Paid, PayBill, SavingEntriesResponse, SavingEntry, SavingGoal, SavingGoalFields,
-    SavingGoalsResponse, SetCurrency, tidy_category_name,
+    CreateExpense, CreateExpenseCategory, CreateReceipt, CreateSavingEntry, CreateSavingGoal,
+    Currency, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpenseFields, ExpensesResponse,
+    MoneyProblem, Paid, PayBill, Receipt, ReceiptFields, ReceiptsResponse, SavingEntriesResponse,
+    SavingEntry, SavingGoal, SavingGoalFields, SavingGoalsResponse, SetCurrency,
+    tidy_category_name,
 };
 use crate::protocol::task::TaskSpace;
 
@@ -20,6 +21,7 @@ fn problem(problem: MoneyProblem) -> ServiceError {
         }
         MoneyProblem::Currency => ServiceError::InvalidCurrency,
         MoneyProblem::Split => ServiceError::InvalidSplit,
+        MoneyProblem::Receipt => ServiceError::InvalidReceipt,
     }
 }
 
@@ -216,6 +218,33 @@ impl HouseholdService {
     pub async fn saving_entries(&self, token: &str, since: u64) -> Result<SavingEntriesResponse> {
         let user = self.authenticate(token).await?;
         Ok(self.store.saving_entries_since(user.id, since).await?)
+    }
+
+    pub async fn create_receipt(&self, token: &str, mut new: CreateReceipt) -> Result<Receipt> {
+        let user = self.authenticate(token).await?;
+        new.fields.tidy().map_err(problem)?;
+        Ok(self.store.create_receipt(user.id, &new).await?)
+    }
+
+    pub async fn update_receipt(
+        &self,
+        token: &str,
+        receipt: u64,
+        mut fields: ReceiptFields,
+    ) -> Result<Receipt> {
+        let user = self.authenticate(token).await?;
+        fields.tidy().map_err(problem)?;
+        Ok(self.store.update_receipt(user.id, receipt, &fields).await?)
+    }
+
+    pub async fn delete_receipt(&self, token: &str, receipt: u64) -> Result<Receipt> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.delete_receipt(user.id, receipt).await?)
+    }
+
+    pub async fn receipts(&self, token: &str, since: u64) -> Result<ReceiptsResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.receipts_since(user.id, since).await?)
     }
 
     pub async fn currency(&self, token: &str, space: TaskSpace) -> Result<Currency> {

@@ -54,6 +54,7 @@ pub enum MoneyProblem {
     Note,
     Currency,
     Split,
+    Receipt,
 }
 
 /// Trims and collapses white space, and checks a category name.
@@ -550,5 +551,111 @@ pub struct CreateSavingEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavingEntriesResponse {
     pub entries: Vec<SavingEntry>,
+    pub head: u64,
+}
+
+// --- Receipts ---
+
+pub const RECEIPTS_PATH: &str = "/api/receipts";
+
+pub fn receipt_path(receipt: u64) -> String {
+    format!("{RECEIPTS_PATH}/{receipt}")
+}
+
+pub const MAX_RECEIPT_ITEMS: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptItem {
+    pub name: String,
+    /// Whole cents; negative for a discount.
+    pub amount: i64,
+    /// A category of the same space, or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ReceiptFields {
+    pub shop: String,
+    /// `YYYY-MM-DD`.
+    pub day: String,
+    /// What was paid, in whole cents.
+    pub total: i64,
+    #[serde(default)]
+    pub items: Vec<ReceiptItem>,
+    /// A document of the same space: the photo of the receipt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<u64>,
+    /// The expenses were made. Only a receipt whose items add up to its total
+    /// (or that has no items) can be converted, and a converted receipt no
+    /// longer changes.
+    #[serde(default)]
+    pub converted: bool,
+}
+
+impl ReceiptFields {
+    pub fn item_sum(&self) -> i64 {
+        self.items.iter().map(|i| i.amount).sum()
+    }
+
+    pub fn tidy(&mut self) -> Result<(), MoneyProblem> {
+        tidy_category_name(&mut self.shop)?;
+        if !(1..=MAX_AMOUNT_CENTS).contains(&self.total) {
+            return Err(MoneyProblem::Amount);
+        }
+        if !is_day(&self.day) {
+            return Err(MoneyProblem::Day);
+        }
+        if self.items.len() > MAX_RECEIPT_ITEMS {
+            return Err(MoneyProblem::Receipt);
+        }
+        for item in &mut self.items {
+            let name = item.name.split_whitespace().collect::<Vec<_>>().join(" ");
+            if name.is_empty()
+                || name.chars().count() > MAX_CATEGORY_NAME_CHARS
+                || name.chars().any(char::is_control)
+            {
+                return Err(MoneyProblem::Name);
+            }
+            item.name = name;
+            if item.amount == 0 || item.amount.abs() > MAX_AMOUNT_CENTS {
+                return Err(MoneyProblem::Amount);
+            }
+        }
+        if self.converted && !self.items.is_empty() && self.item_sum() != self.total {
+            return Err(MoneyProblem::Receipt);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub id: u64,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: ReceiptFields,
+    #[serde(default)]
+    pub deleted: bool,
+    pub version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateReceipt {
+    pub key: Uuid,
+    pub space: TaskSpace,
+    #[serde(flatten)]
+    pub fields: ReceiptFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateReceipt {
+    #[serde(flatten)]
+    pub fields: ReceiptFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReceiptsResponse {
+    pub receipts: Vec<Receipt>,
     pub head: u64,
 }

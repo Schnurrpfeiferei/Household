@@ -86,6 +86,10 @@ pub enum StoreError {
     /// withdrawal of more than the goal holds.
     #[error("the goal does not belong to the same space, or holds less than that")]
     InvalidSaving,
+    /// A receipt with a category or photo of another space, one that is gone,
+    /// or one that is already converted.
+    #[error("the receipt cannot be saved like that")]
+    InvalidReceipt,
     /// An expense with a category of another space, or one that is gone.
     #[error("the category does not belong to the same space")]
     InvalidExpense,

@@ -21,10 +21,11 @@ use crate::protocol::meal::{
 };
 use crate::protocol::money::{
     Bill, BillsResponse, Budget, BudgetsResponse, CreateBill, CreateBudget, CreateExpense,
-    CreateExpenseCategory, CreateSavingEntry, CreateSavingGoal, Currency, CurrencyQuery, Expense,
-    ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse, Paid, PayBill,
-    SavingEntriesResponse, SavingEntry, SavingGoal, SavingGoalsResponse, SetCurrency, UpdateBill,
-    UpdateBudget, UpdateExpense, UpdateExpenseCategory, UpdateSavingGoal,
+    CreateExpenseCategory, CreateReceipt, CreateSavingEntry, CreateSavingGoal, Currency,
+    CurrencyQuery, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse, Paid,
+    PayBill, Receipt, ReceiptsResponse, SavingEntriesResponse, SavingEntry, SavingGoal,
+    SavingGoalsResponse, SetCurrency, UpdateBill, UpdateBudget, UpdateExpense,
+    UpdateExpenseCategory, UpdateReceipt, UpdateSavingGoal,
 };
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
@@ -1308,4 +1309,42 @@ pub async fn delete_saving_entry(
 ) -> Result<Json<SavingEntry>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_saving_entry(&token, id).await?))
+}
+
+pub async fn receipts(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<ReceiptsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.receipts(&token, since).await?))
+}
+
+pub async fn create_receipt(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateReceipt>, JsonRejection>,
+) -> Result<Json<Receipt>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_receipt(&token, request).await?))
+}
+
+pub async fn update_receipt(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateReceipt>, JsonRejection>,
+) -> Result<Json<Receipt>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_receipt(&token, id, request.fields).await?))
+}
+
+pub async fn delete_receipt(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Receipt>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_receipt(&token, id).await?))
 }
