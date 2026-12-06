@@ -1,4 +1,4 @@
-// The shared calendar. Port of crates/protocol/src/calendar.rs and
+// The shared calendar. Port of apps/server/src/protocol/calendar.rs and
 // crates/core/src/calendar.rs.
 
 import { addDays, endOfMonth, format, getDay, parse, startOfMonth } from 'date-fns';

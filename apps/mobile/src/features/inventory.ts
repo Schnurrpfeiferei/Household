@@ -1,5 +1,5 @@
 // The home inventory: what a household owns and where it is.
-// Port of crates/protocol/src/inventory.rs and crates/core/src/inventory.rs.
+// Port of apps/server/src/protocol/inventory.rs and crates/core/src/inventory.rs.
 
 import {
   Collection,

@@ -1,4 +1,4 @@
-// REST client for the Rust server. Types mirror crates/protocol/src.
+// REST client for the Rust server. Types mirror apps/server/src/protocol.
 
 import { Platform } from 'react-native';
 

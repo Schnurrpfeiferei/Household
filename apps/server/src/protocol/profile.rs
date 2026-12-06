@@ -1,6 +1,6 @@
 //! A person's own profile. Everything here is personal: the server only ever
 //! gives a profile to the account it belongs to. Other people learn the handle
-//! alone, as [`User::name`](crate::User).
+//! alone, as [`User::name`](crate::protocol::User).
 
 use serde::{Deserialize, Serialize};
 

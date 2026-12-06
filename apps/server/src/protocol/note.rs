@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::task::TaskSpace;
+use crate::protocol::task::TaskSpace;
 
 /// Lists the notes changed since a version, and creates one.
 pub const NOTES_PATH: &str = "/api/notes";

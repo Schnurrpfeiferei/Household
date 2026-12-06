@@ -1,5 +1,5 @@
 // To-do tasks and recurring routines.
-// Port of crates/protocol/src/task.rs and crates/core/src/tasks.rs.
+// Port of apps/server/src/protocol/task.rs and crates/core/src/tasks.rs.
 
 import {
   Collection,

@@ -1,9 +1,9 @@
-use protocol::calendar::CalendarEntry;
-use protocol::contact::Contact;
-use protocol::inventory::Item;
-use protocol::note::Note;
-use protocol::task::Task;
-use protocol::{ChannelId, Sequenced, User, UserId, Uuid};
+use crate::protocol::calendar::CalendarEntry;
+use crate::protocol::contact::Contact;
+use crate::protocol::inventory::Item;
+use crate::protocol::note::Note;
+use crate::protocol::task::Task;
+use crate::protocol::{ChannelId, Sequenced, User, UserId, Uuid};
 
 /// Channels every new database starts with. `migrations/` seeds the same ones.
 pub const DEFAULT_CHANNELS: &[&str] = &["general", "random"];

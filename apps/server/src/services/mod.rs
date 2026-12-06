@@ -1,19 +1,19 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD as BASE64;
-use laravel::hash;
-use protocol::note::MAX_NOTE_TEXT_CHARS;
-use protocol::profile::{Picture, Profile, ProfileUpdate};
-use protocol::rest::{
+use crate::protocol::note::MAX_NOTE_TEXT_CHARS;
+use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
+use crate::protocol::rest::{
     CreatedInvite, DEFAULT_INVITE_DAYS, HistoryQuery, HistoryResponse, InvitesResponse,
     LoginResponse, MAX_INVITE_DAYS, ServerSettings,
 };
-use protocol::task::MAX_TASK_NOTE_CHARS;
-use protocol::{
+use crate::protocol::task::MAX_TASK_NOTE_CHARS;
+use crate::protocol::{
     Channel, ChannelId, DEFAULT_PAGE_SIZE, ErrorCode, MAX_EMAIL_CHARS, MAX_MESSAGE_CHARS,
     MAX_PAGE_SIZE, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, Sequenced, User, UserId, Uuid,
 };
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use laravel::hash;
 use sha2::{Digest, Sha256};
 
 use crate::rate_limit::{RateLimit, RateLimiter};

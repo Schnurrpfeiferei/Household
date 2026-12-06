@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::UserId;
+use crate::protocol::UserId;
 
 /// Lists the tasks changed since a version, and creates one.
 pub const TASKS_PATH: &str = "/api/tasks";

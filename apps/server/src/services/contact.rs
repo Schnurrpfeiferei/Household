@@ -1,7 +1,9 @@
 //! Contacts. Who may see or change one is decided in the store, in the same
 //! step as the change.
 
-use protocol::contact::{Contact, ContactFields, ContactProblem, ContactsResponse, CreateContact};
+use crate::protocol::contact::{
+    Contact, ContactFields, ContactProblem, ContactsResponse, CreateContact,
+};
 
 use super::{HouseholdService, Result, ServiceError};
 

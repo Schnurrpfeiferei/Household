@@ -1,7 +1,7 @@
 //! Inventory items. Who may see or change one is decided in the store, in the
 //! same step as the change.
 
-use protocol::inventory::{CreateItem, Item, ItemFields, ItemProblem, ItemsResponse};
+use crate::protocol::inventory::{CreateItem, Item, ItemFields, ItemProblem, ItemsResponse};
 
 use super::{HouseholdService, Result, ServiceError};
 

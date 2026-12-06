@@ -9,16 +9,16 @@ use laravel::testing::prelude::*;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
+use app::protocol::contact::{ContactFields, CreateContact};
+use app::protocol::household::{Household, Role};
+use app::protocol::inventory::{CreateItem, ItemFields};
+use app::protocol::note::{CreateNote, UpdateNote};
+use app::protocol::profile::{Picture, Profile, ProfileUpdate};
+use app::protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
+use app::protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
+use app::protocol::{ChannelId, ErrorCode, Uuid};
 use app::repositories::{Inserted, InviteProblem, NewMessage, Repository, StoreError};
 use app::{HouseholdService, ServiceConfig, ServiceError};
-use protocol::contact::{ContactFields, CreateContact};
-use protocol::household::{Household, Role};
-use protocol::inventory::{CreateItem, ItemFields};
-use protocol::note::{CreateNote, UpdateNote};
-use protocol::profile::{Picture, Profile, ProfileUpdate};
-use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
-use protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
-use protocol::{ChannelId, ErrorCode, Uuid};
 
 /// What every store does with invites, once `admin` has registered.
 async fn invites(chat: &Arc<HouseholdService>, store: &Repository, admin: &str) {
@@ -891,8 +891,8 @@ b",
     ));
 }
 
-fn new_entry(space: TaskSpace, title: &str) -> protocol::calendar::CreateEntry {
-    protocol::calendar::CreateEntry {
+fn new_entry(space: TaskSpace, title: &str) -> app::protocol::calendar::CreateEntry {
+    app::protocol::calendar::CreateEntry {
         key: Uuid::new_v4(),
         space,
         title: title.into(),
@@ -903,7 +903,7 @@ fn new_entry(space: TaskSpace, title: &str) -> protocol::calendar::CreateEntry {
 
 /// What every store does with calendar entries. Registration is open on entry.
 async fn calendar(chat: &HouseholdService, ada: &str) {
-    use protocol::calendar::UpdateEntry;
+    use app::protocol::calendar::UpdateEntry;
     let join = async |name: &str| {
         let email = format!("calendar-{name}@example.org");
         chat.register(&email, "correct horse", None).await.unwrap()
@@ -1049,7 +1049,7 @@ async fn calendar(chat: &HouseholdService, ada: &str) {
     }
 }
 
-async fn ada_id(chat: &HouseholdService, token: &str) -> protocol::UserId {
+async fn ada_id(chat: &HouseholdService, token: &str) -> app::protocol::UserId {
     chat.authenticate(token).await.unwrap().id
 }
 
@@ -1530,7 +1530,7 @@ async fn profiles(chat: &HouseholdService, ada: &str) {
         ));
     }
     let mut huge = png();
-    huge.resize(protocol::profile::MAX_PICTURE_BYTES + 1, 0);
+    huge.resize(app::protocol::profile::MAX_PICTURE_BYTES + 1, 0);
     assert!(matches!(
         chat.set_picture(ada, upload(&huge)).await,
         Err(ServiceError::PictureTooLarge)

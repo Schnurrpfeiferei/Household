@@ -1,8 +1,8 @@
 //! Errors as the clients receive them: a status and an [`ApiError`] body.
 
+use crate::protocol::{ApiError, ErrorCode};
 use laravel::axum::Json;
 use laravel::http::{IntoResponse, Response, StatusCode};
-use protocol::{ApiError, ErrorCode};
 
 use crate::repositories::{InviteProblem, StoreError};
 use crate::services::ServiceError;
