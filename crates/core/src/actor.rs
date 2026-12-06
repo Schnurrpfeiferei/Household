@@ -228,6 +228,8 @@ pub(crate) struct Actor {
     last_email: String,
     preferred_channel: Option<ChannelId>,
     draft_revision: u64,
+    /// Since when changes have waited to be sent without a break.
+    waiting_since: Option<u64>,
     navigation: Navigation,
     admin: Admin,
     households: Households,
@@ -282,6 +284,7 @@ impl Actor {
             last_email: String::new(),
             preferred_channel: None,
             draft_revision: 0,
+            waiting_since: None,
             navigation: Navigation::default(),
             admin: Admin::default(),
             households: Households::default(),
@@ -432,7 +435,31 @@ impl Actor {
         self.profile.language(&self.device)
     }
 
+    /// Lets waiting changes show only after `SENDING_DELAY_MS`, so a quick
+    /// send never flashes "not sent yet".
+    fn gate_waiting(&mut self) {
+        let queued = self.tasks.queued()
+            + self.notes.queued()
+            + self.calendar.queued()
+            + self.contacts.queued();
+        let now = self.deps.clock.now_ms();
+        if queued == 0 {
+            self.waiting_since = None;
+        } else if self.waiting_since.is_none() {
+            self.waiting_since = Some(now);
+            self.show_sending_later();
+        }
+        let show = self
+            .waiting_since
+            .is_some_and(|since| now.saturating_sub(since) >= SENDING_DELAY_MS);
+        self.tasks.show_waiting = show;
+        self.notes.show_waiting = show;
+        self.calendar.show_waiting = show;
+        self.contacts.show_waiting = show;
+    }
+
     fn publish(&mut self) {
+        self.gate_waiting();
         let language = self.language();
         let texts = Texts::new(language);
         let mut vm = ViewModel {

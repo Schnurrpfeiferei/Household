@@ -66,6 +66,10 @@ pub(crate) enum Request {
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Notes {
+    /// Whether changes that wait to be sent may be shown yet. Set by the
+    /// actor, so a quick send never flashes "not sent yet".
+    #[serde(skip)]
+    pub show_waiting: bool,
     /// Whose notes these are. Another person signing in starts afresh.
     pub user: Option<UserId>,
     /// As the server last told us, tombstones included.
@@ -150,8 +154,18 @@ fn tidy(
 
 impl Notes {
     /// How many changes wait to be sent.
-    pub fn waiting(&self) -> usize {
+    /// How many changes wait to be sent, whether or not they show yet.
+    pub fn queued(&self) -> usize {
         self.queue.len()
+    }
+
+    /// How many waiting changes are to be shown.
+    pub fn waiting(&self) -> usize {
+        if self.show_waiting {
+            self.queue.len()
+        } else {
+            0
+        }
     }
 
     /// Starts afresh unless these are `user`'s notes.
@@ -362,6 +376,9 @@ impl Notes {
                     items.retain(|i| i.target != target);
                 }
             }
+        }
+        if !self.show_waiting {
+            items.iter_mut().for_each(|i| i.waiting = false);
         }
         items
     }

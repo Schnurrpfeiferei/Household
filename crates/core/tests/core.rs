@@ -106,6 +106,16 @@ fn a_send_goes_from_sending_to_sequenced() {
 }
 
 #[test]
+fn a_change_that_arrives_quickly_never_shows_as_not_sent() {
+    let mut h = Harness::new();
+    h.online();
+    add(&mut h, "Pay rent");
+    let sync = h.view().tasks.unwrap().sync;
+    assert_eq!(sync.waiting, 0);
+    assert!(!h.view().tasks.unwrap().home[0].waiting);
+}
+
+#[test]
 fn a_queued_message_shows_as_sending_only_after_a_short_delay() {
     let mut h = Harness::new();
     h.online();
@@ -1446,6 +1456,7 @@ fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
     h.dispatch(Event::Init);
     h.server_down();
     add(&mut h, "  Buy milk ");
+    h.advance(Duration::from_millis(400));
     let tasks = h.view().tasks.unwrap();
     assert_eq!(titles(&tasks.home), ["Buy milk"]);
     assert!(tasks.sync.offline && tasks.sync.waiting == 1 && tasks.home[0].waiting);
@@ -1461,6 +1472,7 @@ fn tasks_made_and_ticked_offline_survive_a_restart_and_reach_the_server() {
     let mut h = Harness::with_stores(config(), keychain, store);
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
+    h.advance(Duration::from_millis(400));
     let tasks = h.view().tasks.unwrap();
     assert!(tasks.home[0].done && tasks.sync.waiting == 2);
 
@@ -1485,6 +1497,7 @@ fn a_lost_reply_followed_by_a_retry_leaves_one_task() {
     *h.http.lose_replies.lock().unwrap() = true;
     add(&mut h, "Pay rent");
     assert_eq!(h.http.tasks.lock().unwrap().list.len(), 1, "it arrived");
+    h.advance(Duration::from_millis(400));
     assert_eq!(h.view().tasks.unwrap().sync.waiting, 1, "but nobody knows");
     *h.http.lose_replies.lock().unwrap() = false;
     h.advance(Duration::from_secs(10));
@@ -1670,6 +1683,7 @@ fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_serv
     add_contact(&mut h, " Dr. Weiss ", Some("+49 30 1234"), None);
     add_contact(&mut h, "Plumber", None, Some("pipes@example.org"));
     add_contact(&mut h, "Old school", None, None);
+    h.advance(Duration::from_millis(400));
     let contacts = h.view().contacts.unwrap();
     assert_eq!(
         names(&contacts.rows),
@@ -1694,6 +1708,7 @@ fn contacts_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_serv
     let mut h = Harness::with_stores(config(), keychain, store);
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
+    h.advance(Duration::from_millis(400));
     let contacts = h.view().contacts.unwrap();
     assert_eq!(names(&contacts.rows), ["Dr. Weiss", "Plumber"]);
     assert_eq!(contacts.rows[0].role.as_deref(), Some("Dentist"));
@@ -1983,6 +1998,7 @@ fn notes_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server(
     h.dispatch(Event::DeleteNote {
         id: rows[0].id.clone(),
     });
+    h.advance(Duration::from_millis(400));
     let view = h.view();
     let (notes, sync) = (view.notes.unwrap(), view.tasks.unwrap().sync);
     assert_eq!(notes.rows.len(), 1);
@@ -2164,6 +2180,7 @@ fn a_check_works_offline_can_be_taken_back_and_reaches_the_server_once() {
     *h.http.unreachable.lock().unwrap() = true;
     let id = h.view().tasks.unwrap().routines[0].id.clone();
     h.dispatch(Event::CheckRoutine { id: id.clone() });
+    h.advance(Duration::from_millis(400));
     let row = h.view().tasks.unwrap().routines[0].clone();
     assert!(!row.due_now && row.waiting);
     h.dispatch(Event::UncheckRoutine { id: id.clone() });
@@ -2275,6 +2292,7 @@ fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_serv
     h.server_down();
     add_entry(&mut h, None, " Dentist ", "1970-01-05");
     add_entry(&mut h, None, "Birthday", "1970-01-06");
+    h.advance(Duration::from_millis(400));
     let view = h.view().calendar.unwrap();
     assert!(view.sync.offline && view.sync.waiting == 2);
     let day = |view: &app_core::CalendarView, day: &str| {
@@ -2315,6 +2333,7 @@ fn entries_made_changed_and_deleted_offline_survive_a_restart_and_reach_the_serv
     let mut h = Harness::with_stores(config(), keychain, store);
     *h.http.unreachable.lock().unwrap() = true;
     h.dispatch(Event::Init);
+    h.advance(Duration::from_millis(400));
     assert_eq!(h.view().calendar.unwrap().sync.waiting, 1);
 
     *h.http.unreachable.lock().unwrap() = false;

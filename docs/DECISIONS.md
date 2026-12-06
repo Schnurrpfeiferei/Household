@@ -611,3 +611,10 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      builds the view again (`Msg::Refresh`) so a slow one turns to "sending".
      Failed shows at once. The wait lives in the core, so every shell behaves
      alike; no new status was added, so no shell changed.
+114. **The delay covers "Not sent yet" and the sync line as well** (#72, again).
+     Decision 113 only covered chat, which no app shows. Tasks, notes, entries
+     and contacts have their own "Not sent yet" label and the "changes will be
+     sent" line, and they still flashed. The actor now lets them show once
+     something has waited `SENDING_DELAY_MS` without a break (`gate_waiting`);
+     before that the rows and `sync.waiting` read as nothing waiting. Being
+     offline shows at once.
