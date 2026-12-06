@@ -455,9 +455,12 @@ npm --prefix apps/mobile run android
 server on port 8080. Set `EXPO_PUBLIC_API_URL` to reach a server elsewhere (the
 Android emulator uses `http://10.0.2.2:8080` by default).
 
-Verified: type check and translation check only. The app has not been started
-on a device or emulator. Only sign-in, sign-out and session resume exist; the
-other screens are still in the old shells.
+Verified: type check, translation check and the unit tests of the inventory's
+offline logic and sync (against a fake server). The app has not been started on a
+device or emulator, and not against a running server. Done so far: sign-in,
+sign-out, session resume, the space switcher and the home inventory, which works
+offline (changes wait in a queue on the device and are sent when the server is
+reachable). The other screens are still in the old shells.
 
 ## Desktop
 
