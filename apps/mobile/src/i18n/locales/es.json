@@ -779,5 +779,22 @@
   "error-shopping-name": "Un nombre necesita de 1 a 200 caracteres.",
   "error-shopping-amount": "Una cantidad debe ser un número mayor que 0, como 2, 1,5 o 1/2.",
   "error-shopping-unit": "Una unidad necesita una cantidad y debe ser de la lista.",
-  "error-shopping-list": "Esa lista no existe."
+  "error-shopping-list": "Esa lista no existe.",
+  "kitchen-pantry": "Despensa",
+  "pantry-intro": "Básicos que las recetas no ponen en tus listas de la compra. Un nombre coincide sin importar mayúsculas ni espacios extra: «sal» se omite, «sal marina» no. Lo que añades a mano nunca se omite.",
+  "pantry-field-name": "Básico",
+  "pantry-add": "Añadir",
+  "pantry-cancel": "Cancelar",
+  "pantry-reset": "Restablecer",
+  "pantry-reset-title": "¿Restablecer la despensa?",
+  "pantry-reset-note": "La lista vuelve a los básicos predeterminados. Los tuyos se quitan.",
+  "pantry-remove": "Quitar",
+  "pantry-remove-named": "Quitar {{name}}",
+  "pantry-empty-title": "La despensa está vacía",
+  "pantry-empty-note": "Todos los ingredientes de una receta van a la lista hasta que añadas básicos o restablezcas.",
+  "pantry-offline-title": "La despensa necesita conexión",
+  "pantry-offline-note": "Estás sin conexión. Las listas de la compra siguen funcionando; la despensa está en el servidor.",
+  "pantry-failed": "No se pudo cambiar la despensa ({{reason}}).",
+  "error-pantry-name": "Un básico necesita un nombre de 1 a 100 caracteres.",
+  "shopping-recipe-skipped": "Omitidos por estar en la despensa: {{names}}."
 }

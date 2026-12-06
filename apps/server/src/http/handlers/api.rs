@@ -16,6 +16,7 @@ use crate::protocol::household::{
 };
 use crate::protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
+use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
 use crate::protocol::recipe::{CreateRecipe, Recipe, RecipesResponse, UpdateRecipe};
 use crate::protocol::rest::{
@@ -919,4 +920,43 @@ pub async fn delete_shopping_item(
 ) -> Result<Json<ShoppingItem>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_shopping_item(&token, id).await?))
+}
+
+pub async fn pantry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<PantryQuery>, QueryRejection>,
+) -> Result<Json<PantryResponse>, ApiFailure> {
+    let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(
+        chat.pantry(&token, query.space(), query.language).await?,
+    ))
+}
+
+pub async fn add_staple(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<AddStaple>, JsonRejection>,
+) -> Result<Json<Staple>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.add_staple(&token, request).await?))
+}
+
+pub async fn remove_staple(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    let id = ids(path)?;
+    chat.remove_staple(&token, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn reset_pantry(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<ResetPantry>, JsonRejection>,
+) -> Result<Json<PantryResponse>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.reset_pantry(&token, request).await?))
 }

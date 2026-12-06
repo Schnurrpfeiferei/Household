@@ -779,5 +779,22 @@
   "error-shopping-name": "Un nome richiede da 1 a 200 caratteri.",
   "error-shopping-amount": "Una quantità deve essere un numero maggiore di 0, come 2, 1,5 o 1/2.",
   "error-shopping-unit": "Un'unità richiede una quantità e deve essere nell'elenco.",
-  "error-shopping-list": "Quella lista non esiste."
+  "error-shopping-list": "Quella lista non esiste.",
+  "kitchen-pantry": "Dispensa",
+  "pantry-intro": "Gli ingredienti base che le ricette non mettono nelle tue liste della spesa. Un nome corrisponde senza badare a maiuscole e spazi in più: «sale» viene omesso, «sale marino» no. Ciò che aggiungi a mano non viene mai omesso.",
+  "pantry-field-name": "Ingrediente base",
+  "pantry-add": "Aggiungi",
+  "pantry-cancel": "Annulla",
+  "pantry-reset": "Ripristina",
+  "pantry-reset-title": "Ripristinare la dispensa?",
+  "pantry-reset-note": "La lista torna agli ingredienti base predefiniti. I tuoi vengono rimossi.",
+  "pantry-remove": "Rimuovi",
+  "pantry-remove-named": "Rimuovi {{name}}",
+  "pantry-empty-title": "La dispensa è vuota",
+  "pantry-empty-note": "Ogni ingrediente di una ricetta va nella lista finché non aggiungi ingredienti base o ripristini.",
+  "pantry-offline-title": "La dispensa richiede una connessione",
+  "pantry-offline-note": "Sei offline. Le liste della spesa funzionano ancora; la dispensa è sul server.",
+  "pantry-failed": "Non è stato possibile modificare la dispensa ({{reason}}).",
+  "error-pantry-name": "Un ingrediente base richiede un nome da 1 a 100 caratteri.",
+  "shopping-recipe-skipped": "Omessi perché in dispensa: {{names}}."
 }

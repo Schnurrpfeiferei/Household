@@ -779,5 +779,22 @@
   "error-shopping-name": "A name needs 1 to 200 characters.",
   "error-shopping-amount": "An amount must be a number above 0, like 2, 1.5 or 1/2.",
   "error-shopping-unit": "A unit needs an amount and must be one from the list.",
-  "error-shopping-list": "That list is not there."
+  "error-shopping-list": "That list is not there.",
+  "kitchen-pantry": "Pantry",
+  "pantry-intro": "Staples that recipes leave off your shopping lists. A name matches ignoring case and extra spaces, so “salt” is left off but “sea salt” is not. Items you add by hand are never left off.",
+  "pantry-field-name": "Staple",
+  "pantry-add": "Add",
+  "pantry-cancel": "Cancel",
+  "pantry-reset": "Reset to default",
+  "pantry-reset-title": "Reset the pantry?",
+  "pantry-reset-note": "The list goes back to the default staples. Your own staples are removed.",
+  "pantry-remove": "Remove",
+  "pantry-remove-named": "Remove {{name}}",
+  "pantry-empty-title": "The pantry is empty",
+  "pantry-empty-note": "Every ingredient of a recipe goes on the list until you add staples or reset it.",
+  "pantry-offline-title": "The pantry needs a connection",
+  "pantry-offline-note": "You are offline. Shopping lists still work; the pantry is kept on the server.",
+  "pantry-failed": "The pantry could not be changed ({{reason}}).",
+  "error-pantry-name": "A staple needs a name of 1 to 100 characters.",
+  "shopping-recipe-skipped": "Left off because they are in the pantry: {{names}}."
 }

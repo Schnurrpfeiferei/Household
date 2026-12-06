@@ -96,13 +96,13 @@ describe('rules shared with the server', () => {
 describe('a recipe on a list', () => {
   const ok = async () => ({ added: 2, merged: 1 });
   it('needs a connection', async () => {
-    expect(await addRecipe({ list: 1, recipe: 2, servings: null, offline: true }, ok)).toBe('offline');
+    expect(await addRecipe({ list: 1, recipe: 2, servings: null, offline: true, language: 'en' }, ok)).toBe('offline');
   });
   it('waits for the server to know both', async () => {
-    expect(await addRecipe({ list: null, recipe: 2, servings: null, offline: false }, ok)).toBe('waiting');
+    expect(await addRecipe({ list: null, recipe: 2, servings: null, offline: false, language: 'en' }, ok)).toBe('waiting');
   });
   it('reports the server answer and failures', async () => {
-    expect(await addRecipe({ list: 1, recipe: 2, servings: 4, offline: false }, ok)).toEqual({ added: 2, merged: 1 });
-    expect(await addRecipe({ list: 1, recipe: 2, servings: 4, offline: false }, async () => Promise.reject(new Error('x')))).toBe('failed');
+    expect(await addRecipe({ list: 1, recipe: 2, servings: 4, offline: false, language: 'en' }, ok)).toEqual({ added: 2, merged: 1, skipped: [] });
+    expect(await addRecipe({ list: 1, recipe: 2, servings: 4, offline: false, language: 'en' }, async () => Promise.reject(new Error('x')))).toBe('failed');
   });
 });

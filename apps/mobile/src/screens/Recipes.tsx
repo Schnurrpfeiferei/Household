@@ -144,7 +144,7 @@ const minutes = (r: Recipe, t: TFunction) => {
 };
 
 export function RecipesScreen({ space }: { space: Space }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const hub = useHub();
   const recipes = hub.recipes;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -212,11 +212,15 @@ export function RecipesScreen({ space }: { space: Space }) {
         recipe: recipe && 'server' in recipe ? recipe.server : null,
         servings: shownServings?.row === row ? shownServings.count : null,
         offline: hub.offline,
+        language: i18n.language,
       },
-      (path, body) => request<{ added: number; merged: number }>('POST', path, body),
+      (path, body) => request<{ added: number; merged: number; skipped?: string[] }>('POST', path, body),
     );
     if (typeof result === 'string') return setReport(t(`shopping-recipe-${result}`));
-    setReport(t('shopping-recipe-done', { added: result.added, merged: result.merged }));
+    setReport(
+      t('shopping-recipe-done', { added: result.added, merged: result.merged }) +
+        (result.skipped.length ? ` ${t('shopping-recipe-skipped', { names: result.skipped.join(', ') })}` : ''),
+    );
     hub.save();
   };
 

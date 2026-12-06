@@ -124,6 +124,14 @@ people adding at once both count, which needs a connection (offline says so).
 Today shows the lists with open items. Whoever made a list or owns its household
 may delete it. See decision 124.
 
+The pantry (Kitchen, Pantry) holds the staples a recipe leaves off a shopping
+list: one for each person and one for each household, starting with salt, pepper
+and oils in the language of the app. A name matches ignoring case and extra
+spaces, so "salt" is left off and "sea salt" is not; the list's space decides
+which pantry counts, and the answer names what was left off. Lines typed by hand
+are never skipped. An emptied pantry stays empty until it is reset. The pantry is
+kept on the server, so changing it needs a connection. See decision 125.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a
