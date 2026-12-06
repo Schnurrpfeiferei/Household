@@ -6,13 +6,12 @@ use super::wishlist::{household_of, next_version, space_of};
 use super::*;
 use crate::protocol::meal::{
     AddPlanToList, CreateMeal, CreateMealPlan, Meal, MealFields, MealPlan, MealPlansResponse,
-    MealsResponse, check_range,
+    MealsResponse, check_range, is_after,
 };
 use crate::protocol::shopping::AddRecipeResponse;
 
 const PLAN_COLUMNS: &str = "t.id, t.household_id, t.name, t.deleted, t.version";
-const MEAL_COLUMNS: &str =
-    "t.id, t.household_id, t.plan_id, t.day, t.slot, t.recipe_id, t.servings, t.deleted, t.version";
+const MEAL_COLUMNS: &str = "t.id, t.household_id, t.plan_id, t.day, t.slot, t.recipe_id, t.servings, t.leftover_of, t.deleted, t.version";
 
 fn plan(row: &PgRow) -> core::result::Result<MealPlan, laravel::db::sqlx::Error> {
     Ok(MealPlan {
@@ -26,6 +25,7 @@ fn plan(row: &PgRow) -> core::result::Result<MealPlan, laravel::db::sqlx::Error>
 
 fn meal(row: &PgRow) -> core::result::Result<Meal, laravel::db::sqlx::Error> {
     let servings: i32 = row.try_get("servings")?;
+    let leftover_of: Option<i64> = row.try_get("leftover_of")?;
     Ok(Meal {
         id: from_db(row.try_get("id")?),
         space: space_of(row.try_get("household_id")?),
@@ -35,6 +35,7 @@ fn meal(row: &PgRow) -> core::result::Result<Meal, laravel::db::sqlx::Error> {
             slot: row.try_get("slot")?,
             recipe: from_db(row.try_get("recipe_id")?),
             servings: u32::try_from(servings).unwrap_or(0),
+            leftover_of: leftover_of.map(from_db),
         },
         deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
@@ -87,6 +88,84 @@ async fn check_parts(
     }
 }
 
+/// The rules of meal prep for the meal being saved (`me` is its id once it
+/// exists): a leftover points at a cooking meal of the same plan and recipe
+/// that comes strictly before it and is no leftover itself; a cooking meal
+/// keeps its recipe, and stays before all its leftovers, while it has any.
+async fn check_prep(
+    connection: &mut Tx<'_>,
+    user: UserId,
+    fields: &MealFields,
+    me: Option<u64>,
+) -> Result<()> {
+    if let Some(cooking_id) = fields.leftover_of {
+        if me == Some(cooking_id) {
+            return Err(StoreError::MealPrep);
+        }
+        let cooking = match visible_meal(connection, user, cooking_id).await {
+            Ok(found) if !found.deleted => found,
+            Ok(_) | Err(StoreError::NoSuchMeal) => return Err(StoreError::InvalidMeal),
+            Err(other) => return Err(other),
+        };
+        let c = &cooking.fields;
+        if c.plan != fields.plan
+            || c.recipe != fields.recipe
+            || c.leftover_of.is_some()
+            || !is_after(&fields.day, &fields.slot, &c.day, &c.slot)
+        {
+            return Err(StoreError::MealPrep);
+        }
+        if let Some(id) = me {
+            let has = connection
+                .query("SELECT 1 FROM meal_entries WHERE leftover_of = $1 AND NOT deleted LIMIT 1")
+                .bind(to_db(id))
+                .fetch_optional()
+                .await?;
+            if has.is_some() {
+                return Err(StoreError::MealPrep);
+            }
+        }
+    } else if let Some(id) = me {
+        let rows = connection
+            .query(
+                "SELECT day, slot, recipe_id FROM meal_entries
+                 WHERE leftover_of = $1 AND NOT deleted",
+            )
+            .bind(to_db(id))
+            .fetch_all()
+            .await?;
+        for row in &rows {
+            let (day, slot): (String, String) = (row.try_get("day")?, row.try_get("slot")?);
+            let recipe: i64 = row.try_get("recipe_id")?;
+            let recipe: u64 = from_db(recipe);
+            if recipe != fields.recipe || !is_after(&day, &slot, &fields.day, &fields.slot) {
+                return Err(StoreError::MealPrep);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Turns the leftovers of a meal into normal meals.
+async fn release_leftovers(connection: &mut Tx<'_>, cooking: i64) -> Result<()> {
+    let rows = connection
+        .query("SELECT id FROM meal_entries WHERE leftover_of = $1 AND NOT deleted ORDER BY id")
+        .bind(cooking)
+        .fetch_all()
+        .await?;
+    for row in &rows {
+        let id: i64 = row.try_get("id")?;
+        let version = next_version(connection, "meal_entry_head").await?;
+        connection
+            .query("UPDATE meal_entries SET leftover_of = NULL, version = $2 WHERE id = $1")
+            .bind(id)
+            .bind(version)
+            .execute()
+            .await?;
+    }
+    Ok(())
+}
+
 /// Empties the meals of a recipe that was deleted.
 pub(super) async fn drop_meals_of_recipe(connection: &mut Tx<'_>, recipe: i64) -> Result<()> {
     let rows = connection
@@ -99,7 +178,7 @@ pub(super) async fn drop_meals_of_recipe(connection: &mut Tx<'_>, recipe: i64) -
         let version = next_version(connection, "meal_entry_head").await?;
         connection
             .query(
-                "UPDATE meal_entries SET day = '', slot = '', servings = 0, deleted = true,
+                "UPDATE meal_entries SET day = '', slot = '', servings = 0, leftover_of = NULL, deleted = true,
                  version = $2 WHERE id = $1",
             )
             .bind(id)
@@ -189,7 +268,7 @@ impl Repository {
             let meal_id: i64 = row.try_get("id")?;
             let meal_version = next_version(&mut tx, "meal_entry_head").await?;
             tx.query(
-                "UPDATE meal_entries SET day = '', slot = '', servings = 0, deleted = true,
+                "UPDATE meal_entries SET day = '', slot = '', servings = 0, leftover_of = NULL, deleted = true,
                  version = $2 WHERE id = $1",
             )
             .bind(meal_id)
@@ -257,11 +336,12 @@ impl Repository {
         }
         let household = household_of(&mut tx, user, new.space).await?;
         check_parts(&mut tx, user, new.space, &new.fields).await?;
+        check_prep(&mut tx, user, &new.fields, None).await?;
         let f = &new.fields;
         let row = tx
             .query(AssertSqlSafe(format!(
-                "INSERT INTO meal_entries AS t (owner_id, household_id, plan_id, day, slot, recipe_id, servings, version)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {MEAL_COLUMNS}"
+                "INSERT INTO meal_entries AS t (owner_id, household_id, plan_id, day, slot, recipe_id, servings, leftover_of, version)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {MEAL_COLUMNS}"
             )))
             .bind(me)
             .bind(household)
@@ -270,6 +350,7 @@ impl Repository {
             .bind(&f.slot)
             .bind(to_db(f.recipe))
             .bind(i32::try_from(f.servings).unwrap_or(i32::MAX))
+            .bind(f.leftover_of.map(to_db))
             .bind(version)
             .fetch_one()
             .await?;
@@ -296,16 +377,18 @@ impl Repository {
             return Err(StoreError::InvalidMeal);
         }
         check_parts(&mut tx, user, found.space, fields).await?;
+        check_prep(&mut tx, user, fields, Some(id)).await?;
         if found.fields != *fields {
             tx.query(
                 "UPDATE meal_entries SET day = $2, slot = $3, recipe_id = $4, servings = $5,
-                 version = $6 WHERE id = $1",
+                 leftover_of = $6, version = $7 WHERE id = $1",
             )
             .bind(to_db(id))
             .bind(&fields.day)
             .bind(&fields.slot)
             .bind(to_db(fields.recipe))
             .bind(i32::try_from(fields.servings).unwrap_or(i32::MAX))
+            .bind(fields.leftover_of.map(to_db))
             .bind(version)
             .execute()
             .await?;
@@ -321,8 +404,9 @@ impl Repository {
         let version = next_version(&mut tx, "meal_entry_head").await?;
         let mut found = visible_meal(&mut tx, user, id).await?;
         if !found.deleted {
+            release_leftovers(&mut tx, to_db(id)).await?;
             tx.query(
-                "UPDATE meal_entries SET day = '', slot = '', servings = 0, deleted = true,
+                "UPDATE meal_entries SET day = '', slot = '', servings = 0, leftover_of = NULL, deleted = true,
                  version = $2 WHERE id = $1",
             )
             .bind(to_db(id))
@@ -403,15 +487,35 @@ impl Repository {
         if rows.is_empty() {
             return Err(StoreError::EmptyRange);
         }
+        let batches = tx
+            .query(
+                "SELECT leftover_of, SUM(servings)::BIGINT AS total FROM meal_entries
+                 WHERE plan_id = $1 AND NOT deleted AND leftover_of IS NOT NULL
+                 GROUP BY leftover_of",
+            )
+            .bind(to_db(plan_id))
+            .fetch_all()
+            .await?;
+        let mut extra: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
+        for row in &batches {
+            let (cooking, total): (i64, i64) = (row.try_get("leftover_of")?, row.try_get("total")?);
+            extra.insert(from_db(cooking), u64::try_from(total).unwrap_or(0));
+        }
         let mut recipes = Vec::new();
         for row in &rows {
             let planned = meal(row)?;
+            // A leftover buys nothing: its batch is bought on the cooking meal.
+            if planned.fields.leftover_of.is_some() {
+                continue;
+            }
+            let servings = f64::from(planned.fields.servings)
+                + extra.get(&planned.id).copied().unwrap_or(0) as f64;
             let recipe = visible_recipe(&mut tx, user, planned.fields.recipe).await?;
             if recipe.deleted {
                 continue;
             }
             let factor = match recipe.fields.servings {
-                Some(have) if have > 0 => f64::from(planned.fields.servings) / f64::from(have),
+                Some(have) if have > 0 => servings / f64::from(have),
                 _ => 1.0,
             };
             recipes.push((recipe.fields.ingredient_groups, factor));

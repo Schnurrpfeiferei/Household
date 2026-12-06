@@ -891,5 +891,14 @@
   "error-plan-slot": "Scegli colazione, pranzo o pomeriggio.",
   "error-plan-servings": "Le porzioni devono essere un numero intero da 1 a 1000.",
   "error-plan-recipe": "Questo piano offre solo le ricette del proprio spazio.",
-  "error-plan-plan": "Quel piano non esiste."
+  "error-plan-plan": "Quel piano non esiste.",
+  "plan-leftover-add": "Pianifica gli avanzi",
+  "plan-leftover-add-named": "Pianifica gli avanzi di {{title}}",
+  "plan-leftover-note": "Avanzo di un pasto precedente",
+  "plan-batch_one": "Cucinato una volta, {{count}} porzione in totale",
+  "plan-batch_other": "Cucinato una volta, {{count}} porzioni in totale",
+  "plan-prep-end": "Termina la preparazione",
+  "plan-prep-end-named": "Termina la preparazione di {{title}}",
+  "plan-recipe-locked": "{{title}} fa parte di una preparazione in blocco, quindi la ricetta resta.",
+  "error-plan-prep": "Gli avanzi richiedono la stessa ricetta e devono venire dopo il pasto in cui si cucina."
 }

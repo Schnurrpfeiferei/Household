@@ -3018,6 +3018,7 @@ async fn meals(chat: &HouseholdService, ada: &str) {
             slot: slot.into(),
             recipe,
             servings,
+            leftover_of: None,
         },
     };
 
@@ -3137,6 +3138,104 @@ async fn meals(chat: &HouseholdService, ada: &str) {
         .collect();
     assert_eq!(flour.len(), 1);
     assert_eq!(flour[0].fields.amount, Some(300.0));
+
+    // Meal prep: leftovers point at an earlier cooking meal of the same recipe.
+    let leftover = |day: &str, slot: &str, servings, of| {
+        let mut c = meal(space, week.id, day, slot, soup.id, servings);
+        c.fields.leftover_of = Some(of);
+        c
+    };
+    let prep_error =
+        |r: Result<_, ServiceError>| matches!(r, Err(ServiceError::Store(StoreError::MealPrep)));
+    // Before the cooking meal, on another recipe, or on a leftover is refused.
+    assert!(prep_error(
+        chat.create_meal(ada, leftover("2026-12-12", "midday", 1, sunday.id))
+            .await
+            .map(|_| ())
+    ));
+    let mut other = leftover("2026-12-14", "midday", 1, sunday.id);
+    other.fields.recipe = bread.id;
+    assert!(prep_error(chat.create_meal(ada, other).await.map(|_| ())));
+    let one = chat
+        .create_meal(ada, leftover("2026-12-14", "midday", 1, sunday.id))
+        .await
+        .unwrap();
+    let two = chat
+        .create_meal(ada, leftover("2026-12-14", "afternoon", 2, sunday.id))
+        .await
+        .unwrap();
+    assert!(prep_error(
+        chat.create_meal(ada, leftover("2026-12-15", "midday", 1, one.id))
+            .await
+            .map(|_| ())
+    ));
+    // A cooking meal with leftovers keeps its recipe and stays before them.
+    assert!(prep_error(
+        chat.update_meal(
+            ada,
+            sunday.id,
+            MealFields {
+                recipe: bread.id,
+                ..sunday.fields.clone()
+            }
+        )
+        .await
+        .map(|_| ())
+    ));
+    assert!(prep_error(
+        chat.update_meal(
+            ada,
+            sunday.id,
+            MealFields {
+                day: "2026-12-14".into(),
+                slot: "afternoon".into(),
+                recipe: soup.id,
+                ..sunday.fields.clone()
+            }
+        )
+        .await
+        .map(|_| ())
+    ));
+    // The list buys the whole batch once: 2 cooked plus 1 and 2 leftover servings.
+    let prep_list = chat
+        .create_shopping_list(
+            ada,
+            CreateShoppingList {
+                key: Uuid::new_v4(),
+                space,
+                name: "Prep list".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let report = chat
+        .add_plan_to_list(
+            ada,
+            week.id,
+            AddPlanToList {
+                list: prep_list.id,
+                from: "2026-12-13".into(),
+                to: "2026-12-14".into(),
+                language: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!((report.added, report.merged), (1, 0));
+    let items = chat.shopping_items(ada, 0).await.unwrap().items;
+    let prepped: Vec<_> = items
+        .iter()
+        .filter(|i| i.fields.list == prep_list.id && !i.deleted)
+        .collect();
+    assert_eq!(prepped.len(), 1);
+    assert_eq!(prepped[0].fields.amount, Some(250.0));
+    // Deleting the cooking meal turns its leftovers into normal meals.
+    chat.delete_meal(ada, sunday.id).await.unwrap();
+    let after = chat.meals(ada, 0).await.unwrap().meals;
+    for id in [one.id, two.id] {
+        let m = after.iter().find(|m| m.id == id).unwrap();
+        assert!(!m.deleted && m.fields.leftover_of.is_none());
+    }
 
     // Deleting a recipe empties its slots; deleting a plan removes its meals.
     chat.delete_recipe(ada, soup.id).await.unwrap();

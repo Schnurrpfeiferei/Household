@@ -74,6 +74,8 @@ pub enum ErrorCode {
     InvalidPerson,
     /// A meal with a bad day, slot or servings, or a plan or recipe of another space.
     InvalidMeal,
+    /// A leftover before its cooking meal, with another recipe, or a cooking meal that would break its leftovers.
+    MealPrep,
     /// A day range that is not valid, or in which nothing is planned.
     InvalidRange,
     /// A shopping item moved to a shop whose identifier is not valid.

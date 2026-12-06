@@ -45,6 +45,17 @@ pub enum MealProblem {
     Range,
 }
 
+/// The place of a slot in a day, for comparing two meals.
+pub fn slot_index(slot: &str) -> Option<usize> {
+    SLOTS.iter().position(|s| *s == slot)
+}
+
+/// Whether the meal at (`day`, `slot`) comes strictly after the one at
+/// (`first_day`, `first_slot`).
+pub fn is_after(day: &str, slot: &str, first_day: &str, first_slot: &str) -> bool {
+    (day, slot_index(slot)) > (first_day, slot_index(first_slot))
+}
+
 /// Whether `day` is a plain `YYYY-MM-DD` that exists.
 pub fn is_day(day: &str) -> bool {
     // `Date` also reads forms like `+2026-01-02`; only the plain one is a day here.
@@ -90,6 +101,12 @@ pub struct MealFields {
     pub recipe: u64,
     /// From 1 to [`MAX_MEAL_SERVINGS`]; the shopping list is scaled to it.
     pub servings: u32,
+    /// Set on a leftover: the meal in the same plan that cooked the batch, with
+    /// the same recipe and an earlier slot. The shopping list buys the whole
+    /// batch (the cooking meal's servings and those of every leftover) on the
+    /// cooking meal and nothing for a leftover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leftover_of: Option<u64>,
 }
 
 impl MealFields {

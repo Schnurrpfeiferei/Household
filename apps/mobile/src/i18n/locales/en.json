@@ -891,5 +891,14 @@
   "error-plan-slot": "Choose breakfast, midday or afternoon.",
   "error-plan-servings": "Servings must be a whole number from 1 to 1000.",
   "error-plan-recipe": "This plan only offers the recipes of its own space.",
-  "error-plan-plan": "That plan is not there."
+  "error-plan-plan": "That plan is not there.",
+  "plan-leftover-add": "Plan leftovers",
+  "plan-leftover-add-named": "Plan leftovers of {{title}}",
+  "plan-leftover-note": "Leftover from an earlier meal",
+  "plan-batch_one": "Cooked once, {{count}} serving in total",
+  "plan-batch_other": "Cooked once, {{count}} servings in total",
+  "plan-prep-end": "End meal prep",
+  "plan-prep-end-named": "End the meal prep of {{title}}",
+  "plan-recipe-locked": "{{title}} is part of a meal prep, so the recipe stays.",
+  "error-plan-prep": "Leftovers need the same recipe and must come after the meal they are cooked in."
 }
