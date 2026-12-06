@@ -994,3 +994,19 @@ wasm for the web.
     never holds less than nothing. The monthly amount needed is the rest divided
     by the whole months to the goal's day (at least one), rounded up. Today
     shows bill names and days, not amounts, because it has no currency of its own.
+
+134. A receipt is its own synced collection (`/api/receipts`: shop, day, total in
+    cents, items as JSON, an optional photo that is a document of the same space,
+    and a `converted` flag), typed in by hand; reading a slip by camera belongs to
+    the AI tickets. An item amount is signed so a discount is a negative line, and
+    a receipt with items may only be marked converted when the items add up to the
+    total (the server checks it, `InvalidReceipt`). The conversion runs in the app,
+    not on the server, because the expenses must be visible offline and the split
+    is computed on the device (decision 131): it creates ordinary expenses, one per
+    category, under keys derived from the receipt and the category, so a retry or a
+    second device makes the same expense once, then sets `converted`. A converted
+    receipt cannot be edited, only deleted; deleting it leaves its expenses. The
+    photo is uploaded online only, as any document, and its deletion only clears
+    the receipt's reference (`ON DELETE SET NULL`). A conversion that crashes
+    between the expenses and the flag leaves the receipt open; converting again
+    makes no duplicates.

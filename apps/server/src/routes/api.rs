@@ -163,6 +163,11 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.post(path(money::SAVING_ENTRIES_PATH), h::create_saving_entry);
         route.delete("/saving-entries/{entry}", h::delete_saving_entry);
 
+        route.get(path(money::RECEIPTS_PATH), h::receipts);
+        route.post(path(money::RECEIPTS_PATH), h::create_receipt);
+        route.put("/receipts/{receipt}", h::update_receipt);
+        route.delete("/receipts/{receipt}", h::delete_receipt);
+
         route.get(path(money::MONEY_CURRENCY_PATH), h::money_currency);
         route.put(path(money::MONEY_CURRENCY_PATH), h::set_money_currency);
 

@@ -16,8 +16,8 @@ use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::meal::{AddPlanToList, CreateMeal, CreateMealPlan, MealFields};
 use app::protocol::money::{
     BillFields, BudgetFields, CreateBill, CreateBudget, CreateExpense, CreateExpenseCategory,
-    CreateSavingEntry, CreateSavingGoal, ExpenseFields, PayBill, Repeat, SavingEntryFields,
-    SavingGoalFields, SetCurrency, Share, Split,
+    CreateReceipt, CreateSavingEntry, CreateSavingGoal, ExpenseFields, PayBill, ReceiptFields,
+    ReceiptItem, Repeat, SavingEntryFields, SavingGoalFields, SetCurrency, Share, Split,
 };
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::pantry::{AddStaple, ResetPantry};
@@ -3772,6 +3772,149 @@ async fn money(chat: &HouseholdService, ada: &str) {
             .entries
             .iter()
             .all(|e| e.deleted)
+    );
+
+    // Receipts: items, a photo and a category of the same space; converted only when they add up.
+    let item = |name: &str, amount, category| ReceiptItem {
+        name: name.into(),
+        amount,
+        category,
+    };
+    let receipt = |space, items: Vec<ReceiptItem>, total, photo| CreateReceipt {
+        key: Uuid::new_v4(),
+        space,
+        fields: ReceiptFields {
+            shop: " Corner  shop ".into(),
+            day: "2026-12-10".into(),
+            total,
+            items,
+            photo,
+            converted: false,
+        },
+    };
+    let photo = chat
+        .upload_document(
+            ada,
+            app::protocol::document::UploadQuery {
+                name: "receipt.jpg".into(),
+                household: Some(home.id),
+                folder: None,
+            },
+            "image/jpeg",
+            b"jpeg",
+        )
+        .await
+        .unwrap();
+    let own_photo = chat
+        .upload_document(
+            ada,
+            app::protocol::document::UploadQuery {
+                name: "mine.jpg".into(),
+                household: None,
+                folder: None,
+            },
+            "image/jpeg",
+            b"jpeg",
+        )
+        .await
+        .unwrap();
+    let food = chat
+        .create_expense_category(ada, category(space, "Food"))
+        .await
+        .unwrap();
+    for bad in [
+        receipt(space, vec![], 0, None),
+        receipt(space, vec![item("", 100, None)], 100, None),
+        receipt(space, vec![item("Milk", 0, None)], 100, None),
+        receipt(space, vec![item("Milk", 100, Some(mine.id))], 100, None),
+        receipt(space, vec![], 100, Some(own_photo.id)),
+    ] {
+        assert!(chat.create_receipt(ada, bad).await.is_err());
+    }
+    let typed = chat
+        .create_receipt(
+            ada,
+            receipt(
+                space,
+                vec![
+                    item("Milk", 250, Some(food.id)),
+                    item("Soap", 400, None),
+                    item("Coupon", -100, None),
+                ],
+                550,
+                Some(photo.id),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(typed.fields.shop, "Corner shop");
+    assert_eq!(typed.fields.item_sum(), 550);
+    assert_eq!(chat.receipts(bo, 0).await.unwrap().receipts.len(), 1);
+    assert!(chat.receipts(ev, 0).await.unwrap().receipts.is_empty());
+    // Items that do not add up cannot be converted; ones that do can, and then nothing changes.
+    let lopsided = ReceiptFields {
+        total: 600,
+        converted: true,
+        ..typed.fields.clone()
+    };
+    assert!(matches!(
+        chat.update_receipt(ada, typed.id, lopsided).await,
+        Err(ServiceError::InvalidReceipt)
+    ));
+    let done = chat
+        .update_receipt(
+            bo,
+            typed.id,
+            ReceiptFields {
+                converted: true,
+                ..typed.fields.clone()
+            },
+        )
+        .await
+        .unwrap();
+    assert!(done.fields.converted);
+    assert!(matches!(
+        chat.update_receipt(
+            ada,
+            typed.id,
+            ReceiptFields {
+                shop: "Other".into(),
+                ..done.fields.clone()
+            }
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::InvalidReceipt))
+    ));
+    // A receipt without items converts with its total alone.
+    let bare = chat
+        .create_receipt(ada, receipt(space, vec![], 1_999, None))
+        .await
+        .unwrap();
+    assert!(
+        chat.update_receipt(
+            ada,
+            bare.id,
+            ReceiptFields {
+                converted: true,
+                ..bare.fields.clone()
+            }
+        )
+        .await
+        .is_ok()
+    );
+    assert!(matches!(
+        chat.delete_receipt(ev, bare.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchMoney))
+    ));
+    chat.delete_receipt(ada, bare.id).await.unwrap();
+    // Deleting a category does not touch a receipt's items; a deleted photo clears the link.
+    assert!(
+        chat.receipts(ada, 0)
+            .await
+            .unwrap()
+            .receipts
+            .iter()
+            .any(|r| r.id == bare.id && r.deleted)
     );
 
     // One currency per space: the euro until one is set, only the offered ones.

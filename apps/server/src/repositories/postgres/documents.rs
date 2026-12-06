@@ -94,7 +94,7 @@ async fn check_folder(
     }
 }
 
-async fn visible_document(
+pub(super) async fn visible_document(
     connection: &mut Tx<'_>,
     user: UserId,
     id: u64,

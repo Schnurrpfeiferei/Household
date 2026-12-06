@@ -777,3 +777,38 @@ fn bill_and_saving_shapes() {
     entry.amount = 0;
     assert_eq!(entry.tidy(), Err(MoneyProblem::Amount));
 }
+
+#[test]
+fn receipt_shapes() {
+    use app::protocol::money::{MoneyProblem, ReceiptFields};
+    let mut fields: ReceiptFields = serde_json::from_value(json!({
+        "shop": " Corner  shop ", "day": "2026-12-10", "total": 550,
+        "items": [
+            { "name": "Milk", "amount": 250, "category": 3 },
+            { "name": "Soap", "amount": 400 },
+            { "name": "Coupon", "amount": -100 }
+        ]
+    }))
+    .unwrap();
+    assert_eq!(fields.tidy(), Ok(()));
+    assert_eq!(fields.shop, "Corner shop");
+    assert_eq!(fields.item_sum(), 550);
+    assert!(!fields.converted && fields.photo.is_none());
+    assert!(
+        serde_json::to_value(&fields).unwrap()["items"][1]
+            .get("category")
+            .is_none()
+    );
+    let mut off = fields.clone();
+    off.converted = true;
+    off.total = 551;
+    assert_eq!(off.tidy(), Err(MoneyProblem::Receipt));
+    let mut none: ReceiptFields = serde_json::from_value(
+        json!({ "shop": "x", "day": "2026-12-10", "total": 5, "converted": true }),
+    )
+    .unwrap();
+    assert_eq!(none.tidy(), Ok(()));
+    let mut zero = fields.clone();
+    zero.items[0].amount = 0;
+    assert_eq!(zero.tidy(), Err(MoneyProblem::Amount));
+}
