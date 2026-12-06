@@ -8,9 +8,6 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-design-gen.workspace = true
-i18n.workspace = true
-regex = "1"
 
 [lints]
 workspace = true

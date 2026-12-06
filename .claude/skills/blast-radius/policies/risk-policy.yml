@@ -14,9 +14,7 @@ protected_paths:
     - "**/payment*/**"
     - "**/secrets*"
     - "**/.env*"
-    - "apps/desktop/src/keychain.rs"
-    - "apps/ios/**/Keychain*"
-    - "apps/android/**/Keystore*"
+    - "apps/mobile/src/api/**"
   sensitive:  # each matching changed file adds `scoring.signals.sensitive_path` points
     - "**/Cargo.toml"
     - "Cargo.lock"

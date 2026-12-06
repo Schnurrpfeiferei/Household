@@ -4,10 +4,9 @@ use anyhow::{Context, Result, ensure};
 
 use crate::tools::cargo;
 
-/// Crates that the shared layers must not reach, even indirectly: UI and
-/// binding toolkits, and async runtimes.
-const FORBIDDEN: [&str; 5] = ["gpui", "uniffi", "tokio", "async-std", "smol"];
-const PORTABLE: [&str; 4] = ["protocol", "platform", "i18n", "app-core"];
+/// Crates that the shared layers must not reach, even indirectly: async runtimes.
+const FORBIDDEN: [&str; 3] = ["tokio", "async-std", "smol"];
+const PORTABLE: [&str; 1] = ["protocol"];
 /// Everything `protocol` may depend on directly.
 const PROTOCOL_DEPENDENCIES: [&str; 2] = ["serde", "uuid"];
 

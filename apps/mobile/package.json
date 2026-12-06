@@ -27,6 +27,7 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
+    "web": "expo start --web",
     "ios": "expo start --ios",
     "types:check": "tsc --noEmit",
     "i18n:check": "node scripts/check-translations.mjs",
