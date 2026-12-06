@@ -260,6 +260,16 @@ on the same date in every time zone. See decisions 96 to 99.
 **Not done:** times of day, repeating
 entries, reminders and calendar sync are out of scope.
 
+## Quick add
+
+"Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs
+to the browser), opens one dialog that makes a task, chore, calendar entry, note,
+recipe (title only), shopping item, meal, expense, receipt (shop and total, items
+added later) or document in the space that is open. It is a plain form with the few
+fields each kind needs, and uses the same checks and offline queue as the kind's own
+screen; a file is sent at once and needs a connection. There is no sentence composer.
+See decision 135.
+
 ## Status
 
 The Rust desktop, web, Android and iOS apps were replaced by the React Native

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { useHub } from './data/hub';
 import { Onboarding } from './Onboarding';
@@ -17,6 +17,7 @@ import { NotesScreen } from './screens/Notes';
 import { RoutinesScreen } from './screens/Routines';
 import { MenuCard, SettingsScreen, type Appearance, type SettingsPage } from './screens/Settings';
 import { TasksScreen } from './screens/Tasks';
+import { QuickAdd } from './screens/QuickAdd';
 import { TodayScreen } from './screens/Today';
 import { AvatarStack, type Person } from './ui/Avatar';
 import { DockProvider, useDockState } from './ui/dock';
@@ -77,7 +78,21 @@ export function Home({
   const [menu, setMenu] = useState(false);
   const [kitchen, setKitchen] = useState<'recipes' | 'plan' | 'shopping' | 'pantry'>('recipes');
   const [searching, setSearching] = useState(false);
+  const [quick, setQuick] = useState(false);
   const dock = useDockState();
+
+  // Alt+N opens "Add" on the web from any screen (Ctrl/Cmd+N belongs to the browser).
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') {
+        e.preventDefault();
+        setQuick(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   // The language chosen in the profile follows the person to every device.
   const language = hub.profile.language;
@@ -243,7 +258,7 @@ export function Home({
 
   const body = (
     <>
-      {area === 'today' ? <TodayScreen /> : null}
+      {area === 'today' ? <TodayScreen onAdd={() => setQuick(true)} /> : null}
       {area === 'kitchen' ? (
         <View style={{ gap: space.s4 }}>
           <Choice
@@ -465,6 +480,7 @@ export function Home({
         ) : null}
         {content}
         {dockView}
+        <QuickAdd space={current} label={currentLabel} visible={quick} onClose={() => setQuick(false)} />
       </View>
     </DockProvider>
   );
