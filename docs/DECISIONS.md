@@ -781,3 +781,16 @@ wasm for the web.
     unit chosen from 1000 g or ml, 1 lb, and a quarter cup. Mass and volume are
     never converted into each other, because that needs a density. A recipe
     without servings cannot be scaled and shows its saved amounts.
+
+## Recipe export and import (#17)
+
+121. **Files are read and written on the device, and import never overwrites.**
+    The app reads and writes the file itself (`features/recipeFiles.ts`); the
+    server sees only the recipes that are then added like any other. Our JSON
+    (`format: household-recipes`, `version: 1`) is the lossless backup;
+    schema.org Recipe (also inside `@graph`) is accepted for importing from
+    other sites and apps, and Markdown is export only. A recipe counts as
+    already present when its normalized title and sorted ingredient names match;
+    such a recipe is skipped, never merged. A unit the app does not know is kept
+    in the ingredient's note and unknown tags are dropped, rather than failing
+    the whole file.

@@ -680,5 +680,22 @@
   "unit-system-imperial": "Imperial (oz, tazas)",
   "recipes-servings-less": "Menos raciones",
   "recipes-servings-more": "Más raciones",
-  "recipes-servings-reset": "Volver a {{count}}"
+  "recipes-servings-reset": "Volver a {{count}}",
+  "recipes-import": "Importar recetas",
+  "recipes-export": "Exportar",
+  "recipes-export-all": "Exportar todas",
+  "recipes-export-named": "Exportar {{title}}",
+  "recipes-export-heading": "Exportar recetas",
+  "recipes-export-format": "Formato",
+  "recipes-export-json": "JSON (copia completa)",
+  "recipes-export-markdown": "Markdown (para leer)",
+  "recipes-export-schema": "Receta schema.org",
+  "recipes-export-none": "No hay recetas que exportar.",
+  "recipes-exported_one": "{{count}} receta exportada.",
+  "recipes-exported_other": "{{count}} recetas exportadas.",
+  "recipes-export-failed": "No se pudo guardar ni compartir el archivo.",
+  "recipes-import-unreadable": "No se pudo leer ese archivo. No se importó nada.",
+  "recipes-import-unknown-format": "Ese archivo no contiene recetas en un formato que la app conozca (copia JSON o receta schema.org). No se importó nada.",
+  "recipes-import-empty": "Ese archivo no contiene recetas. No se importó nada.",
+  "recipes-import-report": "Importadas {{added}}. Omitidas {{duplicates}} que ya existen y {{invalid}} que no se pudieron usar."
 }

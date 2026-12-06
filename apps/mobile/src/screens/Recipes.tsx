@@ -27,7 +27,9 @@ import {
 import type { Space } from '../offline/collection';
 import { Button, Choice, Field, Text, colors, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
-import { Confirm, EmptyCard, RowsCard } from '../ui/parts';
+import { exportFile, parseFile, plan, type ExportFormat } from '../features/recipeFiles';
+import { pickText, saveText } from '../platform/files';
+import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const refusalKeys: Record<Refusal, string> = {
@@ -150,6 +152,10 @@ export function RecipesScreen({ space }: { space: Space }) {
   const [error, setError] = useState<string | null>(null);
   // The servings the open recipe is shown for; the saved recipe does not change.
   const [shownServings, setShownServings] = useState<{ row: string; count: number } | null>(null);
+  // Taking recipes out and bringing them in.
+  const [exporting, setExporting] = useState<{ row: string | null } | null>(null);
+  const [format, setFormat] = useState<ExportFormat>('json');
+  const [report, setReport] = useState<string | null>(null);
   const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
 
   const startAdd = () => {
@@ -188,6 +194,61 @@ export function RecipesScreen({ space }: { space: Space }) {
     setError(null);
     hub.save();
   };
+
+  const doExport = async () => {
+    if (!exporting) return;
+    const chosen =
+      exporting.row === null
+        ? recipes.rows(space, { search: '', meal: null, tags: [], sort: 'az' }, false).rows.map((r) => r.recipe)
+        : [recipes.find(exporting.row)].filter((r): r is Recipe => r !== null);
+    setExporting(null);
+    if (chosen.length === 0) return setReport(t('recipes-export-none'));
+    const file = exportFile(chosen, format);
+    try {
+      await saveText(file.name, file.mime, file.text);
+      setReport(t('recipes-exported', { count: chosen.length }));
+    } catch {
+      setReport(t('recipes-export-failed'));
+    }
+  };
+
+  const doImport = async () => {
+    setReport(null);
+    let text: string | null;
+    try {
+      text = await pickText();
+    } catch {
+      return setReport(t('recipes-import-unreadable'));
+    }
+    if (text === null) return;
+    const parsed = parseFile(text);
+    if ('error' in parsed) return setReport(t(`recipes-import-${parsed.error}`));
+    const existing = recipes.rows(space, { search: '', meal: null, tags: [], sort: 'az' }, false).rows.map((r) => r.recipe);
+    const result = plan(parsed.recipes, existing);
+    const now = Date.now();
+    result.add.forEach((fields, i) => recipes.add(space, fields, randomUUID(), now + i));
+    if (result.add.length) hub.save();
+    setReport(t('recipes-import-report', { added: result.add.length, duplicates: result.duplicates, invalid: result.invalid }));
+  };
+
+  const exportDialog = (
+    <Dialog visible={exporting !== null} title={t('recipes-export-heading')} onClose={() => setExporting(null)}>
+      <Choice
+        label={t('recipes-export-format')}
+        value={format}
+        options={[
+          { value: 'json' as ExportFormat, label: t('recipes-export-json') },
+          { value: 'markdown' as ExportFormat, label: t('recipes-export-markdown') },
+          { value: 'schema' as ExportFormat, label: t('recipes-export-schema') },
+        ]}
+        onChange={setFormat}
+      />
+      <View style={styles.row}>
+        <Button primary label={t('recipes-export')} onPress={() => void doExport()} />
+        <Button outline label={t('recipes-cancel')} onPress={() => setExporting(null)} />
+      </View>
+    </Dialog>
+  );
 
   // --- The editor ---
   if (draft) {
@@ -353,8 +414,10 @@ export function RecipesScreen({ space }: { space: Space }) {
           }}
           onClose={() => setAsking(null)}
         />
+        {exportDialog}
         <View style={styles.row}>
           <Button small outline label={t('recipes-back')} onPress={() => setOpen(null)} />
+          <Button small outline label={t('recipes-export')} a11y={t('recipes-export-named', { title: shown.title })} onPress={() => setExporting({ row: open })} />
           <Button small label={t('recipes-edit')} a11y={t('recipes-edit-named', { title: shown.title })} onPress={() => { setError(null); setDraft(toDraft(open, shown)); }} />
           <Button small label={t('recipes-delete')} a11y={t('recipes-delete-named', { title: shown.title })} onPress={() => setAsking(open)} />
         </View>
@@ -412,6 +475,12 @@ export function RecipesScreen({ space }: { space: Space }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
+      {exportDialog}
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        <Button small outline label={t('recipes-import')} onPress={() => void doImport()} />
+        <Button small outline label={t('recipes-export-all')} onPress={() => setExporting({ row: null })} />
+      </View>
+      {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
       <Choice
         label={t('recipes-sort')}
         value={sort}

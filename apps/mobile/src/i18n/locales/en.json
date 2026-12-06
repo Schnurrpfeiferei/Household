@@ -680,5 +680,22 @@
   "unit-system-imperial": "Imperial (oz, cups)",
   "recipes-servings-less": "Fewer servings",
   "recipes-servings-more": "More servings",
-  "recipes-servings-reset": "Back to {{count}}"
+  "recipes-servings-reset": "Back to {{count}}",
+  "recipes-import": "Import recipes",
+  "recipes-export": "Export",
+  "recipes-export-all": "Export all",
+  "recipes-export-named": "Export {{title}}",
+  "recipes-export-heading": "Export recipes",
+  "recipes-export-format": "Format",
+  "recipes-export-json": "JSON (full backup)",
+  "recipes-export-markdown": "Markdown (to read)",
+  "recipes-export-schema": "schema.org Recipe",
+  "recipes-export-none": "There are no recipes to export.",
+  "recipes-exported_one": "{{count}} recipe exported.",
+  "recipes-exported_other": "{{count}} recipes exported.",
+  "recipes-export-failed": "The file could not be saved or shared.",
+  "recipes-import-unreadable": "That file could not be read. Nothing was imported.",
+  "recipes-import-unknown-format": "That file holds no recipes in a format this app knows (JSON backup or schema.org Recipe). Nothing was imported.",
+  "recipes-import-empty": "That file holds no recipes. Nothing was imported.",
+  "recipes-import-report": "Imported {{added}}. Skipped {{duplicates}} that already exist and {{invalid}} that could not be used."
 }
