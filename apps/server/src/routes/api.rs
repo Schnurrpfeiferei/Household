@@ -148,6 +148,21 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.put("/budgets/{budget}", h::update_budget);
         route.delete("/budgets/{budget}", h::delete_budget);
 
+        route.get(path(money::BILLS_PATH), h::bills);
+        route.post(path(money::BILLS_PATH), h::create_bill);
+        route.put("/bills/{bill}", h::update_bill);
+        route.delete("/bills/{bill}", h::delete_bill);
+        route.post("/bills/{bill}/pay", h::pay_bill);
+
+        route.get(path(money::SAVING_GOALS_PATH), h::saving_goals);
+        route.post(path(money::SAVING_GOALS_PATH), h::create_saving_goal);
+        route.put("/saving-goals/{goal}", h::update_saving_goal);
+        route.delete("/saving-goals/{goal}", h::delete_saving_goal);
+
+        route.get(path(money::SAVING_ENTRIES_PATH), h::saving_entries);
+        route.post(path(money::SAVING_ENTRIES_PATH), h::create_saving_entry);
+        route.delete("/saving-entries/{entry}", h::delete_saving_entry);
+
         route.get(path(money::MONEY_CURRENCY_PATH), h::money_currency);
         route.put(path(money::MONEY_CURRENCY_PATH), h::set_money_currency);
 

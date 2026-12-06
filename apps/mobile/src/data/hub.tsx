@@ -15,6 +15,7 @@ import { Notes } from '../features/notes';
 import { Tasks } from '../features/tasks';
 import { Recipes } from '../features/recipes';
 import { MealPlans, Meals } from '../features/meals';
+import { Bills, SavingEntries, SavingGoals, fromServerBill } from '../features/bills';
 import { Budgets, ExpenseCategories, Expenses } from '../features/money';
 import { ShoppingItems, ShoppingLists } from '../features/shopping';
 import { People, Wishes } from '../features/wishlist';
@@ -38,6 +39,9 @@ export class Hub {
   readonly expenseCategories = new ExpenseCategories();
   readonly expenses = new Expenses(this.expenseCategories);
   readonly budgets = new Budgets(this.expenseCategories);
+  readonly bills = new Bills(this.expenseCategories);
+  readonly savingGoals = new SavingGoals();
+  readonly savingEntries = new SavingEntries(this.savingGoals);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {
@@ -118,6 +122,27 @@ export class Hub {
       list: async (since) => {
         const r = await api_get<{ categories: never[]; head: number }>(`/api/expense-categories?since=${since}`);
         return { items: r.categories, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('bills', this.bills, {
+      list: async (since) => {
+        const r = await api_get<{ bills: Record<string, unknown>[]; head: number }>(`/api/bills?since=${since}`);
+        return { items: r.bills.map(fromServerBill) as never[], head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('saving-goals', this.savingGoals, {
+      list: async (since) => {
+        const r = await api_get<{ goals: never[]; head: number }>(`/api/saving-goals?since=${since}`);
+        return { items: r.goals, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('saving-entries', this.savingEntries, {
+      list: async (since) => {
+        const r = await api_get<{ entries: never[]; head: number }>(`/api/saving-entries?since=${since}`);
+        return { items: r.entries, head: r.head };
       },
       send,
     }, AsyncStorage),
@@ -209,7 +234,7 @@ export class Hub {
   async syncAll(): Promise<void> {
     // Wishes name people and items name lists, so those reach the server first.
     const run = (s: (typeof this.syncs)[number]) => s.persist().then(() => s.sync());
-    const later = ['wishes', 'shopping-items', 'meals', 'expenses', 'budgets'];
+    const later = ['wishes', 'shopping-items', 'meals', 'expenses', 'budgets', 'bills', 'saving-entries'];
     await Promise.all(this.syncs.filter((s) => !later.includes(s.name)).map(run));
     await Promise.all(this.syncs.filter((s) => later.includes(s.name)).map(run));
     this.changed();

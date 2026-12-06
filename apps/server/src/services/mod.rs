@@ -253,6 +253,7 @@ impl ServiceError {
             Self::InvalidCategoryName => ErrorCode::InvalidName,
             Self::InvalidCurrency => ErrorCode::InvalidCurrency,
             Self::InvalidSplit => ErrorCode::InvalidSplit,
+            Self::Store(StoreError::InvalidSaving) => ErrorCode::InvalidSaving,
             Self::InvalidPlanName => ErrorCode::InvalidName,
             Self::InvalidStapleName => ErrorCode::InvalidName,
             Self::InvalidShoppingName => ErrorCode::InvalidName,

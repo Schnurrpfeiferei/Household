@@ -18,6 +18,7 @@ use super::{
     NoteChange, Offer, Result, StoreError, TaskChange,
 };
 
+mod bills;
 mod documents;
 mod meals;
 mod money;

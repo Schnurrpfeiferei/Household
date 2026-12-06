@@ -15,8 +15,9 @@ use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::meal::{AddPlanToList, CreateMeal, CreateMealPlan, MealFields};
 use app::protocol::money::{
-    BudgetFields, CreateBudget, CreateExpense, CreateExpenseCategory, ExpenseFields, SetCurrency,
-    Share, Split,
+    BillFields, BudgetFields, CreateBill, CreateBudget, CreateExpense, CreateExpenseCategory,
+    CreateSavingEntry, CreateSavingGoal, ExpenseFields, PayBill, Repeat, SavingEntryFields,
+    SavingGoalFields, SetCurrency, Share, Split,
 };
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::pantry::{AddStaple, ResetPantry};
@@ -3595,6 +3596,183 @@ async fn money(chat: &HouseholdService, ada: &str) {
         .await
         .unwrap();
     assert_ne!(fresh.id, total.id);
+
+    // Bills: paying makes the expense and moves the due day, once per key.
+    let bill = |space, due: &str, repeat| CreateBill {
+        key: Uuid::new_v4(),
+        space,
+        fields: BillFields {
+            name: " Rent ".into(),
+            amount: 80_000,
+            due: due.into(),
+            repeat,
+            category: None,
+        },
+    };
+    assert!(
+        chat.create_bill(ada, bill(space, "2026-02-30", Repeat::Monthly))
+            .await
+            .is_err()
+    );
+    let rent = chat
+        .create_bill(ada, bill(space, "2026-01-31", Repeat::Monthly))
+        .await
+        .unwrap();
+    assert_eq!(rent.fields.name, "Rent");
+    assert!(chat.bills(ev, 0).await.unwrap().bills.is_empty());
+    let pay = |day: &str| PayBill {
+        key: Uuid::new_v4(),
+        day: day.into(),
+        payer: Some(bob_id),
+        split: Some(Split::Equal),
+    };
+    let first = pay("2026-01-30");
+    let paid = chat.pay_bill(bo, rent.id, first.clone()).await.unwrap();
+    assert_eq!(paid.bill.fields.due, "2026-02-28");
+    assert_eq!(paid.expense.fields.amount, 80_000);
+    assert_eq!(paid.expense.fields.note, "Rent");
+    assert_eq!(paid.bill.last_payer, Some(bob_id));
+    // The same key again: the same expense, nothing moves.
+    let retry = chat.pay_bill(bo, rent.id, first).await.unwrap();
+    assert_eq!(retry.expense.id, paid.expense.id);
+    assert_eq!(retry.bill.fields.due, "2026-02-28");
+    let before = chat.expenses(ada, 0).await.unwrap().expenses.len();
+    let second = chat
+        .pay_bill(ada, rent.id, pay("2026-02-28"))
+        .await
+        .unwrap();
+    assert_eq!(second.bill.fields.due, "2026-03-31");
+    assert_eq!(
+        chat.expenses(ada, 0).await.unwrap().expenses.len(),
+        before + 1
+    );
+    // A device that made the expense itself first leaves one expense.
+    let key = Uuid::new_v4();
+    let local = chat
+        .create_expense(
+            ada,
+            CreateExpense {
+                key,
+                ..expense(space, 80_000, "2026-03-31", None)
+            },
+        )
+        .await
+        .unwrap();
+    let joined = chat
+        .pay_bill(
+            ada,
+            rent.id,
+            PayBill {
+                key,
+                day: "2026-03-31".into(),
+                payer: None,
+                split: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(joined.expense.id, local.id);
+    assert_eq!(joined.bill.fields.due, "2026-04-30");
+    // A bill that does not repeat is gone once paid; a non-member cannot pay for it.
+    let once = chat
+        .create_bill(ada, bill(space, "2026-05-01", Repeat::Once))
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.pay_bill(ev, once.id, pay("2026-05-01")).await,
+        Err(ServiceError::Store(StoreError::NoSuchMoney))
+    ));
+    let done = chat
+        .pay_bill(ada, once.id, pay("2026-05-01"))
+        .await
+        .unwrap();
+    assert!(done.bill.deleted);
+    let list = chat.bills(ada, 0).await.unwrap().bills;
+    assert!(list.iter().find(|b| b.id == once.id).unwrap().deleted);
+    assert!(!list.iter().find(|b| b.id == rent.id).unwrap().deleted);
+    let changed = chat
+        .update_bill(
+            ada,
+            rent.id,
+            BillFields {
+                amount: 85_000,
+                ..rent.fields.clone()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed.fields.amount, 85_000);
+    chat.delete_bill(ada, rent.id).await.unwrap();
+
+    // Savings goals: deposits and withdrawals, never below nothing.
+    let goal = chat
+        .create_saving_goal(
+            ada,
+            CreateSavingGoal {
+                key: Uuid::new_v4(),
+                space,
+                fields: SavingGoalFields {
+                    name: "Holiday".into(),
+                    target: 120_000,
+                    date: Some("2027-06-01".into()),
+                },
+            },
+        )
+        .await
+        .unwrap();
+    let entry = |goal, amount, day: &str| CreateSavingEntry {
+        key: Uuid::new_v4(),
+        space,
+        fields: SavingEntryFields {
+            goal,
+            amount,
+            day: day.into(),
+            note: String::new(),
+        },
+    };
+    assert!(
+        chat.create_saving_entry(ada, entry(goal.id, 0, "2026-12-01"))
+            .await
+            .is_err()
+    );
+    assert!(matches!(
+        chat.create_saving_entry(ada, entry(goal.id, -1, "2026-12-01"))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidSaving))
+    ));
+    assert!(matches!(
+        chat.create_saving_entry(ada, entry(goal.id + 999, 1, "2026-12-01"))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidSaving))
+    ));
+    let deposit = chat
+        .create_saving_entry(bo, entry(goal.id, 50_000, "2026-12-01"))
+        .await
+        .unwrap();
+    chat.create_saving_entry(ada, entry(goal.id, -20_000, "2026-12-02"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.create_saving_entry(ada, entry(goal.id, -30_001, "2026-12-03"))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidSaving))
+    ));
+    assert!(matches!(
+        chat.delete_saving_entry(ada, deposit.id).await,
+        Err(ServiceError::Store(StoreError::InvalidSaving))
+    ));
+    assert_eq!(chat.saving_entries(bo, 0).await.unwrap().entries.len(), 2);
+    assert!(chat.saving_entries(ev, 0).await.unwrap().entries.is_empty());
+    assert!(chat.saving_goals(ev, 0).await.unwrap().goals.is_empty());
+    chat.delete_saving_goal(bo, goal.id).await.unwrap();
+    assert!(
+        chat.saving_entries(ada, 0)
+            .await
+            .unwrap()
+            .entries
+            .iter()
+            .all(|e| e.deleted)
+    );
 
     // One currency per space: the euro until one is set, only the offered ones.
     assert_eq!(chat.currency(ada, space).await.unwrap().currency, "EUR");
