@@ -568,7 +568,7 @@ fn invite_problem(
 
 const PROFILE: &str = "SELECT u.handle, u.first_name, u.middle_name, u.surname,
         u.birthday::text AS birthday, u.language, u.format_locale, u.currency,
-        u.first_weekday, p.version AS picture
+        u.first_weekday, u.unit_system, p.version AS picture
  FROM users u LEFT JOIN profile_pictures p ON p.user_id = u.id
  WHERE u.id = $1";
 
@@ -583,6 +583,7 @@ fn profile(row: &PgRow) -> core::result::Result<Profile, laravel::db::sqlx::Erro
         format_locale: row.try_get("format_locale")?,
         currency: row.try_get("currency")?,
         first_weekday: row.try_get("first_weekday")?,
+        unit_system: row.try_get("unit_system")?,
         picture: row.try_get::<Option<i64>, _>("picture")?.map(from_db),
     })
 }
@@ -978,7 +979,8 @@ impl Repository {
                 language      = nullif(coalesce($7, language), ''),
                 format_locale = nullif(coalesce($8, format_locale), ''),
                 currency      = nullif(coalesce($9, currency), ''),
-                first_weekday = nullif(coalesce($10, first_weekday), '')
+                first_weekday = nullif(coalesce($10, first_weekday), ''),
+                unit_system   = nullif(coalesce($11, unit_system), '')
              WHERE id = $1",
             )
             .bind(to_db(user.0))
@@ -991,6 +993,7 @@ impl Repository {
             .bind(&change.format_locale)
             .bind(&change.currency)
             .bind(&change.first_weekday)
+            .bind(&change.unit_system)
             .execute()
             .await;
         match updated {

@@ -2,8 +2,8 @@
 //! once; these are the ones that count.
 
 use crate::protocol::profile::{
-    MAX_NAME_CHARS, MAX_PICTURE_BYTES, MIN_BIRTH_YEAR, Picture, ProfileUpdate, WEEKDAYS,
-    normalize_handle, picture_type,
+    MAX_NAME_CHARS, MAX_PICTURE_BYTES, MIN_BIRTH_YEAR, Picture, ProfileUpdate, UNIT_SYSTEMS,
+    WEEKDAYS, normalize_handle, picture_type,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -61,6 +61,7 @@ pub(crate) fn check(mut change: ProfileUpdate, now_ms: u64) -> Result<ProfileUpd
         v.len() == 3 && v.bytes().all(|b| b.is_ascii_uppercase())
     })?;
     setting(&change.first_weekday, |v| WEEKDAYS.contains(&v))?;
+    setting(&change.unit_system, |v| UNIT_SYSTEMS.contains(&v))?;
     Ok(change)
 }
 

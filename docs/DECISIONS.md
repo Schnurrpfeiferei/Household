@@ -767,3 +767,17 @@ wasm for the web.
     `2`, `1.5` and `1/2` (no comma decimals, no mixed numbers) as the ticket
     lists them. Times in the list and sort are preparation plus cooking, and a
     recipe with neither sorts last under "quickest".
+
+## Scaling and unit systems (#16)
+
+120. **Scaling and conversion are views, and the choice is a profile setting.**
+    `features/scaling.ts` computes what is shown from the saved recipe; nothing
+    is written back. `unit_system` is a nullable column of `users`, set like the
+    other region settings (an empty value follows the device: imperial for
+    `en-US`, `LR` and `MM`, else metric). A unit already in the chosen system, a
+    spoon or a count is shown as saved; a unit of the other system is converted
+    to g or kg, ml or l (metric), or oz or lb, fl oz or cup (imperial), rounded
+    to two decimals under 10, one under 100 and whole above, with the larger
+    unit chosen from 1000 g or ml, 1 lb, and a quarter cup. Mass and volume are
+    never converted into each other, because that needs a density. A recipe
+    without servings cannot be scaled and shows its saved amounts.

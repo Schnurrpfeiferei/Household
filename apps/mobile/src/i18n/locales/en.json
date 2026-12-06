@@ -674,5 +674,11 @@
   "recipes-nutrition-carbs": "Carbs (g)",
   "recipes-nutrition-fat": "Fat (g)",
   "recipes-nutrition-fiber": "Fibre (g)",
-  "recipes-nutrition-sugar": "Sugar (g)"
+  "recipes-nutrition-sugar": "Sugar (g)",
+  "region-unit-system": "Units in recipes",
+  "unit-system-metric": "Metric (g, ml)",
+  "unit-system-imperial": "Imperial (oz, cups)",
+  "recipes-servings-less": "Fewer servings",
+  "recipes-servings-more": "More servings",
+  "recipes-servings-reset": "Back to {{count}}"
 }

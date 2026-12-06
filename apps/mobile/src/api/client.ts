@@ -69,6 +69,7 @@ export interface Profile {
   format_locale?: string | null;
   currency?: string | null;
   first_weekday?: string | null;
+  unit_system?: string | null;
   picture?: number | null;
 }
 
