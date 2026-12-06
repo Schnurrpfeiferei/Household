@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { Home } from './src/Home';
 import { api, ApiError, type ErrorCode, type User } from './src/api/client';
 
 const TOKEN_KEY = 'session-token';
@@ -68,13 +69,7 @@ export default function App() {
       {loading ? (
         <ActivityIndicator accessibilityLabel={t('status-connecting')} />
       ) : signed ? (
-        <View style={styles.form}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t('app-name')}
-          </Text>
-          <Text>{signed.user.name}</Text>
-          <Button label={t('settings-sign-out')} onPress={signOut} />
-        </View>
+        <Home token={signed.token} user={signed.user} onSignOut={signOut} />
       ) : (
         <SignIn
           onSigned={async (token, user, isAdmin) => {

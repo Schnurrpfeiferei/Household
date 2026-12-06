@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.1",
+    "expo-crypto": "~58.0.9",
     "expo-localization": "~58.0.5",
     "expo-secure-store": "~58.0.3",
     "expo-status-bar": "~58.0.5",
@@ -14,7 +16,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",
@@ -22,7 +25,8 @@
     "ios": "expo start --ios",
     "types:check": "tsc --noEmit",
     "i18n:check": "node scripts/check-translations.mjs",
-    "check": "npm run types:check && npm run i18n:check"
+    "check": "npm run types:check && npm run i18n:check && npm run test",
+    "test": "vitest run"
   },
   "private": true
 }
