@@ -9,9 +9,6 @@ COPY apps/server/resources ./resources
 RUN npm run build
 
 FROM rust:1-slim-bookworm AS build
-# Cargo reads every workspace manifest, including the desktop app's git
-# dependencies, so git is needed even though only the server is built.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked -p server

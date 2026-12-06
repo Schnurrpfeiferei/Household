@@ -83,7 +83,7 @@ Logic, validation and sync live in `offline` and `features`, not in screens.
 
 - Rust: `cargo xtask ci` (rules, format, clippy, tests; the server tests need
   `TEST_DATABASE_URL`).
-- App: `cargo xtask mobile` or `npm --prefix apps/mobile run check` (type check,
+- App: `cargo xtask mobile` or `bun run --cwd apps/mobile check` (type check,
   translations, unit tests).
 
 ## Risks

@@ -28,6 +28,11 @@
       "expo-localization",
       "expo-secure-store"
     ],
-    "scheme": "household"
+    "scheme": "household",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    }
   }
 }

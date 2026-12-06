@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use anyhow::{Result, bail};
 
-use crate::tools::{cargo, npm, run};
+use crate::tools::{bun, cargo, run};
 
 const HELP: &str = "Usage: cargo xtask <task>
 
@@ -48,10 +48,10 @@ fn task() -> Result<()> {
     }
 }
 
-/// The checks of the React Native app. Run `npm --prefix apps/mobile install`
+/// The checks of the React Native app. Run `bun install --cwd apps/mobile`
 /// once first.
 fn mobile() -> Result<()> {
-    run(npm().args(["--prefix", "apps/mobile", "run", "check"]))
+    run(bun().args(["run", "--cwd", "apps/mobile", "check"]))
 }
 
 fn ci() -> Result<()> {

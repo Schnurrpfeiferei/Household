@@ -2,4 +2,5 @@
 target
 **/node_modules
 **/build
-apps/web/dist
+**/dist
+**/.expo

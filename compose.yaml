@@ -41,7 +41,7 @@ services:
   web:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: apps/mobile/Dockerfile
     ports:
       # Coolify's proxy often takes 8080.
       - "127.0.0.1:8765:80"

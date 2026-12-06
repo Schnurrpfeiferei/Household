@@ -689,3 +689,11 @@ wasm for the web.
   design tokens and fonts in `design/`; porting those is left for later.
 - Dates are written with `Intl` and `date-fns`; there is no hand-rolled calendar
   maths.
+
+- The app also builds for the web (`expo export --platform web`, react-native-web)
+  and `compose.yaml` serves that build with nginx in place of the old Rust web
+  app (`apps/mobile/Dockerfile`). The web build asks its own origin, so nginx
+  forwards `/api` and `/health` to the server. The session token lives in local
+  storage there, since the web has no secure store.
+- Bun is the package manager and script runner of `apps/mobile` (`bun.lock`);
+  `apps/server`'s own frontend stays on npm.

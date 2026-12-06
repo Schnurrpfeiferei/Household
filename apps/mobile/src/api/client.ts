@@ -90,7 +90,11 @@ export class ApiError extends Error {
 /** The Android emulator reaches the host machine at 10.0.2.2, not localhost. */
 const defaultUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
 
-export const baseUrl: string = process.env.EXPO_PUBLIC_API_URL ?? defaultUrl;
+// A web build served by the proxy of compose.yaml asks its own origin; the
+// development server of the web app asks the local server.
+const webUrl = __DEV__ || typeof window === 'undefined' ? defaultUrl : window.location.origin;
+
+export const baseUrl: string = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'web' ? webUrl : defaultUrl);
 
 let token: string | null = null;
 
