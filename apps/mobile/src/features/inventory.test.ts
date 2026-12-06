@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { Inventory, type Item, type Space } from './store';
+import { personal, type Space } from '../offline/collection';
+import { Inventory, type Item } from './inventory';
 
-const personal: Space = { kind: 'personal' };
 const home = (id: number): Space => ({ kind: 'household', id });
 const item = (id: number, name: string, version: number, space: Space = personal): Item => ({
   id,
@@ -11,7 +11,6 @@ const item = (id: number, name: string, version: number, space: Space = personal
   quantity: 1,
   version,
 });
-
 const names = (inv: Inventory, space: Space = personal, query = '') =>
   inv.rows(space, query, true).rows.map((r) => r.name);
 
@@ -23,26 +22,25 @@ describe('an item made offline', () => {
     expect(row).toMatchObject({ name: 'Drill', waiting: true });
 
     // Edited before the server has answered the create.
-    const target = inv.target(row.id)!;
-    inv.edit(target, { name: 'Drill', quantity: 2 });
-
-    const create = inv.nextRequest();
+    inv.edit(inv.target(row.id)!, { name: 'Drill', quantity: 2 });
+    const create = inv.next()!;
     expect(create).toHaveProperty('create');
-    inv.sent({ ...item(7, 'Drill', 1), quantity: 1 });
+    inv.sent(item(7, 'Drill', 1));
 
     // The queued edit now addresses the item by its server id.
-    expect(inv.nextRequest()).toEqual({
-      update: { item: 7, fields: { name: 'Drill', place: null, note: null, quantity: 2 } },
+    expect(inv.request(inv.next()!)).toEqual({
+      method: 'PUT',
+      path: '/api/items/7',
+      body: { name: 'Drill', place: null, note: null, quantity: 2 },
     });
   });
 
   it('drops a change to an item the server refused to create', () => {
     const inv = new Inventory();
     inv.add(personal, { name: 'Saw', quantity: 1 }, 'k1');
-    const target = inv.target(inv.rows(personal, '', true).rows[0].id)!;
-    inv.edit(target, { name: 'Saw', quantity: 3 });
+    inv.edit(inv.target(inv.rows(personal, '', true).rows[0].id)!, { name: 'Saw', quantity: 3 });
     inv.refused(); // the create
-    expect(inv.nextRequest()).toBeNull();
+    expect(inv.next()).toBeNull();
     expect(names(inv)).toEqual([]);
   });
 });
@@ -59,7 +57,7 @@ describe('what the server says', () => {
     const inv = new Inventory();
     inv.fetched({ items: [item(1, 'A', 1), item(2, 'B', 1), { ...item(3, '', 2), deleted: true }], head: 2 });
     expect(names(inv)).toEqual(['A', 'B']);
-    inv.delete(inv.target('s1')!);
+    inv.remove(inv.target('s1')!);
     expect(names(inv)).toEqual(['B']);
   });
 });

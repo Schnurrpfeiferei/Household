@@ -204,7 +204,7 @@ apps/server             Laravel for Rust application, laid out as `laravel new` 
 apps/desktop            GPUI app (all GPUI code lives here)
 apps/web  apps/ios  apps/android
 apps/mobile             React Native (Expo, TypeScript) app that replaces the four shells
-                        above (#76); sign-in and the inventory so far
+                        above (#76); every feature of them
 design/                 design tokens and fonts, the source of every app's look
 xtask/                  build orchestration
 ```
@@ -455,12 +455,21 @@ npm --prefix apps/mobile run android
 server on port 8080. Set `EXPO_PUBLIC_API_URL` to reach a server elsewhere (the
 Android emulator uses `http://10.0.2.2:8080` by default).
 
-Verified: type check, translation check and the unit tests of the inventory's
-offline logic and sync (against a fake server). The app has not been started on a
-device or emulator, and not against a running server. Done so far: sign-in,
-sign-out, session resume, the space switcher and the home inventory, which works
-offline (changes wait in a queue on the device and are sent when the server is
-reachable). The other screens are still in the old shells.
+Done: sign-in and registration (also through an invite link), the questions after
+the first sign-in, the space switcher, tasks and routines, calendar, notes,
+contacts and the home inventory (all of which work offline: changes wait in a
+queue on the device and are sent when the server is reachable), profile with
+picture, language and region, password, appearance, households with invite links,
+the server's admin page, and the mascot. Links of the form `household://join#token`
+and `household://invite#token` open the matching screen.
+
+Verified: type check, translation check, and unit tests of the offline logic, the
+sync, the invite links and the mascot. The screens were also tried in a browser
+(through react-native-web, not a dependency) against a stand-in for the server that
+only answers the paths they use: sign-in, onboarding, tasks, routines, calendar,
+notes, contacts, the settings menu and profile. Not verified: a device or emulator,
+the real server, picture upload, the household and admin pages with real data, and
+deep links.
 
 ## Desktop
 

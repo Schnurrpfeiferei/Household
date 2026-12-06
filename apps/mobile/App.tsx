@@ -1,54 +1,57 @@
 import './src/i18n';
 
-import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Linking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, SafeAreaView, useColorScheme } from 'react-native';
 
+import { api, ApiError, setToken, type LoginResponse, type User } from './src/api/client';
+import { HubProvider } from './src/data/hub';
 import { Home } from './src/Home';
-import { api, ApiError, type ErrorCode, type User } from './src/api/client';
+import i18n, { deviceLanguage } from './src/i18n';
+import { accountToken, householdToken } from './src/links';
+import type { Appearance } from './src/screens/Settings';
+import { SignIn } from './src/SignIn';
+import { applyScheme, colors } from './src/ui/kit';
 
 const TOKEN_KEY = 'session-token';
+const APPEARANCE_KEY = 'appearance';
+const LANGUAGE_KEY = 'language';
 
-/** The text key for each error the sign-in form can get from the server. */
-const errorKeys: Partial<Record<ErrorCode, string>> = {
-  invalid_credentials: 'error-sign-in-refused',
-  registration_closed: 'error-registration-closed',
-  email_taken: 'error-email-taken',
-  invalid_email: 'error-invalid-email',
-  weak_password: 'error-weak-password',
-  version_mismatch: 'error-update-required',
-  unauthorized: 'error-session-expired',
-};
-
-type Signed = { token: string; user: User; isAdmin: boolean };
+type Signed = { user: User; isAdmin: boolean };
 
 export default function App() {
-  const { t } = useTranslation();
+  const system = useColorScheme();
+  const [appearance, setAppearance] = useState<Appearance>('system');
   const [signed, setSigned] = useState<Signed | null>(null);
   const [loading, setLoading] = useState(true);
+  const [join, setJoin] = useState<string | null>(null);
+  const [invite, setInvite] = useState<string | null>(null);
 
-  // Resume the saved session, if the server still accepts its token.
+  const scheme = appearance === 'system' ? (system === 'dark' ? 'dark' : 'light') : appearance;
+  applyScheme(scheme);
+
+  // The device keeps its own copies of the language and look, so the app starts in them.
   useEffect(() => {
     (async () => {
+      const [look, language] = await Promise.all([AsyncStorage.getItem(APPEARANCE_KEY), AsyncStorage.getItem(LANGUAGE_KEY)]);
+      if (look === 'light' || look === 'dark' || look === 'system') setAppearance(look);
+      if (language) void i18n.changeLanguage(language);
+
+      // Resume the saved session, if the server still accepts its token.
       try {
         const token = await SecureStore.getItemAsync(TOKEN_KEY);
         if (token) {
-          const session = await api.session(token);
-          setSigned({ token, user: session.user, isAdmin: session.is_admin });
+          setToken(token);
+          const session = await api.session();
+          setSigned({ user: session.user, isAdmin: session.is_admin });
         }
       } catch (error) {
         // An expired token is dropped; an unreachable server keeps it for later.
         if (error instanceof ApiError && error.status === 401) {
+          setToken(null);
           await SecureStore.deleteItemAsync(TOKEN_KEY);
         }
       } finally {
@@ -57,147 +60,73 @@ export default function App() {
     })();
   }, []);
 
+  // Invite links: a household invite for someone signed in, an account invite for someone new.
+  useEffect(() => {
+    const open = (url: string | null) => {
+      if (!url) return;
+      const household = householdToken(url);
+      if (household) setJoin(household);
+      const account = accountToken(url);
+      if (account) setInvite(account);
+    };
+    void Linking.getInitialURL().then(open);
+    const subscription = Linking.addEventListener('url', ({ url }) => open(url));
+    return () => subscription.remove();
+  }, []);
+
+  const signIn = useCallback(async (done: LoginResponse) => {
+    setToken(done.token);
+    // Not being able to keep the token only means signing in again next time.
+    try {
+      await SecureStore.setItemAsync(TOKEN_KEY, done.token);
+    } catch {
+      // Without it the person signs in again next time.
+    }
+    setInvite(null);
+    setSigned({ user: done.user, isAdmin: done.is_admin });
+  }, []);
+
   const signOut = useCallback(async () => {
-    if (signed) await api.logout(signed.token).catch(() => undefined);
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await api.logout().catch(() => undefined);
+    try {
+      await SecureStore.deleteItemAsync(TOKEN_KEY);
+    } catch {
+      // Nothing was kept.
+    }
+    setToken(null);
     setSigned(null);
-  }, [signed]);
+  }, []);
+
+  const changeAppearance = useCallback((value: Appearance) => {
+    setAppearance(value);
+    void AsyncStorage.setItem(APPEARANCE_KEY, value);
+  }, []);
+
+  const changeLanguage = useCallback((code: string | null) => {
+    void i18n.changeLanguage(code ?? deviceLanguage());
+    void AsyncStorage.setItem(LANGUAGE_KEY, code ?? '');
+  }, []);
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <StatusBar style="auto" />
+    <SafeAreaView key={scheme} style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       {loading ? (
-        <ActivityIndicator accessibilityLabel={t('status-connecting')} />
+        <ActivityIndicator style={{ flex: 1 }} />
       ) : signed ? (
-        <Home token={signed.token} user={signed.user} onSignOut={signOut} />
+        <HubProvider user={signed.user}>
+          <Home
+            isAdmin={signed.isAdmin}
+            joinToken={join}
+            onJoinDone={() => setJoin(null)}
+            appearance={appearance}
+            onAppearance={changeAppearance}
+            onSignOut={signOut}
+            onLanguage={changeLanguage}
+          />
+        </HubProvider>
       ) : (
-        <SignIn
-          onSigned={async (token, user, isAdmin) => {
-            await SecureStore.setItemAsync(TOKEN_KEY, token);
-            setSigned({ token, user, isAdmin });
-          }}
-        />
+        <SignIn invite={invite} onSigned={signIn} />
       )}
     </SafeAreaView>
   );
 }
-
-function SignIn({
-  onSigned,
-}: {
-  onSigned: (token: string, user: User, isAdmin: boolean) => Promise<void>;
-}) {
-  const { t } = useTranslation();
-  const [creating, setCreating] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const done = creating
-        ? await api.register(email.trim(), password)
-        : await api.login(email.trim(), password);
-      await onSigned(done.token, done.user, done.is_admin);
-    } catch (e) {
-      const key = e instanceof ApiError ? errorKeys[e.code] : undefined;
-      setError(
-        key
-          ? t(key)
-          : t('error-sign-in-failed', { reason: e instanceof Error ? e.message : '' }),
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <View style={styles.form}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {t('app-name')}
-      </Text>
-      <TextInput
-        style={styles.input}
-        accessibilityLabel={t('login-email')}
-        placeholder={t('login-email')}
-        autoCapitalize="none"
-        autoComplete="email"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <TextInput
-        style={styles.input}
-        accessibilityLabel={t('login-password')}
-        placeholder={t('login-password')}
-        autoCapitalize="none"
-        autoComplete={creating ? 'new-password' : 'current-password'}
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-      {creating ? <Text style={styles.hint}>{t('login-password-hint')}</Text> : null}
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
-      <Button
-        label={
-          busy
-            ? creating
-              ? t('login-creating')
-              : t('login-signing-in')
-            : creating
-              ? t('login-register')
-              : t('login-sign-in')
-        }
-        disabled={busy || !email || !password}
-        onPress={submit}
-      />
-      <Pressable accessibilityRole="button" onPress={() => setCreating(!creating)}>
-        <Text style={styles.link}>
-          {creating ? t('login-to-sign-in') : t('login-to-register')}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
-function Button({
-  label,
-  onPress,
-  disabled,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.button, disabled && styles.buttonDisabled]}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, justifyContent: 'center', backgroundColor: '#ffffff' },
-  form: { padding: 24, gap: 12 },
-  title: { fontSize: 28, fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: '#767676', borderRadius: 8, padding: 12, fontSize: 16 },
-  hint: { color: '#595959' },
-  error: { color: '#b00020' },
-  link: { color: '#0b57d0', paddingVertical: 8 },
-  button: { backgroundColor: '#0b57d0', borderRadius: 8, padding: 14, alignItems: 'center' },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#ffffff', fontSize: 16, fontWeight: '600' },
-});

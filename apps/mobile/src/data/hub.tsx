@@ -1,0 +1,163 @@
+// Everything the signed-in person has on this device: the five lists that work
+// offline, the households, and the profile. One place loads, saves and syncs
+// them, so that screens only read and queue changes.
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import i18next from 'i18next';
+import { AppState } from 'react-native';
+
+import { api, request, send, type Household, type Profile, type User } from '../api/client';
+import { Calendar } from '../features/calendar';
+import { Contacts } from '../features/contacts';
+import { Inventory } from '../features/inventory';
+import { Notes } from '../features/notes';
+import { Tasks } from '../features/tasks';
+import { CollectionSync } from '../offline/sync';
+
+const RETRY_MS = 30_000;
+
+export class Hub {
+  readonly tasks = new Tasks();
+  readonly contacts = new Contacts();
+  readonly inventory = new Inventory();
+  readonly notes = new Notes();
+  readonly calendar = new Calendar();
+
+  readonly syncs = [
+    new CollectionSync('tasks', this.tasks, {
+      list: async (since) => {
+        const r = await api_get<{ tasks: never[]; head: number }>(`/api/tasks?since=${since}`);
+        return { items: r.tasks, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('contacts', this.contacts, {
+      list: async (since) => {
+        const r = await api_get<{ contacts: never[]; head: number }>(`/api/contacts?since=${since}`);
+        return { items: r.contacts, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('inventory', this.inventory, {
+      list: (since) => api_get(`/api/items?since=${since}`),
+      send,
+    }, AsyncStorage),
+    new CollectionSync('notes', this.notes, {
+      list: async (since) => {
+        const r = await api_get<{ notes: never[]; head: number }>(`/api/notes?since=${since}`);
+        return { items: r.notes, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('calendar', this.calendar, {
+      list: async (since) => {
+        const r = await api_get<{ entries: never[]; head: number }>(`/api/calendar?since=${since}`);
+        return { items: r.entries, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+  ];
+
+  households: Household[] = [];
+  profile: Profile = {};
+  /** The profile was fetched at least once, or this device has none to show. */
+  profileLoaded = false;
+  /** The questions after the first sign-in are being asked: the profile was incomplete when first read. */
+  onboarding = false;
+  private listeners = new Set<() => void>();
+
+  constructor(readonly user: User) {}
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  changed(): void {
+    this.listeners.forEach((l) => l());
+  }
+
+  /** The locale dates and numbers are written for. */
+  get formatLocale(): string {
+    return this.profile.format_locale || i18next.language;
+  }
+
+  /** Whether the last attempt to reach the server failed. */
+  get offline(): boolean {
+    return this.syncs.some((s) => s.unreachable);
+  }
+
+  /** How many changes wait to be sent, over all lists. */
+  get waiting(): number {
+    return this.syncs.reduce((n, s) => n + s.collection.queued, 0);
+  }
+
+  /** Loads the copies on this device, then asks the server what changed. */
+  async start(): Promise<void> {
+    await Promise.all(this.syncs.map((s) => s.load(this.user.id)));
+    this.syncs.forEach((s) => s.subscribe(() => this.changed()));
+    await this.refresh();
+  }
+
+  /** Fetches households and profile, then sends and fetches every list. */
+  async refresh(): Promise<void> {
+    try {
+      const { households } = await api.households();
+      this.households = households;
+      const ids = households.map((h) => h.id);
+      for (const s of this.syncs) s.collection.householdsAre(ids);
+    } catch {
+      // Offline: keep the households the lists were fetched for.
+    }
+    try {
+      this.profile = await api.profile();
+      if (!this.profileLoaded) this.onboarding = !(this.profile.handle && this.profile.first_name);
+      this.profileLoaded = true;
+    } catch {
+      // Offline: the profile is not needed to use the lists.
+    }
+    this.changed();
+    await this.syncAll();
+  }
+
+  async syncAll(): Promise<void> {
+    await Promise.all(this.syncs.map((s) => s.persist().then(() => s.sync())));
+    this.changed();
+  }
+
+  /** Saves what was just queued and sends it. */
+  save(): void {
+    void this.syncAll();
+  }
+}
+
+const api_get = <T,>(path: string): Promise<T> => request<T>('GET', path);
+
+const HubContext = createContext<Hub | null>(null);
+
+export function HubProvider({ user, children }: { user: User; children: ReactNode }) {
+  const hub = useMemo(() => new Hub(user), [user]);
+  useEffect(() => {
+    void hub.start();
+    // Try again now and then, and when the app comes back to the front.
+    const timer = setInterval(() => void hub.syncAll(), RETRY_MS);
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void hub.refresh();
+    });
+    return () => {
+      clearInterval(timer);
+      app.remove();
+    };
+  }, [hub]);
+  return <HubContext.Provider value={hub}>{children}</HubContext.Provider>;
+}
+
+/** The hub; the screen draws again whenever anything in it changes. */
+export function useHub(): Hub {
+  const hub = useContext(HubContext);
+  if (!hub) throw new Error('useHub needs a HubProvider');
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => hub.subscribe(redraw), [hub]);
+  return hub;
+}
