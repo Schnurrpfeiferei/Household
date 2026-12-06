@@ -14,6 +14,7 @@ use app::protocol::document::{CreateFolder, UpdateDocument, UpdateFolder, Upload
 use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
 use app::protocol::note::{CreateNote, UpdateNote};
+use app::protocol::pantry::{AddStaple, ResetPantry};
 use app::protocol::profile::{Picture, Profile, ProfileUpdate};
 use app::protocol::recipe::{
     CreateRecipe, Ingredient, IngredientGroup, RecipeFields, RecipeProblem, StepGroup,
@@ -587,6 +588,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     documents(&chat, &ada.token).await;
     recipes(&chat, &ada.token).await;
     shopping(&chat, &ada.token).await;
+    pantry(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -2497,7 +2499,7 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
         ingredients: vec![
             ingredient("flour", Some(200.0), Some("g")),
             ingredient("Flour", Some(1.0), Some("cup")),
-            ingredient("Salt", None, None),
+            ingredient("Cinnamon", None, None),
             ingredient("Flour", Some(50.0), Some("g")),
         ],
     }];
@@ -2509,6 +2511,7 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
             AddRecipe {
                 recipe: cake.id,
                 servings: None,
+                language: None,
             },
         )
         .await
@@ -2526,7 +2529,7 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
     // 100 g + 200 g + 50 g is one line; cups and grams stay apart.
     assert_eq!(find("flour", Some("g")).unwrap().fields.amount, Some(350.0));
     assert_eq!(find("flour", Some("cup")).unwrap().fields.amount, Some(1.0));
-    assert_eq!(find("salt", None).unwrap().fields.amount, None);
+    assert_eq!(find("cinnamon", None).unwrap().fields.amount, None);
     assert_eq!(items.iter().filter(|i| !i.deleted).count(), 3);
 
     // A ticked line is not merged into; scaling follows the servings.
@@ -2542,6 +2545,7 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
             AddRecipe {
                 recipe: cake.id,
                 servings: Some(4),
+                language: None,
             },
         )
         .await
@@ -2570,7 +2574,8 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
             weekly.id,
             AddRecipe {
                 recipe: cake.id,
-                servings: None
+                servings: None,
+                language: None
             }
         )
         .await,
@@ -2582,7 +2587,8 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
             weekly.id,
             AddRecipe {
                 recipe: cake.id + 1000,
-                servings: None
+                servings: None,
+                language: None
             }
         )
         .await,
@@ -2594,7 +2600,8 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
             weekly.id,
             AddRecipe {
                 recipe: cake.id,
-                servings: Some(0)
+                servings: Some(0),
+                language: None,
             }
         )
         .await
@@ -2652,5 +2659,188 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
             .unwrap()
             .items
             .is_empty()
+    );
+}
+
+/// What every store does with pantries and with leaving staples off lists.
+async fn pantry(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("pantry-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Spice Street").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+    let names = |r: &app::protocol::pantry::PantryResponse| {
+        r.staples.iter().map(|s| s.name.clone()).collect::<Vec<_>>()
+    };
+
+    // The first use starts from the defaults in the caller's language.
+    let first = chat
+        .pantry(ada, TaskSpace::Personal, Some("de".into()))
+        .await
+        .unwrap();
+    assert!(names(&first).contains(&"Salz".to_owned()));
+    // Another language does not change a pantry that exists.
+    let again = chat
+        .pantry(ada, TaskSpace::Personal, Some("fr".into()))
+        .await
+        .unwrap();
+    assert_eq!(first, again);
+    // The household has its own, in its own language; members share it, outsiders do not.
+    let shared = chat.pantry(ada, space, None).await.unwrap();
+    assert!(names(&shared).contains(&"Salt".to_owned()));
+    assert_eq!(chat.pantry(bo, space, None).await.unwrap(), shared);
+    assert!(chat.pantry(ev, space, None).await.is_err());
+
+    // Adding tidies, ignores case and extra spaces for what is there, and removing works.
+    let sea = chat
+        .add_staple(
+            ada,
+            AddStaple {
+                space,
+                name: "  Sea   salt ".into(),
+                language: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(sea.name, "Sea salt");
+    let twice = chat
+        .add_staple(
+            bo,
+            AddStaple {
+                space,
+                name: "SEA SALT".into(),
+                language: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(twice.id, sea.id);
+    assert!(matches!(
+        chat.add_staple(
+            ada,
+            AddStaple {
+                space,
+                name: "   ".into(),
+                language: None
+            }
+        )
+        .await,
+        Err(ServiceError::InvalidStapleName)
+    ));
+    assert!(matches!(
+        chat.remove_staple(ev, sea.id).await,
+        Err(ServiceError::Store(StoreError::NoSuchPantry))
+    ));
+
+    // A recipe leaves staples off a list: "salt" matches, "sea salt" does not.
+    let list = chat
+        .create_shopping_list(
+            ada,
+            CreateShoppingList {
+                key: Uuid::new_v4(),
+                space,
+                name: "Pantry test".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let ingredient = |name: &str| Ingredient {
+        name: name.into(),
+        ..Ingredient::default()
+    };
+    let mut soup = CreateRecipe {
+        key: Uuid::new_v4(),
+        space,
+        fields: RecipeFields {
+            title: "Soup".into(),
+            ..RecipeFields::default()
+        },
+    };
+    soup.fields.ingredient_groups = vec![IngredientGroup {
+        name: None,
+        ingredients: vec![
+            ingredient("  SALT "),
+            ingredient("Sea  Salt"),
+            ingredient("Carrots"),
+            ingredient("Olive oil"),
+        ],
+    }];
+    let soup = chat.create_recipe(ada, soup).await.unwrap();
+    let add = || AddRecipe {
+        recipe: soup.id,
+        servings: None,
+        language: None,
+    };
+    // "Sea salt" is a staple now, so only the carrots are left.
+    let report = chat.add_recipe_to_list(ada, list.id, add()).await.unwrap();
+    assert_eq!((report.added, report.merged), (1, 0));
+    assert_eq!(report.skipped, ["SALT", "Sea Salt", "Olive oil"]);
+    chat.remove_staple(ada, sea.id).await.unwrap();
+    let report = chat.add_recipe_to_list(ada, list.id, add()).await.unwrap();
+    assert_eq!(report.skipped, ["SALT", "Olive oil"]);
+    assert_eq!((report.added, report.merged), (1, 1));
+    // Lines typed by hand are never skipped.
+    let by_hand = chat
+        .create_shopping_item(
+            ada,
+            CreateShoppingItem {
+                key: Uuid::new_v4(),
+                space,
+                fields: ShoppingFields {
+                    list: list.id,
+                    name: "Salt".into(),
+                    ..ShoppingFields::default()
+                },
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(by_hand.fields.name, "Salt");
+
+    // An emptied pantry stays empty; a reset brings the defaults back.
+    for staple in chat.pantry(ada, space, None).await.unwrap().staples {
+        chat.remove_staple(ada, staple.id).await.unwrap();
+    }
+    assert!(
+        chat.pantry(bo, space, None)
+            .await
+            .unwrap()
+            .staples
+            .is_empty()
+    );
+    let report = chat.add_recipe_to_list(ada, list.id, add()).await.unwrap();
+    assert!(report.skipped.is_empty());
+    let reset = chat
+        .reset_pantry(
+            bo,
+            ResetPantry {
+                space,
+                language: Some("it".into()),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(names(&reset).contains(&"Sale".to_owned()));
+    assert!(
+        chat.reset_pantry(
+            ev,
+            ResetPantry {
+                space,
+                language: None
+            }
+        )
+        .await
+        .is_err()
     );
 }

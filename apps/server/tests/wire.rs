@@ -476,7 +476,8 @@ fn shopping_shapes() {
     assert_eq!(
         serde_json::to_value(AddRecipe {
             recipe: 5,
-            servings: None
+            servings: None,
+            language: None,
         })
         .unwrap(),
         json!({"recipe": 5})
@@ -507,4 +508,29 @@ fn shopping_shapes() {
     assert_eq!(bad.tidy(), Err(ShoppingProblem::Unit));
     let mut bad = line("X", Some(0.0), None, false);
     assert_eq!(bad.tidy(), Err(ShoppingProblem::Amount));
+}
+
+#[test]
+fn pantry_shapes() {
+    use app::protocol::pantry::{
+        AddStaple, PantryQuery, default_staples, staple_key, tidy_staple,
+    };
+    let add: AddStaple = serde_json::from_value(
+        json!({"space": {"kind": "household", "id": 3}, "name": "Salt", "language": "de"}),
+    )
+    .unwrap();
+    assert_eq!(add.language.as_deref(), Some("de"));
+    let query: PantryQuery = serde_json::from_value(json!({"household": 3})).unwrap();
+    assert_eq!(
+        serde_json::to_value(query.space()).unwrap(),
+        json!({"kind": "household", "id": 3})
+    );
+    assert_eq!(staple_key("  Sea   SALT "), "sea salt");
+    assert_ne!(staple_key("salt"), staple_key("sea salt"));
+    assert_eq!(tidy_staple("  a   b ").unwrap(), "a b");
+    assert!(tidy_staple("  ").is_err());
+    for language in ["en", "de", "es", "fr", "it"] {
+        assert!(default_staples(Some(language)).len() >= 5);
+    }
+    assert_eq!(default_staples(Some("xx")), default_staples(None));
 }

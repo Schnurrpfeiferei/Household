@@ -837,3 +837,17 @@ wasm for the web.
     items deleted in the same step. Only the maker of a list or the owner of its
     household may delete it (`can_delete`); every member may rename it and change
     its items.
+
+## Pantry (#21)
+
+125. **The pantry is created on first use, and only the server consults it.**
+    A pantry (`pantries`, `pantry_staples`) exists for a person or a household
+    from the first read, add, reset or recipe addition; that is when the default
+    staples in the caller's language are put in, so an emptied pantry has a row
+    and stays empty, and a later language does not change it. It is plain online
+    state, not an offline collection (the ticket says editing needs a
+    connection). Names are compared by lower case and collapsed white space
+    only: "salt" matches " Salt", "sea salt" does not, and no plural or
+    translation is guessed. The list's space decides which pantry applies.
+    Skipped names come back in `AddRecipeResponse.skipped`; the planners
+    (#23, #25) are to reuse the same check.

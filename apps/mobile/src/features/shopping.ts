@@ -269,7 +269,7 @@ export class ShoppingItems extends Collection<ShoppingItem, CreateShoppingItem, 
 
 // --- Recipes onto a list (needs a connection) ---
 
-export type AddRecipeResult = 'offline' | 'waiting' | 'failed' | { added: number; merged: number };
+export type AddRecipeResult = 'offline' | 'waiting' | 'failed' | { added: number; merged: number; skipped: string[] };
 
 /**
  * Asks the server to put a recipe's ingredients on a list, merged there so
@@ -277,16 +277,18 @@ export type AddRecipeResult = 'offline' | 'waiting' | 'failed' | { added: number
  * server, and the device must be online.
  */
 export async function addRecipe(
-  args: { list: number | null; recipe: number | null; servings: number | null; offline: boolean },
-  send: (path: string, body: unknown) => Promise<{ added: number; merged: number }>,
+  args: { list: number | null; recipe: number | null; servings: number | null; offline: boolean; language: string },
+  send: (path: string, body: unknown) => Promise<{ added: number; merged: number; skipped?: string[] }>,
 ): Promise<AddRecipeResult> {
   if (args.offline) return 'offline';
   if (args.list === null || args.recipe === null) return 'waiting';
   try {
-    return await send(`/api/shopping-lists/${args.list}/recipe`, {
+    const done = await send(`/api/shopping-lists/${args.list}/recipe`, {
       recipe: args.recipe,
+      language: args.language,
       ...(args.servings != null ? { servings: args.servings } : {}),
     });
+    return { added: done.added, merged: done.merged, skipped: done.skipped ?? [] };
   } catch {
     return 'failed';
   }

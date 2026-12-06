@@ -779,5 +779,22 @@
   "error-shopping-name": "Ein Name braucht 1 bis 200 Zeichen.",
   "error-shopping-amount": "Eine Menge muss eine Zahl über 0 sein, etwa 2, 1,5 oder 1/2.",
   "error-shopping-unit": "Eine Einheit braucht eine Menge und muss aus der Liste sein.",
-  "error-shopping-list": "Diese Liste gibt es nicht."
+  "error-shopping-list": "Diese Liste gibt es nicht.",
+  "kitchen-pantry": "Vorrat",
+  "pantry-intro": "Grundzutaten, die Rezepte nicht auf deine Einkaufslisten setzen. Ein Name passt unabhängig von Groß- und Kleinschreibung und zusätzlichen Leerzeichen: „Salz“ bleibt weg, „Meersalz“ nicht. Von Hand hinzugefügte Einträge bleiben immer.",
+  "pantry-field-name": "Grundzutat",
+  "pantry-add": "Hinzufügen",
+  "pantry-cancel": "Abbrechen",
+  "pantry-reset": "Auf Standard zurücksetzen",
+  "pantry-reset-title": "Vorrat zurücksetzen?",
+  "pantry-reset-note": "Die Liste geht zurück auf die Standardzutaten. Eigene Grundzutaten werden entfernt.",
+  "pantry-remove": "Entfernen",
+  "pantry-remove-named": "{{name}} entfernen",
+  "pantry-empty-title": "Der Vorrat ist leer",
+  "pantry-empty-note": "Jede Zutat eines Rezepts kommt auf die Liste, bis du Grundzutaten hinzufügst oder zurücksetzt.",
+  "pantry-offline-title": "Der Vorrat braucht eine Verbindung",
+  "pantry-offline-note": "Du bist offline. Einkaufslisten funktionieren weiter; der Vorrat liegt auf dem Server.",
+  "pantry-failed": "Der Vorrat konnte nicht geändert werden ({{reason}}).",
+  "error-pantry-name": "Eine Grundzutat braucht einen Namen mit 1 bis 100 Zeichen.",
+  "shopping-recipe-skipped": "Weggelassen, weil im Vorrat: {{names}}."
 }

@@ -70,6 +70,9 @@ pub enum StoreError {
     /// Also for a shopping list or item the caller may not see.
     #[error("not found")]
     NoSuchShopping,
+    /// A staple of a pantry the caller may not use, or one that is gone.
+    #[error("not found")]
+    NoSuchPantry,
     /// An item on a list of another space, or one that is gone.
     #[error("the list does not belong to the same space")]
     InvalidList,

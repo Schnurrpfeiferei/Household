@@ -217,6 +217,10 @@ pub struct AddRecipe {
     /// Scales the amounts from the recipe's servings. Absent: as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub servings: Option<u32>,
+    /// The language of the default staples, when the list's space has no
+    /// pantry yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// How many lines were made and how many added to a line that was there.
@@ -224,4 +228,7 @@ pub struct AddRecipe {
 pub struct AddRecipeResponse {
     pub added: u32,
     pub merged: u32,
+    /// The names of ingredients left out because the space's pantry has them.
+    #[serde(default)]
+    pub skipped: Vec<String>,
 }

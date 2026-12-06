@@ -11,6 +11,7 @@ pub mod error;
 pub mod household;
 pub mod inventory;
 pub mod note;
+pub mod pantry;
 pub mod profile;
 pub mod recipe;
 pub mod rest;

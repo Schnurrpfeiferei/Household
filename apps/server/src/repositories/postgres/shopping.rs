@@ -1,8 +1,10 @@
 //! Storage of shopping lists and their items.
 
+use super::pantry::{ensure_pantry, staple_keys};
 use super::recipes::visible_recipe;
 use super::wishlist::{household_of, next_version, space_of};
 use super::*;
+use crate::protocol::pantry::staple_key;
 use crate::protocol::shopping::{
     AddRecipe, AddRecipeResponse, CreateShoppingItem, CreateShoppingList, ItemFields, ShoppingItem,
     ShoppingItemsResponse, ShoppingList, ShoppingListsResponse,
@@ -420,6 +422,10 @@ impl Repository {
             .map(|row| item(row).map(|i| (i, false)))
             .collect::<core::result::Result<Vec<_>, _>>()?;
         let household = household_of(&mut tx, user, target.space).await?;
+        let pantry =
+            ensure_pantry(&mut tx, user, target.space, request.language.as_deref()).await?;
+        let staples = staple_keys(&mut tx, pantry).await?;
+        let mut skipped: Vec<String> = Vec::new();
         let mut added = 0;
         let mut merged = 0;
         for ingredient in recipe
@@ -428,6 +434,17 @@ impl Repository {
             .iter()
             .flat_map(|g| &g.ingredients)
         {
+            if staples.contains(&staple_key(&ingredient.name)) {
+                let name = ingredient
+                    .name
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if !skipped.contains(&name) {
+                    skipped.push(name);
+                }
+                continue;
+            }
             let mut wanted = ItemFields {
                 list: list_id,
                 name: ingredient.name.clone(),
@@ -477,6 +494,10 @@ impl Repository {
             }
         }
         tx.commit().await?;
-        Ok(AddRecipeResponse { added, merged })
+        Ok(AddRecipeResponse {
+            added,
+            merged,
+            skipped,
+        })
     }
 }
