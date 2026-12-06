@@ -659,3 +659,10 @@ wasm for the web.
   features. The server's `e2e` test drives `app-core` and goes with it.
 - The Expo template's icons are MIT-licensed; its licence is kept in
   `apps/mobile/assets/LICENSE-expo-template`.
+
+- The inventory is ported first (#76): `apps/mobile/src/inventory/store.ts` is
+  the rules of `crates/core/src/inventory.rs` without I/O (queue, aliases for
+  items made offline, version merge, search), and `sync.ts` sends the queue and
+  fetches changes. The copy on the device is kept in AsyncStorage, which is not
+  encrypted; it holds the same items the server would show this person. Tests run
+  with vitest against a fake server.

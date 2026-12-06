@@ -204,7 +204,7 @@ apps/server             Laravel for Rust application, laid out as `laravel new` 
 apps/desktop            GPUI app (all GPUI code lives here)
 apps/web  apps/ios  apps/android
 apps/mobile             React Native (Expo, TypeScript) app that replaces the four shells
-                        above (#76); only sign-in so far
+                        above (#76); sign-in and the inventory so far
 design/                 design tokens and fonts, the source of every app's look
 xtask/                  build orchestration
 ```
@@ -451,7 +451,7 @@ npm --prefix apps/mobile run check
 npm --prefix apps/mobile run android
 ```
 
-`check` runs the type check and the translation check; `android` needs the
+`check` runs the type check, the translation check and the tests; `android` needs the
 server on port 8080. Set `EXPO_PUBLIC_API_URL` to reach a server elsewhere (the
 Android emulator uses `http://10.0.2.2:8080` by default).
 

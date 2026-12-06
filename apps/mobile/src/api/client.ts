@@ -2,6 +2,8 @@
 
 import { Platform } from 'react-native';
 
+import type { CreateItem, Item, ItemFields, ItemsResponse } from '../inventory/store';
+
 export const PROTOCOL_VERSION = 2;
 
 export interface User {
@@ -83,6 +85,12 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+export interface Household {
+  id: number;
+  name: string;
+  role: 'owner' | 'member';
+}
+
 export const api = {
   login: (email: string, password: string) =>
     request<LoginResponse>('POST', '/api/login', { email, password }),
@@ -91,4 +99,14 @@ export const api = {
   session: (token: string) =>
     request<SessionResponse>('GET', `/api/session?version=${PROTOCOL_VERSION}`, undefined, token),
   logout: (token: string) => request<unknown>('POST', '/api/logout', undefined, token),
+  households: (token: string) =>
+    request<{ households: Household[] }>('GET', '/api/households', undefined, token),
+  items: (token: string, since: number) =>
+    request<ItemsResponse>('GET', `/api/items?since=${since}`, undefined, token),
+  createItem: (token: string, create: CreateItem) =>
+    request<Item>('POST', '/api/items', create, token),
+  updateItem: (token: string, id: number, fields: ItemFields) =>
+    request<Item>('PUT', `/api/items/${id}`, fields, token),
+  deleteItem: (token: string, id: number) =>
+    request<Item>('DELETE', `/api/items/${id}`, undefined, token),
 };
