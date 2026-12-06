@@ -338,3 +338,44 @@ fn calendar_shapes() {
     assert_eq!(wire["deleted"], json!(true));
     assert_eq!(serde_json::from_value::<CalendarEntry>(wire).unwrap(), gone);
 }
+
+#[test]
+fn wish_shapes() {
+    use app::protocol::task::TaskSpace;
+    use app::protocol::wishlist::{Wish, WishFields, WishProblem, is_web_link, matches};
+    let wish = Wish {
+        id: 4,
+        space: TaskSpace::Household(2),
+        fields: WishFields {
+            title: "Scarf".into(),
+            note: None,
+            link: Some("https://example.org/scarf".into()),
+            got: false,
+            person: Some(9),
+        },
+        deleted: false,
+        version: 7,
+    };
+    let wire = serde_json::to_value(&wish).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 4, "space": {"kind": "household", "id": 2}, "title": "Scarf",
+               "link": "https://example.org/scarf", "got": false, "person": 9,
+               "deleted": false, "version": 7})
+    );
+    assert_eq!(serde_json::from_value::<Wish>(wire).unwrap(), wish);
+    assert!(matches(&wish.fields, "scarf EXAMPLE"));
+    assert!(!matches(&wish.fields, "hat"));
+    assert!(is_web_link("http://a.b") && is_web_link("HTTPS://a.b/c"));
+    assert!(!is_web_link("ftp://a.b") && !is_web_link("https://") && !is_web_link("https://a b"));
+    let mut bad = WishFields {
+        title: "x".into(),
+        link: Some("mailto:a@b.c".into()),
+        ..WishFields::default()
+    };
+    assert_eq!(bad.tidy(), Err(WishProblem::Link));
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InvalidLink).unwrap(),
+        json!("invalid_link")
+    );
+}

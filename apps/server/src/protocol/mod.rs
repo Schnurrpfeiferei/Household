@@ -14,6 +14,7 @@ pub mod profile;
 pub mod rest;
 pub mod task;
 pub mod types;
+pub mod wishlist;
 
 pub use error::{ApiError, ErrorCode};
 pub use types::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId};

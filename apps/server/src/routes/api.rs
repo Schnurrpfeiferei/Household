@@ -1,7 +1,9 @@
 //! The REST API. Laravel puts `/api` in front of these paths. They come from
 //! `protocol`, which spells it out, so it is taken off here.
 
-use crate::protocol::{calendar, contact, household, inventory, note, profile, rest, task};
+use crate::protocol::{
+    calendar, contact, household, inventory, note, profile, rest, task, wishlist,
+};
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
 
@@ -80,6 +82,16 @@ pub fn routes(route: &mut Router, limits: &ApiLimits) {
         route.post(path(inventory::ITEMS_PATH), h::create_item);
         route.put("/items/{item}", h::update_item);
         route.delete("/items/{item}", h::delete_item);
+
+        route.get(path(wishlist::PEOPLE_PATH), h::people);
+        route.post(path(wishlist::PEOPLE_PATH), h::create_person);
+        route.put("/people/{person}", h::rename_person);
+        route.delete("/people/{person}", h::delete_person);
+
+        route.get(path(wishlist::WISHES_PATH), h::wishes);
+        route.post(path(wishlist::WISHES_PATH), h::create_wish);
+        route.put("/wishes/{wish}", h::update_wish);
+        route.delete("/wishes/{wish}", h::delete_wish);
 
         route.get(path(task::TASKS_PATH), h::tasks);
         route.post(path(task::TASKS_PATH), h::create_task);

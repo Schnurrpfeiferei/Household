@@ -18,6 +18,8 @@ use super::{
     NoteChange, Offer, Result, StoreError, TaskChange,
 };
 
+mod wishlist;
+
 /// Storage in Postgres, through Laravel's default connection, so that every
 /// query of a request or a test joins its transaction. The schema is in
 /// `database/migrations`.
