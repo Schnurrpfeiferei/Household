@@ -752,3 +752,18 @@ wasm for the web.
     household file but gets 403 when changing it. Deleting a user or household
     cascades the records but not the files; an operator can find orphans by
     comparing the folder with the `documents.storage_key` column.
+
+## Recipes (#15)
+
+119. **A recipe is one row with a JSONB document, and amounts are numbers.**
+    The structured part (sections, ingredients, steps, tags, nutrition) is
+    stored as one JSONB value, checked by `protocol::recipe` before it is
+    written, so there are no child tables to keep in step with a version. An
+    amount is a number on the wire (`1/2` is typed, `0.5` is sent and shown),
+    which keeps scaling (#16) simple; a unit is a key from `UNITS`, and tags are
+    keys from one list in which no key appears in two groups. A plain recipe has
+    one section without a name; removing a section moves its rows to the one
+    before it (after it for the first), so nothing is lost. Amounts accept only
+    `2`, `1.5` and `1/2` (no comma decimals, no mixed numbers) as the ticket
+    lists them. Times in the list and sort are preparation plus cooking, and a
+    recipe with neither sorts last under "quickest".

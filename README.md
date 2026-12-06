@@ -66,6 +66,22 @@ title, note and link. People and wishes belong to the current space and work
 offline: a wish for a person made offline waits until the server has the person.
 See decision 117.
 
+## Recipes
+
+The Kitchen area holds the current space's recipes. A recipe has a title, a
+description, servings, preparation and cooking minutes, ingredients (name,
+amount, unit, note), steps, tags, optional nutrition per serving and a source.
+Units come from one fixed list (mass, volume, spoons, counts) and tags from
+another in six groups (cuisine, dish, diet, nutrition, time, meal; at most one
+meal tag), both translated; the server rejects what is not listed. An amount is
+`2`, `1.5` or `1/2`; other text is refused and an unknown amount stays empty.
+Ingredients and steps can be split into named sections that are added, renamed,
+moved and removed without losing rows (removing a section moves its rows to the
+section before it); a recipe without sections is a plain list, and step numbers
+continue across sections. The list searches titles and ingredients, has meal
+tabs (in the bottom bar) with counts, tag filters and three sorts (newest, A to
+Z, quickest). Recipes work offline like items. See decision 119.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

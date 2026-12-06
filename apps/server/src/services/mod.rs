@@ -150,6 +150,8 @@ pub enum ServiceError {
     FileTooLarge,
     #[error("the server does not accept files of that type")]
     FileTypeNotAllowed,
+    #[error(transparent)]
+    InvalidRecipe(#[from] crate::protocol::recipe::RecipeProblem),
     #[error("the note has neither a title nor text")]
     NoteEmpty,
     #[error("the note text is longer than {MAX_NOTE_TEXT_CHARS} characters")]
@@ -209,6 +211,16 @@ impl ServiceError {
             Self::InvalidDocumentName => ErrorCode::InvalidName,
             Self::FileTooLarge => ErrorCode::FileTooLarge,
             Self::FileTypeNotAllowed => ErrorCode::FileTypeNotAllowed,
+            Self::Store(StoreError::NoSuchRecipe) => ErrorCode::NotFound,
+            Self::InvalidRecipe(problem) => {
+                use crate::protocol::recipe::RecipeProblem;
+                match problem {
+                    RecipeProblem::Amount => ErrorCode::InvalidAmount,
+                    RecipeProblem::Unit => ErrorCode::InvalidUnit,
+                    RecipeProblem::Tag => ErrorCode::InvalidTag,
+                    _ => ErrorCode::InvalidRecipe,
+                }
+            }
             Self::InvalidItemName => ErrorCode::InvalidName,
             Self::ItemFieldTooLong => ErrorCode::ItemFieldTooLong,
             Self::InvalidItemQuantity => ErrorCode::InvalidItemQuantity,
@@ -256,6 +268,7 @@ mod household;
 mod item;
 mod note;
 mod profile;
+mod recipe;
 mod task;
 mod wishlist;
 

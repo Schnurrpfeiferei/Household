@@ -37,6 +37,7 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidContactPhone
             | ServiceError::ContactFieldTooLong
             | ServiceError::InvalidItemName
+            | ServiceError::InvalidRecipe(_)
             | ServiceError::InvalidDocumentName
             | ServiceError::Store(StoreError::InvalidFolder)
             | ServiceError::InvalidWishTitle
@@ -72,6 +73,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchTask
                 | StoreError::NoSuchContact
                 | StoreError::NoSuchItem
+                | StoreError::NoSuchRecipe
                 | StoreError::NoSuchDocument
                 | StoreError::NoSuchWishlist
                 | StoreError::NoSuchNote

@@ -416,3 +416,40 @@ fn document_shapes() {
         json!("file_too_large")
     );
 }
+
+#[test]
+fn recipe_shapes() {
+    use app::protocol::recipe::{RecipeFields, RecipeProblem, all_tags};
+    let mut fields: RecipeFields = serde_json::from_value(json!({
+        "title": " Soup ",
+        "ingredient_groups": [{"ingredients": [{"name": "Water", "amount": 1.5, "unit": "l"}]}],
+        "step_groups": [{"name": "All", "steps": ["Boil"]}],
+        "tags": ["soup", "vegan"],
+        "nutrition": {"calories": 120}
+    }))
+    .unwrap();
+    assert_eq!(fields.tidy(), Ok(()));
+    assert_eq!(fields.title, "Soup");
+    let wire = serde_json::to_value(&fields).unwrap();
+    assert_eq!(
+        wire["ingredient_groups"][0]["ingredients"][0],
+        json!({"name": "Water", "amount": 1.5, "unit": "l"})
+    );
+    assert!(wire.get("servings").is_none());
+    assert_eq!(
+        serde_json::from_value::<RecipeFields>(wire).unwrap(),
+        fields
+    );
+    // Every tag is in one group only, so a tag names its group.
+    let tags: Vec<_> = all_tags().map(|(_, tag)| tag).collect();
+    let mut unique = tags.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(tags.len(), unique.len());
+    fields.nutrition.as_mut().unwrap().fat = Some(-1.0);
+    assert_eq!(fields.tidy(), Err(RecipeProblem::Nutrition));
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InvalidUnit).unwrap(),
+        json!("invalid_unit")
+    );
+}

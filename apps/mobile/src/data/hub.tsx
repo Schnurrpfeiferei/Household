@@ -13,6 +13,7 @@ import { Contacts } from '../features/contacts';
 import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
 import { Tasks } from '../features/tasks';
+import { Recipes } from '../features/recipes';
 import { People, Wishes } from '../features/wishlist';
 import { CollectionSync } from '../offline/sync';
 
@@ -24,6 +25,7 @@ export class Hub {
   readonly inventory = new Inventory();
   readonly notes = new Notes();
   readonly calendar = new Calendar();
+  readonly recipes = new Recipes();
   readonly people = new People();
   readonly wishes = new Wishes(this.people);
 
@@ -57,6 +59,13 @@ export class Hub {
       list: async (since) => {
         const r = await api_get<{ entries: never[]; head: number }>(`/api/calendar?since=${since}`);
         return { items: r.entries, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('recipes', this.recipes, {
+      list: async (since) => {
+        const r = await api_get<{ recipes: never[]; head: number }>(`/api/recipes?since=${since}`);
+        return { items: r.recipes, head: r.head };
       },
       send,
     }, AsyncStorage),
