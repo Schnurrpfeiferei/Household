@@ -16,8 +16,9 @@ export function TodayScreen() {
   const day = today();
   const due = hub.tasks.dueToday(day);
   const routines = hub.tasks.routines(null, day).filter((r) => r.dueNow);
+  const meals = hub.meals.onDay(day, hub.offline);
   const shopping = hub.shoppingItems.withOpen();
-  const empty = due.length + routines.length + shopping.length === 0;
+  const empty = due.length + routines.length + shopping.length + meals.length === 0;
 
   const entries = (d: string, emptyKey: string) => {
     const rows = hub.calendar.on(d, hub.offline);
@@ -46,6 +47,16 @@ export function TodayScreen() {
             <TaskItem key={r.id} row={r} showSpace />
           ))}
         </RowsCard>
+      ) : null}
+      {meals.length > 0 ? (
+        <Card>
+          <Text style={styles.label}>{t('plan-today')}</Text>
+          {meals.flatMap((p) =>
+            p.rows.map((m) => (
+              <Text key={m.id}>{t('plan-today-line', { slot: t(`plan-slot-${m.slot}`), title: m.title, count: m.servings })}</Text>
+            )),
+          )}
+        </Card>
       ) : null}
       {shopping.length > 0 ? (
         <Card>

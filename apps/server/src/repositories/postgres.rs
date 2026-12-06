@@ -19,6 +19,7 @@ use super::{
 };
 
 mod documents;
+mod meals;
 mod pantry;
 mod recipes;
 mod shopping;

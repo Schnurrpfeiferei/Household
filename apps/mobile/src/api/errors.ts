@@ -28,6 +28,8 @@ const known: Record<string, string> = {
   file_type_not_allowed: 'error-doc-type',
   invalid_folder: 'error-doc-folder',
   invalid_list: 'error-shopping-list',
+  invalid_meal: 'error-plan-recipe',
+  invalid_range: 'plan-shopping-empty',
 };
 
 /** Why a request failed, in words: the server could not be reached, or what it answered. */

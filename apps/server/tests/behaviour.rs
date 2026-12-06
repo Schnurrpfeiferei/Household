@@ -13,6 +13,7 @@ use app::protocol::contact::{ContactFields, CreateContact};
 use app::protocol::document::{CreateFolder, UpdateDocument, UpdateFolder, UploadQuery};
 use app::protocol::household::{Household, Role};
 use app::protocol::inventory::{CreateItem, ItemFields};
+use app::protocol::meal::{AddPlanToList, CreateMeal, CreateMealPlan, MealFields};
 use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::pantry::{AddStaple, ResetPantry};
 use app::protocol::profile::{Picture, Profile, ProfileUpdate};
@@ -589,6 +590,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     recipes(&chat, &ada.token).await;
     shopping(&chat, &ada.token).await;
     pantry(&chat, &ada.token).await;
+    meals(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -2910,4 +2912,255 @@ async fn pantry(chat: &HouseholdService, ada: &str) {
         .await
         .is_err()
     );
+}
+
+/// What every store does with meal plans and meals.
+async fn meals(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("meals-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Dinner Street").await.unwrap();
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+    let new_plan = |space, name: &str| CreateMealPlan {
+        key: Uuid::new_v4(),
+        space,
+        name: name.into(),
+    };
+
+    // Plans are tidied, made once per key, and seen only by whoever may.
+    let key = Uuid::new_v4();
+    let week = chat
+        .create_meal_plan(
+            ada,
+            CreateMealPlan {
+                key,
+                space,
+                name: "  Week ".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(week.name, "Week");
+    assert_eq!(
+        chat.create_meal_plan(
+            ada,
+            CreateMealPlan {
+                key,
+                space,
+                name: "Week".into()
+            }
+        )
+        .await
+        .unwrap(),
+        week
+    );
+    assert!(matches!(
+        chat.create_meal_plan(ada, new_plan(space, " ")).await,
+        Err(ServiceError::InvalidPlanName)
+    ));
+    assert_eq!(chat.meal_plans(bo, 0).await.unwrap().plans.len(), 1);
+    assert!(chat.meal_plans(ev, 0).await.unwrap().plans.is_empty());
+    assert!(matches!(
+        chat.rename_meal_plan(ev, week.id, "X".into()).await,
+        Err(ServiceError::Store(StoreError::NoSuchMeal))
+    ));
+
+    // Recipes: one of the household, one personal.
+    let recipe = |space, title: &str, flour: f64| {
+        let mut r = CreateRecipe {
+            key: Uuid::new_v4(),
+            space,
+            fields: RecipeFields {
+                title: title.into(),
+                servings: Some(2),
+                ..RecipeFields::default()
+            },
+        };
+        r.fields.ingredient_groups = vec![IngredientGroup {
+            name: None,
+            ingredients: vec![Ingredient {
+                name: "Flour".into(),
+                amount: Some(flour),
+                unit: Some("g".into()),
+                note: None,
+            }],
+        }];
+        r
+    };
+    let soup = chat
+        .create_recipe(ada, recipe(space, "Soup", 100.0))
+        .await
+        .unwrap();
+    let bread = chat
+        .create_recipe(ada, recipe(space, "Bread", 500.0))
+        .await
+        .unwrap();
+    let mine = chat
+        .create_recipe(ada, recipe(TaskSpace::Personal, "Mine", 1.0))
+        .await
+        .unwrap();
+    let meal = |space, plan, day: &str, slot: &str, recipe, servings| CreateMeal {
+        key: Uuid::new_v4(),
+        space,
+        fields: MealFields {
+            plan,
+            day: day.into(),
+            slot: slot.into(),
+            recipe,
+            servings,
+        },
+    };
+
+    // A household plan only holds that household's recipes, in real slots and days.
+    assert!(matches!(
+        chat.create_meal(
+            ada,
+            meal(space, week.id, "2026-12-07", "midday", mine.id, 2)
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::InvalidMeal))
+    ));
+    for (day, slot, servings) in [
+        ("2026-12-32", "midday", 2),
+        ("12/07/2026", "midday", 2),
+        ("2026-12-07", "snack", 2),
+        ("2026-12-07", "midday", 0),
+        ("2026-12-07", "midday", 1001),
+    ] {
+        assert!(
+            chat.create_meal(ada, meal(space, week.id, day, slot, soup.id, servings))
+                .await
+                .is_err(),
+            "{day} {slot} {servings}"
+        );
+    }
+    let monday = chat
+        .create_meal(
+            ada,
+            meal(space, week.id, "2026-12-07", "midday", soup.id, 4),
+        )
+        .await
+        .unwrap();
+    let tuesday = chat
+        .create_meal(bo, meal(space, week.id, "2026-12-08", "midday", soup.id, 2))
+        .await
+        .unwrap();
+    let sunday = chat
+        .create_meal(
+            ada,
+            meal(space, week.id, "2026-12-13", "breakfast", bread.id, 2),
+        )
+        .await
+        .unwrap();
+    assert_eq!(chat.meals(bo, 0).await.unwrap().meals.len(), 3);
+    assert!(chat.meals(ev, 0).await.unwrap().meals.is_empty());
+    // Swapping the recipe of a meal works; the plan cannot change.
+    let swapped = chat
+        .update_meal(
+            bo,
+            sunday.id,
+            MealFields {
+                recipe: soup.id,
+                ..sunday.fields.clone()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(swapped.fields.recipe, soup.id);
+    assert!(
+        chat.update_meal(
+            bo,
+            sunday.id,
+            MealFields {
+                recipe: bread.id,
+                plan: week.id + 100,
+                ..sunday.fields.clone()
+            }
+        )
+        .await
+        .is_err()
+    );
+
+    // A range goes on a list scaled to servings and merged; an empty range cannot be added.
+    let list = chat
+        .create_shopping_list(
+            ada,
+            CreateShoppingList {
+                key: Uuid::new_v4(),
+                space,
+                name: "Plan list".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let range = |from: &str, to: &str| AddPlanToList {
+        list: list.id,
+        from: from.into(),
+        to: to.into(),
+        language: None,
+    };
+    assert!(matches!(
+        chat.add_plan_to_list(ada, week.id, range("2026-12-20", "2026-12-21"))
+            .await,
+        Err(ServiceError::Store(StoreError::EmptyRange))
+    ));
+    assert!(matches!(
+        chat.add_plan_to_list(ada, week.id, range("2026-12-09", "2026-12-07"))
+            .await,
+        Err(ServiceError::InvalidMealRange)
+    ));
+    assert!(matches!(
+        chat.add_plan_to_list(ev, week.id, range("2026-12-07", "2026-12-08"))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchShopping))
+    ));
+    // Monday 4 servings of a 2-serving recipe is 200 g, Tuesday 2 servings is 100 g.
+    let report = chat
+        .add_plan_to_list(ada, week.id, range("2026-12-07", "2026-12-08"))
+        .await
+        .unwrap();
+    assert_eq!((report.added, report.merged), (1, 1));
+    let items = chat.shopping_items(ada, 0).await.unwrap().items;
+    let flour: Vec<_> = items
+        .iter()
+        .filter(|i| i.fields.list == list.id && !i.deleted)
+        .collect();
+    assert_eq!(flour.len(), 1);
+    assert_eq!(flour[0].fields.amount, Some(300.0));
+
+    // Deleting a recipe empties its slots; deleting a plan removes its meals.
+    chat.delete_recipe(ada, soup.id).await.unwrap();
+    let after = chat.meals(bo, 0).await.unwrap().meals;
+    for id in [monday.id, tuesday.id, sunday.id] {
+        let found = after.iter().find(|m| m.id == id).unwrap();
+        assert!(found.deleted && found.fields.day.is_empty());
+    }
+    let kept = chat
+        .create_meal(
+            ada,
+            meal(space, week.id, "2026-12-09", "afternoon", bread.id, 2),
+        )
+        .await
+        .unwrap();
+    chat.delete_meal_plan(bo, week.id).await.unwrap();
+    let after = chat.meals(ada, 0).await.unwrap().meals;
+    assert!(after.iter().find(|m| m.id == kept.id).unwrap().deleted);
+    assert!(matches!(
+        chat.create_meal(
+            ada,
+            meal(space, week.id, "2026-12-09", "midday", bread.id, 2)
+        )
+        .await,
+        Err(ServiceError::Store(StoreError::InvalidMeal))
+    ));
 }

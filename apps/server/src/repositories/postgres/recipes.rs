@@ -132,6 +132,7 @@ impl Repository {
                 .bind(version)
                 .execute()
                 .await?;
+            super::meals::drop_meals_of_recipe(&mut tx, to_db(id)).await?;
             found.fields = RecipeFields::default();
             found.deleted = true;
             found.version = from_db(version);

@@ -552,3 +552,39 @@ fn pantry_shapes() {
     }
     assert_eq!(default_staples(Some("xx")), default_staples(None));
 }
+
+#[test]
+fn meal_shapes() {
+    use app::protocol::meal::{MealFields, MealProblem, check_range, is_day};
+    let fields: MealFields = serde_json::from_value(json!({
+        "plan": 1, "day": "2026-12-07", "slot": "midday", "recipe": 4, "servings": 2
+    }))
+    .unwrap();
+    assert_eq!(fields.tidy(), Ok(()));
+    assert_eq!(serde_json::to_value(&fields).unwrap()["slot"], "midday");
+    for (day, slot, servings, problem) in [
+        ("2026-02-30", "midday", 2, MealProblem::Day),
+        ("+2026-12-07", "midday", 2, MealProblem::Day),
+        ("2026-12-07", "snack", 2, MealProblem::Slot),
+        ("2026-12-07", "midday", 0, MealProblem::Servings),
+    ] {
+        let bad = MealFields {
+            day: day.into(),
+            slot: slot.into(),
+            servings,
+            ..fields.clone()
+        };
+        assert_eq!(bad.tidy(), Err(problem), "{day} {slot}");
+    }
+    assert!(is_day("2028-02-29") && !is_day("2027-02-29"));
+    assert_eq!(check_range("2026-12-07", "2026-12-07"), Ok(()));
+    assert_eq!(
+        check_range("2026-12-08", "2026-12-07"),
+        Err(MealProblem::Range)
+    );
+    assert_eq!(
+        check_range("2026-01-01", "2027-12-31"),
+        Err(MealProblem::Range)
+    );
+    assert_eq!(check_range("x", "2026-12-07"), Err(MealProblem::Day));
+}

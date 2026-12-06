@@ -15,6 +15,10 @@ use crate::protocol::household::{
     HouseholdsResponse, InvitePreview,
 };
 use crate::protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
+use crate::protocol::meal::{
+    AddPlanToList, CreateMeal, CreateMealPlan, Meal, MealPlan, MealPlansResponse, MealsResponse,
+    UpdateMeal, UpdateMealPlan,
+};
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
@@ -25,9 +29,9 @@ use crate::protocol::rest::{
     RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
 };
 use crate::protocol::shopping::{
-    AddRecipe, AddRecipeResponse, CreateShoppingItem, CreateShoppingList, ShoppingItem,
-    ShoppingItemsResponse, ShoppingList, ShoppingListsResponse, UpdateShoppingItem,
-    UpdateShoppingList,
+    AddRecipe, AddRecipeResponse as AddedToList, AddRecipeResponse, CreateShoppingItem,
+    CreateShoppingList, ShoppingItem, ShoppingItemsResponse, ShoppingList, ShoppingListsResponse,
+    UpdateShoppingItem, UpdateShoppingList,
 };
 use crate::protocol::task::{
     CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
@@ -959,4 +963,91 @@ pub async fn reset_pantry(
 ) -> Result<Json<PantryResponse>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.reset_pantry(&token, request).await?))
+}
+
+pub async fn meal_plans(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<MealPlansResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.meal_plans(&token, since).await?))
+}
+
+pub async fn create_meal_plan(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateMealPlan>, JsonRejection>,
+) -> Result<Json<MealPlan>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_meal_plan(&token, request).await?))
+}
+
+pub async fn rename_meal_plan(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateMealPlan>, JsonRejection>,
+) -> Result<Json<MealPlan>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.rename_meal_plan(&token, id, request.name).await?))
+}
+
+pub async fn delete_meal_plan(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<MealPlan>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_meal_plan(&token, id).await?))
+}
+
+pub async fn add_plan_to_list(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<AddPlanToList>, JsonRejection>,
+) -> Result<Json<AddedToList>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.add_plan_to_list(&token, id, request).await?))
+}
+
+pub async fn meals(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<MealsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.meals(&token, since).await?))
+}
+
+pub async fn create_meal(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateMeal>, JsonRejection>,
+) -> Result<Json<Meal>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_meal(&token, request).await?))
+}
+
+pub async fn update_meal(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateMeal>, JsonRejection>,
+) -> Result<Json<Meal>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_meal(&token, id, request.fields).await?))
+}
+
+pub async fn delete_meal(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Meal>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_meal(&token, id).await?))
 }

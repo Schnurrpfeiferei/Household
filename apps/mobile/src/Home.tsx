@@ -20,6 +20,7 @@ import { TasksScreen } from './screens/Tasks';
 import { TodayScreen } from './screens/Today';
 import { AvatarStack, type Person } from './ui/Avatar';
 import { DockProvider, useDockState } from './ui/dock';
+import { PlannerScreen } from './screens/Planner';
 import { PantryScreen } from './screens/Pantry';
 import { ShoppingScreen } from './screens/Shopping';
 import { Choice, Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
@@ -73,7 +74,7 @@ export function Home({
   const [place, setPlace] = useState<Place>({ area: 'today', section: null });
   const [space_, setSpace] = useState<Space>(personal);
   const [menu, setMenu] = useState(false);
-  const [kitchen, setKitchen] = useState<'recipes' | 'shopping' | 'pantry'>('recipes');
+  const [kitchen, setKitchen] = useState<'recipes' | 'plan' | 'shopping' | 'pantry'>('recipes');
   const [searching, setSearching] = useState(false);
   const dock = useDockState();
 
@@ -249,12 +250,13 @@ export function Home({
             value={kitchen}
             options={[
               { value: 'recipes' as const, label: t('kitchen-recipes') },
+              { value: 'plan' as const, label: t('kitchen-plan') },
               { value: 'shopping' as const, label: t('kitchen-shopping') },
               { value: 'pantry' as const, label: t('kitchen-pantry') },
             ]}
             onChange={setKitchen}
           />
-          {kitchen === 'recipes' ? <RecipesScreen space={current} /> : kitchen === 'shopping' ? <ShoppingScreen space={current} /> : <PantryScreen space={current} />}
+          {kitchen === 'recipes' ? <RecipesScreen space={current} /> : kitchen === 'plan' ? <PlannerScreen space={current} /> : kitchen === 'shopping' ? <ShoppingScreen space={current} /> : <PantryScreen space={current} />}
         </View>
       ) : null}
       {area === 'money' ? (

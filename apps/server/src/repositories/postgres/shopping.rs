@@ -49,7 +49,7 @@ fn item(row: &PgRow) -> core::result::Result<ShoppingItem, laravel::db::sqlx::Er
     })
 }
 
-async fn visible_list(
+pub(super) async fn visible_list(
     connection: &mut Tx<'_>,
     user: UserId,
     id: u64,
@@ -410,7 +410,31 @@ impl Repository {
             (Some(want), Some(have)) if have > 0 => f64::from(want) / f64::from(have),
             _ => 1.0,
         };
-        let rows = tx
+        let report = put_recipes(
+            &mut tx,
+            user,
+            &target,
+            &[(recipe.fields.ingredient_groups, factor)],
+            request.language.as_deref(),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(report)
+    }
+}
+
+/// Puts the ingredients of recipes on a list, each scaled by its factor, merged
+/// into open lines and with the pantry's staples left off. The list row must
+/// be locked by the caller.
+pub(super) async fn put_recipes(
+    tx: &mut Tx<'_>,
+    user: UserId,
+    target: &ShoppingList,
+    recipes: &[(Vec<crate::protocol::recipe::IngredientGroup>, f64)],
+    language: Option<&str>,
+) -> Result<AddRecipeResponse> {
+    let list_id = target.id;
+    let rows = tx
             .query(AssertSqlSafe(format!(
                 "SELECT {ITEM_COLUMNS} FROM shopping_items t
                  WHERE t.list_id = $2 AND NOT t.deleted AND {VISIBLE_TO} ORDER BY t.id FOR UPDATE OF t"
@@ -419,55 +443,58 @@ impl Repository {
             .bind(to_db(list_id))
             .fetch_all()
             .await?;
-        let mut lines = rows
-            .iter()
-            .map(|row| item(row).map(|i| (i, false)))
-            .collect::<core::result::Result<Vec<_>, _>>()?;
-        let household = household_of(&mut tx, user, target.space).await?;
-        let pantry =
-            ensure_pantry(&mut tx, user, target.space, request.language.as_deref()).await?;
-        let staples = staple_keys(&mut tx, pantry).await?;
-        let mut skipped: Vec<String> = Vec::new();
-        let mut added = 0;
-        let mut merged = 0;
-        for ingredient in recipe
-            .fields
-            .ingredient_groups
-            .iter()
-            .flat_map(|g| &g.ingredients)
+    let mut lines = rows
+        .iter()
+        .map(|row| item(row).map(|i| (i, false)))
+        .collect::<core::result::Result<Vec<_>, _>>()?;
+    let household = household_of(tx, user, target.space).await?;
+    let pantry = ensure_pantry(tx, user, target.space, language).await?;
+    let staples = staple_keys(tx, pantry).await?;
+    let mut skipped: Vec<String> = Vec::new();
+    let mut added = 0;
+    let mut merged = 0;
+    let every: Vec<(crate::protocol::recipe::Ingredient, f64)> = recipes
+        .iter()
+        .flat_map(|(groups, factor)| {
+            groups
+                .iter()
+                .flat_map(|g| g.ingredients.iter().cloned())
+                .map(move |i| (i, *factor))
+        })
+        .collect();
+    for (ingredient, factor) in &every {
+        if staples.contains(&staple_key(&ingredient.name)) {
+            let name = ingredient
+                .name
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if !skipped.contains(&name) {
+                skipped.push(name);
+            }
+            continue;
+        }
+        let mut wanted = ItemFields {
+            list: list_id,
+            name: ingredient.name.clone(),
+            amount: ingredient.amount.map(|a| a * *factor),
+            unit: ingredient.unit.clone(),
+            ticked: false,
+            shop: None,
+        };
+        if wanted.tidy().is_err() {
+            continue;
+        }
+        if let Some((line, changed)) = lines
+            .iter_mut()
+            .find(|(line, _)| !line.deleted && line.fields.merges_with(&wanted))
         {
-            if staples.contains(&staple_key(&ingredient.name)) {
-                let name = ingredient
-                    .name
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                if !skipped.contains(&name) {
-                    skipped.push(name);
-                }
-                continue;
-            }
-            let mut wanted = ItemFields {
-                list: list_id,
-                name: ingredient.name.clone(),
-                amount: ingredient.amount.map(|a| a * factor),
-                unit: ingredient.unit.clone(),
-                ticked: false,
-                shop: None,
-            };
-            if wanted.tidy().is_err() {
-                continue;
-            }
-            if let Some((line, changed)) = lines
-                .iter_mut()
-                .find(|(line, _)| !line.deleted && line.fields.merges_with(&wanted))
-            {
-                line.fields.absorb(&wanted);
-                *changed = true;
-                merged += 1;
-            } else {
-                let version = next_version(&mut tx, "shopping_item_head").await?;
-                let row = tx
+            line.fields.absorb(&wanted);
+            *changed = true;
+            merged += 1;
+        } else {
+            let version = next_version(tx, "shopping_item_head").await?;
+            let row = tx
                     .query(AssertSqlSafe(format!(
                         "INSERT INTO shopping_items AS t (owner_id, household_id, list_id, name, amount, unit, ticked, version)
                          VALUES ($1, $2, $3, $4, $5, $6, false, $7) RETURNING {ITEM_COLUMNS}"
@@ -481,26 +508,24 @@ impl Repository {
                     .bind(version)
                     .fetch_one()
                     .await?;
-                lines.push((item(&row)?, false));
-                added += 1;
-            }
+            lines.push((item(&row)?, false));
+            added += 1;
         }
-        for (line, changed) in &lines {
-            if *changed {
-                let version = next_version(&mut tx, "shopping_item_head").await?;
-                tx.query("UPDATE shopping_items SET amount = $2, version = $3 WHERE id = $1")
-                    .bind(to_db(line.id))
-                    .bind(line.fields.amount)
-                    .bind(version)
-                    .execute()
-                    .await?;
-            }
-        }
-        tx.commit().await?;
-        Ok(AddRecipeResponse {
-            added,
-            merged,
-            skipped,
-        })
     }
+    for (line, changed) in &lines {
+        if *changed {
+            let version = next_version(tx, "shopping_item_head").await?;
+            tx.query("UPDATE shopping_items SET amount = $2, version = $3 WHERE id = $1")
+                .bind(to_db(line.id))
+                .bind(line.fields.amount)
+                .bind(version)
+                .execute()
+                .await?;
+        }
+    }
+    Ok(AddRecipeResponse {
+        added,
+        merged,
+        skipped,
+    })
 }

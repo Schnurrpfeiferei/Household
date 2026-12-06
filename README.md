@@ -143,6 +143,18 @@ selected and moved to a shop, which every member sees, and back to the default
 list; chips filter by All, default or a shop. A new item is never merged into a
 line that was moved to a shop. See decision 126.
 
+The meal planner (Kitchen, Plan) keeps several named plans per space, usable
+offline. A week view (Monday to Sunday, with "This week") has breakfast, midday
+and afternoon slots, and a slot holds any number of recipes, each with servings
+that can be changed, swapped or removed. A plan only offers the recipes of its
+own space; deleting a recipe empties its slots. Each day shows about how many
+kcal one person gets, adding one serving of each recipe's calories per serving,
+and says so when a recipe has none. A day range (next 2 or 3 days, the shown
+week, the whole plan or chosen days) can be put on a shopping list: the range
+and the number of meals are shown first, an empty range cannot be added, the
+amounts are scaled to each meal's servings and merged (pantry staples left off),
+and it needs a connection. Today lists today's meals. See decision 127.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

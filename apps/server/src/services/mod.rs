@@ -144,6 +144,12 @@ pub enum ServiceError {
     WishFieldTooLong,
     #[error("a wish link must be an http or https address")]
     InvalidWishLink,
+    #[error("a plan needs a name of 1 to 200 characters")]
+    InvalidPlanName,
+    #[error("a meal needs a day, a slot (breakfast, midday or afternoon) and 1 to 1000 servings")]
+    InvalidMealFields,
+    #[error("the days are not a valid range of at most a year")]
+    InvalidMealRange,
     #[error("a staple needs a name of 1 to 100 characters")]
     InvalidStapleName,
     #[error("the list or item needs a name of 1 to 200 characters")]
@@ -224,6 +230,12 @@ impl ServiceError {
             Self::Store(StoreError::NoSuchShopping) => ErrorCode::NotFound,
             Self::Store(StoreError::InvalidList) => ErrorCode::InvalidList,
             Self::Store(StoreError::NoSuchPantry) => ErrorCode::NotFound,
+            Self::Store(StoreError::NoSuchMeal) => ErrorCode::NotFound,
+            Self::Store(StoreError::InvalidMeal) | Self::InvalidMealFields => {
+                ErrorCode::InvalidMeal
+            }
+            Self::Store(StoreError::EmptyRange) | Self::InvalidMealRange => ErrorCode::InvalidRange,
+            Self::InvalidPlanName => ErrorCode::InvalidName,
             Self::InvalidStapleName => ErrorCode::InvalidName,
             Self::InvalidShoppingName => ErrorCode::InvalidName,
             Self::InvalidShoppingAmount => ErrorCode::InvalidAmount,
@@ -284,6 +296,7 @@ mod contact;
 mod document;
 mod household;
 mod item;
+mod meal;
 mod note;
 mod pantry;
 mod profile;
