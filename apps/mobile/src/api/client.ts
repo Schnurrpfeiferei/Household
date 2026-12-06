@@ -1,8 +1,8 @@
-// REST client for the Rust server. Types mirror crates/protocol/src/rest.rs.
+// REST client for the Rust server. Types mirror crates/protocol/src.
 
 import { Platform } from 'react-native';
 
-import type { CreateItem, Item, ItemFields, ItemsResponse } from '../inventory/store';
+import type { HttpRequest } from '../offline/collection';
 
 export const PROTOCOL_VERSION = 2;
 
@@ -22,18 +22,60 @@ export interface SessionResponse {
   is_admin: boolean;
 }
 
+export type Role = 'owner' | 'member';
+
+export interface Member {
+  id: number;
+  name: string;
+  role: Role;
+}
+
+export interface Household {
+  id: number;
+  name: string;
+  role: Role;
+  members?: Member[];
+}
+
+export interface Invite {
+  id: number;
+  created_at_ms: number;
+  expires_at_ms: number;
+}
+
+export interface HouseholdDetails {
+  household: Household;
+  members: Member[];
+  invites: Invite[];
+}
+
+export interface InvitePreview {
+  household: string;
+  invited_by: string;
+  registration_open: boolean;
+}
+
+export interface Profile {
+  handle?: string | null;
+  first_name?: string | null;
+  middle_name?: string | null;
+  surname?: string | null;
+  birthday?: string | null;
+  language?: string | null;
+  format_locale?: string | null;
+  currency?: string | null;
+  first_weekday?: string | null;
+  picture?: number | null;
+}
+
+export type ProfileUpdate = Omit<Profile, 'picture'>;
+
+export interface ServerSettings {
+  registration: 'open' | 'invite';
+}
+
 /** Machine-readable codes of REST error bodies (`ErrorCode` in the protocol). */
-export type ErrorCode =
-  | 'unauthorized'
-  | 'version_mismatch'
-  | 'invalid_credentials'
-  | 'registration_closed'
-  | 'email_taken'
-  | 'invalid_email'
-  | 'weak_password'
-  | 'rate_limited'
-  | 'internal'
-  | 'unknown';
+export type ErrorCode = string;
 
 export class ApiError extends Error {
   constructor(
@@ -46,17 +88,18 @@ export class ApiError extends Error {
 }
 
 /** The Android emulator reaches the host machine at 10.0.2.2, not localhost. */
-const defaultUrl =
-  Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+const defaultUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
 
 export const baseUrl: string = process.env.EXPO_PUBLIC_API_URL ?? defaultUrl;
 
-async function request<T>(
-  method: string,
-  path: string,
-  body?: unknown,
-  token?: string,
-): Promise<T> {
+let token: string | null = null;
+
+/** The token every later request carries; null signs the client out. */
+export function setToken(value: string | null): void {
+  token = value;
+}
+
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -82,31 +125,48 @@ async function request<T>(
     }
     throw new ApiError(response.status, code, message);
   }
-  return (await response.json()) as T;
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
-export interface Household {
-  id: number;
-  name: string;
-  role: 'owner' | 'member';
-}
+/** Sends a request a collection made. */
+export const send = <T>(r: HttpRequest): Promise<T> => request<T>(r.method, r.path, r.body);
 
 export const api = {
   login: (email: string, password: string) =>
     request<LoginResponse>('POST', '/api/login', { email, password }),
   register: (email: string, password: string, invite?: string) =>
     request<LoginResponse>('POST', '/api/register', { email, password, invite }),
-  session: (token: string) =>
-    request<SessionResponse>('GET', `/api/session?version=${PROTOCOL_VERSION}`, undefined, token),
-  logout: (token: string) => request<unknown>('POST', '/api/logout', undefined, token),
-  households: (token: string) =>
-    request<{ households: Household[] }>('GET', '/api/households', undefined, token),
-  items: (token: string, since: number) =>
-    request<ItemsResponse>('GET', `/api/items?since=${since}`, undefined, token),
-  createItem: (token: string, create: CreateItem) =>
-    request<Item>('POST', '/api/items', create, token),
-  updateItem: (token: string, id: number, fields: ItemFields) =>
-    request<Item>('PUT', `/api/items/${id}`, fields, token),
-  deleteItem: (token: string, id: number) =>
-    request<Item>('DELETE', `/api/items/${id}`, undefined, token),
+  session: () => request<SessionResponse>('GET', `/api/session?version=${PROTOCOL_VERSION}`),
+  logout: () => request<unknown>('POST', '/api/logout'),
+  changePassword: (current_password: string, new_password: string) =>
+    request<unknown>('POST', '/api/password', { current_password, new_password }),
+
+  profile: () => request<Profile>('GET', '/api/profile'),
+  updateProfile: (update: ProfileUpdate) => request<Profile>('POST', '/api/profile', update),
+  picture: () => request<{ data: string }>('GET', '/api/profile/picture'),
+  setPicture: (data: string) => request<Profile>('PUT', '/api/profile/picture', { data }),
+  removePicture: () => request<Profile>('DELETE', '/api/profile/picture'),
+
+  households: () => request<{ households: Household[] }>('GET', '/api/households'),
+  createHousehold: (name: string) => request<Household>('POST', '/api/households', { name }),
+  household: (id: number) => request<HouseholdDetails>('GET', `/api/households/${id}`),
+  removeMember: (household: number, user: number) =>
+    request<unknown>('DELETE', `/api/households/${household}/members/${user}`),
+  createHouseholdInvite: (household: number) =>
+    request<{ token: string; invite: Invite }>('POST', `/api/households/${household}/invites`, {}),
+  cancelHouseholdInvite: (household: number, invite: number) =>
+    request<unknown>('DELETE', `/api/households/${household}/invites/${invite}`),
+  previewHouseholdInvite: (inviteToken: string) =>
+    request<InvitePreview>('POST', '/api/household-invite', { token: inviteToken }),
+  acceptHouseholdInvite: (inviteToken: string) =>
+    request<Household>('POST', '/api/household-invite/accept', { token: inviteToken }),
+
+  settings: () => request<ServerSettings>('GET', '/api/admin/settings'),
+  updateSettings: (settings: ServerSettings) =>
+    request<ServerSettings>('PUT', '/api/admin/settings', settings),
+  invites: () => request<{ invites: Invite[] }>('GET', '/api/admin/invites'),
+  createInvite: (valid_days?: number) =>
+    request<{ token: string; invite: Invite }>('POST', '/api/admin/invites', { valid_days }),
+  cancelInvite: (id: number) => request<unknown>('DELETE', `/api/admin/invites/${id}`),
 };

@@ -666,3 +666,13 @@ wasm for the web.
   fetches changes. The copy on the device is kept in AsyncStorage, which is not
   encrypted; it holds the same items the server would show this person. Tests run
   with vitest against a fake server.
+
+- The five lists that work offline (inventory, tasks, contacts, notes,
+  calendar) share one engine, `apps/mobile/src/offline/collection.ts`: a copy of
+  what the server sent, a queue of changes, an id for things made offline, and
+  newer-version-wins. Each list is a small definition on top of it
+  (`src/features/*.ts`). The Rust core had five copies of this.
+- The look is a plain light and dark palette in `src/ui/kit.tsx`, not yet the
+  design tokens and fonts in `design/`; porting those is left for later.
+- Dates are written with `Intl` and `date-fns`; there is no hand-rolled calendar
+  maths.

@@ -1,110 +1,145 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
-import { api, type Household, type User } from './api/client';
-import { InventoryScreen } from './inventory/InventoryScreen';
-import { sameSpace, type Space } from './inventory/store';
-import { InventorySync } from './inventory/sync';
+import { useHub } from './data/hub';
+import { Onboarding } from './Onboarding';
+import { personal, sameSpace, type Space } from './offline/collection';
+import { CalendarScreen } from './screens/Calendar';
+import { ContactsScreen } from './screens/Contacts';
+import { JoinOffer } from './screens/Households';
+import { InventoryScreen } from './screens/Inventory';
+import { NotesScreen } from './screens/Notes';
+import { RoutinesScreen } from './screens/Routines';
+import { SettingsScreen, type Appearance } from './screens/Settings';
+import { TasksScreen } from './screens/Tasks';
+import { Heading, Text, colors, styles } from './ui/kit';
 
-const personal: Space = { kind: 'personal' };
+type Tab = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'settings';
+
+const TABS: { tab: Tab; label: string }[] = [
+  { tab: 'tasks', label: 'home-section-tasks' },
+  { tab: 'routines', label: 'home-section-routines' },
+  { tab: 'calendar', label: 'home-section-calendar' },
+  { tab: 'notes', label: 'home-section-notes' },
+  { tab: 'contacts', label: 'home-section-contacts' },
+  { tab: 'inventory', label: 'home-section-inventory' },
+  { tab: 'settings', label: 'screen-settings' },
+];
+
+/** Tabs whose content belongs to one space, which the switcher chooses. */
+const SPACED: Tab[] = ['tasks', 'routines', 'notes', 'contacts', 'inventory'];
 
 export function Home({
-  token,
-  user,
+  isAdmin,
+  joinToken,
+  onJoinDone,
+  appearance,
+  onAppearance,
   onSignOut,
+  onLanguage,
 }: {
-  token: string;
-  user: User;
+  isAdmin: boolean;
+  joinToken: string | null;
+  onJoinDone: () => void;
+  appearance: Appearance;
+  onAppearance: (value: Appearance) => void;
   onSignOut: () => void;
+  onLanguage: (code: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const hub = useHub();
+  const [tab, setTab] = useState<Tab>('tasks');
   const [space, setSpace] = useState<Space>(personal);
-  const [households, setHouseholds] = useState<Household[]>([]);
 
-  const sync = useMemo(
-    () =>
-      new InventorySync(
-        {
-          items: (since) => api.items(token, since),
-          createItem: (create) => api.createItem(token, create),
-          updateItem: (id, fields) => api.updateItem(token, id, fields),
-          deleteItem: (id) => api.deleteItem(token, id),
-        },
-        AsyncStorage,
-      ),
-    [token],
-  );
-
+  // The language chosen in the profile follows the person to every device.
+  const language = hub.profile.language;
   useEffect(() => {
-    let live = true;
-    (async () => {
-      await sync.load(user.id);
-      // Without a connection the copy on this device is all there is.
-      try {
-        const { households } = await api.households(token);
-        if (!live) return;
-        setHouseholds(households);
-        sync.inventory.householdsAre(households.map((h) => h.id));
-      } catch {
-        // Offline: keep the households the items were fetched for.
-      }
-      await sync.persist();
-      await sync.sync();
-    })();
-    return () => {
-      live = false;
-    };
-  }, [sync, token, user.id]);
+    if (hub.profileLoaded) onLanguage(language || null);
+  }, [language, hub.profileLoaded, onLanguage]);
 
   // A household that was left no longer has a screen of its own.
-  const current = households.some((h) => sameSpace({ kind: 'household', id: h.id }, space)) ? space : personal;
-
   const spaces: { space: Space; label: string }[] = [
     { space: personal, label: t('space-personal') },
-    ...households.map((h) => ({ space: { kind: 'household', id: h.id } as Space, label: h.name })),
+    ...hub.households.map((h) => ({ space: { kind: 'household', id: h.id } as Space, label: h.name })),
   ];
+  const current = spaces.some((s) => sameSpace(s.space, space)) ? space : personal;
+
+  if (hub.onboarding) {
+    return (
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <Onboarding onLanguage={onLanguage} />
+      </ScrollView>
+    );
+  }
+
+  if (joinToken) {
+    return (
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <JoinOffer token={joinToken} onDone={onJoinDone} />
+      </ScrollView>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.bar}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {t('app-name')}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={onSignOut}>
-          <Text style={styles.link}>{t('settings-sign-out')}</Text>
-        </Pressable>
+    <View style={{ flex: 1 }}>
+      <View style={{ padding: 16, paddingBottom: 8, gap: 8 }}>
+        <Heading>{t('app-name')}</Heading>
+        {SPACED.includes(tab) ? (
+          <View accessibilityLabel={t('space-switch')} style={styles.row}>
+            {spaces.map(({ space: s, label }) => {
+              const selected = sameSpace(s, current);
+              return (
+                <Pressable
+                  key={s.kind === 'personal' ? 'personal' : s.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('space-current', { name: label })}
+                  accessibilityState={{ selected }}
+                  onPress={() => setSpace(s)}
+                  style={[styles.chip, selected && styles.chipSelected]}
+                >
+                  <Text style={selected ? styles.chipSelectedText : styles.chipText}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
-      <View accessibilityLabel={t('space-switch')} style={styles.spaces}>
-        {spaces.map(({ space: s, label }) => {
-          const selected = sameSpace(s, current);
+
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 8 }} keyboardShouldPersistTaps="handled">
+        {tab === 'tasks' ? <TasksScreen space={current} /> : null}
+        {tab === 'routines' ? <RoutinesScreen space={current} /> : null}
+        {tab === 'calendar' ? <CalendarScreen /> : null}
+        {tab === 'notes' ? <NotesScreen space={current} /> : null}
+        {tab === 'contacts' ? <ContactsScreen space={current} /> : null}
+        {tab === 'inventory' ? <InventoryScreen space={current} /> : null}
+        {tab === 'settings' ? (
+          <SettingsScreen
+            isAdmin={isAdmin}
+            appearance={appearance}
+            onAppearance={onAppearance}
+            onSignOut={onSignOut}
+            onLanguage={onLanguage}
+          />
+        ) : null}
+      </ScrollView>
+
+      <ScrollView horizontal accessibilityRole="tablist" style={{ flexGrow: 0, borderTopWidth: 1, borderTopColor: colors.border }}>
+        {TABS.map(({ tab: id, label }) => {
+          const selected = id === tab;
           return (
             <Pressable
-              key={s.kind === 'personal' ? 'personal' : s.id}
-              accessibilityRole="button"
+              key={id}
+              accessibilityRole="tab"
               accessibilityState={{ selected }}
-              onPress={() => setSpace(s)}
-              style={[styles.space, selected && styles.spaceSelected]}
+              onPress={() => setTab(id)}
+              style={{ paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: 3, borderTopColor: selected ? colors.primary : 'transparent' }}
             >
-              <Text style={selected ? styles.spaceSelectedText : styles.spaceText}>{label}</Text>
+              <Text style={{ fontWeight: selected ? '700' : '400', color: selected ? colors.primary : colors.text }}>{t(label)}</Text>
             </Pressable>
           );
         })}
-      </View>
-      <InventoryScreen sync={sync} space={current} />
+      </ScrollView>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, gap: 12 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 28, fontWeight: '600' },
-  link: { color: '#0b57d0', padding: 8 },
-  spaces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  space: { borderRadius: 16, borderWidth: 1, borderColor: '#0b57d0', paddingHorizontal: 12, paddingVertical: 6 },
-  spaceSelected: { backgroundColor: '#0b57d0' },
-  spaceText: { color: '#0b57d0' },
-  spaceSelectedText: { color: '#ffffff', fontWeight: '600' },
-});
