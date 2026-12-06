@@ -50,6 +50,12 @@ pub enum StoreError {
     /// Also for an entry the caller may not see, and a deleted one.
     #[error("not found")]
     NoSuchEntry,
+    /// A wish for a person of another space, or one that does not exist.
+    #[error("the person does not belong to the same space")]
+    InvalidPerson,
+    /// Also for a person or wish the caller may not see.
+    #[error("not found")]
+    NoSuchWishlist,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]

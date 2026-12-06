@@ -68,6 +68,10 @@ pub enum ErrorCode {
     InvalidInterval,
     /// An entry colour that is not one of the offered ones.
     InvalidColor,
+    /// A wish link that is not an `http` or `https` address.
+    InvalidLink,
+    /// A wish that names a person of another space, or one that is gone.
+    InvalidPerson,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

@@ -21,6 +21,10 @@ use crate::protocol::rest::{
 use crate::protocol::task::{
     CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
 };
+use crate::protocol::wishlist::{
+    CreatePerson, CreateWish, PeopleResponse, Person, SinceQuery, UpdatePerson, UpdateWish, Wish,
+    WishesResponse,
+};
 use crate::protocol::{
     ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId,
 };
@@ -577,4 +581,80 @@ pub async fn send_message(
         chat.send(&token, channel, request.text, request.nonce)
             .await?,
     ))
+}
+
+pub async fn people(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<PeopleResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.people(&token, since).await?))
+}
+
+pub async fn create_person(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreatePerson>, JsonRejection>,
+) -> Result<Json<Person>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_person(&token, request).await?))
+}
+
+pub async fn rename_person(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdatePerson>, JsonRejection>,
+) -> Result<Json<Person>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.rename_person(&token, id, request.name).await?))
+}
+
+pub async fn delete_person(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Person>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_person(&token, id).await?))
+}
+
+pub async fn wishes(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<WishesResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.wishes(&token, since).await?))
+}
+
+pub async fn create_wish(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateWish>, JsonRejection>,
+) -> Result<Json<Wish>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_wish(&token, request).await?))
+}
+
+pub async fn update_wish(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateWish>, JsonRejection>,
+) -> Result<Json<Wish>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_wish(&token, id, request.fields).await?))
+}
+
+pub async fn delete_wish(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Wish>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_wish(&token, id).await?))
 }

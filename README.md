@@ -54,6 +54,18 @@ current space (personal or household), follow the space switcher and work
 offline like contacts. An empty place or note stays empty. The server database tests for it
 (`apps/server/tests/behaviour.rs`) need `TEST_DATABASE_URL`. See decision 115.
 
+## Wishlists
+
+Home also keeps wishlists: gift ideas per person, or without one. A person has a
+name; a wish has a title, an optional note, an optional link (`http` or `https`
+only; other schemes are refused) and a "got" box. Wishes without a person come
+first, then a section per person by name, open wishes before got ones. A wish
+can be moved to another person of the same space, and deleting a person deletes
+their wishes after saying how many. Search takes several words and looks in the
+title, note and link. People and wishes belong to the current space and work
+offline: a wish for a person made offline waits until the server has the person.
+See decision 117.
+
 ## Notes
 
 Home also lists the current space's plain-text notes, newest first. A note has

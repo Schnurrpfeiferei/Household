@@ -93,6 +93,12 @@ pub enum ServiceError {
     ItemFieldTooLong,
     #[error("an item's quantity must be from 1 to 1000000")]
     InvalidItemQuantity,
+    #[error("the wish needs a title of 1 to 200 characters")]
+    InvalidWishTitle,
+    #[error("a wish note is too long")]
+    WishFieldTooLong,
+    #[error("a wish link must be an http or https address")]
+    InvalidWishLink,
     #[error("the note has neither a title nor text")]
     NoteEmpty,
     #[error("the note text is longer than {MAX_NOTE_TEXT_CHARS} characters")]
@@ -141,6 +147,11 @@ impl ServiceError {
             Self::ContactFieldTooLong => ErrorCode::ContactFieldTooLong,
             Self::Store(StoreError::NoSuchNote) => ErrorCode::NotFound,
             Self::Store(StoreError::NoSuchItem) => ErrorCode::NotFound,
+            Self::Store(StoreError::NoSuchWishlist) => ErrorCode::NotFound,
+            Self::Store(StoreError::InvalidPerson) => ErrorCode::InvalidPerson,
+            Self::InvalidWishTitle => ErrorCode::InvalidName,
+            Self::WishFieldTooLong => ErrorCode::ItemFieldTooLong,
+            Self::InvalidWishLink => ErrorCode::InvalidLink,
             Self::InvalidItemName => ErrorCode::InvalidName,
             Self::ItemFieldTooLong => ErrorCode::ItemFieldTooLong,
             Self::InvalidItemQuantity => ErrorCode::InvalidItemQuantity,
@@ -188,6 +199,7 @@ mod item;
 mod note;
 mod profile;
 mod task;
+mod wishlist;
 
 /// When an invite created at `now` and meant to work for `valid_days` stops
 /// working.

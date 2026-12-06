@@ -719,3 +719,16 @@ wasm for the web.
     runtime), which is no longer a separate crate. This replaces decision 6
     for `protocol`.
 
+
+## Wishlists (#13)
+
+117. **People and wishes are two offline collections, with the person sent
+    first.** The server keeps `people` and `wishes` with a version head each, as
+    for items. A wish names its person by the server's id; a wish made offline
+    for a person made offline names the person's creation key instead, and the
+    app sends the people queue first and holds the wish until the server has
+    answered with the id (`Wishes.next`). A wish whose person was refused is
+    dropped. The server refuses a person of another space or one that is gone
+    (`invalid_person`), and a link that is not `http` or `https` with a host
+    (`invalid_link`). Deleting a person deletes their wishes in the same
+    transaction, leaving empty records for each; the app counts them first.

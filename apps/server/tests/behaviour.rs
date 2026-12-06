@@ -16,6 +16,7 @@ use app::protocol::note::{CreateNote, UpdateNote};
 use app::protocol::profile::{Picture, Profile, ProfileUpdate};
 use app::protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
 use app::protocol::task::{CreateTask, NewRepeat, RepeatKind, TaskSpace, UpdateTask};
+use app::protocol::wishlist::{CreatePerson, CreateWish, WishFields};
 use app::protocol::{ChannelId, ErrorCode, Uuid};
 use app::repositories::{Inserted, InviteProblem, NewMessage, Repository, StoreError};
 use app::{HouseholdService, ServiceConfig, ServiceError};
@@ -575,6 +576,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     tasks(&chat, &ada.token).await;
     contacts(&chat, &ada.token).await;
     inventory(&chat, &ada.token).await;
+    wishlists(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -1789,5 +1791,167 @@ async fn notes(chat: &HouseholdService, ada: &str) {
         chat.create_note(ada, new_note(TaskSpace::Personal, None, Some(&long)))
             .await,
         Err(ServiceError::NoteTextTooLong)
+    ));
+}
+
+/// What every store does with people and wishes.
+async fn wishlists(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("wishlist-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat.create_household(ada, "Gift Street").await.unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let wish = |space, title: &str, person| CreateWish {
+        key: Uuid::new_v4(),
+        space,
+        fields: WishFields {
+            title: title.into(),
+            person,
+            ..WishFields::default()
+        },
+    };
+
+    // A person is made once per key, and tidied.
+    let key = Uuid::new_v4();
+    let new_person = |space, name: &str| CreatePerson {
+        key,
+        space,
+        name: name.into(),
+    };
+    let mum = chat
+        .create_person(ada, new_person(space, "  Mum "))
+        .await
+        .unwrap();
+    assert_eq!(mum.name, "Mum");
+    assert_eq!(
+        chat.create_person(ada, new_person(space, "Mum"))
+            .await
+            .unwrap(),
+        mum
+    );
+    assert!(matches!(
+        chat.create_person(
+            ada,
+            CreatePerson {
+                key: Uuid::new_v4(),
+                space,
+                name: "  ".into()
+            }
+        )
+        .await,
+        Err(ServiceError::InvalidWishTitle)
+    ));
+    // Others see household people only as members.
+    assert_eq!(chat.people(bo, 0).await.unwrap().people.len(), 1);
+    assert!(chat.people(ev, 0).await.unwrap().people.is_empty());
+    assert!(matches!(
+        chat.rename_person(ev, mum.id, "X".into()).await,
+        Err(ServiceError::Store(StoreError::NoSuchWishlist))
+    ));
+
+    // A wish only belongs to a person of its own space.
+    let mine = chat
+        .create_person(
+            ada,
+            CreatePerson {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                name: "Dad".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        chat.create_wish(ada, wish(space, "Scarf", Some(mine.id)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidPerson))
+    ));
+    assert!(matches!(
+        chat.create_wish(ada, wish(TaskSpace::Personal, "Scarf", Some(mum.id)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidPerson))
+    ));
+    assert!(matches!(
+        chat.create_wish(ada, wish(space, "Scarf", Some(99_999_999)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidPerson))
+    ));
+
+    // A link with another scheme is refused.
+    let mut bad = wish(space, "Book", None);
+    for link in [
+        "ftp://example.org",
+        "javascript:alert(1)",
+        "example.org",
+        "https://",
+    ] {
+        bad.fields.link = Some(link.into());
+        assert!(
+            matches!(
+                chat.create_wish(ada, bad.clone()).await,
+                Err(ServiceError::InvalidWishLink)
+            ),
+            "{link}"
+        );
+    }
+    bad.fields.link = Some(" HTTPS://example.org/a?b ".into());
+    let book = chat.create_wish(ada, bad.clone()).await.unwrap();
+    assert_eq!(book.fields.link.as_deref(), Some("HTTPS://example.org/a?b"));
+    assert_eq!(chat.create_wish(ada, bad).await.unwrap(), book);
+
+    // Moving a wish to a person, and marking it got.
+    let scarf = chat
+        .create_wish(ada, wish(space, "Scarf", Some(mum.id)))
+        .await
+        .unwrap();
+    let mut fields = scarf.fields.clone();
+    fields.got = true;
+    let got = chat
+        .update_wish(bo, scarf.id, fields.clone())
+        .await
+        .unwrap();
+    assert!(got.fields.got && got.version > scarf.version);
+    fields.person = None;
+    assert_eq!(
+        chat.update_wish(ada, scarf.id, fields.clone())
+            .await
+            .unwrap()
+            .fields
+            .person,
+        None
+    );
+    fields.person = Some(mine.id);
+    assert!(matches!(
+        chat.update_wish(ada, scarf.id, fields).await,
+        Err(ServiceError::Store(StoreError::InvalidPerson))
+    ));
+
+    // Deleting a person deletes their wishes.
+    let socks = chat
+        .create_wish(ada, wish(space, "Socks", Some(mum.id)))
+        .await
+        .unwrap();
+    let gone = chat.delete_person(bo, mum.id).await.unwrap();
+    assert!(gone.deleted && gone.name.is_empty());
+    assert_eq!(chat.delete_person(ada, mum.id).await.unwrap(), gone);
+    let wishes = chat.wishes(ada, 0).await.unwrap().wishes;
+    let socks_now = wishes.iter().find(|w| w.id == socks.id).unwrap();
+    assert!(socks_now.deleted && socks_now.fields == WishFields::default());
+    // Wishes without that person stay.
+    assert!(!wishes.iter().find(|w| w.id == book.id).unwrap().deleted);
+    assert!(matches!(
+        chat.create_wish(ada, wish(space, "Late", Some(mum.id)))
+            .await,
+        Err(ServiceError::Store(StoreError::InvalidPerson))
     ));
 }

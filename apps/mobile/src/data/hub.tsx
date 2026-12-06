@@ -13,6 +13,7 @@ import { Contacts } from '../features/contacts';
 import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
 import { Tasks } from '../features/tasks';
+import { People, Wishes } from '../features/wishlist';
 import { CollectionSync } from '../offline/sync';
 
 const RETRY_MS = 30_000;
@@ -23,6 +24,8 @@ export class Hub {
   readonly inventory = new Inventory();
   readonly notes = new Notes();
   readonly calendar = new Calendar();
+  readonly people = new People();
+  readonly wishes = new Wishes(this.people);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {
@@ -54,6 +57,20 @@ export class Hub {
       list: async (since) => {
         const r = await api_get<{ entries: never[]; head: number }>(`/api/calendar?since=${since}`);
         return { items: r.entries, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('people', this.people, {
+      list: async (since) => {
+        const r = await api_get<{ people: never[]; head: number }>(`/api/people?since=${since}`);
+        return { items: r.people, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('wishes', this.wishes, {
+      list: async (since) => {
+        const r = await api_get<{ wishes: never[]; head: number }>(`/api/wishes?since=${since}`);
+        return { items: r.wishes, head: r.head };
       },
       send,
     }, AsyncStorage),
@@ -122,7 +139,10 @@ export class Hub {
   }
 
   async syncAll(): Promise<void> {
-    await Promise.all(this.syncs.map((s) => s.persist().then(() => s.sync())));
+    // Wishes name people, so the people reach the server first.
+    const run = (s: (typeof this.syncs)[number]) => s.persist().then(() => s.sync());
+    await Promise.all(this.syncs.filter((s) => s.name !== 'wishes').map(run));
+    await run(this.syncs.find((s) => s.name === 'wishes')!);
     this.changed();
   }
 

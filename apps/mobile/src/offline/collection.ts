@@ -136,6 +136,16 @@ export class Collection<E extends Entity, C extends Creation, O> {
     this.state.queue.push({ target: this.resolve(target), op });
   }
 
+  /** The id the server gave to the thing made here with `key`, once it did. */
+  aliasOf(key: string): number | undefined {
+    return this.state.aliases[key];
+  }
+
+  /** Whether the creation with `key` still waits to be sent. */
+  hasCreate(key: string): boolean {
+    return this.state.queue.some((c) => 'create' in c && c.create.key === key);
+  }
+
   /** The thing a row stands for, if it is still there. */
   target(id: string): Target | null {
     const parsed = parseRowId(id);
