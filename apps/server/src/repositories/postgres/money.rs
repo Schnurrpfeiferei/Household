@@ -3,11 +3,14 @@
 use super::wishlist::{household_of, next_version, space_of};
 use super::*;
 use crate::protocol::money::{
-    CreateExpense, CreateExpenseCategory, DEFAULT_CURRENCY, Expense, ExpenseCategoriesResponse,
-    ExpenseCategory, ExpenseFields, ExpensesResponse,
+    Budget, BudgetFields, BudgetsResponse, CreateBudget, CreateExpense, CreateExpenseCategory,
+    DEFAULT_CURRENCY, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpenseFields,
+    ExpensesResponse,
 };
 
 const CATEGORY_COLUMNS: &str = "t.id, t.household_id, t.name, t.deleted, t.version";
+const BUDGET_COLUMNS: &str =
+    "t.id, t.household_id, t.category_id, t.amount_cents, t.deleted, t.version";
 const EXPENSE_COLUMNS: &str = "t.id, t.household_id, t.amount_cents, t.day, t.category_id, t.note, t.payer_id, t.split::text AS split, t.deleted, t.version";
 
 fn category(row: &PgRow) -> core::result::Result<ExpenseCategory, laravel::db::sqlx::Error> {
@@ -42,6 +45,33 @@ fn expense(row: &PgRow) -> core::result::Result<Expense, laravel::db::sqlx::Erro
         deleted: row.try_get("deleted")?,
         version: from_db(row.try_get("version")?),
     })
+}
+
+fn budget(row: &PgRow) -> core::result::Result<Budget, laravel::db::sqlx::Error> {
+    let category: Option<i64> = row.try_get("category_id")?;
+    Ok(Budget {
+        id: from_db(row.try_get("id")?),
+        space: space_of(row.try_get("household_id")?),
+        fields: BudgetFields {
+            category: category.map(from_db),
+            amount: row.try_get("amount_cents")?,
+        },
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+async fn visible_budget(connection: &mut Tx<'_>, user: UserId, id: u64) -> Result<Budget> {
+    let row = connection
+        .query(AssertSqlSafe(format!(
+            "SELECT {BUDGET_COLUMNS} FROM budgets t WHERE t.id = $2 AND {VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional()
+        .await?
+        .ok_or(StoreError::NoSuchMoney)?;
+    Ok(budget(&row)?)
 }
 
 async fn visible_category(
@@ -230,6 +260,23 @@ impl Repository {
                 .execute()
                 .await?;
         }
+        let budgets = tx
+            .query("SELECT id FROM budgets WHERE category_id = $1 AND NOT deleted ORDER BY id")
+            .bind(to_db(id))
+            .fetch_all()
+            .await?;
+        for row in &budgets {
+            let budget_id: i64 = row.try_get("id")?;
+            let budget_version = next_version(&mut tx, "budget_head").await?;
+            tx.query(
+                "UPDATE budgets SET amount_cents = 0, category_id = NULL, deleted = true,
+                 version = $2 WHERE id = $1",
+            )
+            .bind(budget_id)
+            .bind(budget_version)
+            .execute()
+            .await?;
+        }
         tx.query(
             "UPDATE expense_categories SET name = '', deleted = true, version = $2 WHERE id = $1",
         )
@@ -405,6 +452,144 @@ impl Repository {
             .collect::<core::result::Result<_, _>>()?;
         Ok(ExpensesResponse {
             expenses,
+            head: from_db(head),
+        })
+    }
+
+    /// Creates the budget for `user`; the same key again returns the first. A
+    /// space has one budget for everything and one per category: making a
+    /// second changes the amount of the first.
+    pub async fn create_budget(&self, user: UserId, new: &CreateBudget) -> Result<Budget> {
+        let mut tx = conn()?.begin().await?;
+        let me = to_db(user.0);
+        let version = next_version(&mut tx, "budget_head").await?;
+        let existing = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {BUDGET_COLUMNS} FROM budget_keys k
+                 JOIN budgets t ON t.id = k.budget_id WHERE k.user_id = $1 AND k.key = $2"
+            )))
+            .bind(me)
+            .bind(new.key)
+            .fetch_optional()
+            .await?;
+        if let Some(row) = existing {
+            return Ok(budget(&row)?);
+        }
+        let household = household_of(&mut tx, user, new.space).await?;
+        check_category(&mut tx, user, new.space, new.fields.category).await?;
+        let same = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {BUDGET_COLUMNS} FROM budgets t
+                 WHERE NOT t.deleted AND t.category_id IS NOT DISTINCT FROM $3
+                   AND (CASE WHEN $2::BIGINT IS NULL THEN t.household_id IS NULL AND t.owner_id = $1
+                             ELSE t.household_id = $2 END)"
+            )))
+            .bind(me)
+            .bind(household)
+            .bind(new.fields.category.map(to_db))
+            .fetch_optional()
+            .await?;
+        let created = if let Some(row) = same {
+            let mut found = budget(&row)?;
+            tx.query("UPDATE budgets SET amount_cents = $2, version = $3 WHERE id = $1")
+                .bind(to_db(found.id))
+                .bind(new.fields.amount)
+                .bind(version)
+                .execute()
+                .await?;
+            found.fields.amount = new.fields.amount;
+            found.version = from_db(version);
+            found
+        } else {
+            let row = tx
+                .query(AssertSqlSafe(format!(
+                    "INSERT INTO budgets AS t (owner_id, household_id, category_id, amount_cents, version)
+                     VALUES ($1, $2, $3, $4, $5) RETURNING {BUDGET_COLUMNS}"
+                )))
+                .bind(me)
+                .bind(household)
+                .bind(new.fields.category.map(to_db))
+                .bind(new.fields.amount)
+                .bind(version)
+                .fetch_one()
+                .await?;
+            budget(&row)?
+        };
+        tx.query("INSERT INTO budget_keys (user_id, key, budget_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(created)
+    }
+
+    pub async fn update_budget(&self, user: UserId, id: u64, amount: i64) -> Result<Budget> {
+        let mut tx = conn()?.begin().await?;
+        let version = next_version(&mut tx, "budget_head").await?;
+        let mut found = visible_budget(&mut tx, user, id).await?;
+        if found.deleted {
+            return Err(StoreError::NoSuchMoney);
+        }
+        if found.fields.amount != amount {
+            tx.query("UPDATE budgets SET amount_cents = $2, version = $3 WHERE id = $1")
+                .bind(to_db(id))
+                .bind(amount)
+                .bind(version)
+                .execute()
+                .await?;
+            found.fields.amount = amount;
+            found.version = from_db(version);
+            tx.commit().await?;
+        }
+        Ok(found)
+    }
+
+    pub async fn delete_budget(&self, user: UserId, id: u64) -> Result<Budget> {
+        let mut tx = conn()?.begin().await?;
+        let version = next_version(&mut tx, "budget_head").await?;
+        let mut found = visible_budget(&mut tx, user, id).await?;
+        if !found.deleted {
+            tx.query(
+                "UPDATE budgets SET amount_cents = 0, category_id = NULL, deleted = true,
+                 version = $2 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute()
+            .await?;
+            found.fields = BudgetFields::default();
+            found.deleted = true;
+            found.version = from_db(version);
+            tx.commit().await?;
+        }
+        Ok(found)
+    }
+
+    pub async fn budgets_since(&self, user: UserId, since: u64) -> Result<BudgetsResponse> {
+        let mut tx = conn()?.begin().await?;
+        let head: i64 = tx
+            .query("SELECT head FROM budget_head WHERE id = 1")
+            .fetch_one()
+            .await?
+            .try_get("head")?;
+        let rows = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {BUDGET_COLUMNS} FROM budgets t
+                 WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(since))
+            .bind(head)
+            .fetch_all()
+            .await?;
+        let budgets = rows
+            .iter()
+            .map(budget)
+            .collect::<core::result::Result<_, _>>()?;
+        Ok(BudgetsResponse {
+            budgets,
             head: from_db(head),
         })
     }

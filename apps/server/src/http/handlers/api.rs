@@ -20,9 +20,9 @@ use crate::protocol::meal::{
     UpdateMeal, UpdateMealPlan,
 };
 use crate::protocol::money::{
-    CreateExpense, CreateExpenseCategory, Currency, CurrencyQuery, Expense,
-    ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse, SetCurrency, UpdateExpense,
-    UpdateExpenseCategory,
+    Budget, BudgetsResponse, CreateBudget, CreateExpense, CreateExpenseCategory, Currency,
+    CurrencyQuery, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse,
+    SetCurrency, UpdateBudget, UpdateExpense, UpdateExpenseCategory,
 };
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
@@ -1152,4 +1152,42 @@ pub async fn set_money_currency(
 ) -> Result<Json<Currency>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.set_currency(&token, request).await?))
+}
+
+pub async fn budgets(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<BudgetsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.budgets(&token, since).await?))
+}
+
+pub async fn create_budget(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateBudget>, JsonRejection>,
+) -> Result<Json<Budget>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_budget(&token, request).await?))
+}
+
+pub async fn update_budget(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateBudget>, JsonRejection>,
+) -> Result<Json<Budget>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_budget(&token, id, request.amount).await?))
+}
+
+pub async fn delete_budget(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Budget>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_budget(&token, id).await?))
 }

@@ -174,6 +174,10 @@ In a household an expense also has a payer and a split (not shared, equally amon
 all members, for the others, or by percentages that must add up to 100); the
 shares always add up to the amount, and the Money screen lists the payments that
 bring every balance to zero. Only members can pay or share. See decision 131.
+Budgets: a monthly limit for everything or for one category, applying to every
+month, with a meter, the amount spent and left, and a word (on track, nearly used
+from 80 %, over budget) so that it reads without colour. Spending comes from
+expenses only; deleting a category removes its budget. See decision 132.
 
 ## Documents
 

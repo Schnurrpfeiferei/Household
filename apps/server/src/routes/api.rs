@@ -143,6 +143,11 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.put("/expenses/{expense}", h::update_expense);
         route.delete("/expenses/{expense}", h::delete_expense);
 
+        route.get(path(money::BUDGETS_PATH), h::budgets);
+        route.post(path(money::BUDGETS_PATH), h::create_budget);
+        route.put("/budgets/{budget}", h::update_budget);
+        route.delete("/budgets/{budget}", h::delete_budget);
+
         route.get(path(money::MONEY_CURRENCY_PATH), h::money_currency);
         route.put(path(money::MONEY_CURRENCY_PATH), h::set_money_currency);
 

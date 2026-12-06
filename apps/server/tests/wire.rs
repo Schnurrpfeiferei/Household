@@ -678,3 +678,30 @@ fn split_shapes() {
     let written = serde_json::to_value(&bare).unwrap();
     assert!(written.get("payer").is_none() && written.get("split").is_none());
 }
+
+#[test]
+fn budget_shapes() {
+    use app::protocol::money::{BudgetFields, MoneyProblem};
+    let fields: BudgetFields =
+        serde_json::from_value(json!({ "category": 3, "amount": 5000 })).unwrap();
+    assert_eq!(fields.tidy(), Ok(()));
+    // The budget of everything has no category.
+    let total: BudgetFields = serde_json::from_value(json!({ "amount": 80000 })).unwrap();
+    assert_eq!(total.category, None);
+    assert!(
+        serde_json::to_value(&total)
+            .unwrap()
+            .get("category")
+            .is_none()
+    );
+    for amount in [0, -1, 100_000_000_001] {
+        assert_eq!(
+            BudgetFields {
+                category: None,
+                amount
+            }
+            .tidy(),
+            Err(MoneyProblem::Amount)
+        );
+    }
+}

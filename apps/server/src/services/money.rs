@@ -2,9 +2,9 @@
 //! store, in the same step as the change.
 
 use crate::protocol::money::{
-    CURRENCIES, CreateExpense, CreateExpenseCategory, Currency, Expense, ExpenseCategoriesResponse,
-    ExpenseCategory, ExpenseFields, ExpensesResponse, MoneyProblem, SetCurrency,
-    tidy_category_name,
+    Budget, BudgetsResponse, CURRENCIES, CreateBudget, CreateExpense, CreateExpenseCategory,
+    Currency, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpenseFields, ExpensesResponse,
+    MoneyProblem, SetCurrency, tidy_category_name,
 };
 use crate::protocol::task::TaskSpace;
 
@@ -93,6 +93,34 @@ impl HouseholdService {
     pub async fn expenses(&self, token: &str, since: u64) -> Result<ExpensesResponse> {
         let user = self.authenticate(token).await?;
         Ok(self.store.expenses_since(user.id, since).await?)
+    }
+
+    /// Creates a budget, or changes the one this space already has for the category.
+    pub async fn create_budget(&self, token: &str, new: CreateBudget) -> Result<Budget> {
+        let user = self.authenticate(token).await?;
+        new.fields.tidy().map_err(problem)?;
+        Ok(self.store.create_budget(user.id, &new).await?)
+    }
+
+    pub async fn update_budget(&self, token: &str, budget: u64, amount: i64) -> Result<Budget> {
+        let user = self.authenticate(token).await?;
+        crate::protocol::money::BudgetFields {
+            category: None,
+            amount,
+        }
+        .tidy()
+        .map_err(problem)?;
+        Ok(self.store.update_budget(user.id, budget, amount).await?)
+    }
+
+    pub async fn delete_budget(&self, token: &str, budget: u64) -> Result<Budget> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.delete_budget(user.id, budget).await?)
+    }
+
+    pub async fn budgets(&self, token: &str, since: u64) -> Result<BudgetsResponse> {
+        let user = self.authenticate(token).await?;
+        Ok(self.store.budgets_since(user.id, since).await?)
     }
 
     pub async fn currency(&self, token: &str, space: TaskSpace) -> Result<Currency> {
