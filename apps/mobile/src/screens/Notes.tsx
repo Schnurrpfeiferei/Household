@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { useHub } from '../data/hub';
 import type { Refusal } from '../features/notes';
 import type { Space } from '../offline/collection';
-import { Button, Empty, ErrorText, Field, Heading, Text, TextInput, styles } from '../ui/kit';
+import { Button, Card, Empty, ErrorText, Field, Heading, Text, TextInput, styles } from '../ui/kit';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const refusalKeys: Record<Refusal, string> = {
@@ -49,10 +49,9 @@ export function NotesScreen({ space }: { space: Space }) {
 
   return (
     <View style={styles.grow}>
-      <Heading>{t('notes-heading')}</Heading>
       <SyncNotice />
       {draft ? (
-        <View style={{ gap: 12 }}>
+        <Card>
           <Heading small>{draft.row === null ? t('notes-add-heading') : t('notes-edit-heading')}</Heading>
           <Field label={t('notes-field-title')} value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} />
           <Field label={t('notes-field-text')} value={draft.text} multiline onChangeText={(text) => setDraft({ ...draft, text })} />
@@ -67,7 +66,7 @@ export function NotesScreen({ space }: { space: Space }) {
               }}
             />
           </View>
-        </View>
+        </Card>
       ) : (
         <>
           <View style={styles.row}>

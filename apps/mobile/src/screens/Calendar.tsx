@@ -9,7 +9,7 @@ import { entryColors, type EntryRow, type Refusal } from '../features/calendar';
 import { plusDays, today as todayDay } from '../features/text';
 import { personal, sameSpace, type Space } from '../offline/collection';
 import { WEEKDAYS } from '../region';
-import { Button, Choice, Empty, ErrorText, Field, Heading, Text, colors, styles } from '../ui/kit';
+import { Button, Card, Choice, Empty, ErrorText, Field, Heading, Text, colors, styles } from '../ui/kit';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const DAY = 'yyyy-MM-dd';
@@ -122,8 +122,7 @@ export function CalendarScreen() {
 
   if (draft) {
     return (
-      <View style={{ gap: 12 }}>
-        <Heading>{t('calendar-heading')}</Heading>
+      <Card>
         <Heading small>{draft.row === null ? t('calendar-add-heading') : t('calendar-edit-heading')}</Heading>
         <Field label={t('calendar-field-title')} value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} />
         <Choice
@@ -160,13 +159,12 @@ export function CalendarScreen() {
             }}
           />
         </View>
-      </View>
+      </Card>
     );
   }
 
   return (
     <View style={{ gap: 12 }}>
-      <Heading>{t('calendar-heading')}</Heading>
       <SyncNotice />
       <View style={styles.row}>
         <Button

@@ -7,7 +7,7 @@ import { useHub } from '../data/hub';
 import { formatDay, today as todayDay } from '../features/text';
 import { repeatKinds, type RepeatKind, type Routine } from '../features/tasks';
 import type { Space } from '../offline/collection';
-import { Button, Choice, Empty, ErrorText, Field, Heading, Text, colors, styles } from '../ui/kit';
+import { Button, Card, Choice, Empty, ErrorText, Field, Heading, Text, colors, styles } from '../ui/kit';
 import { SyncNotice } from '../ui/SyncNotice';
 
 /** One recurring task: when it is due, and what can be done to it. */
@@ -162,10 +162,9 @@ export function RoutinesScreen({ space }: { space: Space }) {
 
   return (
     <View style={{ gap: 12 }}>
-      <Heading>{t('home-section-routines')}</Heading>
       <SyncNotice />
       {draft ? (
-        <View style={{ gap: 12 }}>
+        <Card>
           <Heading small>{draft.row === null ? t('routine-add-heading') : t('routine-edit-heading')}</Heading>
           <Field label={t('tasks-field-title')} value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} />
           <Field label={t('tasks-field-note')} value={draft.note} multiline onChangeText={(note) => setDraft({ ...draft, note })} />
@@ -193,7 +192,7 @@ export function RoutinesScreen({ space }: { space: Space }) {
               }}
             />
           </View>
-        </View>
+        </Card>
       ) : (
         <>
           <View style={styles.row}>

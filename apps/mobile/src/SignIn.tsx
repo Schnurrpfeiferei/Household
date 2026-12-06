@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { api, request, type LoginResponse } from './api/client';
 import { describe } from './api/errors';
-import { Button, ErrorText, Field, Heading, Pressable, Text, colors, styles } from './ui/kit';
+import { Button, ErrorText, Field, Heading, Pressable, Text, colors, space, styles } from './ui/kit';
 
 /** Signing in, and creating an account (open to anyone, or through an invite link). */
 export function SignIn({
@@ -51,7 +51,8 @@ export function SignIn({
   };
 
   return (
-    <View style={{ padding: 24, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.s4 }} keyboardShouldPersistTaps="handled">
+    <View style={[styles.sheet, { width: '100%', maxWidth: 352, alignSelf: 'center', gap: space.s3 }]}>
       <Heading>{t('app-name')}</Heading>
       {invite ? (
         <>
@@ -73,7 +74,7 @@ export function SignIn({
             value={password}
             onChangeText={setPassword}
           />
-          {creating && !invite ? <Text style={styles.muted}>{t('login-first-account')}</Text> : null}
+          {creating && !invite ? <Text style={styles.meta}>{t('login-first-account')}</Text> : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
           <View style={styles.row}>
             <Button
@@ -85,7 +86,7 @@ export function SignIn({
           </View>
           {invite ? null : (
             <Pressable accessibilityRole="button" onPress={() => setCreating(!creating)}>
-              <Text style={{ color: colors.primary, paddingVertical: 8 }}>
+              <Text style={[styles.label, { paddingVertical: space.s2, textDecorationLine: 'underline' }]}>
                 {t(creating ? 'login-to-sign-in' : 'login-to-register')}
               </Text>
             </Pressable>
@@ -93,5 +94,6 @@ export function SignIn({
         </>
       )}
     </View>
+    </ScrollView>
   );
 }

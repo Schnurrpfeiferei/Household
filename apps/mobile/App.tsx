@@ -2,6 +2,7 @@ import './src/i18n';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, SafeAreaView, useColorScheme } from 'react-native';
@@ -14,7 +15,7 @@ import i18n, { deviceLanguage } from './src/i18n';
 import { accountToken, householdToken } from './src/links';
 import type { Appearance } from './src/screens/Settings';
 import { SignIn } from './src/SignIn';
-import { applyScheme, colors } from './src/ui/kit';
+import { applyScheme, colors, fontFiles } from './src/ui/kit';
 
 const TOKEN_KEY = 'session-token';
 const APPEARANCE_KEY = 'appearance';
@@ -23,6 +24,7 @@ const LANGUAGE_KEY = 'language';
 type Signed = { user: User; isAdmin: boolean };
 
 export default function App() {
+  const [fontsReady] = useFonts(fontFiles);
   const system = useColorScheme();
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [signed, setSigned] = useState<Signed | null>(null);
@@ -110,7 +112,7 @@ export default function App() {
   return (
     <SafeAreaView key={scheme} style={{ flex: 1, backgroundColor: colors.background }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      {loading ? (
+      {loading || !fontsReady ? (
         <ActivityIndicator style={{ flex: 1 }} />
       ) : signed ? (
         <HubProvider user={signed.user}>

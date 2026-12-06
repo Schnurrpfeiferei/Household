@@ -7,7 +7,7 @@ import { Linking, View } from 'react-native';
 import { useHub } from '../data/hub';
 import { callLink, emailLink, type Problem } from '../features/contacts';
 import type { Space } from '../offline/collection';
-import { Button, Empty, ErrorText, Field, Heading, Text, TextInput, styles } from '../ui/kit';
+import { Button, Card, Empty, ErrorText, Field, Heading, Text, TextInput, styles } from '../ui/kit';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const problemKeys: Record<Problem, string> = {
@@ -56,10 +56,9 @@ export function ContactsScreen({ space }: { space: Space }) {
 
   return (
     <View style={styles.grow}>
-      <Heading>{t('contacts-heading')}</Heading>
       <SyncNotice />
       {draft ? (
-        <View style={{ gap: 12 }}>
+        <Card>
           <Heading small>{draft.row === null ? t('contacts-add-heading') : t('contacts-edit-heading')}</Heading>
           <Field label={t('contacts-field-name')} value={draft.name} onChangeText={(name) => set({ name })} />
           <Field label={t('contacts-field-role')} value={draft.role} onChangeText={(role) => set({ role })} />
@@ -83,7 +82,7 @@ export function ContactsScreen({ space }: { space: Space }) {
               }}
             />
           </View>
-        </View>
+        </Card>
       ) : (
         <>
           <View style={styles.row}>
