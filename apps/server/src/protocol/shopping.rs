@@ -22,6 +22,9 @@ pub const SHOPPING_ITEMS_PATH: &str = "/api/shopping-items";
 /// Longest list name or item name, in Unicode scalar values.
 pub const MAX_SHOPPING_NAME_CHARS: usize = 200;
 
+/// Longest shop identifier.
+pub const MAX_SHOP_CHARS: usize = 40;
+
 /// Largest amount of an item.
 pub const MAX_SHOPPING_AMOUNT: f64 = 1_000_000.0;
 
@@ -47,6 +50,8 @@ pub enum ShoppingProblem {
     Amount,
     /// A unit that is not in the list, or a unit without an amount.
     Unit,
+    /// A shop that is not a short identifier of lower case letters, digits and dashes.
+    Shop,
 }
 
 fn line_ok(text: &str) -> bool {
@@ -83,6 +88,11 @@ pub struct ItemFields {
     /// In the basket.
     #[serde(default)]
     pub ticked: bool,
+    /// The shop (supermarket chain) the item was moved to, as the app names
+    /// it; absent on the default list. A line moved to a shop is never merged
+    /// into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shop: Option<String>,
 }
 
 impl ItemFields {
@@ -106,6 +116,19 @@ impl ItemFields {
                 return Err(ShoppingProblem::Amount);
             }
         }
+        self.shop = self
+            .shop
+            .take()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        if self.shop.as_deref().is_some_and(|s| {
+            s.len() > MAX_SHOP_CHARS
+                || !s
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        }) {
+            return Err(ShoppingProblem::Shop);
+        }
         if let Some(unit) = self.unit.as_deref()
             && (self.amount.is_none() || !UNITS.contains(&unit))
         {
@@ -128,6 +151,8 @@ impl ItemFields {
     /// and both or neither with an amount.
     pub fn merges_with(&self, other: &Self) -> bool {
         self.list == other.list
+            && self.shop.is_none()
+            && other.shop.is_none()
             && !self.ticked
             && !other.ticked
             && self.merge_name() == other.merge_name()

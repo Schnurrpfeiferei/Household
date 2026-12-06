@@ -490,6 +490,7 @@ fn shopping_shapes() {
         amount,
         unit: unit.map(str::to_owned),
         ticked,
+        shop: None,
     };
     // Name and unit match (case and spaces ignored), nothing ticked, amounts both or neither.
     let flour = line("Flour", Some(200.0), Some("g"), false);
@@ -498,10 +499,29 @@ fn shopping_shapes() {
     assert!(!flour.merges_with(&line("Flour", Some(1.0), Some("g"), true)));
     assert!(!flour.merges_with(&line("Flour", None, None, false)));
     assert!(line("Salt", None, None, false).merges_with(&line("salt", None, None, false)));
+    // A line moved to a shop is never merged into, and a moved item does not merge.
+    let moved = ItemFields {
+        shop: Some("aldi".into()),
+        ..flour.clone()
+    };
+    assert!(!moved.merges_with(&flour) && !flour.merges_with(&moved));
     let mut sum = flour.clone();
     sum.absorb(&line("flour", Some(100.0), Some("g"), false));
     assert_eq!(sum.amount, Some(300.0));
 
+    for shop in ["Aldi", "a b", "x/y", &"a".repeat(41)] {
+        let mut bad = ItemFields {
+            shop: Some(shop.into()),
+            ..line("X", None, None, false)
+        };
+        assert_eq!(bad.tidy(), Err(ShoppingProblem::Shop), "{shop}");
+    }
+    let mut ok = ItemFields {
+        shop: Some(" rewe-city ".into()),
+        ..line("X", None, None, false)
+    };
+    assert_eq!(ok.tidy(), Ok(()));
+    assert_eq!(ok.shop.as_deref(), Some("rewe-city"));
     let mut bad = line("X", Some(1.0), Some("bucket"), false);
     assert_eq!(bad.tidy(), Err(ShoppingProblem::Unit));
     let mut bad = line("X", None, Some("g"), false);

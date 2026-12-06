@@ -43,6 +43,7 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidStapleName
             | ServiceError::InvalidShoppingName
             | ServiceError::InvalidShoppingAmount
+            | ServiceError::InvalidShoppingShop
             | ServiceError::InvalidShoppingUnit
             | ServiceError::Store(StoreError::InvalidList)
             | ServiceError::InvalidWishTitle

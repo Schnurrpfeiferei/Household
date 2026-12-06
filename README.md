@@ -132,6 +132,17 @@ which pantry counts, and the answer names what was left off. Lines typed by hand
 are never skipped. An emptied pantry stays empty until it is reset. The pantry is
 kept on the server, so changing it needs a connection. See decision 125.
 
+A shopping list can be sorted for a supermarket. Each item gets a section (fruit
+and vegetables, bakery, meat, and so on) from a word list in the five languages;
+an item that matches nothing goes to "Other", shown last, and is never hidden.
+The route picker (with search) chooses the order of the sections and is saved on
+the device. The standard route is the usual order of a supermarket; the chains'
+routes (Aldi, Lidl, Rewe, Edeka, Carrefour, Mercadona, Tesco, Coop) are estimates
+made for this app, not data from the chains, and the picker says so. Items can be
+selected and moved to a shop, which every member sees, and back to the default
+list; chips filter by All, default or a shop. A new item is never merged into a
+line that was moved to a shop. See decision 126.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

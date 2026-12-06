@@ -106,3 +106,31 @@ describe('a recipe on a list', () => {
     expect(await addRecipe({ list: 1, recipe: 2, servings: 4, offline: false, language: 'en' }, async () => Promise.reject(new Error('x')))).toBe('failed');
   });
 });
+
+describe('shops', () => {
+  it('moves lines to a shop and back, and never merges into a moved line', () => {
+    const { items, row } = make();
+    items.add(personal, row, { name: 'Flour', amount: 200, unit: 'g' }, 'k1');
+    const id = items.lines(row, false)[0].id;
+    items.move([id], 'aldi');
+    expect(items.lines(row, false)[0].shop).toBe('aldi');
+    expect(items.shopsOn(row)).toEqual(['aldi']);
+    items.add(personal, row, { name: 'Flour', amount: 100, unit: 'g' }, 'k2');
+    expect(items.lines(row, false)).toHaveLength(2);
+    items.move([id], null);
+    expect(items.shopsOn(row)).toEqual([]);
+    items.add(personal, row, { name: 'Flour', amount: 50, unit: 'g' }, 'k3');
+    expect(items.lines(row, false)).toHaveLength(2);
+  });
+  it('sends the shop to the server', () => {
+    const { items, lists, row } = make();
+    items.add(personal, row, { name: 'Tea' }, 'k1');
+    lists.sent({ id: 3, space: personal, name: 'Weekly', version: 1 });
+    items.move([items.lines('s3', false)[0].id], 'rewe');
+    const create = items.next()!;
+    expect(items.request(create).body).toMatchObject({ shop: null, list: 3 });
+    items.sent({ id: 8, space: personal, list: 3, name: 'Tea', ticked: false, version: 1 } as never);
+    const edit = items.next()!;
+    expect(items.request(edit).body).toMatchObject({ shop: 'rewe' });
+  });
+});

@@ -83,6 +83,8 @@ export interface ItemFields {
   amount?: number | null;
   unit?: string | null;
   ticked: boolean;
+  /** The shop (supermarket chain) the item was moved to; none on the default list. */
+  shop?: string | null;
   /** The server's id of the list, when it has one. */
   list?: number | null;
   /** The creation key of a list made on this device that the server has not seen yet. */
@@ -104,7 +106,7 @@ export function tidy(fields: ItemFields): { fields: ItemFields } | { refusal: Re
   }
   const unit = fields.unit?.trim() || null;
   if (unit !== null && (amount === null || !UNITS.includes(unit))) return { refusal: 'unit' };
-  return { fields: { ...fields, name, amount, unit } };
+  return { fields: { ...fields, name, amount, unit, shop: fields.shop?.trim() || null } };
 }
 
 /** The name with case and white space ignored, which is how lines are compared. */
@@ -113,10 +115,13 @@ export const mergeName = (name: string): string => name.replace(/\s+/gu, '').toL
 /**
  * Whether `b` is added to the line `a` instead of becoming a line of its own:
  * same name (ignoring case and spaces), same unit, neither ticked, and both or
- * neither with an amount. Same rule as the server's `merges_with`.
+ * neither with an amount, and neither moved to a shop. Same rule as the
+ * server's `merges_with`.
  */
 export function mergesWith(a: ItemFields, b: ItemFields): boolean {
   return (
+    !(a.shop ?? null) &&
+    !(b.shop ?? null) &&
     !a.ticked &&
     !b.ticked &&
     mergeName(a.name) === mergeName(b.name) &&
@@ -131,6 +136,7 @@ export interface ItemRow {
   amount: number | null;
   unit: string | null;
   ticked: boolean;
+  shop: string | null;
   waiting: boolean;
 }
 
@@ -221,6 +227,19 @@ export class ShoppingItems extends Collection<ShoppingItem, CreateShoppingItem, 
     this.change(target, { delete: true });
   }
 
+  /** Moves lines to a shop, or back to the default list with `null`. */
+  move(rows: string[], shop: string | null): void {
+    for (const row of rows) {
+      const entry = this.entries().find((e) => rowId(e.target) === row);
+      if (entry && (entry.data.shop ?? null) !== shop) this.change(entry.target, { edit: { ...entry.data, shop } });
+    }
+  }
+
+  /** The shops that have lines on a list, by identifier. */
+  shopsOn(list: string): string[] {
+    return [...new Set(this.onList(list).map((e) => e.data.shop ?? null).filter((s): s is string => s !== null))].sort();
+  }
+
   /** Takes every ticked line off a list. */
   clearTicked(list: string): number {
     const ticked = this.entries().filter((e) => this.listOf(e.data) === list && e.data.ticked);
@@ -248,6 +267,7 @@ export class ShoppingItems extends Collection<ShoppingItem, CreateShoppingItem, 
         amount: e.data.amount ?? null,
         unit: e.data.unit ?? null,
         ticked: e.data.ticked,
+        shop: e.data.shop ?? null,
         waiting: showWaiting && e.waiting,
       }));
   }

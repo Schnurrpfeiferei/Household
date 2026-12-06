@@ -2398,6 +2398,7 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
                 amount,
                 unit: unit.map(str::to_owned),
                 ticked: false,
+                shop: None,
             },
         };
 
@@ -2532,6 +2533,72 @@ async fn shopping(chat: &HouseholdService, ada: &str) {
     assert_eq!(find("cinnamon", None).unwrap().fields.amount, None);
     assert_eq!(items.iter().filter(|i| !i.deleted).count(), 3);
 
+    // Moving a line to a shop is kept and seen by the household, and a bad name is refused.
+    let flour_g = find("flour", Some("g")).unwrap();
+    let moved = ShoppingFields {
+        shop: Some("aldi".into()),
+        ..flour_g.fields.clone()
+    };
+    chat.update_shopping_item(bo, flour_g.id, moved.clone())
+        .await
+        .unwrap();
+    let seen = chat.shopping_items(ada, 0).await.unwrap().items;
+    assert_eq!(
+        seen.iter()
+            .find(|i| i.id == flour_g.id)
+            .unwrap()
+            .fields
+            .shop,
+        Some("aldi".into())
+    );
+    assert!(
+        chat.update_shopping_item(
+            bo,
+            flour_g.id,
+            ShoppingFields {
+                shop: Some("Not Valid".into()),
+                ..moved
+            }
+        )
+        .await
+        .is_err()
+    );
+    // A recipe never merges into a line in a shop: its flour becomes a new line.
+    let report = chat
+        .add_recipe_to_list(
+            bo,
+            weekly.id,
+            AddRecipe {
+                recipe: cake.id,
+                servings: Some(2),
+                language: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!((report.added, report.merged), (1, 3));
+    // Back on the default list; the extra line is removed to keep the rest as it was.
+    let all = chat.shopping_items(bo, 0).await.unwrap().items;
+    let extra = all
+        .iter()
+        .find(|i| {
+            !i.deleted
+                && i.fields.unit.as_deref() == Some("g")
+                && i.fields.shop.is_none()
+                && i.id != flour_g.id
+        })
+        .unwrap();
+    chat.delete_shopping_item(bo, extra.id).await.unwrap();
+    chat.update_shopping_item(
+        bo,
+        flour_g.id,
+        ShoppingFields {
+            shop: None,
+            ..flour_g.fields.clone()
+        },
+    )
+    .await
+    .unwrap();
     // A ticked line is not merged into; scaling follows the servings.
     let mut ticked = find("flour", Some("g")).unwrap();
     ticked.fields.ticked = true;

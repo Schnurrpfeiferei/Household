@@ -851,3 +851,20 @@ wasm for the web.
     translation is guessed. The list's space decides which pantry applies.
     Skipped names come back in `AddRecipeResponse.skipped`; the planners
     (#23, #25) are to reuse the same check.
+
+## Sorting by supermarket (#22)
+
+126. **Sections come from word lists; the chain routes are labelled estimates.**
+    `features/aisles.ts` maps a name to one of twelve sections by word lists in
+    all five languages (a word matches the start of a word of the name, or
+    inside a longer word when it has five letters or more, for German
+    compounds), checking the lists of every language because people mix them;
+    no match is "other". The chain routes in `features/supermarkets.ts` are
+    **not measured and not from the chains**: the project had no source for real
+    layouts, so they are plausible orderings marked `source: 'estimate'`, and the
+    app says so next to each. They should be replaced by contributed data before
+    anyone relies on them. The server stores only a short identifier (`shop`) on
+    a moved item, so no chain list is needed there and the app can add chains
+    without a server change; the supermarket choice is a device preference.
+    A line in a shop is not merged into by hand or by a recipe (`merges_with`
+    needs both lines on the default list).
