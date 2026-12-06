@@ -21,8 +21,7 @@ repository's frontend (see `docs/DECISIONS.md`); Rust is for the server and the
   its services and repositories inside it. The REST API is for the app; the
   Inertia pages are the server's own and are not an app.
 - `apps/`: `server`, `mobile`.
-- `design/`: design tokens and fonts (the app does not use them yet).
-  `xtask/`: `cargo xtask ci`, `rules` and `mobile`.
+- `xtask/`: `cargo xtask ci`, `rules` and `mobile`.
 - Docs: `README.md` (how to run, what is verified),
   `docs/ARCHITECTURE.md` (design), `docs/DECISIONS.md` (choices and deviations).
   Private plans may live in `plan/`.

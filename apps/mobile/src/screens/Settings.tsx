@@ -12,6 +12,8 @@ import { AdminPage } from './Admin';
 import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 
+export type SettingsPage = 'profile' | 'server' | null;
+
 export type Appearance = 'system' | Scheme;
 
 type Page = 'profile' | 'appearance' | 'households' | 'server' | 'about' | null;
@@ -22,7 +24,10 @@ export function SettingsScreen({
   onAppearance,
   onSignOut,
   onLanguage,
+  start = null,
 }: {
+  /** The page to open first; the screen is remounted to change it. */
+  start?: SettingsPage;
   isAdmin: boolean;
   appearance: Appearance;
   onAppearance: (value: Appearance) => void;
@@ -30,7 +35,7 @@ export function SettingsScreen({
   onLanguage: (code: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const [page, setPage] = useState<Page>(null);
+  const [page, setPage] = useState<Page>(start);
 
   if (page === null) {
     const items: { page: Exclude<Page, null>; title: string; note: string }[] = [

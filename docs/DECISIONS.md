@@ -685,8 +685,8 @@ wasm for the web.
   what the server sent, a queue of changes, an id for things made offline, and
   newer-version-wins. Each list is a small definition on top of it
   (`src/features/*.ts`). The Rust core had five copies of this.
-- The look is a plain light and dark palette in `src/ui/kit.tsx`, not yet the
-  design tokens and fonts in `design/`; porting those is left for later.
+- The look is the Kiesel design system again (see the entry on its restoration
+  below); an earlier plain palette was a stopgap.
 - Dates are written with `Intl` and `date-fns`; there is no hand-rolled calendar
   maths.
 
@@ -697,3 +697,12 @@ wasm for the web.
   storage there, since the web has no secure store.
 - Bun is the package manager and script runner of `apps/mobile` (`bun.lock`);
   `apps/server`'s own frontend stays on npm.
+
+- The Kiesel design is back in the app: `design/tokens.json` moved to
+  `apps/mobile/src/ui/tokens.json` and the fonts to `apps/mobile/assets/fonts`
+  (the app imports the tokens instead of generating code from them), Home has
+  the four areas (Today, Kitchen, Money, Home) with a bottom bar on phones and a
+  sidebar from 600 wide, the space switcher is a menu, Home lists its sections
+  as cards, and Today shows what is due and the calendar's next two days, as the
+  old web app did. Not restored: the sentence composer, the hint, the pebble
+  shape, and dialogs for adding and editing (forms still open in place).

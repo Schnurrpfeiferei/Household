@@ -117,7 +117,6 @@ apps/server             Laravel for Rust application, laid out as `laravel new` 
                         `database/migrations` (Postgres schema), and the server's own
                         frontend (Inertia, React, Tailwind) in `resources/`
 apps/mobile             React Native (Expo, TypeScript) app for iOS and Android
-design/                 design tokens and fonts (not used by the app yet)
 xtask/                  `cargo xtask ci`, `rules` and `mobile`
 ```
 
@@ -245,7 +244,5 @@ $env:TEST_DATABASE_URL = "postgres://household:household@localhost:5432/househol
 - Another app on a phone could also claim `household://` links.
 - Profile pictures are stored as uploaded, metadata included, and cut to a
   circle from their middle.
-- The design tokens and fonts in `design/` are not used by the mobile app, which
-  has a plain palette.
 - One server instance only.
 - Five languages, none right to left.

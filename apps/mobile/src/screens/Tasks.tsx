@@ -7,7 +7,7 @@ import { useHub, type Hub } from '../data/hub';
 import { formatDay, today } from '../features/text';
 import type { Refusal, TaskRow } from '../features/tasks';
 import type { Space } from '../offline/collection';
-import { Button, Choice, Empty, ErrorText, Field, Heading, Text, colors, styles } from '../ui/kit';
+import { Button, Card, CheckBox, Choice, Empty, ErrorText, Field, Heading, Text, colors, styles } from '../ui/kit';
 import { SyncNotice } from '../ui/SyncNotice';
 import { RoutineCard } from './Routines';
 
@@ -77,10 +77,10 @@ export function TasksScreen({ space }: { space: Space }) {
         }}
         style={[styles.card, { marginVertical: 4 }]}
       >
-        <Text style={[styles.name, task.done && { textDecorationLine: 'line-through' }]}>
-          {task.done ? '☑ ' : '☐ '}
-          {task.title}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <CheckBox checked={task.done} />
+          <Text style={[styles.name, { flex: 1 }, task.done && { textDecorationLine: 'line-through', color: colors['ink-soft'] }]}>{task.title}</Text>
+        </View>
         {task.note ? <Text style={styles.muted}>{task.note}</Text> : null}
         {task.due ? (
           <Text style={r.overdue ? { color: colors.error } : styles.muted}>
@@ -99,23 +99,10 @@ export function TasksScreen({ space }: { space: Space }) {
 
   return (
     <View style={{ gap: 12 }}>
-      <Heading>{t('home-section-tasks')}</Heading>
       <SyncNotice />
 
-      <Heading small>{t('calendar-today')}</Heading>
-      {dueNow.length + routinesNow.length === 0 ? (
-        <Empty title={t('tasks-empty-today-title')} note={t('tasks-empty-today-note')} />
-      ) : (
-        <>
-          {dueNow.map(row)}
-          {routinesNow.map((r) => (
-            <RoutineCard key={r.id} routine={r} today={day} showSpace />
-          ))}
-        </>
-      )}
-
       {adding ? (
-        <View style={{ gap: 12 }}>
+        <Card>
           <Heading small>{t('tasks-add-heading')}</Heading>
           <Field label={t('tasks-field-title')} value={title} onChangeText={setTitle} />
           <Field label={t('tasks-field-note')} value={note} multiline onChangeText={setNote} />
@@ -139,7 +126,7 @@ export function TasksScreen({ space }: { space: Space }) {
               }}
             />
           </View>
-        </View>
+        </Card>
       ) : (
         <View style={styles.row}>
           <Button primary label={t('tasks-add')} onPress={() => setAdding(true)} />

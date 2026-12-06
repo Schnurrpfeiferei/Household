@@ -42,7 +42,6 @@ Cargo.toml              workspace: protocol, server, xtask
 crates/protocol/        request and response types, versions, error codes
 apps/server/            Laravel for Rust application (REST, services, repositories, migrations)
 apps/mobile/            React Native app
-design/                 design tokens and fonts (not used yet)
 xtask/                  cargo xtask ci | rules | mobile
 ```
 
@@ -61,7 +60,7 @@ on an async runtime (`cargo xtask rules`).
   unit tests.
 - `src/data/hub.tsx`: owns the five collections, the profile and households,
   retries every 30 seconds and when the app returns to the foreground.
-- `src/screens`, `src/ui`: React Native screens and a small kit.
+- `src/screens`, `src/ui`: React Native screens and the Kiesel kit (tokens, fonts, components).
 - `src/i18n`: i18next with one JSON file per language.
 
 Logic, validation and sync live in `offline` and `features`, not in screens.

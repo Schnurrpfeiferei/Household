@@ -11,7 +11,7 @@ import { describe } from './api/errors';
 import { useHub } from './data/hub';
 import { MAX_PICTURE_BYTES, normalizeHandle } from './region';
 import { RegionForm } from './screens/RegionForm';
-import { Button, ErrorText, Field, Heading, Text, styles } from './ui/kit';
+import { Button, ErrorText, Field, Heading, Text, colors, space, styles } from './ui/kit';
 import { Mascot } from './ui/Mascot';
 
 type Step = 'welcome' | 'handle' | 'name' | 'region' | 'picture' | 'birthday' | 'done';
@@ -73,15 +73,24 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
   return (
     <View style={{ gap: 12 }}>
       {number > 0 ? (
-        <Text style={styles.muted}>{t('onboarding-progress', { number, total: COUNTED.length })}</Text>
+        <View style={{ gap: space.s1 }}>
+          <Text style={styles.meta}>{t('onboarding-progress', { number, total: COUNTED.length })}</Text>
+          <View
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: COUNTED.length, now: number }}
+            style={{ height: 10, borderRadius: 999, backgroundColor: colors.sunken, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}
+          >
+            <View style={{ height: '100%', width: `${(number / COUNTED.length) * 100}%`, backgroundColor: colors.inverse }} />
+          </View>
+        </View>
       ) : null}
 
       {step === 'welcome' ? (
         <>
-          <Mascot move="hello" />
-          <Heading>{t('onboarding-welcome-title')}</Heading>
-          <Text>{t('onboarding-welcome-note')}</Text>
-          <View style={styles.row}>
+          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}><Mascot move="hello" /></View>
+          <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>{t('onboarding-welcome-title')}</Text>
+          <Text style={[styles.note, { textAlign: 'center' }]}>{t('onboarding-welcome-note')}</Text>
+          <View style={[styles.row, { justifyContent: 'center' }]}>
             <Button primary label={t('onboarding-start')} onPress={next} />
           </View>
         </>
@@ -90,7 +99,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
       {step === 'handle' ? (
         <>
           <Heading>{t('onboarding-handle-title')}</Heading>
-          <Text style={styles.muted}>{t('onboarding-handle-note')}</Text>
+          <Text style={styles.note}>{t('onboarding-handle-note')}</Text>
           <Field label={t('profile-handle')} hint={t('profile-handle-hint')} autoCapitalize="none" value={handle} onChangeText={setHandle} />
         </>
       ) : null}
@@ -98,7 +107,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
       {step === 'name' ? (
         <>
           <Heading>{t('onboarding-name-title')}</Heading>
-          <Text style={styles.muted}>{t('onboarding-private-note')}</Text>
+          <Text style={styles.note}>{t('onboarding-private-note')}</Text>
           <Field label={t('profile-first-name')} value={first} onChangeText={setFirst} />
           <Field label={t('profile-optional', { label: t('profile-middle-name') })} value={middle} onChangeText={setMiddle} />
           <Field label={t('profile-optional', { label: t('profile-surname') })} value={surname} onChangeText={setSurname} />
@@ -107,7 +116,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
 
       {step === 'region' ? (
         <>
-          <Text style={styles.muted}>{t('onboarding-region-note')}</Text>
+          <Text style={styles.note}>{t('onboarding-region-note')}</Text>
           <RegionForm onLanguage={onLanguage} onError={setError} />
         </>
       ) : null}
@@ -115,18 +124,18 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
       {step === 'picture' ? (
         <>
           <Heading>{t('onboarding-picture-title')}</Heading>
-          <Text style={styles.muted}>{t('onboarding-picture-note')}</Text>
+          <Text style={styles.note}>{t('onboarding-picture-note')}</Text>
           <View style={styles.row}>
             <Button label={t('profile-upload')} onPress={() => void pick()} />
           </View>
-          <Text style={styles.muted}>{t('profile-picture-hint')}</Text>
+          <Text style={styles.note}>{t('profile-picture-hint')}</Text>
         </>
       ) : null}
 
       {step === 'birthday' ? (
         <>
           <Heading>{t('onboarding-birthday-title')}</Heading>
-          <Text style={styles.muted}>{t('onboarding-private-note')}</Text>
+          <Text style={styles.note}>{t('onboarding-private-note')}</Text>
           <Field
             label={t('profile-birthday')}
             hint={t('profile-birthday-hint', { example: '1990-04-23' })}
@@ -139,10 +148,10 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
 
       {step === 'done' ? (
         <>
-          <Mascot move="done" />
-          <Heading>{t('onboarding-done-title')}</Heading>
+          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}><Mascot move="done" /></View>
+          <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>{t('onboarding-done-title')}</Text>
           <Text>{t('onboarding-done-note', { handle: hub.profile.handle ?? '' })}</Text>
-          <View style={styles.row}>
+          <View style={[styles.row, { justifyContent: 'center' }]}>
             <Button primary label={t('onboarding-enter')} onPress={() => { hub.onboarding = false; hub.changed(); }} />
           </View>
         </>
@@ -170,7 +179,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
             }}
           />
           <Button label={t('onboarding-back')} onPress={back} />
-          {SKIPPABLE.includes(step) ? <Button label={t('onboarding-skip')} onPress={next} /> : null}
+          {SKIPPABLE.includes(step) ? <Button outline label={t('onboarding-skip')} onPress={next} /> : null}
         </View>
       ) : null}
     </View>

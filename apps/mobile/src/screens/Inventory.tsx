@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { useHub } from '../data/hub';
 import type { Problem } from '../features/inventory';
 import type { Space } from '../offline/collection';
-import { Button, Empty, ErrorText, Field, Heading, Text, TextInput, colors, styles } from '../ui/kit';
+import { Button, Card, Empty, ErrorText, Field, Heading, Text, TextInput, colors, styles } from '../ui/kit';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const problemKeys: Record<Problem, string> = {
@@ -55,10 +55,9 @@ export function InventoryScreen({ space }: { space: Space }) {
 
   return (
     <View style={styles.grow}>
-      <Heading>{t('inventory-heading')}</Heading>
       <SyncNotice />
       {draft ? (
-        <View style={{ gap: 12 }}>
+        <Card>
           <Heading small>{draft.row === null ? t('inventory-add-heading') : t('inventory-edit-heading')}</Heading>
           <Field label={t('inventory-field-name')} value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
           <Field label={t('inventory-field-place')} value={draft.place} onChangeText={(place) => setDraft({ ...draft, place })} />
@@ -80,7 +79,7 @@ export function InventoryScreen({ space }: { space: Space }) {
               }}
             />
           </View>
-        </View>
+        </Card>
       ) : (
         <>
           <View style={styles.row}>
