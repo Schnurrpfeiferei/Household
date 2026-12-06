@@ -14,6 +14,7 @@ pub mod note;
 pub mod profile;
 pub mod recipe;
 pub mod rest;
+pub mod shopping;
 pub mod task;
 pub mod types;
 pub mod wishlist;

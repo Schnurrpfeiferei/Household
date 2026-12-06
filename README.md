@@ -113,6 +113,17 @@ microphone is asked for only when it is switched on, and a refusal or a missing
 recogniser is said on screen while the buttons keep working. Audio never goes to
 this server; the device's recogniser may send it to its maker. See decision 123.
 
+Shopping lists are in the Kitchen area (Shopping). A space has several lists,
+usable offline. An item has an optional amount and unit; ticking puts it in the
+basket and "Clear" removes the ticked ones. Adding 200 g flour to a line of 100 g
+flour makes one line of 300 g: lines merge only when the name (ignoring case and
+spaces) and the unit match, the line is not ticked, and both or neither have an
+amount, so cups and grams stay apart. "Add to shopping list" on a recipe adds its
+ingredients for the shown servings; the server merges them under a lock so two
+people adding at once both count, which needs a connection (offline says so).
+Today shows the lists with open items. Whoever made a list or owns its household
+may delete it. See decision 124.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

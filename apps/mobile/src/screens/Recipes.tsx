@@ -29,6 +29,8 @@ import { Button, Choice, Field, Text, colors, space as gap, styles } from '../ui
 import { useDock } from '../ui/dock';
 import { exportFile, parseFile, plan, type ExportFormat } from '../features/recipeFiles';
 import { Cooking } from './Cooking';
+import { request } from '../api/client';
+import { addRecipe } from '../features/shopping';
 import { pickText, saveText } from '../platform/files';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -156,6 +158,7 @@ export function RecipesScreen({ space }: { space: Space }) {
   // Taking recipes out and bringing them in.
   const [exporting, setExporting] = useState<{ row: string | null } | null>(null);
   const [format, setFormat] = useState<ExportFormat>('json');
+  const [listing, setListing] = useState<{ row: string; list: string } | null>(null);
   const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
@@ -194,6 +197,26 @@ export function RecipesScreen({ space }: { space: Space }) {
     if (refusal) return setError(t(refusalKeys[refusal]));
     setDraft(null);
     setError(null);
+    hub.save();
+  };
+
+  const doList = async () => {
+    if (!listing) return;
+    const { row, list } = listing;
+    setListing(null);
+    const recipe = recipes.target(row);
+    const target = hub.shoppingLists.target(list);
+    const result = await addRecipe(
+      {
+        list: target && 'server' in target ? target.server : null,
+        recipe: recipe && 'server' in recipe ? recipe.server : null,
+        servings: shownServings?.row === row ? shownServings.count : null,
+        offline: hub.offline,
+      },
+      (path, body) => request<{ added: number; merged: number }>('POST', path, body),
+    );
+    if (typeof result === 'string') return setReport(t(`shopping-recipe-${result}`));
+    setReport(t('shopping-recipe-done', { added: result.added, merged: result.merged }));
     hub.save();
   };
 
@@ -417,14 +440,43 @@ export function RecipesScreen({ space }: { space: Space }) {
           onClose={() => setAsking(null)}
         />
         {exportDialog}
+        <Dialog visible={listing !== null} title={t('shopping-recipe-heading')} onClose={() => setListing(null)}>
+          {listing ? (
+            <>
+              <Choice
+                label={t('shopping-recipe-list')}
+                value={listing.list}
+                options={hub.shoppingLists.inSpace(space).map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(list) => setListing({ ...listing, list })}
+              />
+              <View style={styles.row}>
+                <Button primary label={t('shopping-recipe-add')} onPress={() => void doList()} />
+                <Button outline label={t('shopping-cancel')} onPress={() => setListing(null)} />
+              </View>
+            </>
+          ) : null}
+        </Dialog>
         {cooking === open ? <Cooking recipe={shown} onClose={() => setCooking(null)} /> : null}
         <View style={styles.row}>
           <Button small outline label={t('recipes-back')} onPress={() => setOpen(null)} />
           <Button small label={t('cooking-open')} a11y={t('cooking-open-named', { title: shown.title })} onPress={() => setCooking(open)} />
+          <Button
+            small
+            outline
+            label={t('shopping-recipe-button')}
+            a11y={t('shopping-recipe-button-named', { title: shown.title })}
+            onPress={() => {
+              const first = hub.shoppingLists.inSpace(space)[0];
+              if (!first) return setReport(t('shopping-recipe-no-list'));
+              setReport(null);
+              setListing({ row: open, list: first.id });
+            }}
+          />
           <Button small outline label={t('recipes-export')} a11y={t('recipes-export-named', { title: shown.title })} onPress={() => setExporting({ row: open })} />
           <Button small label={t('recipes-edit')} a11y={t('recipes-edit-named', { title: shown.title })} onPress={() => { setError(null); setDraft(toDraft(open, shown)); }} />
           <Button small label={t('recipes-delete')} a11y={t('recipes-delete-named', { title: shown.title })} onPress={() => setAsking(open)} />
         </View>
+        {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
         <Text accessibilityRole="header" style={styles.heading}>{shown.title}</Text>
         {shown.description ? <Text style={styles.note}>{shown.description}</Text> : null}
         {shown.servings != null ? (

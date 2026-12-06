@@ -67,6 +67,12 @@ pub enum StoreError {
     /// Also for a recipe the caller may not see.
     #[error("not found")]
     NoSuchRecipe,
+    /// Also for a shopping list or item the caller may not see.
+    #[error("not found")]
+    NoSuchShopping,
+    /// An item on a list of another space, or one that is gone.
+    #[error("the list does not belong to the same space")]
+    InvalidList,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]

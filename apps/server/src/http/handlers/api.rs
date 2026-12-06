@@ -23,6 +23,11 @@ use crate::protocol::rest::{
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
 };
+use crate::protocol::shopping::{
+    AddRecipe, AddRecipeResponse, CreateShoppingItem, CreateShoppingList, ShoppingItem,
+    ShoppingItemsResponse, ShoppingList, ShoppingListsResponse, UpdateShoppingItem,
+    UpdateShoppingList,
+};
 use crate::protocol::task::{
     CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
 };
@@ -822,4 +827,96 @@ pub async fn delete_recipe(
 ) -> Result<Json<Recipe>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_recipe(&token, id).await?))
+}
+
+pub async fn shopping_lists(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<ShoppingListsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.shopping_lists(&token, since).await?))
+}
+
+pub async fn create_shopping_list(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateShoppingList>, JsonRejection>,
+) -> Result<Json<ShoppingList>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_shopping_list(&token, request).await?))
+}
+
+pub async fn rename_shopping_list(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateShoppingList>, JsonRejection>,
+) -> Result<Json<ShoppingList>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.rename_shopping_list(&token, id, request.name).await?,
+    ))
+}
+
+pub async fn delete_shopping_list(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<ShoppingList>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_shopping_list(&token, id).await?))
+}
+
+pub async fn add_recipe_to_list(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<AddRecipe>, JsonRejection>,
+) -> Result<Json<AddRecipeResponse>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.add_recipe_to_list(&token, id, request).await?))
+}
+
+pub async fn shopping_items(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<SinceQuery>, QueryRejection>,
+) -> Result<Json<ShoppingItemsResponse>, ApiFailure> {
+    let Query(SinceQuery { since }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.shopping_items(&token, since).await?))
+}
+
+pub async fn create_shopping_item(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateShoppingItem>, JsonRejection>,
+) -> Result<Json<ShoppingItem>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_shopping_item(&token, request).await?))
+}
+
+pub async fn update_shopping_item(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<UpdateShoppingItem>, JsonRejection>,
+) -> Result<Json<ShoppingItem>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(
+        chat.update_shopping_item(&token, id, request.fields)
+            .await?,
+    ))
+}
+
+pub async fn delete_shopping_item(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<ShoppingItem>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.delete_shopping_item(&token, id).await?))
 }

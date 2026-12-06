@@ -20,6 +20,7 @@ use super::{
 
 mod documents;
 mod recipes;
+mod shopping;
 mod wishlist;
 
 /// Storage in Postgres, through Laravel's default connection, so that every

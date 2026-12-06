@@ -14,6 +14,7 @@ import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
 import { Tasks } from '../features/tasks';
 import { Recipes } from '../features/recipes';
+import { ShoppingItems, ShoppingLists } from '../features/shopping';
 import { People, Wishes } from '../features/wishlist';
 import { CollectionSync } from '../offline/sync';
 
@@ -28,6 +29,8 @@ export class Hub {
   readonly recipes = new Recipes();
   readonly people = new People();
   readonly wishes = new Wishes(this.people);
+  readonly shoppingLists = new ShoppingLists();
+  readonly shoppingItems = new ShoppingItems(this.shoppingLists);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {
@@ -80,6 +83,20 @@ export class Hub {
       list: async (since) => {
         const r = await api_get<{ wishes: never[]; head: number }>(`/api/wishes?since=${since}`);
         return { items: r.wishes, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('shopping-lists', this.shoppingLists, {
+      list: async (since) => {
+        const r = await api_get<{ lists: never[]; head: number }>(`/api/shopping-lists?since=${since}`);
+        return { items: r.lists, head: r.head };
+      },
+      send,
+    }, AsyncStorage),
+    new CollectionSync('shopping-items', this.shoppingItems, {
+      list: async (since) => {
+        const r = await api_get<{ items: never[]; head: number }>(`/api/shopping-items?since=${since}`);
+        return { items: r.items, head: r.head };
       },
       send,
     }, AsyncStorage),
@@ -148,10 +165,11 @@ export class Hub {
   }
 
   async syncAll(): Promise<void> {
-    // Wishes name people, so the people reach the server first.
+    // Wishes name people and items name lists, so those reach the server first.
     const run = (s: (typeof this.syncs)[number]) => s.persist().then(() => s.sync());
-    await Promise.all(this.syncs.filter((s) => s.name !== 'wishes').map(run));
-    await run(this.syncs.find((s) => s.name === 'wishes')!);
+    const later = ['wishes', 'shopping-items'];
+    await Promise.all(this.syncs.filter((s) => !later.includes(s.name)).map(run));
+    await Promise.all(this.syncs.filter((s) => later.includes(s.name)).map(run));
     this.changed();
   }
 

@@ -20,7 +20,8 @@ import { TasksScreen } from './screens/Tasks';
 import { TodayScreen } from './screens/Today';
 import { AvatarStack, type Person } from './ui/Avatar';
 import { DockProvider, useDockState } from './ui/dock';
-import { Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
+import { ShoppingScreen } from './screens/Shopping';
+import { Choice, Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
 
 type Area = 'today' | 'kitchen' | 'money' | 'home';
 type Section = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'wishlists' | 'documents';
@@ -71,6 +72,7 @@ export function Home({
   const [place, setPlace] = useState<Place>({ area: 'today', section: null });
   const [space_, setSpace] = useState<Space>(personal);
   const [menu, setMenu] = useState(false);
+  const [kitchen, setKitchen] = useState<'recipes' | 'shopping'>('recipes');
   const [searching, setSearching] = useState(false);
   const dock = useDockState();
 
@@ -239,7 +241,20 @@ export function Home({
   const body = (
     <>
       {area === 'today' ? <TodayScreen /> : null}
-      {area === 'kitchen' ? <RecipesScreen space={current} /> : null}
+      {area === 'kitchen' ? (
+        <View style={{ gap: space.s4 }}>
+          <Choice
+            label={t('kitchen-view')}
+            value={kitchen}
+            options={[
+              { value: 'recipes' as const, label: t('kitchen-recipes') },
+              { value: 'shopping' as const, label: t('kitchen-shopping') },
+            ]}
+            onChange={setKitchen}
+          />
+          {kitchen === 'recipes' ? <RecipesScreen space={current} /> : <ShoppingScreen space={current} />}
+        </View>
+      ) : null}
       {area === 'money' ? (
         <View style={[styles.sheet, styles.sheetFlat, { gap: space.s2 }]}>
           <Text style={styles.name}>{t('money-empty-title')}</Text>

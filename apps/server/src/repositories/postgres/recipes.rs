@@ -29,7 +29,11 @@ fn json(fields: &RecipeFields) -> Result<String> {
     serde_json::to_string(fields).map_err(|error| StoreError::Backend(error.to_string()))
 }
 
-async fn visible_recipe(connection: &mut Tx<'_>, user: UserId, id: u64) -> Result<Recipe> {
+pub(super) async fn visible_recipe(
+    connection: &mut Tx<'_>,
+    user: UserId,
+    id: u64,
+) -> Result<Recipe> {
     let row = connection
         .query(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM recipes t WHERE t.id = $2 AND {VISIBLE_TO}"
