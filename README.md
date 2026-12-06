@@ -98,6 +98,13 @@ counts unusable ones and reports both; a broken file imports nothing. Units
 and tags are matched in all five languages; an unknown unit goes into the
 ingredient's note. See decision 121.
 
+Cooking mode (the Cook button on a recipe) shows one step at a time in large
+text with the section, progress and previous and next buttons; the ingredients
+are shown on demand. Times in a step ("30 minutes", "1 hour 30 minutes", in all
+five languages) offer a timer; several can run. The screen is kept on while it
+is open, and the person is told where the device does not allow it. See
+decision 122.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

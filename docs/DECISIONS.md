@@ -794,3 +794,16 @@ wasm for the web.
     such a recipe is skipped, never merged. A unit the app does not know is kept
     in the ingredient's note and unknown tags are dropped, rather than failing
     the whole file.
+
+## Cooking mode (#18)
+
+122. **A timer stores the moment it ends, and a range gives its lower end.**
+    A timer holds `endsAt`, not what is left, so it is right after the app was
+    in the background or the person moved between steps; one clock redraws all
+    of them. Times beside each other ("1 hour 30 minutes", "1 hour and 30
+    minutes") are added into one timer; "20-25 minutes" offers 20, because the
+    longer time cannot be known to be safe to skip. A finished timer vibrates
+    once and stays on screen until dismissed; timers do not outlive the open
+    cooking mode and nothing notifies while the app is closed (out of scope).
+    The screen is kept on with `expo-keep-awake`; where that fails, the screen
+    says so.

@@ -28,6 +28,7 @@ import type { Space } from '../offline/collection';
 import { Button, Choice, Field, Text, colors, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { exportFile, parseFile, plan, type ExportFormat } from '../features/recipeFiles';
+import { Cooking } from './Cooking';
 import { pickText, saveText } from '../platform/files';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -155,6 +156,7 @@ export function RecipesScreen({ space }: { space: Space }) {
   // Taking recipes out and bringing them in.
   const [exporting, setExporting] = useState<{ row: string | null } | null>(null);
   const [format, setFormat] = useState<ExportFormat>('json');
+  const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
 
@@ -415,8 +417,10 @@ export function RecipesScreen({ space }: { space: Space }) {
           onClose={() => setAsking(null)}
         />
         {exportDialog}
+        {cooking === open ? <Cooking recipe={shown} onClose={() => setCooking(null)} /> : null}
         <View style={styles.row}>
           <Button small outline label={t('recipes-back')} onPress={() => setOpen(null)} />
+          <Button small label={t('cooking-open')} a11y={t('cooking-open-named', { title: shown.title })} onPress={() => setCooking(open)} />
           <Button small outline label={t('recipes-export')} a11y={t('recipes-export-named', { title: shown.title })} onPress={() => setExporting({ row: open })} />
           <Button small label={t('recipes-edit')} a11y={t('recipes-edit-named', { title: shown.title })} onPress={() => { setError(null); setDraft(toDraft(open, shown)); }} />
           <Button small label={t('recipes-delete')} a11y={t('recipes-delete-named', { title: shown.title })} onPress={() => setAsking(open)} />
