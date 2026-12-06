@@ -618,3 +618,23 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
      something has waited `SENDING_DELAY_MS` without a break (`gate_waiting`);
      before that the rows and `sync.waiting` read as nothing waiting. Being
      offline shows at once.
+
+## Home inventory (#12)
+
+115. **The inventory is a copy of the contacts design, with its own rules.**
+     Server-assigned ids with a create `key`, versions from a locked head row
+     (`item_head`), `GET /api/items?since=N`, tombstones for deletes and a device
+     copy with a queue under the storage key `inventory`; same spaces and
+     offline rules as decisions 96 to 99. Additive, so the protocol version
+     stays. The fields are checked once, in `protocol::inventory`
+     (`ItemFields::tidy`): name 1 to 200 characters, place up to 200, note up to
+     2000, quantity 1 to 1,000,000. A quantity the person did not give is not
+     guessed: the web and desktop forms start at 1 as a visible, editable value,
+     and an entry that is not a whole number is sent as 0 and refused with a
+     message. A deleted item keeps quantity 0.
+     Search is `protocol::inventory::matches`: the query is split at white space
+     and every word has to occur, ignoring case, in the name, place or note.
+     Android and iOS draw it too (`Inventory.kt`, `Inventory.swift`). Their Home
+     shows only the sections that have a screen there, so today one entry,
+     rather than buttons that lead to empty pages; the "Nothing at home yet"
+     texts went, as no app used them any more.

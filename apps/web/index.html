@@ -384,6 +384,40 @@
             <p class="text-note" id="contact-empty-note"></p>
           </div>
           </div>
+          <div class="home-part" data-home-part="inventory" hidden>
+          <h2 class="text-label" id="inventory-heading" data-i18n="inventory-heading"></h2>
+          <dialog id="item-dialog" class="modal" aria-labelledby="item-form-heading">
+          <form id="item-form" class="stack" novalidate>
+            <h2 class="text-item" id="item-form-heading" data-i18n="inventory-add-heading"></h2>
+            <p class="field-error text-label" role="alert" data-modal-error hidden><svg data-icon="warn"></svg><span></span></p>
+            <div class="field">
+              <label class="text-label" for="item-name" data-i18n="inventory-field-name"></label>
+              <input id="item-name" maxlength="200" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label class="text-label" for="item-place" data-i18n-optional="inventory-field-place"></label>
+              <input id="item-place" maxlength="200" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="text-label" for="item-quantity" data-i18n="inventory-field-quantity"></label>
+              <input id="item-quantity" type="number" min="1" max="1000000" step="1" value="1" inputmode="numeric" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label class="text-label" for="item-note" data-i18n-optional="inventory-field-note"></label>
+              <input id="item-note" maxlength="2000" autocomplete="off" />
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn main" id="item-submit" data-i18n="inventory-add"></button>
+              <button type="button" class="btn outline" id="item-cancel" data-close data-i18n="inventory-cancel"></button>
+            </div>
+          </form>
+          </dialog>
+          <ul class="card stack" id="item-list" aria-labelledby="inventory-heading"></ul>
+          <div class="card flat stack" id="item-empty">
+            <p class="text-item" id="item-empty-title"></p>
+            <p class="text-note" id="item-empty-note"></p>
+          </div>
+          </div>
           <div class="home-part" data-home-part="notes" hidden>
           <h2 class="text-label" id="notes-heading" data-i18n="notes-heading"></h2>
           <dialog id="note-dialog" class="modal" aria-labelledby="note-form-heading">

@@ -18,6 +18,7 @@ use gpui::{
 use crate::calendar::EntryForms;
 use crate::contacts::ContactForms;
 use crate::households::Forms;
+use crate::inventory::ItemForms;
 use crate::mascot::Playing;
 use crate::notes::NoteForms;
 use crate::profile::{Fields, Picture};
@@ -97,6 +98,7 @@ impl Observer for Bridge {
 pub(crate) enum Modal {
     Task,
     Contact,
+    Item,
     Note,
     Entry,
     Routine,
@@ -132,6 +134,7 @@ pub struct HouseholdView {
     pub(crate) forms: Forms,
     pub(crate) task_forms: TaskForms,
     pub(crate) contact_forms: ContactForms,
+    pub(crate) item_forms: ItemForms,
     pub(crate) note_forms: NoteForms,
     _note_subscriptions: Vec<Subscription>,
     pub(crate) entry_forms: EntryForms,
@@ -148,6 +151,7 @@ pub struct HouseholdView {
     _form_subscriptions: [Subscription; 2],
     _task_subscriptions: Vec<Subscription>,
     _contact_subscriptions: Vec<Subscription>,
+    _item_subscriptions: Vec<Subscription>,
 }
 
 /// What fills the window.
@@ -219,6 +223,15 @@ impl HouseholdView {
             ],
             field("contacts-search"),
         );
+        let item_forms = ItemForms::new(
+            [
+                field("inventory-field-name"),
+                field("inventory-field-place"),
+                field("inventory-field-quantity"),
+                field("inventory-field-note"),
+            ],
+            field("inventory-search"),
+        );
         let note_forms = NoteForms::new([
             field("notes-field-title"),
             field("notes-field-text"),
@@ -230,7 +243,11 @@ impl HouseholdView {
             EntryForms::new(field("calendar-field-title"), field("calendar-field-day"));
         let household_name = field("household-name");
         let pasted_link = field("household-link-label");
-        for search in [&contact_forms.search, &note_forms.search] {
+        for search in [
+            &contact_forms.search,
+            &item_forms.search,
+            &note_forms.search,
+        ] {
             search.update(cx, |input, _| input.bare());
         }
         let mut contact_subscriptions: Vec<Subscription> = contact_forms
@@ -246,6 +263,19 @@ impl HouseholdView {
         // Every edit of the search text notifies its observers.
         contact_subscriptions.push(cx.observe(&contact_forms.search, |this: &mut Self, _, cx| {
             this.search_changed(cx);
+        }));
+        let mut item_subscriptions: Vec<Subscription> = item_forms
+            .fields()
+            .into_iter()
+            .map(|input| {
+                cx.subscribe(input, |this: &mut Self, _, event, cx| match event {
+                    InputEvent::Submitted => this.save_item(cx),
+                    InputEvent::Changed => {}
+                })
+            })
+            .collect();
+        item_subscriptions.push(cx.observe(&item_forms.search, |this: &mut Self, _, cx| {
+            this.item_search_changed(cx);
         }));
         let note_subscriptions = note_forms
             .fields()
@@ -371,6 +401,7 @@ impl HouseholdView {
             forms: Forms::new(household_name, pasted_link),
             task_forms,
             contact_forms,
+            item_forms,
             note_forms,
             _note_subscriptions: note_subscriptions,
             entry_forms,
@@ -383,6 +414,7 @@ impl HouseholdView {
             _form_subscriptions: form_subscriptions,
             _task_subscriptions: task_subscriptions,
             _contact_subscriptions: contact_subscriptions,
+            _item_subscriptions: item_subscriptions,
         }
     }
 
@@ -429,6 +461,11 @@ impl HouseholdView {
             (&self.contact_forms.email, "contacts-field-email"),
             (&self.contact_forms.note, "contacts-field-note"),
             (&self.contact_forms.search, "contacts-search"),
+            (&self.item_forms.name, "inventory-field-name"),
+            (&self.item_forms.place, "inventory-field-place"),
+            (&self.item_forms.quantity, "inventory-field-quantity"),
+            (&self.item_forms.note, "inventory-field-note"),
+            (&self.item_forms.search, "inventory-search"),
             (&self.note_forms.title, "notes-field-title"),
             (&self.note_forms.text, "notes-field-text"),
             (&self.note_forms.search, "notes-search"),
@@ -497,6 +534,7 @@ impl HouseholdView {
         self.apply_profile(revision_before, window, cx);
         self.apply_spaces(link_before, window, cx);
         self.contacts_applied(window, cx);
+        self.items_applied(window, cx);
 
         let signed_in = self.signed_in();
         let screen = self.current_screen();
@@ -829,7 +867,12 @@ impl HouseholdView {
     fn has_search(&self) -> bool {
         matches!(
             self.open_section(),
-            Some(HomeSection::Contacts | HomeSection::Notes | HomeSection::Routines)
+            Some(
+                HomeSection::Contacts
+                    | HomeSection::Inventory
+                    | HomeSection::Notes
+                    | HomeSection::Routines
+            )
         )
     }
 
@@ -843,6 +886,7 @@ impl HouseholdView {
         // label, because the field's placeholder already says what it is.
         let search = match self.open_section()? {
             HomeSection::Contacts => Some(self.contact_forms.search.clone()),
+            HomeSection::Inventory => Some(self.item_forms.search.clone()),
             HomeSection::Notes => Some(self.note_forms.search.clone()),
             // The choices are the panel: a pill of their own.
             HomeSection::Routines => {
@@ -954,6 +998,10 @@ impl HouseholdView {
                 self.stop_editing(window, cx);
                 Modal::Contact
             }
+            Some(HomeSection::Inventory) => {
+                self.stop_editing_item(window, cx);
+                Modal::Item
+            }
             Some(HomeSection::Notes) => {
                 self.clear_note_form(window, cx);
                 Modal::Note
@@ -988,6 +1036,7 @@ impl HouseholdView {
         let first = match &modal {
             Modal::Task => Some(self.task_forms.title.clone()),
             Modal::Contact => Some(self.contact_forms.name.clone()),
+            Modal::Item => Some(self.item_forms.name.clone()),
             Modal::Note => Some(self.note_forms.first_field()),
             Modal::Entry => Some(self.entry_forms.title.clone()),
             Modal::Routine => Some(self.task_forms.routine_title.clone()),
@@ -1009,6 +1058,7 @@ impl HouseholdView {
         match self.modal.take() {
             Some(Modal::Task) => self.clear_task_form(window, cx),
             Some(Modal::Contact) => self.stop_editing(window, cx),
+            Some(Modal::Item) => self.stop_editing_item(window, cx),
             Some(Modal::Note) => self.clear_note_form(window, cx),
             Some(Modal::Entry) => self.stop_editing_entry(window, cx),
             Some(Modal::Routine) => self.stop_editing_task(window, cx),
@@ -1023,6 +1073,7 @@ impl HouseholdView {
         let body = match self.modal.clone()? {
             Modal::Task => self.task_form(cx),
             Modal::Contact => self.contact_form(cx),
+            Modal::Item => self.item_form(cx),
             Modal::Note => self.note_form(cx),
             Modal::Entry => self.entry_form(cx),
             Modal::Routine => self.routine_form(cx),

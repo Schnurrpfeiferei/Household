@@ -265,13 +265,19 @@ private struct ScreenView: View {
         let destination = snapshot.destination
         let isArea = areas.contains { $0.to == destination }
         return HStack(spacing: Kiesel.Space.s3) {
+            // A Home page has a way back to the overview.
+            if destination == .home, snapshot.homeSection != nil {
+                KIconButton(icon: "back", label: store.t("action-back-to-home")) {
+                    store.send(.openHomeSection(section: nil))
+                }
+            }
             // A settings category has a way back to the menu.
             if snapshot.settingsMenu.contains(destination) {
                 KIconButton(icon: "back", label: store.t("action-back-to-settings")) {
                     store.send(.navigate(to: .settings))
                 }
             }
-            Text(store.t(title(destination)))
+            Text(store.t(destination == .home && snapshot.homeSection != nil ? "home-section-inventory" : title(destination)))
                 .font(isArea
                     ? (phone ? Kiesel.TextStyle.displayPhone : Kiesel.TextStyle.display)
                     : Kiesel.TextStyle.title)
@@ -296,7 +302,7 @@ private struct ScreenView: View {
         case .money:
             empty("money-empty-title", "money-empty-note")
         case .home:
-            empty("home-empty-title", "home-empty-note")
+            HomePage(snapshot: snapshot)
         case .settings:
             SettingsMenu(entries: snapshot.settingsMenu)
         case .profile:

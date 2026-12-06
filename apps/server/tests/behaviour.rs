@@ -13,6 +13,7 @@ use app::repositories::{Inserted, InviteProblem, NewMessage, Repository, StoreEr
 use app::{HouseholdService, ServiceConfig, ServiceError};
 use protocol::contact::{ContactFields, CreateContact};
 use protocol::household::{Household, Role};
+use protocol::inventory::{CreateItem, ItemFields};
 use protocol::note::{CreateNote, UpdateNote};
 use protocol::profile::{Picture, Profile, ProfileUpdate};
 use protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
@@ -573,6 +574,7 @@ async fn suite(chat: Arc<HouseholdService>) {
     households(&chat, &store, &ada.token).await;
     tasks(&chat, &ada.token).await;
     contacts(&chat, &ada.token).await;
+    inventory(&chat, &ada.token).await;
     notes(&chat, &ada.token).await;
     routines(&chat, &ada.token).await;
     calendar(&chat, &ada.token).await;
@@ -748,6 +750,145 @@ async fn contacts(chat: &HouseholdService, ada: &str) {
     ));
     // Repeating the create with its key does not bring it back.
     assert_eq!(chat.contacts(ada, 0).await.unwrap().head, gone.version);
+}
+
+fn new_item(space: TaskSpace, name: &str) -> CreateItem {
+    CreateItem {
+        key: Uuid::new_v4(),
+        space,
+        fields: ItemFields {
+            name: name.into(),
+            quantity: 1,
+            ..ItemFields::default()
+        },
+    }
+}
+
+/// What every store does with inventory items. Registration is open on entry.
+async fn inventory(chat: &HouseholdService, ada: &str) {
+    let join = async |name: &str| {
+        let email = format!("inventory-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let (bob, eve) = (join("bob").await, join("eve").await);
+    let (bo, ev) = (bob.token.as_str(), eve.token.as_str());
+    let home = chat
+        .create_household(ada, "Inventory Street")
+        .await
+        .unwrap();
+    let space = TaskSpace::Household(home.id);
+    let invite = chat
+        .create_household_invite(ada, home.id, None)
+        .await
+        .unwrap();
+    chat.accept_household_invite(bo, &invite.token)
+        .await
+        .unwrap();
+    let before = chat.items(ada, 0).await.unwrap().head;
+
+    // The server assigns the id and tidies the text; a repeated key changes nothing.
+    let mut first = new_item(TaskSpace::Personal, "  Drill ");
+    first.fields.place = Some(" Cellar ".into());
+    first.fields.quantity = 2;
+    first.fields.note = Some("   ".into());
+    let made = chat.create_item(ada, first.clone()).await.unwrap();
+    assert_eq!(made.fields.name, "Drill");
+    assert_eq!(made.fields.place.as_deref(), Some("Cellar"));
+    assert_eq!((made.fields.quantity, made.fields.note.clone()), (2, None));
+    assert!(made.version > before && !made.deleted);
+    assert_eq!(chat.create_item(ada, first.clone()).await.unwrap(), made);
+    assert_eq!(
+        chat.items(ada, before).await.unwrap().items,
+        std::slice::from_ref(&made)
+    );
+
+    // A personal item is its owner's alone, and others cannot tell it exists.
+    assert!(chat.items(bo, before).await.unwrap().items.is_empty());
+    let fields = new_item(TaskSpace::Personal, "Mine").fields;
+    for token in [bo, ev] {
+        assert!(matches!(
+            chat.update_item(token, made.id, fields.clone()).await,
+            Err(ServiceError::Store(StoreError::NoSuchItem))
+        ));
+        assert!(matches!(
+            chat.delete_item(token, made.id).await,
+            Err(ServiceError::Store(StoreError::NoSuchItem))
+        ));
+    }
+
+    // Editing replaces every field; the same fields again change nothing.
+    let updated = chat
+        .update_item(ada, made.id, fields.clone())
+        .await
+        .unwrap();
+    assert_eq!(updated.fields, fields);
+    assert!(updated.version > made.version);
+    assert_eq!(
+        chat.update_item(ada, made.id, fields.clone())
+            .await
+            .unwrap(),
+        updated
+    );
+
+    // Refused input changes nothing.
+    for quantity in [0, 1_000_001] {
+        let mut bad = fields.clone();
+        bad.quantity = quantity;
+        assert!(matches!(
+            chat.update_item(ada, made.id, bad).await,
+            Err(ServiceError::InvalidItemQuantity)
+        ));
+    }
+    for name in [
+        "", "  ", "a
+b",
+    ] {
+        assert!(matches!(
+            chat.create_item(ada, new_item(TaskSpace::Personal, name))
+                .await,
+            Err(ServiceError::InvalidItemName)
+        ));
+    }
+    assert_eq!(chat.items(ada, updated.version).await.unwrap().items, []);
+
+    // A household's members all see and change its items; others do not.
+    let shared = chat
+        .create_item(ada, new_item(space, "Ladder"))
+        .await
+        .unwrap();
+    assert_eq!(
+        chat.items(bo, before).await.unwrap().items,
+        std::slice::from_ref(&shared)
+    );
+    assert!(
+        chat.items(ev, 0)
+            .await
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.id != shared.id)
+    );
+    let mut moved = shared.fields.clone();
+    moved.place = Some("Garage".into());
+    let moved = chat.update_item(bo, shared.id, moved).await.unwrap();
+    assert_eq!(moved.fields.place.as_deref(), Some("Garage"));
+    assert!(matches!(
+        chat.create_item(ev, new_item(space, "Sneak in")).await,
+        Err(ServiceError::Store(StoreError::NoSuchHousehold))
+    ));
+
+    // Deleting leaves an empty record that devices learn of, once.
+    let gone = chat.delete_item(ada, shared.id).await.unwrap();
+    assert!(gone.deleted && gone.fields == ItemFields::default());
+    assert_eq!(chat.delete_item(bo, shared.id).await.unwrap(), gone);
+    assert_eq!(
+        chat.items(bo, moved.version).await.unwrap().items,
+        std::slice::from_ref(&gone)
+    );
+    assert!(matches!(
+        chat.update_item(ada, shared.id, fields).await,
+        Err(ServiceError::Store(StoreError::NoSuchItem))
+    ));
 }
 
 fn new_entry(space: TaskSpace, title: &str) -> protocol::calendar::CreateEntry {

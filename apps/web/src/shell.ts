@@ -33,6 +33,7 @@ let texts: Texts | undefined;
 const sectionTitles: Record<HomeSection, string> = {
   tasks: "home-section-tasks",
   contacts: "home-section-contacts",
+  inventory: "home-section-inventory",
   notes: "home-section-notes",
   routines: "home-section-routines",
   calendar: "home-section-calendar",

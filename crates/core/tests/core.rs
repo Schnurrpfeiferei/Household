@@ -805,6 +805,13 @@ fn json_shape_matches_the_web_types() {
                 "sync": {"offline": false, "waiting": 0, "text": ""},
             },
             "contact_query": "",
+            "inventory": {
+                "rows": [],
+                "total": 0,
+                "saved": 0,
+                "sync": {"offline": false, "waiting": 0, "text": ""},
+            },
+            "item_query": "",
             "me": {"id": 1, "name": "ada"},
             "last_email": "ada@example.org",
             "channels": [
@@ -1903,6 +1910,172 @@ fn a_lost_reply_followed_by_a_retry_leaves_one_contact() {
     assert_eq!(h.http.contacts.lock().unwrap().list.len(), 1);
     let contacts = h.view().contacts.unwrap();
     assert_eq!((contacts.sync.waiting, contacts.rows.len()), (0, 1));
+}
+
+// ---- inventory --------------------------------------------------------------
+
+fn add_item(h: &mut Harness, name: &str, place: Option<&str>, quantity: u32) {
+    h.dispatch(Event::AddItem {
+        name: name.into(),
+        place: place.map(str::to_owned),
+        quantity,
+        note: None,
+    });
+}
+
+fn item_names(h: &Harness) -> Vec<String> {
+    h.view()
+        .inventory
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|row| row.name)
+        .collect()
+}
+
+fn item_search(h: &mut Harness, query: &str) -> Vec<String> {
+    h.dispatch(Event::SetInventorySearch {
+        query: query.into(),
+    });
+    item_names(h)
+}
+
+#[test]
+fn items_made_edited_and_deleted_offline_survive_a_restart_and_reach_the_server() {
+    let keychain = MemoryStore::default();
+    keychain.insert("session_token", "saved");
+    let store = MemoryStore::default();
+    let mut h = Harness::with_stores(config(), keychain.clone(), store.clone());
+    h.dispatch(Event::Init);
+    h.server_down();
+    add_item(&mut h, " Drill ", Some("Cellar"), 1);
+    add_item(&mut h, "Ladder", None, 1);
+    add_item(&mut h, "Old lamp", None, 3);
+    h.advance(Duration::from_millis(400));
+    let stock = h.view().inventory.unwrap();
+    assert_eq!(item_names(&h), ["Drill", "Ladder", "Old lamp"]);
+    assert!(stock.sync.offline && stock.sync.waiting == 3);
+    h.dispatch(Event::EditItem {
+        id: stock.rows[0].id.clone(),
+        name: "Drill".into(),
+        place: Some("Garage".into()),
+        quantity: 2,
+        note: None,
+    });
+    h.dispatch(Event::DeleteItem {
+        id: stock.rows[2].id.clone(),
+    });
+    drop(h);
+
+    // The app starts again, still without a network: the changes are there.
+    let mut h = Harness::with_stores(config(), keychain, store);
+    *h.http.unreachable.lock().unwrap() = true;
+    h.dispatch(Event::Init);
+    h.advance(Duration::from_millis(400));
+    let stock = h.view().inventory.unwrap();
+    assert_eq!(item_names(&h), ["Drill", "Ladder"]);
+    assert_eq!(stock.rows[0].place.as_deref(), Some("Garage"));
+    assert_eq!(stock.rows[0].quantity, 2);
+
+    // Back online: everything reaches the server, once.
+    *h.http.unreachable.lock().unwrap() = false;
+    for _ in 0..6 {
+        h.advance(Duration::from_secs(10));
+    }
+    let stored = h.http.inventory.lock().unwrap().list.clone();
+    assert_eq!(stored.len(), 3);
+    assert_eq!(stored.iter().filter(|i| i.deleted).count(), 1);
+    assert_eq!(h.view().inventory.unwrap().sync.waiting, 0);
+}
+
+#[test]
+fn an_item_is_found_only_when_every_typed_word_matches_its_name_place_or_note() {
+    let mut h = Harness::new();
+    h.online();
+    add_item(&mut h, "Drill", Some("Cellar shelf"), 1);
+    add_item(&mut h, "Drill bits", Some("Garage"), 1);
+    h.dispatch(Event::AddItem {
+        name: "Tent".into(),
+        place: Some("Attic".into()),
+        quantity: 1,
+        note: Some("Borrowed drill stand".into()),
+    });
+    assert_eq!(
+        item_search(&mut h, "drill"),
+        ["Drill", "Drill bits", "Tent"]
+    );
+    assert_eq!(item_search(&mut h, "drill cellar"), ["Drill"]);
+    assert_eq!(item_search(&mut h, "GARAGE  drill"), ["Drill bits"]);
+    assert_eq!(item_search(&mut h, "attic stand"), ["Tent"]);
+    assert!(item_search(&mut h, "drill attic cellar").is_empty());
+    // The count ignores the search.
+    assert_eq!(h.view().inventory.unwrap().total, 3);
+    assert_eq!(item_search(&mut h, "  ").len(), 3);
+}
+
+#[test]
+fn an_item_without_a_name_or_with_a_bad_quantity_is_refused_and_nothing_is_queued() {
+    let mut h = Harness::new();
+    h.online();
+    for (name, quantity) in [("  ", 1), ("Drill", 0), ("Drill", 1_000_001)] {
+        add_item(&mut h, name, None, quantity);
+        assert!(h.view().error.is_some(), "{name:?} {quantity}");
+        assert_eq!(h.view().inventory.unwrap().sync.waiting, 0);
+        h.dispatch(Event::DismissError);
+    }
+    assert!(item_names(&h).is_empty());
+    add_item(&mut h, "Drill", None, 1);
+    let id = h.view().inventory.unwrap().rows[0].id.clone();
+    h.dispatch(Event::EditItem {
+        id,
+        name: "Drill".into(),
+        place: None,
+        quantity: 0,
+        note: None,
+    });
+    assert!(h.view().error.is_some());
+}
+
+#[test]
+fn the_inventory_follows_the_space_switcher() {
+    let mut h = Harness::new();
+    h.http
+        .households
+        .lock()
+        .unwrap()
+        .push(household(7, "Maple Street", Role::Owner));
+    {
+        let mut stock = h.http.inventory.lock().unwrap();
+        stock.put("Shared", TaskSpace::Household(7));
+        stock.put("Mine", TaskSpace::Personal);
+    }
+    h.online();
+    h.settle();
+    assert_eq!(item_names(&h), ["Mine"]);
+    h.dispatch(Event::SelectSpace { household: Some(7) });
+    h.settle();
+    assert_eq!(item_names(&h), ["Shared"]);
+    add_item(&mut h, "New here", None, 1);
+    let stored = h.http.inventory.lock().unwrap().list.clone();
+    assert!(
+        stored
+            .iter()
+            .any(|i| i.fields.name == "New here" && i.space == TaskSpace::Household(7))
+    );
+}
+
+#[test]
+fn a_lost_reply_followed_by_a_retry_leaves_one_item() {
+    let mut h = Harness::new();
+    h.online();
+    *h.http.lose_replies.lock().unwrap() = true;
+    add_item(&mut h, "Ann's bike", None, 1);
+    assert_eq!(h.http.inventory.lock().unwrap().list.len(), 1);
+    *h.http.lose_replies.lock().unwrap() = false;
+    h.advance(Duration::from_secs(10));
+    assert_eq!(h.http.inventory.lock().unwrap().list.len(), 1);
+    let stock = h.view().inventory.unwrap();
+    assert_eq!((stock.sync.waiting, stock.rows.len()), (0, 1));
 }
 
 // ---- notes ------------------------------------------------------------------

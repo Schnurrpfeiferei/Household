@@ -323,14 +323,14 @@ private fun Screen(
             verticalArrangement = Arrangement.spacedBy(Space.s4),
         ) {
             val spaces = snapshot.spaces
-            Header(destination, snapshot.settingsMenu, phone, spaces, send) { send(HouseholdEvent.Navigate(it)) }
+            Header(destination, snapshot.settingsMenu, phone, spaces, snapshot.homeSection, send) { send(HouseholdEvent.Navigate(it)) }
             ErrorLine(snapshot.error, send)
             spaces?.let { SpaceNotice(it, send) }
             when (destination) {
                 Destination.TODAY -> Empty(t("today-empty-title"), t("today-empty-note"))
                 Destination.KITCHEN -> Empty(t("kitchen-empty-title"), t("kitchen-empty-note"))
                 Destination.MONEY -> Empty(t("money-empty-title"), t("money-empty-note"))
-                Destination.HOME -> Empty(t("home-empty-title"), t("home-empty-note"))
+                Destination.HOME -> HomePage(snapshot, send)
                 Destination.SETTINGS -> SettingsMenu(snapshot.settingsMenu) { send(HouseholdEvent.Navigate(it)) }
                 Destination.PROFILE -> ProfilePage(snapshot, picture, send)
                 Destination.APPEARANCE -> AppearancePage(snapshot.appearance, send)
@@ -349,6 +349,7 @@ private fun Header(
     settingsMenu: List<Destination>,
     phone: Boolean,
     spaces: SpacesView?,
+    homeSection: uniffi.householdcore.HomeSection?,
     send: (HouseholdEvent) -> Unit,
     go: (Destination) -> Unit,
 ) {
@@ -362,12 +363,16 @@ private fun Header(
         horizontalArrangement = Arrangement.spacedBy(Space.s3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // A Home page has a way back to the overview.
+        if (destination == Destination.HOME && homeSection != null) {
+            KIconButton(IconPath.back, t("action-back-to-home")) { send(HouseholdEvent.OpenHomeSection(null)) }
+        }
         // A settings category has a way back to the menu.
         if (destination in settingsMenu) {
             KIconButton(IconPath.back, t("action-back-to-settings")) { go(Destination.SETTINGS) }
         }
         KText(
-            t(title(destination)),
+            t(if (homeSection != null && destination == Destination.HOME) "home-section-inventory" else title(destination)),
             style,
             Modifier
                 .weight(1f)

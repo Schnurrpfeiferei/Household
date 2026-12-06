@@ -227,6 +227,52 @@ fn contact_shapes() {
 }
 
 #[test]
+fn item_shapes() {
+    use protocol::inventory::{CreateItem, Item, ItemFields, ItemProblem, matches};
+    use protocol::task::TaskSpace;
+    let item = Item {
+        id: 3,
+        space: TaskSpace::Personal,
+        fields: ItemFields {
+            name: "Drill".into(),
+            place: Some("Cellar, left shelf".into()),
+            quantity: 2,
+            note: None,
+        },
+        deleted: false,
+        version: 5,
+    };
+    let wire = serde_json::to_value(&item).unwrap();
+    assert_eq!(
+        wire,
+        json!({"id": 3, "space": {"kind": "personal"}, "name": "Drill",
+               "place": "Cellar, left shelf", "quantity": 2, "deleted": false, "version": 5})
+    );
+    assert_eq!(serde_json::from_value::<Item>(wire).unwrap(), item);
+    let key = "8d0c8f0e-6a58-4f4c-a0a6-0a1b2c3d4e5f";
+    let create: CreateItem = serde_json::from_value(
+        json!({"key": key, "space": {"kind": "personal"}, "name": "x", "quantity": 1}),
+    )
+    .unwrap();
+    assert_eq!(create.fields.place, None);
+    // Every typed word has to match, in any of the three fields.
+    assert!(matches(&item.fields, "drill cellar"));
+    assert!(matches(&item.fields, "SHELF  drill"));
+    assert!(!matches(&item.fields, "drill attic"));
+    assert!(matches(&item.fields, "  "));
+    let mut none = ItemFields {
+        quantity: 0,
+        name: "a".into(),
+        ..ItemFields::default()
+    };
+    assert_eq!(none.tidy(), Err(ItemProblem::Quantity));
+    assert_eq!(
+        serde_json::to_value(ErrorCode::InvalidItemQuantity).unwrap(),
+        json!("invalid_item_quantity")
+    );
+}
+
+#[test]
 fn note_shapes() {
     use protocol::note::{CreateNote, Note};
     use protocol::task::TaskSpace;

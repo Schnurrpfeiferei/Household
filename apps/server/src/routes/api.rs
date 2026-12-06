@@ -3,7 +3,7 @@
 
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
-use protocol::{calendar, contact, household, note, profile, rest, task};
+use protocol::{calendar, contact, household, inventory, note, profile, rest, task};
 
 use crate::config::ApiLimits;
 use crate::http::handlers::api as h;
@@ -74,6 +74,11 @@ pub fn routes(route: &mut Router, limits: &ApiLimits) {
         route.post(path(contact::CONTACTS_PATH), h::create_contact);
         route.put("/contacts/{contact}", h::update_contact);
         route.delete("/contacts/{contact}", h::delete_contact);
+
+        route.get(path(inventory::ITEMS_PATH), h::items);
+        route.post(path(inventory::ITEMS_PATH), h::create_item);
+        route.put("/items/{item}", h::update_item);
+        route.delete("/items/{item}", h::delete_item);
 
         route.get(path(task::TASKS_PATH), h::tasks);
         route.post(path(task::TASKS_PATH), h::create_task);

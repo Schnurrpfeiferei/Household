@@ -692,6 +692,7 @@ impl HouseholdView {
             None => self.home_overview(),
             Some(HomeSection::Tasks) => self.task_section(cx),
             Some(HomeSection::Contacts) => self.contacts_section(cx),
+            Some(HomeSection::Inventory) => self.inventory_section(cx),
             Some(HomeSection::Notes) => self.notes_section(cx),
             Some(HomeSection::Routines) => {
                 let tasks = self.vm.tasks.clone().unwrap_or_default();
@@ -832,6 +833,7 @@ pub(crate) fn home_section_key(section: HomeSection) -> &'static str {
     match section {
         HomeSection::Tasks => "home-section-tasks",
         HomeSection::Contacts => "home-section-contacts",
+        HomeSection::Inventory => "home-section-inventory",
         HomeSection::Notes => "home-section-notes",
         HomeSection::Routines => "home-section-routines",
         HomeSection::Calendar => "home-section-calendar",

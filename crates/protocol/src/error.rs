@@ -55,6 +55,10 @@ pub enum ErrorCode {
     InvalidContactPhone,
     /// A role, phone number or note of a contact that is too long.
     ContactFieldTooLong,
+    /// A place or note of an inventory item that is too long.
+    ItemFieldTooLong,
+    /// An inventory item with a quantity below 1 or above the largest allowed.
+    InvalidItemQuantity,
     /// A note with neither a title nor text.
     NoteEmpty,
     /// A note text that is too long.

@@ -455,6 +455,7 @@ impl Actor {
         }
         self.tasks_households().await;
         self.contacts_households().await;
+        self.items_households().await;
         self.notes_households().await;
         self.calendar_households().await;
     }
@@ -470,6 +471,7 @@ impl Actor {
         self.save_space().await;
         self.tasks_households().await;
         self.contacts_households().await;
+        self.items_households().await;
         self.notes_households().await;
         self.calendar_households().await;
     }

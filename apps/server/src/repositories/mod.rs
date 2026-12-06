@@ -1,5 +1,6 @@
 use protocol::calendar::CalendarEntry;
 use protocol::contact::Contact;
+use protocol::inventory::Item;
 use protocol::note::Note;
 use protocol::task::Task;
 use protocol::{ChannelId, Sequenced, User, UserId, Uuid};
@@ -36,6 +37,9 @@ pub enum StoreError {
     /// Also for a contact the caller may not see.
     #[error("not found")]
     NoSuchContact,
+    /// Also for an item the caller may not see.
+    #[error("not found")]
+    NoSuchItem,
     /// Also for a note the caller may not see, and for one already deleted
     /// when it is to be changed.
     #[error("not found")]
@@ -131,6 +135,16 @@ pub struct TaskChange {
 pub struct ContactChange {
     pub contact: Contact,
     /// Everyone who can see the contact now.
+    pub audience: Vec<UserId>,
+    /// `false` when the request changed nothing. Nothing is announced then.
+    pub changed: bool,
+}
+
+/// An item as it is after a change, with who has to hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemChange {
+    pub item: Item,
+    /// Everyone who can see the item now.
     pub audience: Vec<UserId>,
     /// `false` when the request changed nothing. Nothing is announced then.
     pub changed: bool,

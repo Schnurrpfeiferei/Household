@@ -4,6 +4,7 @@ use laravel::db::{self, Connection, Query, Transaction};
 use protocol::calendar::{CalendarEntry, CalendarResponse, CreateEntry, UpdateEntry};
 use protocol::contact::{Contact, ContactFields, ContactsResponse, CreateContact};
 use protocol::household::{Household, HouseholdDetails, Member, Role};
+use protocol::inventory::{CreateItem, Item, ItemFields, ItemsResponse};
 use protocol::note::{CreateNote, Note, NotesResponse, UpdateNote};
 use protocol::profile::{Profile, ProfileUpdate};
 use protocol::rest::{Invite, RegistrationMode};
@@ -11,8 +12,8 @@ use protocol::task::{CreateTask, Repeat, RepeatKind, Task, TaskSpace, TasksRespo
 use protocol::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId, Uuid};
 
 use super::{
-    Account, ContactChange, EntryChange, Inserted, InviteProblem, NewMessage, NoteChange, Offer,
-    Result, StoreError, TaskChange,
+    Account, ContactChange, EntryChange, Inserted, InviteProblem, ItemChange, NewMessage,
+    NoteChange, Offer, Result, StoreError, TaskChange,
 };
 
 /// Storage in Postgres, through Laravel's default connection, so that every
@@ -359,6 +360,71 @@ async fn visible_contact(connection: &mut Tx<'_>, user: UserId, id: u64) -> Resu
         .await?
         .ok_or(StoreError::NoSuchContact)?;
     Ok((contact(&row)?, row.try_get("owner_id")?))
+}
+
+/// The columns of a item, as `items t` provides them.
+const ITEM_COLUMNS: &str =
+    "t.id, t.household_id, t.name, t.place, t.quantity, t.note, t.deleted, t.version";
+
+fn from_db_quantity(quantity: i32) -> u32 {
+    u32::try_from(quantity).unwrap_or(0)
+}
+
+fn item(row: &PgRow) -> core::result::Result<Item, laravel::db::sqlx::Error> {
+    let household: Option<i64> = row.try_get("household_id")?;
+    Ok(Item {
+        id: from_db(row.try_get("id")?),
+        space: household.map_or(TaskSpace::Personal, |id| TaskSpace::Household(from_db(id))),
+        fields: ItemFields {
+            name: row.try_get("name")?,
+            place: row.try_get("place")?,
+            quantity: from_db_quantity(row.try_get("quantity")?),
+            note: row.try_get("note")?,
+        },
+        deleted: row.try_get("deleted")?,
+        version: from_db(row.try_get("version")?),
+    })
+}
+
+/// Everyone who can see `item`.
+async fn item_audience(connection: &mut Tx<'_>, item: &Item, owner: i64) -> Result<Vec<UserId>> {
+    let ids: Vec<i64> = match item.space {
+        TaskSpace::Personal => vec![owner],
+        TaskSpace::Household(id) => connection
+            .query("SELECT user_id FROM household_members WHERE household_id = $1 ORDER BY joined")
+            .bind(to_db(id))
+            .fetch_all()
+            .await?
+            .iter()
+            .map(|row| row.try_get("user_id"))
+            .collect::<core::result::Result<_, _>>()?,
+    };
+    Ok(ids.into_iter().map(|id| UserId(from_db(id))).collect())
+}
+
+/// Takes the next item version, holding the head row until the transaction
+/// ends; see [`next_task_version`].
+async fn next_item_version(connection: &mut Tx<'_>) -> Result<i64> {
+    let head: i64 = connection
+        .query("UPDATE item_head SET head = head + 1 WHERE id = 1 RETURNING head")
+        .fetch_one()
+        .await?
+        .try_get("head")?;
+    Ok(head)
+}
+
+/// A item `user` can see, with its owner.
+async fn visible_item(connection: &mut Tx<'_>, user: UserId, id: u64) -> Result<(Item, i64)> {
+    let row = connection
+        .query(AssertSqlSafe(format!(
+            "SELECT {ITEM_COLUMNS}, t.owner_id FROM items t WHERE t.id = $2 AND {VISIBLE_TO}"
+        )))
+        .bind(to_db(user.0))
+        .bind(to_db(id))
+        .fetch_optional()
+        .await?
+        .ok_or(StoreError::NoSuchItem)?;
+    Ok((item(&row)?, row.try_get("owner_id")?))
 }
 
 /// The columns of a note, as `notes t` provides them.
@@ -1704,6 +1770,178 @@ impl Repository {
             .collect::<core::result::Result<_, _>>()?;
         Ok(ContactsResponse {
             contacts,
+            head: from_db(head),
+        })
+    }
+
+    /// Creates the item, with the next version, for `user`. The same `key`
+    /// from the same user again changes nothing and returns the item it made
+    /// first, as it is now. A household item needs `user` to be a member
+    /// ([`StoreError::NoSuchHousehold`]).
+    pub async fn create_item(&self, user: UserId, new: &CreateItem) -> Result<ItemChange> {
+        let mut tx = conn()?.begin().await?;
+        let me = to_db(user.0);
+        // Locks the head first, as for tasks.
+        let version = next_item_version(&mut tx).await?;
+        let existing = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {ITEM_COLUMNS}, t.owner_id FROM item_keys k
+             JOIN items t ON t.id = k.item_id WHERE k.user_id = $1 AND k.key = $2"
+            )))
+            .bind(me)
+            .bind(new.key)
+            .fetch_optional()
+            .await?;
+        if let Some(row) = existing {
+            let found = item(&row)?;
+            let owner: i64 = row.try_get("owner_id")?;
+            let audience = item_audience(&mut tx, &found, owner).await?;
+            return Ok(ItemChange {
+                item: found,
+                audience,
+                changed: false,
+            });
+        }
+        let household = match new.space {
+            TaskSpace::Personal => None,
+            TaskSpace::Household(id) => {
+                membership(&mut tx, user, to_db(id)).await?;
+                Some(to_db(id))
+            }
+        };
+        let f = &new.fields;
+        let row = tx
+            .query(AssertSqlSafe(format!(
+            "INSERT INTO items AS t (owner_id, household_id, name, place, quantity, note, version)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {ITEM_COLUMNS}"
+        )))
+            .bind(me)
+            .bind(household)
+            .bind(&f.name)
+            .bind(&f.place)
+            .bind(i32::try_from(f.quantity).unwrap_or(i32::MAX))
+            .bind(&f.note)
+            .bind(version)
+            .fetch_one()
+            .await?;
+        let created = item(&row)?;
+        tx.query("INSERT INTO item_keys (user_id, key, item_id) VALUES ($1, $2, $3)")
+            .bind(me)
+            .bind(new.key)
+            .bind(to_db(created.id))
+            .execute()
+            .await?;
+        let audience = item_audience(&mut tx, &created, me).await?;
+        tx.commit().await?;
+        Ok(ItemChange {
+            item: created,
+            audience,
+            changed: true,
+        })
+    }
+
+    /// Replaces the fields of a item. Whoever can see it may; the last
+    /// change to arrive wins. Writing what is already there changes nothing.
+    /// [`StoreError::NoSuchItem`] for one `user` cannot see or that was
+    /// deleted.
+    pub async fn update_item(
+        &self,
+        user: UserId,
+        id: u64,
+        fields: &ItemFields,
+    ) -> Result<ItemChange> {
+        let mut tx = conn()?.begin().await?;
+        let version = next_item_version(&mut tx).await?;
+        let (mut found, owner) = visible_item(&mut tx, user, id).await?;
+        if found.deleted {
+            return Err(StoreError::NoSuchItem);
+        }
+        let changed = found.fields != *fields;
+        if changed {
+            tx.query(
+                "UPDATE items SET name = $2, place = $3, quantity = $4, note = $5,
+                 version = $6 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(&fields.name)
+            .bind(&fields.place)
+            .bind(i32::try_from(fields.quantity).unwrap_or(i32::MAX))
+            .bind(&fields.note)
+            .bind(version)
+            .execute()
+            .await?;
+            found.fields = fields.clone();
+            found.version = from_db(version);
+        }
+        let audience = item_audience(&mut tx, &found, owner).await?;
+        // Without a change the transaction is dropped, which gives the version back.
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ItemChange {
+            item: found,
+            audience,
+            changed,
+        })
+    }
+
+    /// Deletes a item, leaving an empty record. Deleting one that is
+    /// already deleted changes nothing. [`StoreError::NoSuchItem`] for one
+    /// `user` cannot see.
+    pub async fn delete_item(&self, user: UserId, id: u64) -> Result<ItemChange> {
+        let mut tx = conn()?.begin().await?;
+        let version = next_item_version(&mut tx).await?;
+        let (mut found, owner) = visible_item(&mut tx, user, id).await?;
+        let changed = !found.deleted;
+        if changed {
+            tx.query(
+                "UPDATE items SET name = '', place = NULL, quantity = 0,
+                 note = NULL, deleted = true, version = $2 WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .bind(version)
+            .execute()
+            .await?;
+            found.fields = ItemFields::default();
+            found.deleted = true;
+            found.version = from_db(version);
+        }
+        let audience = item_audience(&mut tx, &found, owner).await?;
+        if changed {
+            tx.commit().await?;
+        }
+        Ok(ItemChange {
+            item: found,
+            audience,
+            changed,
+        })
+    }
+
+    /// The items `user` can see, deleted ones too, with a version above
+    /// `since`, lowest version first, and the highest version assigned.
+    pub async fn items_since(&self, user: UserId, since: u64) -> Result<ItemsResponse> {
+        let mut tx = conn()?.begin().await?;
+        let head: i64 = tx
+            .query("SELECT head FROM item_head WHERE id = 1")
+            .fetch_one()
+            .await?
+            .try_get("head")?;
+        let rows = tx
+            .query(AssertSqlSafe(format!(
+                "SELECT {ITEM_COLUMNS} FROM items t
+             WHERE t.version > $2 AND t.version <= $3 AND {VISIBLE_TO} ORDER BY t.version"
+            )))
+            .bind(to_db(user.0))
+            .bind(to_db(since))
+            .bind(head)
+            .fetch_all()
+            .await?;
+        let items = rows
+            .iter()
+            .map(item)
+            .collect::<core::result::Result<_, _>>()?;
+        Ok(ItemsResponse {
+            items,
             head: from_db(head),
         })
     }

@@ -99,6 +99,7 @@ pub enum Destination {
 pub enum HomeSection {
     Tasks,
     Contacts,
+    Inventory,
     Notes,
     Routines,
     Calendar,
@@ -106,9 +107,10 @@ pub enum HomeSection {
 
 impl HomeSection {
     /// Every section, in the order the overview lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Tasks,
         Self::Contacts,
+        Self::Inventory,
         Self::Notes,
         Self::Routines,
         Self::Calendar,
@@ -482,6 +484,40 @@ pub struct ContactsView {
     pub sync: SyncView,
 }
 
+/// One inventory item, for a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InventoryRow {
+    /// What to send in [`EditItem`](crate::Event::EditItem) and
+    /// [`DeleteItem`](crate::Event::DeleteItem). Opaque, and stable while the
+    /// row exists.
+    pub id: String,
+    pub name: String,
+    pub place: Option<String>,
+    /// 1 or more.
+    pub quantity: u32,
+    pub note: Option<String>,
+    /// A change to it has not reached the server yet.
+    pub waiting: bool,
+    /// The names of the edit and delete controls, which say which item they
+    /// are for.
+    pub edit_label: String,
+    pub delete_label: String,
+}
+
+/// What the inventory screen shows. Present while somebody is signed in, and
+/// also without a connection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InventoryView {
+    /// The current space's items that match the search, by name.
+    pub rows: Vec<InventoryRow>,
+    /// How many items the current space has, whatever the search.
+    pub total: u32,
+    /// Counts the adds and edits the core accepted, so that a form can tell
+    /// that what was typed was saved and can be emptied, and not refused.
+    pub saved: u32,
+    pub sync: SyncView,
+}
+
 /// One note, for a list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoteRow {
@@ -638,6 +674,10 @@ pub struct ViewModel {
     pub contacts: Option<ContactsView>,
     /// The search the contact list is filtered by.
     pub contact_query: String,
+    /// The home inventory; see [`InventoryView`].
+    pub inventory: Option<InventoryView>,
+    /// The search the inventory is filtered by.
+    pub item_query: String,
     /// Present while somebody is signed in.
     pub notes: Option<NotesView>,
     /// Present while somebody is signed in.
