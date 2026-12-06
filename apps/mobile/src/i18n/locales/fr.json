@@ -891,5 +891,14 @@
   "error-plan-slot": "Choisissez petit-déjeuner, midi ou après-midi.",
   "error-plan-servings": "Les portions doivent être un nombre entier de 1 à 1000.",
   "error-plan-recipe": "Ce planning ne propose que les recettes de son propre espace.",
-  "error-plan-plan": "Ce planning n'existe pas."
+  "error-plan-plan": "Ce planning n'existe pas.",
+  "plan-leftover-add": "Prévoir les restes",
+  "plan-leftover-add-named": "Prévoir les restes de {{title}}",
+  "plan-leftover-note": "Reste d'un repas précédent",
+  "plan-batch_one": "Cuisiné une fois, {{count}} portion au total",
+  "plan-batch_other": "Cuisiné une fois, {{count}} portions au total",
+  "plan-prep-end": "Terminer la préparation",
+  "plan-prep-end-named": "Terminer la préparation de {{title}}",
+  "plan-recipe-locked": "{{title}} fait partie d'une préparation en lot, la recette ne change donc pas.",
+  "error-plan-prep": "Les restes demandent la même recette et doivent venir après le repas où l'on cuisine."
 }

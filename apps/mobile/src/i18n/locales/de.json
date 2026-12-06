@@ -891,5 +891,14 @@
   "error-plan-slot": "Wähle Frühstück, Mittag oder Nachmittag.",
   "error-plan-servings": "Portionen müssen eine ganze Zahl von 1 bis 1000 sein.",
   "error-plan-recipe": "Dieser Plan bietet nur die Rezepte seines eigenen Bereichs an.",
-  "error-plan-plan": "Diesen Plan gibt es nicht."
+  "error-plan-plan": "Diesen Plan gibt es nicht.",
+  "plan-leftover-add": "Reste einplanen",
+  "plan-leftover-add-named": "Reste von {{title}} einplanen",
+  "plan-leftover-note": "Rest von einer früheren Mahlzeit",
+  "plan-batch_one": "Einmal gekocht, insgesamt {{count}} Portion",
+  "plan-batch_other": "Einmal gekocht, insgesamt {{count}} Portionen",
+  "plan-prep-end": "Vorkochen beenden",
+  "plan-prep-end-named": "Vorkochen von {{title}} beenden",
+  "plan-recipe-locked": "{{title}} gehört zum Vorkochen, das Rezept bleibt daher gleich.",
+  "error-plan-prep": "Reste brauchen dasselbe Rezept und müssen nach der Mahlzeit kommen, in der gekocht wird."
 }

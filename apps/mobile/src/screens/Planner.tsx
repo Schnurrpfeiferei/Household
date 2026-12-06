@@ -23,6 +23,7 @@ const refusalKeys: Record<Refusal, string> = {
   servings: 'error-plan-servings',
   recipe: 'error-plan-recipe',
   plan: 'error-plan-plan',
+  prep: 'error-plan-prep',
 };
 
 interface MealDraft {
@@ -31,6 +32,10 @@ interface MealDraft {
   slot: string;
   recipe: string;
   servings: string;
+  /** Set when planning leftovers: the row of the cooking meal. */
+  of: string | null;
+  /** The recipe cannot change: the meal is part of a meal prep. */
+  locked: boolean;
 }
 
 export function PlannerScreen({ space }: { space: Space }) {
@@ -59,7 +64,7 @@ export function PlannerScreen({ space }: { space: Space }) {
   function openMeal(day: string, slot: string) {
     if (recipes.length === 0) return setReport(t('plan-no-recipes'));
     setReport(null);
-    setMeal({ row: null, day, slot, recipe: recipes[0].id, servings: '2' });
+    setMeal({ row: null, day, slot, recipe: recipes[0].id, servings: '2', of: null, locked: false });
   }
 
   const close = () => {
@@ -72,7 +77,8 @@ export function PlannerScreen({ space }: { space: Space }) {
     if (!meal || !current) return;
     const servings = Number(meal.servings);
     let refusal: Refusal | null;
-    if (meal.row === null) refusal = meals.add(space, current.id, meal.day, meal.slot, meal.recipe, servings, randomUUID());
+    if (meal.of !== null) refusal = meals.addLeftover(meal.of, meal.day, meal.slot, servings, randomUUID());
+    else if (meal.row === null) refusal = meals.add(space, current.id, meal.day, meal.slot, meal.recipe, servings, randomUUID());
     else {
       const target = meals.target(meal.row);
       refusal = target ? meals.edit(target, { day: meal.day, slot: meal.slot, recipeRow: meal.recipe, servings }) : null;
@@ -96,7 +102,7 @@ export function PlannerScreen({ space }: { space: Space }) {
   };
 
   const range = shopping && current ? rangeOf(shopping.kind, today(), week, rows, { from: shopping.from, to: shopping.to }) : null;
-  const planned = range ? inRange(rows, range) : [];
+  const planned = range ? inRange(rows, range) : []; // leftovers are bought with their cooking meal
   const lists = hub.shoppingLists.inSpace(space);
 
   const send = async () => {
@@ -127,9 +133,25 @@ export function PlannerScreen({ space }: { space: Space }) {
   const mealLine = (m: MealRow) => (
     <View key={m.id} style={{ gap: gap.s2 }}>
       <Text style={styles.name}>{t('plan-meal-line', { title: m.title, count: m.servings })}</Text>
+      {m.leftoverOf ? <Text style={styles.meta}>{t('plan-leftover-note')}</Text> : null}
+      {m.leftoverServings > 0 ? <Text style={styles.meta}>{t('plan-batch', { count: m.servings + m.leftoverServings })}</Text> : null}
       {m.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
       <View style={styles.row}>
-        <Button small label={t('plan-change')} a11y={t('plan-change-named', { title: m.title })} onPress={() => setMeal({ row: m.id, day: m.day, slot: m.slot, recipe: m.recipe, servings: String(m.servings) })} />
+        <Button small label={t('plan-change')} a11y={t('plan-change-named', { title: m.title })} onPress={() => setMeal({ row: m.id, day: m.day, slot: m.slot, recipe: m.recipe, servings: String(m.servings), of: null, locked: m.leftoverOf !== null || m.leftoverServings > 0 })} />
+        {m.leftoverOf === null ? (
+          <Button small label={t('plan-leftover-add')} a11y={t('plan-leftover-add-named', { title: m.title })} onPress={() => setMeal({ row: null, day: plusDays(m.day, 1), slot: m.slot, recipe: m.recipe, servings: String(m.servings), of: m.id, locked: true })} />
+        ) : null}
+        {m.leftoverServings > 0 ? (
+          <Button
+            small
+            label={t('plan-prep-end')}
+            a11y={t('plan-prep-end-named', { title: m.title })}
+            onPress={() => {
+              meals.endPrep(m.id);
+              hub.save();
+            }}
+          />
+        ) : null}
         <Button
           small
           label={t('plan-remove')}
@@ -149,12 +171,16 @@ export function PlannerScreen({ space }: { space: Space }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={meal !== null} title={meal?.row === null ? t('plan-add-meal') : t('plan-change')} error={error} onClose={close}>
+      <Dialog visible={meal !== null} title={meal?.of ? t('plan-leftover-add') : meal?.row === null ? t('plan-add-meal') : t('plan-change')} error={error} onClose={close}>
         {meal ? (
           <>
             <Field label={t('plan-field-day')} value={meal.day} autoCapitalize="none" onChangeText={(day) => setMeal({ ...meal, day })} />
             <Choice label={t('plan-field-slot')} value={meal.slot} options={SLOTS.map((s) => ({ value: s, label: t(`plan-slot-${s}`) }))} onChange={(slot) => setMeal({ ...meal, slot })} />
-            <Choice label={t('plan-field-recipe')} value={meal.recipe} options={recipes.map((r) => ({ value: r.id, label: r.title }))} onChange={(recipe) => setMeal({ ...meal, recipe })} />
+            {meal.locked ? (
+              <Text style={styles.note}>{t('plan-recipe-locked', { title: recipes.find((r) => r.id === meal.recipe)?.title ?? '' })}</Text>
+            ) : (
+              <Choice label={t('plan-field-recipe')} value={meal.recipe} options={recipes.map((r) => ({ value: r.id, label: r.title }))} onChange={(recipe) => setMeal({ ...meal, recipe })} />
+            )}
             <Field label={t('plan-field-servings')} value={meal.servings} keyboardType="number-pad" onChangeText={(servings) => setMeal({ ...meal, servings })} />
             <View style={styles.row}>
               <Button primary label={meal.row === null ? t('plan-add') : t('plan-save')} onPress={saveMeal} />

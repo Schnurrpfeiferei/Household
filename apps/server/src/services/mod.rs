@@ -235,6 +235,7 @@ impl ServiceError {
                 ErrorCode::InvalidMeal
             }
             Self::Store(StoreError::EmptyRange) | Self::InvalidMealRange => ErrorCode::InvalidRange,
+            Self::Store(StoreError::MealPrep) => ErrorCode::MealPrep,
             Self::InvalidPlanName => ErrorCode::InvalidName,
             Self::InvalidStapleName => ErrorCode::InvalidName,
             Self::InvalidShoppingName => ErrorCode::InvalidName,

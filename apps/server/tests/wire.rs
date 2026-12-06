@@ -576,6 +576,20 @@ fn meal_shapes() {
         };
         assert_eq!(bad.tidy(), Err(problem), "{day} {slot}");
     }
+    // Leftovers name their cooking meal; a normal meal leaves the field out.
+    assert!(
+        serde_json::to_value(&fields)
+            .unwrap()
+            .get("leftover_of")
+            .is_none()
+    );
+    let left: MealFields = serde_json::from_value(json!({
+        "plan": 1, "day": "2026-12-08", "slot": "midday", "recipe": 4, "servings": 1,
+        "leftover_of": 9
+    }))
+    .unwrap();
+    assert_eq!(left.leftover_of, Some(9));
+    assert_eq!(serde_json::to_value(&left).unwrap()["leftover_of"], 9);
     assert!(is_day("2028-02-29") && !is_day("2027-02-29"));
     assert_eq!(check_range("2026-12-07", "2026-12-07"), Ok(()));
     assert_eq!(

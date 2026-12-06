@@ -17,6 +17,64 @@ const withRecipe = (recipes: Recipes, title: string, calories: number | null, sp
   return recipes.entries().find((e) => e.data.title === title)!;
 };
 
+describe('meal prep', () => {
+  const prep = () => {
+    const { plans, recipes, meals } = setup();
+    plans.add(personal, 'Week', 'p1');
+    const plan = plans.inSpace(personal)[0].id;
+    const soup = rowIdOf(withRecipe(recipes, 'Soup', 300));
+    const bread = rowIdOf(withRecipe(recipes, 'Bread', 200));
+    meals.add(personal, plan, '2026-12-07', 'midday', soup, 1, 'cook');
+    const cook = meals.rows(plan, false)[0].id;
+    return { plan, soup, bread, meals, cook };
+  };
+  it('plans leftovers after the cooking meal and counts the batch', () => {
+    const { plan, meals, cook } = prep();
+    expect(meals.addLeftover(cook, '2026-12-07', 'midday', 1, 'a')).toBe('prep');
+    expect(meals.addLeftover(cook, '2026-12-06', 'midday', 1, 'a')).toBe('prep');
+    expect(meals.addLeftover(cook, '2026-12-07', 'afternoon', 1, 'a')).toBeNull();
+    expect(meals.addLeftover(cook, '2026-12-08', 'midday', 1, 'b')).toBeNull();
+    expect(meals.addLeftover(cook, '2026-12-09', 'midday', 1, 'c')).toBeNull();
+    const rows = meals.rows(plan, false);
+    expect(rows.find((r) => r.id === cook)).toMatchObject({ leftoverServings: 3, leftoverOf: null });
+    expect(rows.filter((r) => r.leftoverOf === cook)).toHaveLength(3);
+    // Only the cooking meal is counted on a shopping range.
+    expect(inRange(rows, { from: '2026-12-07', to: '2026-12-09' })).toHaveLength(1);
+  });
+  it('does not stack leftovers on a leftover', () => {
+    const { plan, meals, cook } = prep();
+    meals.addLeftover(cook, '2026-12-08', 'midday', 1, 'a');
+    const left = meals.rows(plan, false).find((r) => r.leftoverOf)!;
+    expect(meals.addLeftover(left.id, '2026-12-09', 'midday', 1, 'b')).toBe('prep');
+  });
+  it('locks the recipe and the order of a meal in a prep', () => {
+    const { plan, bread, soup, meals, cook } = prep();
+    meals.addLeftover(cook, '2026-12-08', 'midday', 1, 'a');
+    const left = meals.rows(plan, false).find((r) => r.leftoverOf)!;
+    const edit = (row: string, day: string, slot: string, recipeRow: string) => meals.edit(meals.target(row)!, { day, slot, recipeRow, servings: 1 });
+    expect(edit(cook, '2026-12-07', 'midday', bread)).toBe('prep');
+    expect(edit(cook, '2026-12-08', 'midday', soup)).toBe('prep');
+    expect(edit(cook, '2026-12-06', 'midday', soup)).toBeNull();
+    expect(edit(left.id, '2026-12-06', 'midday', soup)).toBe('prep');
+    expect(edit(left.id, '2026-12-08', 'midday', bread)).toBe('prep');
+    expect(edit(left.id, '2026-12-10', 'midday', soup)).toBeNull();
+    expect(meals.rows(plan, false).find((r) => r.id === left.id)!.leftoverOf).toBe(cook);
+  });
+  it('turns leftovers into normal meals when the prep ends or the cooking meal goes', () => {
+    const { plan, meals, cook } = prep();
+    meals.addLeftover(cook, '2026-12-08', 'midday', 2, 'a');
+    meals.endPrep(cook);
+    let rows = meals.rows(plan, false);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.leftoverOf === null && r.leftoverServings === 0)).toBe(true);
+    // The same when the cooking meal is removed.
+    meals.addLeftover(cook, '2026-12-09', 'midday', 1, 'b');
+    meals.remove(meals.target(cook)!);
+    rows = meals.rows(plan, false);
+    expect(rows.map((r) => r.leftoverOf)).toEqual([null, null]);
+  });
+});
+
 describe('weeks', () => {
   it('start on Monday', () => {
     expect(weekStart('2026-12-09')).toBe('2026-12-07');

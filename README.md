@@ -154,6 +154,10 @@ week, the whole plan or chosen days) can be put on a shopping list: the range
 and the number of meals are shown first, an empty range cannot be added, the
 amounts are scaled to each meal's servings and merged (pantry staples left off),
 and it needs a connection. Today lists today's meals. See decision 127.
+Meal prep: cook a recipe once and plan its leftovers on later slots (same recipe,
+never before the cooking meal). The shopping list buys the cooked servings plus
+the leftover servings once; ending the prep, or deleting the cooking meal, turns
+the leftovers into normal meals. See decision 128.
 
 ## Documents
 

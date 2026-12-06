@@ -885,3 +885,20 @@ wasm for the web.
     pantry rules as a single recipe, scaled by meal servings over recipe
     servings; a range with no meals is refused by the server and never sent by
     the app. Weeks start on Monday. There is no snack slot.
+
+## Meal prep (#24)
+
+128. A leftover is a normal meal entry with `leftover_of` pointing at a cooking
+    meal of the same plan (migration 20, `ON DELETE SET NULL`). The server
+    checks that the cooking meal is itself not a leftover, has the same recipe
+    and lies strictly earlier (day, then slot), and that a cooking meal keeps
+    its recipe and stays before all its leftovers; otherwise `meal_prep`
+    (HTTP 400). Deleting a cooking meal releases its leftovers instead of
+    deleting them. A range added to a shopping list skips leftover meals and
+    buys the cooking meal's servings plus its leftover servings once, so one
+    serving cooked with three leftovers of one shops for four. The app mirrors
+    the checks so nothing invalid is queued, resolves a leftover's link
+    through the cooking meal's creation key until the server has it, and shows
+    a leftover whose cooking meal is gone as a normal meal. Ending the prep
+    queues one edit per leftover. Leftover meals still count in the daily
+    calorie estimate, as a meal eaten that day.

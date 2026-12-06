@@ -43,7 +43,9 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidPlanName
             | ServiceError::InvalidMealFields
             | ServiceError::InvalidMealRange
-            | ServiceError::Store(StoreError::InvalidMeal | StoreError::EmptyRange)
+            | ServiceError::Store(
+                StoreError::InvalidMeal | StoreError::EmptyRange | StoreError::MealPrep,
+            )
             | ServiceError::InvalidStapleName
             | ServiceError::InvalidShoppingName
             | ServiceError::InvalidShoppingAmount

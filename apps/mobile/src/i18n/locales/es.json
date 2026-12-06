@@ -891,5 +891,14 @@
   "error-plan-slot": "Elige desayuno, mediodía o tarde.",
   "error-plan-servings": "Las raciones deben ser un número entero de 1 a 1000.",
   "error-plan-recipe": "Este plan solo ofrece las recetas de su propio espacio.",
-  "error-plan-plan": "Ese plan no existe."
+  "error-plan-plan": "Ese plan no existe.",
+  "plan-leftover-add": "Planificar sobras",
+  "plan-leftover-add-named": "Planificar sobras de {{title}}",
+  "plan-leftover-note": "Sobras de una comida anterior",
+  "plan-batch_one": "Se cocina una vez, {{count}} ración en total",
+  "plan-batch_other": "Se cocina una vez, {{count}} raciones en total",
+  "plan-prep-end": "Terminar la preparación",
+  "plan-prep-end-named": "Terminar la preparación de {{title}}",
+  "plan-recipe-locked": "{{title}} forma parte de una preparación por lotes, así que la receta no cambia.",
+  "error-plan-prep": "Las sobras necesitan la misma receta y deben ir después de la comida en que se cocinan."
 }
