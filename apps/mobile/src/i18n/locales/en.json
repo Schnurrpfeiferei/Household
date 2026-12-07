@@ -1311,5 +1311,21 @@
   "import-failure-video_unavailable": "The video is private, removed, or needs a sign-in, so the server cannot get it.",
   "import-failure-video_too_long": "The video is too long or too large. Only short videos of up to 5 minutes work.",
   "import-failure-video_failed": "The video could not be downloaded. Try again later.",
-  "import-failure-video_tools_missing": "This server cannot download videos: its video tools are missing. Tell the admin."
+  "import-failure-video_tools_missing": "This server cannot download videos: its video tools are missing. Tell the admin.",
+  "recipes-complete": "Add the missing part with AI",
+  "recipes-complete-note": "Say what is missing, for example how to make the dough. The AI writes only new ingredients and steps. Nothing that is already there changes, and nothing is saved until you press Save.",
+  "recipes-complete-message": "What is missing?",
+  "recipes-complete-message-empty": "Say what is missing first.",
+  "recipes-complete-message-long": "The message is longer than 1000 characters.",
+  "recipes-complete-write": "Write it",
+  "recipes-complete-writing": "The AI is writing…",
+  "recipes-complete-written": "Written by AI. Check these new rows before saving. The rest of the recipe stays as it is.",
+  "recipes-complete-ai-mark": "AI:",
+  "recipes-complete-save": "Save with these rows",
+  "recipes-complete-discard": "Discard",
+  "recipes-complete-nothing": "The AI found nothing to add.",
+  "recipes-complete-offline": "This needs a connection to the server.",
+  "recipes-complete-failed": "The AI could not do that. {{reason}}",
+  "error-ai-not-set-up": "The server has no AI set up for this. Ask the admin to set one up.",
+  "error-ai-failed": "The AI did not answer or gave an answer that cannot be used. Try again, or ask the admin to check the AI settings."
 }

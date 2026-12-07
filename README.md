@@ -127,6 +127,13 @@ the web the link is pasted. yt-dlp and ffmpeg are in the server image at pinned 
 folder. To update yt-dlp, change the two `ARG`s in `apps/server/Dockerfile` (version and
 SHA-256 from the release's `SHA2-256SUMS`).
 
+In the recipe editor, "Add the missing part with AI" (#29) takes a message of up to 1000
+characters, such as "how to make the dough", and asks the admin's parsing AI for only the
+missing ingredients and steps. They are shown marked as written by AI; "Save with these
+rows" saves the recipe with them, "Discard" leaves it as it was. Existing rows, their
+order and the servings never change, and a row already in its section is dropped. Without
+an AI set up the app says so. See decisions 156 and 157.
+
 Cooking mode (the Cook button on a recipe) shows one step at a time in large
 text with the section, progress and previous and next buttons; the ingredients
 are shown on demand. Times in a step ("30 minutes", "1 hour 30 minutes", in all

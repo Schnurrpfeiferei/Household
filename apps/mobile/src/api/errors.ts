@@ -31,6 +31,9 @@ const known: Record<string, string> = {
   invalid_meal: 'error-plan-recipe',
   invalid_range: 'plan-shopping-empty',
   secrets_key_missing: 'error-secrets-key-missing',
+  ai_not_set_up: 'error-ai-not-set-up',
+  ai_failed: 'error-ai-failed',
+  message_too_long: 'recipes-complete-message-long',
 };
 
 /** Why a request failed, in words: the server could not be reached, or what it answered. */

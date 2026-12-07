@@ -33,7 +33,9 @@ use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateN
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
 use crate::protocol::quest::{ChestsResponse, CreaturesResponse, OpenedChest, QuestsResponse};
-use crate::protocol::recipe::{CreateRecipe, Recipe, RecipesResponse, UpdateRecipe};
+use crate::protocol::recipe::{
+    CompleteRecipe, CreateRecipe, Recipe, RecipeAddition, RecipesResponse, UpdateRecipe,
+};
 use crate::protocol::rest::{
     ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
@@ -894,6 +896,15 @@ pub async fn create_recipe(
 ) -> Result<Json<Recipe>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.create_recipe(&token, request).await?))
+}
+
+pub async fn complete_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CompleteRecipe>, JsonRejection>,
+) -> Result<Json<RecipeAddition>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.complete_recipe(&token, request).await?))
 }
 
 pub async fn update_recipe(

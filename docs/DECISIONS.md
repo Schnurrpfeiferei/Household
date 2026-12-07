@@ -1245,3 +1245,26 @@ wasm for the web.
     `expo-share-intent` (MIT) with its config plugin: Android adds a text intent
     filter, iOS adds a share extension. That needs a native build (`expo prebuild`),
     which was not done or run here, so sharing is unverified.
+156. **Completing a recipe is a request, not a job, and returns new rows only.**
+    `POST /api/recipes/complete` takes the recipe as it is in the editor (saved or
+    not), the message and the language, and answers with the rows to add, each in a
+    section. It is one question that takes seconds, nothing is stored, so it needs no
+    row in `import_jobs`; the cost is that the app waits on the request (the AI call
+    has a 90 second limit) and that a closed app loses the answer. It uses the
+    "reading recipe text" AI, needs a connection (said in the app) and shares the
+    per person rate limit of messages. Without an AI it answers 409 `ai_not_set_up`; a
+    failing AI answers 502 `ai_failed`; an answer with nothing to add is an empty
+    addition, not an error.
+157. **The server decides what may be added; the app only puts it in.** The AI is told
+    the recipe and not to repeat or change it, but nothing relies on that:
+    `RecipeFields::with_addition` appends rows to the section of the same name
+    (case and spacing ignored; none means the unnamed section), adds a section that
+    does not exist at the end, drops a row whose name (ingredient) or text (step) is
+    already in the same section, also within the answer, and touches nothing else:
+    servings, times, tags, nutrition and every existing row and its order stay. The
+    result must still pass the recipe's own checks, or the answer is refused. The app
+    has a port (`features/recipeComplete.ts`) with the same rules and tests, so what
+    it saves is what was shown. The new rows are shown in a preview marked "AI",
+    not inside the editor's rows: the editor has no per row marks, and a preview
+    makes "Discard" trivial, since nothing was changed. After saving, the rows are
+    ordinary rows that can be edited.
