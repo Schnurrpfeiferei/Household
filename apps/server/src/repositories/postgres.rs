@@ -31,6 +31,7 @@ mod shopping;
 mod wishlist;
 
 pub use imports::ClaimedImport;
+pub use receipts::ReceiptToRead;
 
 /// Storage in Postgres, through Laravel's default connection, so that every
 /// query of a request or a test joins its transaction. The schema is in

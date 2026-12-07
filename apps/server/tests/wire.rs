@@ -1002,6 +1002,29 @@ fn import_shapes() {
         serde_json::to_value(app::protocol::error::ErrorCode::ImportTextTooLong).unwrap(),
         json!("import_text_too_long")
     );
+    // Reading a receipt photo (#35).
+    assert_eq!(
+        serde_json::to_value(app::protocol::money::ReceiptRead::Check).unwrap(),
+        json!("check")
+    );
+    assert_eq!(
+        serde_json::to_value(app::protocol::money::ReceiptFields {
+            read: Some(app::protocol::money::ReceiptRead::Reading),
+            ..Default::default()
+        })
+        .unwrap()["read"],
+        json!("reading")
+    );
+    assert!(
+        serde_json::to_value(app::protocol::money::ReceiptFields::default())
+            .unwrap()
+            .get("read")
+            .is_none()
+    );
+    assert_eq!(
+        serde_json::to_value(ImportKind::ReceiptPhoto).unwrap(),
+        json!("receipt_photo")
+    );
     // Adding the missing part of a recipe (#29).
     assert_eq!(
         serde_json::to_value(app::protocol::recipe::CompleteRecipe {

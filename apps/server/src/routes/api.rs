@@ -108,6 +108,7 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             route.post("/imports/photo", h::create_photo_import);
         });
         route.get("/imports/{job}", h::import_job);
+        route.post("/receipts/read", h::create_receipt_read);
 
         route.get(path(recipe::RECIPES_PATH), h::recipes);
         route.post(path(recipe::RECIPES_PATH), h::create_recipe);

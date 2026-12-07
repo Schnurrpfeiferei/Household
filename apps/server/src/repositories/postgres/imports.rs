@@ -189,6 +189,18 @@ impl Repository {
         Ok(())
     }
 
+    /// Ends a job whose result lives somewhere else, such as a receipt.
+    pub async fn complete_import(&self, id: u64) -> Result<()> {
+        conn()?
+            .query(
+                "UPDATE import_jobs SET status = 'done', step = 'done', payload = NULL, updated_at = now() WHERE id = $1",
+            )
+            .bind(to_db(id))
+            .execute()
+            .await?;
+        Ok(())
+    }
+
     /// Removes finished jobs that nobody needs any more.
     pub async fn purge_imports(&self) -> Result<()> {
         conn()?

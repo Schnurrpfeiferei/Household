@@ -3791,6 +3791,7 @@ async fn money(chat: &HouseholdService, ada: &str) {
             items,
             photo,
             converted: false,
+            read: None,
         },
     };
     let photo = chat

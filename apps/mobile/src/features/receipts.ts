@@ -17,7 +17,10 @@ import { isDay, isLine } from './text';
 
 export const MAX_ITEMS = 200;
 
-export type Refusal = 'shop' | 'amount' | 'day' | 'item' | 'category' | 'items' | 'mismatch' | 'done' | 'split' | 'gone';
+export type Refusal = 'shop' | 'amount' | 'day' | 'item' | 'category' | 'items' | 'mismatch' | 'done' | 'split' | 'gone' | 'unchecked';
+
+/** Where a receipt that an AI reads from its photo is (#35). A typed or checked receipt has none. */
+export type ReceiptRead = 'reading' | 'check' | 'failed';
 
 /** `12,50` or `-1,00` (a discount) as signed whole cents; null for anything else or zero. */
 export function parseSigned(text: string): number | null {
@@ -47,6 +50,8 @@ export interface ReceiptFields {
   items: ItemFields[];
   photo?: number | null;
   converted: boolean;
+  /** Only the server sets it; saving the receipt clears it. */
+  read?: ReceiptRead | null;
 }
 export interface Receipt extends Entity, ReceiptFields {}
 export interface CreateReceipt extends Creation, ReceiptFields {}
@@ -68,6 +73,7 @@ export interface ReceiptRow {
   items: ItemRow[];
   photo: number | null;
   converted: boolean;
+  read: ReceiptRead | null;
   /** What the items add up to. */
   sum: number;
   /** The total less the items; zero when they add up. Only meaningful with items. */
@@ -180,7 +186,8 @@ export class Receipts extends Collection<Receipt, CreateReceipt, ReceiptOp> {
     if (entry.data.converted) return 'done';
     const fields = this.build(entry.data.space, input);
     if (typeof fields === 'string') return fields;
-    this.change(target, { edit: { ...fields, converted: false } });
+    // Saving is checking: the state of a read receipt goes, here and on the server.
+    this.change(target, { edit: { ...fields, converted: false, read: null } });
     return null;
   }
 
@@ -226,6 +233,7 @@ export class Receipts extends Collection<Receipt, CreateReceipt, ReceiptOp> {
           }),
           photo: e.data.photo ?? null,
           converted: e.data.converted,
+          read: e.data.read ?? null,
           sum,
           difference: e.data.items.length > 0 ? e.data.total - sum : 0,
           waiting: showWaiting && e.waiting,
@@ -244,6 +252,8 @@ export class Receipts extends Collection<Receipt, CreateReceipt, ReceiptOp> {
     const entry = this.entries().find((e) => rowId(e.target) === row);
     if (!entry) return 'gone';
     if (entry.data.converted) return 'done';
+    // Nothing becomes an expense before a person has checked what the AI read.
+    if (entry.data.read) return 'unchecked';
     const { items, total, day, shop, space } = { ...entry.data, space: entry.data.space };
     if (items.length > 0 && items.reduce((s, i) => s + i.amount, 0) !== total) return 'mismatch';
     const groups = new Map<string | null, number>();

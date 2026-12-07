@@ -5,13 +5,13 @@ import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
-import { upload } from '../api/client';
+import { api, upload } from '../api/client';
 import { useHub } from '../data/hub';
 import { uploadPath } from '../features/documents';
 import { cachedCurrency, formatMoney, DEFAULT_CURRENCY, type Split } from '../features/money';
-import { signedToInput, type ItemInput, type Refusal } from '../features/receipts';
+import { signedToInput, type ItemInput, type ReceiptRead, type Refusal } from '../features/receipts';
 import { formatDay, today } from '../features/text';
 import type { Space } from '../offline/collection';
 import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
@@ -30,6 +30,7 @@ const refusalKeys: Record<Refusal, string> = {
   done: 'receipts-error-done',
   split: 'error-money-split',
   gone: 'receipts-error-gone',
+  unchecked: 'receipts-error-unchecked',
 };
 
 interface Draft {
@@ -39,6 +40,8 @@ interface Draft {
   total: string;
   items: ItemInput[];
   photo: number | null;
+  /** Set while a receipt that an AI read is checked. */
+  read: ReceiptRead | null;
 }
 
 interface Converting {
@@ -67,7 +70,37 @@ export function ReceiptsView({ space }: { space: Space }) {
   const money = (cents: number) => formatMoney(cents, currency, i18n.language);
   const categoryOptions = [{ value: '', label: t('money-no-category') }, ...options.map((c) => ({ value: c.id, label: c.name }))];
 
-  useDock({ onAdd: () => { setError(null); setDraft({ row: null, shop: '', day: today(), total: '', items: [], photo: null }); }, addLabel: t('receipts-add') });
+  useDock({ onAdd: () => { setError(null); setDraft({ row: null, shop: '', day: today(), total: '', items: [], photo: null, read: null }); }, addLabel: t('receipts-add') });
+
+  const [reading, setReading] = useState<string | null>(null);
+  const waiting = rows.some((r) => r.read === 'reading');
+  // While a photo is being read the receipt is fetched again every few seconds.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void hub.refresh(), 3000);
+    return () => clearInterval(timer);
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Sends a photo to be read by the server's AI. The receipt is saved at once and filled in later. */
+  const readPhoto = async (camera: boolean) => {
+    setError(null);
+    setReading(null);
+    if (hub.offline) return setReading(t('receipts-read-offline'));
+    try {
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8 };
+      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const a = result.canceled ? null : result.assets[0];
+      if (!a) return;
+      const blob = await (await fetch(a.uri)).blob();
+      const name = a.fileName ?? `receipt-${Date.now()}.jpg`;
+      const doc = await upload<{ id: number }>(uploadPath(name, space, null), blob, (a.mimeType ?? blob.type).split(';')[0]);
+      await api.readReceipt(space, doc.id, randomUUID(), i18n.language);
+      await hub.refresh();
+      setReading(t('receipts-read-started'));
+    } catch {
+      setReading(t('receipts-read-failed'));
+    }
+  };
 
   const close = () => {
     setDraft(null);
@@ -128,6 +161,7 @@ export function ReceiptsView({ space }: { space: Space }) {
       <Dialog visible={draft !== null} title={draft?.row === null ? t('receipts-add') : t('money-change')} error={error} onClose={close}>
         {draft ? (
           <>
+            {draft.read ? <Text accessibilityRole="alert" style={styles.note}>{t(draft.read === 'check' ? 'receipts-read-check' : 'receipts-read-type')}</Text> : null}
             <Field label={t('receipts-field-shop')} value={draft.shop} onChangeText={(shop) => setDraft({ ...draft, shop })} />
             <Field label={t('bills-field-paid-day')} value={draft.day} autoCapitalize="none" onChangeText={(day) => setDraft({ ...draft, day })} />
             <Field label={t('receipts-field-total', { currency })} value={draft.total} keyboardType="decimal-pad" onChangeText={(total) => setDraft({ ...draft, total })} />
@@ -179,23 +213,31 @@ export function ReceiptsView({ space }: { space: Space }) {
         ) : null}
       </Dialog>
 
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {Platform.OS === 'web' ? null : <Button small outline label={t('receipts-read-camera')} onPress={() => void readPhoto(true)} />}
+        <Button small outline label={t('receipts-read-file')} onPress={() => void readPhoto(false)} />
+      </View>
+      <Text style={styles.note}>{t('receipts-read-note')}</Text>
+      {reading ? <Text accessibilityRole="alert" style={styles.note}>{reading}</Text> : null}
       {rows.length === 0 ? (
         <EmptyCard title={t('receipts-empty-title')} note={t('receipts-empty-note')} />
       ) : (
         <RowsCard>
           {rows.map((r) => (
             <View key={r.id} style={{ gap: gap.s2 }}>
-              <Text style={styles.name}>{`${r.shop} · ${money(r.total)}`}</Text>
-              <Text style={styles.meta}>{`${formatDay(r.day, i18n.language)} · ${t('receipts-items', { count: r.items.length })}${r.photo !== null ? ` · ${t('receipts-photo-attached')}` : ''}`}</Text>
+              <Text style={styles.name}>{r.read === 'reading' ? t('receipts-reading') : `${r.shop || t('receipts-unnamed')}${r.total > 0 ? ` · ${money(r.total)}` : ''}`}</Text>
+              <Text style={styles.meta}>{`${r.day ? `${formatDay(r.day, i18n.language)} · ` : ''}${t('receipts-items', { count: r.items.length })}${r.photo !== null ? ` · ${t('receipts-photo-attached')}` : ''}`}</Text>
+              {r.read === 'check' ? <Text style={styles.meta}>{t('receipts-read-check')}</Text> : null}
+              {r.read === 'failed' ? <Text style={styles.meta}>{t('receipts-read-type')}</Text> : null}
               {r.converted ? <Text style={styles.meta}>{t('receipts-converted')}</Text> : null}
               {!r.converted && r.items.length > 0 && r.difference !== 0 ? (
                 <Text style={styles.meta}>{t(r.difference > 0 ? 'receipts-difference-less' : 'receipts-difference-more', { amount: money(Math.abs(r.difference)) })}</Text>
               ) : null}
               {r.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
               <View style={[styles.row, { flexWrap: 'wrap' }]}>
-                {!r.converted ? (
+                {!r.converted && r.read !== 'reading' ? (
                   <>
-                    {r.items.length > 0 && r.difference !== 0 ? (
+                    {r.read ? null : r.items.length > 0 && r.difference !== 0 ? (
                       <Button
                         small
                         label={t('receipts-use-sum', { amount: money(r.sum) })}
@@ -211,17 +253,18 @@ export function ReceiptsView({ space }: { space: Space }) {
                     )}
                     <Button
                       small
-                      label={t('money-change')}
-                      a11y={t('receipts-change-named', { name: r.shop })}
+                      label={r.read === 'check' ? t('receipts-check') : r.read === 'failed' ? t('receipts-type-in') : t('money-change')}
+                      a11y={t('receipts-change-named', { name: r.shop || t('receipts-unnamed') })}
                       onPress={() => {
                         setError(null);
                         setDraft({
                           row: r.id,
                           shop: r.shop,
                           day: r.day,
-                          total: signedToInput(r.total),
+                          total: r.total > 0 ? signedToInput(r.total) : '',
                           items: r.items.map((i) => ({ name: i.name, amount: signedToInput(i.amount), categoryRow: i.category })),
                           photo: r.photo,
+                          read: r.read,
                         });
                       }}
                     />

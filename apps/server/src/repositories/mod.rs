@@ -241,4 +241,4 @@ pub struct EntryChange {
 
 mod postgres;
 
-pub use postgres::{ClaimedImport, Repository};
+pub use postgres::{ClaimedImport, ReceiptToRead, Repository};
