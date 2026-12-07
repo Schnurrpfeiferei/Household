@@ -260,6 +260,26 @@ on the same date in every time zone. See decisions 96 to 99.
 **Not done:** times of day, repeating
 entries, reminders and calendar sync are out of scope.
 
+## Daily quests, chests and creatures
+
+Each person gets three quests a day (Today shows them; Home, "Quests &
+creatures" has the rest). Finishing one earns a chest: wooden, silver or golden.
+Opening a chest plays an animation (it shakes harder before a rarer creature,
+bursts, throws confetti and shows the creature) and adds a creature of one of four
+rarities, Common, Rare, Epic or Legendary, to the collection. Chests and the
+collection have a screen each. The basic wooden chest gives a Legendary one time
+in a hundred; silver two, golden six.
+
+The server decides everything (`apps/server/src/quests.rs` is the catalog; see
+decisions 136 to 139). It counts progress itself from the changes it receives (a
+task ticked off, an expense, a note, a shopping item, a recipe, a meal, a bill
+paid or a deposit), picks the quests, makes the roll and stores the result. The
+app can only read and ask for a chest to be opened, and quests need a
+connection. Days are UTC days. A holiday set is more entries in the catalog (a
+`Season` and quests, chests and creatures that name it), not new code. The
+names and pictures live in the app; a creature it does not know shows a plain
+name and a face made from its key.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs

@@ -1,6 +1,7 @@
 //! Shopping lists and their items. Who may see or change one is decided in the
 //! store, in the same step as the change.
 
+use crate::protocol::quest::QuestKind;
 use crate::protocol::shopping::{
     AddRecipe, AddRecipeResponse, CreateShoppingItem, CreateShoppingList, ItemFields, ShoppingItem,
     ShoppingItemsResponse, ShoppingList, ShoppingListsResponse, ShoppingProblem, tidy_list_name,
@@ -62,7 +63,10 @@ impl HouseholdService {
     ) -> Result<ShoppingItem> {
         let user = self.authenticate(token).await?;
         new.fields.tidy().map_err(problem)?;
-        Ok(self.store.create_shopping_item(user.id, &new).await?)
+        let item = self.store.create_shopping_item(user.id, &new).await?;
+        self.quest_event(user.id, QuestKind::ShoppingAdded, item.id)
+            .await;
+        Ok(item)
     }
 
     pub async fn update_shopping_item(

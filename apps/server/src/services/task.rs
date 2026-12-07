@@ -1,6 +1,7 @@
 //! To-do tasks. Who may see or change one is decided in the store, in the same
 //! step as the change.
 
+use crate::protocol::quest::QuestKind;
 use crate::protocol::task::{
     CreateTask, MAX_TASK_NOTE_CHARS, MAX_TASK_TITLE_CHARS, Task, TasksResponse, UpdateTask,
 };
@@ -66,6 +67,10 @@ impl HouseholdService {
     pub async fn set_task_done(&self, token: &str, task: u64, done: bool) -> Result<Task> {
         let user = self.authenticate(token).await?;
         let change = self.store.set_task_done(user.id, task, done).await?;
+        if done {
+            self.quest_event(user.id, QuestKind::TaskDone, change.task.id)
+                .await;
+        }
         Ok(change.task)
     }
 
@@ -92,6 +97,10 @@ impl HouseholdService {
             return Err(ServiceError::InvalidDueDay);
         }
         let change = self.store.check_task(user.id, task, day.as_deref()).await?;
+        if day.is_some() {
+            self.quest_event(user.id, QuestKind::TaskDone, change.task.id)
+                .await;
+        }
         Ok(change.task)
     }
 

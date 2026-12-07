@@ -12,6 +12,7 @@ import { Calendar } from '../features/calendar';
 import { Contacts } from '../features/contacts';
 import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
+import { Rewards } from '../features/quests';
 import { Tasks } from '../features/tasks';
 import { Recipes } from '../features/recipes';
 import { MealPlans, Meals } from '../features/meals';
@@ -44,6 +45,9 @@ export class Hub {
   readonly receipts = new Receipts(this.expenseCategories);
   readonly savingGoals = new SavingGoals();
   readonly savingEntries = new SavingEntries(this.savingGoals);
+
+  /** Daily quests, chests and creatures. The server owns them, so they need a connection. */
+  readonly rewards = new Rewards(request);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {
@@ -246,6 +250,8 @@ export class Hub {
     const later = ['wishes', 'shopping-items', 'meals', 'expenses', 'budgets', 'bills', 'receipts', 'saving-entries'];
     await Promise.all(this.syncs.filter((s) => !later.includes(s.name)).map(run));
     await Promise.all(this.syncs.filter((s) => later.includes(s.name)).map(run));
+    // What was just sent may have finished a quest.
+    await this.rewards.load();
     this.changed();
   }
 

@@ -4,6 +4,7 @@
 use crate::protocol::note::{
     CreateNote, MAX_NOTE_TEXT_CHARS, MAX_NOTE_TITLE_CHARS, Note, NotesResponse, UpdateNote,
 };
+use crate::protocol::quest::QuestKind;
 
 use super::{HouseholdService, Result, ServiceError};
 
@@ -35,6 +36,8 @@ impl HouseholdService {
         let user = self.authenticate(token).await?;
         (new.title, new.text) = check(new.title, new.text)?;
         let change = self.store.create_note(user.id, &new).await?;
+        self.quest_event(user.id, QuestKind::NoteWritten, change.note.id)
+            .await;
         Ok(change.note)
     }
 

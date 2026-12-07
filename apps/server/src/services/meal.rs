@@ -5,6 +5,7 @@ use crate::protocol::meal::{
     AddPlanToList, CreateMeal, CreateMealPlan, Meal, MealFields, MealPlan, MealPlansResponse,
     MealProblem, MealsResponse, check_range, tidy_plan_name,
 };
+use crate::protocol::quest::QuestKind;
 use crate::protocol::shopping::AddRecipeResponse;
 
 use super::{HouseholdService, Result, ServiceError};
@@ -53,7 +54,10 @@ impl HouseholdService {
     pub async fn create_meal(&self, token: &str, new: CreateMeal) -> Result<Meal> {
         let user = self.authenticate(token).await?;
         new.fields.tidy().map_err(problem)?;
-        Ok(self.store.create_meal(user.id, &new).await?)
+        let meal = self.store.create_meal(user.id, &new).await?;
+        self.quest_event(user.id, QuestKind::MealPlanned, meal.id)
+            .await;
+        Ok(meal)
     }
 
     pub async fn update_meal(&self, token: &str, meal: u64, fields: MealFields) -> Result<Meal> {

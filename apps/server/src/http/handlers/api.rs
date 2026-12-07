@@ -30,6 +30,7 @@ use crate::protocol::money::{
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
+use crate::protocol::quest::{ChestsResponse, CreaturesResponse, OpenedChest, QuestsResponse};
 use crate::protocol::recipe::{CreateRecipe, Recipe, RecipesResponse, UpdateRecipe};
 use crate::protocol::rest::{
     ChangePasswordRequest, ChannelsResponse, CheckInviteRequest, CreateInviteRequest,
@@ -1347,4 +1348,34 @@ pub async fn delete_receipt(
 ) -> Result<Json<Receipt>, ApiFailure> {
     let id = ids(path)?;
     Ok(Json(chat.delete_receipt(&token, id).await?))
+}
+
+pub async fn quests(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<QuestsResponse>, ApiFailure> {
+    Ok(Json(chat.quests(&token).await?))
+}
+
+pub async fn chests(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<ChestsResponse>, ApiFailure> {
+    Ok(Json(chat.chests(&token).await?))
+}
+
+pub async fn open_chest(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<OpenedChest>, ApiFailure> {
+    let id = ids(path)?;
+    Ok(Json(chat.open_chest(&token, id).await?))
+}
+
+pub async fn creatures(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<CreaturesResponse>, ApiFailure> {
+    Ok(Json(chat.creatures(&token).await?))
 }

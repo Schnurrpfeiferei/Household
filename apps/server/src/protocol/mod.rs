@@ -15,6 +15,7 @@ pub mod money;
 pub mod note;
 pub mod pantry;
 pub mod profile;
+pub mod quest;
 pub mod recipe;
 pub mod rest;
 pub mod shopping;

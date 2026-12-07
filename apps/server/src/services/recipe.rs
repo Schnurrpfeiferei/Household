@@ -1,5 +1,6 @@
 //! Recipes. Who may see or change one is decided in the store.
 
+use crate::protocol::quest::QuestKind;
 use crate::protocol::recipe::{CreateRecipe, Recipe, RecipeFields, RecipesResponse};
 
 use super::{HouseholdService, Result, ServiceError, now_ms};
@@ -8,7 +9,10 @@ impl HouseholdService {
     pub async fn create_recipe(&self, token: &str, mut new: CreateRecipe) -> Result<Recipe> {
         let user = self.authenticate(token).await?;
         new.fields.tidy().map_err(ServiceError::InvalidRecipe)?;
-        Ok(self.store.create_recipe(user.id, &new, now_ms()).await?)
+        let recipe = self.store.create_recipe(user.id, &new, now_ms()).await?;
+        self.quest_event(user.id, QuestKind::RecipeSaved, recipe.id)
+            .await;
+        Ok(recipe)
     }
 
     pub async fn update_recipe(

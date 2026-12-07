@@ -100,6 +100,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchPantry
                 | StoreError::NoSuchMeal
                 | StoreError::NoSuchMoney
+                | StoreError::NoSuchChest
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry
                 | StoreError::Invite(InviteProblem::Unknown),

@@ -1,0 +1,138 @@
+//! Daily quests, chests and creatures. The server decides everything here:
+//! which quests a person has, what counts towards them, and what a chest
+//! gives. A request names a chest to open and nothing else.
+
+use crate::protocol::UserId;
+use crate::protocol::Uuid;
+use crate::protocol::quest::{
+    ChestsResponse, Creature, CreaturesResponse, OpenedChest, QuestKind, QuestsResponse,
+};
+use crate::quests::{CATALOG, Catalog};
+use crate::repositories::NewQuest;
+
+use super::{HouseholdService, Result, ServiceError};
+
+/// The quest day of now: the UTC calendar day, as `YYYY-MM-DD`.
+pub fn today() -> String {
+    jiff::Timestamp::now()
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .date()
+        .to_string()
+}
+
+impl HouseholdService {
+    /// Stores today's quests for `user` if that has not happened yet.
+    async fn ensure_quests(&self, user: UserId, day: &str) -> Result<()> {
+        let picked: Vec<NewQuest> = CATALOG
+            .daily_quests(user.0, day)
+            .into_iter()
+            .map(|q| NewQuest {
+                key: q.key,
+                kind: q.kind,
+                goal: q.goal,
+                chest: q.chest,
+            })
+            .collect();
+        Ok(self.store.ensure_quests(user, day, &picked).await?)
+    }
+
+    /// Counts a change the person just made towards today's quests. `reference`
+    /// is the id of what changed, so that the same thing counts once a day. A
+    /// failure is logged and never fails the change itself.
+    pub(super) async fn quest_event(&self, user: UserId, kind: QuestKind, reference: u64) {
+        let day = today();
+        let result = async {
+            self.ensure_quests(user, &day).await?;
+            self.store
+                .record_quest_event(user, &day, kind, reference)
+                .await
+                .map_err(ServiceError::from)
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::error!(%error, "could not count a quest event");
+        }
+    }
+
+    /// Today's quests and how far each one is.
+    pub async fn quests(&self, token: &str) -> Result<QuestsResponse> {
+        let user = self.authenticate(token).await?;
+        let day = today();
+        self.ensure_quests(user.id, &day).await?;
+        Ok(self.store.quests_on(user.id, &day).await?)
+    }
+
+    /// The chests the person has not opened yet.
+    pub async fn chests(&self, token: &str) -> Result<ChestsResponse> {
+        let user = self.authenticate(token).await?;
+        let mut chests = self.store.waiting_chests(user.id).await?;
+        for chest in &mut chests {
+            chest.season = CATALOG
+                .chest(&chest.key)
+                .and_then(|c| c.season)
+                .map(str::to_owned);
+        }
+        Ok(ChestsResponse { chests })
+    }
+
+    /// Opens a chest. The roll is made here; a chest that was opened gives the
+    /// same creature again.
+    pub async fn open_chest(&self, token: &str, chest: u64) -> Result<OpenedChest> {
+        let user = self.authenticate(token).await?;
+        let key = self.store.chest_key(user.id, chest).await?;
+        // A chest of a kind the catalog dropped still opens, from the first.
+        let roll = Uuid::new_v4().as_u128() as u64;
+        let drop = CATALOG
+            .open(&key, roll)
+            .or_else(|| {
+                CATALOG
+                    .chests
+                    .first()
+                    .and_then(|c| CATALOG.open(c.key, roll))
+            })
+            .ok_or(ServiceError::Internal)?;
+        let mut opened = self
+            .store
+            .open_chest(user.id, chest, drop.key, drop.rarity)
+            .await?;
+        opened.season = CATALOG
+            .creature(&opened.species)
+            .and_then(|c| c.season)
+            .map(str::to_owned);
+        Ok(opened)
+    }
+
+    /// The collection: every creature that can be found now, with how many the
+    /// person has (0 when none), and the owned ones that cannot be found now.
+    pub async fn creatures(&self, token: &str) -> Result<CreaturesResponse> {
+        let user = self.authenticate(token).await?;
+        let owned = self.store.owned_creatures(user.id).await?;
+        Ok(CreaturesResponse {
+            creatures: collection(&CATALOG, &today(), owned),
+        })
+    }
+}
+
+fn collection(catalog: &Catalog, day: &str, owned: Vec<Creature>) -> Vec<Creature> {
+    let keys: Vec<String> = owned.iter().map(|c| c.species.clone()).collect();
+    let mut out: Vec<Creature> = catalog
+        .collection(day, &keys)
+        .map(|def| {
+            let mine = owned.iter().find(|c| c.species == def.key);
+            Creature {
+                species: def.key.to_owned(),
+                rarity: def.rarity,
+                count: mine.map_or(0, |c| c.count),
+                season: def.season.map(str::to_owned),
+                first_at_ms: mine.and_then(|c| c.first_at_ms),
+            }
+        })
+        .collect();
+    // Something owned that the catalog no longer has still belongs to the person.
+    for creature in owned {
+        if catalog.creature(&creature.species).is_none() {
+            out.push(creature);
+        }
+    }
+    out
+}

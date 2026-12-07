@@ -812,3 +812,47 @@ fn receipt_shapes() {
     zero.items[0].amount = 0;
     assert_eq!(zero.tidy(), Err(MoneyProblem::Amount));
 }
+
+#[test]
+fn quest_shapes() {
+    use app::protocol::quest::{
+        Creature, OpenedChest, QUESTS_PATH, Quest, QuestKind, Rarity, open_chest_path,
+    };
+    assert_eq!(QUESTS_PATH, "/api/quests");
+    assert_eq!(open_chest_path(7), "/api/chests/7/open");
+    assert_eq!(
+        serde_json::to_value(Rarity::Legendary).unwrap(),
+        json!("legendary")
+    );
+    assert_eq!(
+        serde_json::to_value(QuestKind::TaskDone).unwrap(),
+        json!("task_done")
+    );
+    assert_eq!(QuestKind::TaskDone.as_str(), "task_done");
+    let quest = Quest {
+        id: 1,
+        key: "tasks_1".into(),
+        kind: "task_done".into(),
+        goal: 1,
+        progress: 0,
+        chest: "wooden".into(),
+        chest_id: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&quest).unwrap(),
+        json!({"id": 1, "key": "tasks_1", "kind": "task_done", "goal": 1,
+               "progress": 0, "chest": "wooden", "chest_id": null})
+    );
+    // A newer server may add fields; an older client ignores them.
+    let opened: OpenedChest = serde_json::from_value(json!({
+        "chest": 3, "chest_key": "wooden", "species": "mossling", "rarity": "common",
+        "season": null, "is_new": true, "count": 1, "from_the_future": 1
+    }))
+    .unwrap();
+    assert_eq!((opened.rarity, opened.is_new), (Rarity::Common, true));
+    let creature: Creature = serde_json::from_value(json!({
+        "species": "x", "rarity": "epic", "count": 0, "season": "winter", "first_at_ms": null
+    }))
+    .unwrap();
+    assert_eq!(creature.season.as_deref(), Some("winter"));
+}
