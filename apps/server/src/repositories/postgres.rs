@@ -959,6 +959,41 @@ impl Repository {
         Ok(())
     }
 
+    /// The encrypted value of a secret setting, if one is stored.
+    pub async fn secret_ciphertext(&self, name: &str) -> Result<Option<String>> {
+        let row = conn()?
+            .query("SELECT ciphertext FROM server_secrets WHERE name = $1")
+            .bind(name)
+            .fetch_optional()
+            .await?;
+        Ok(match row {
+            Some(row) => Some(row.try_get("ciphertext")?),
+            None => None,
+        })
+    }
+
+    pub async fn set_secret_ciphertext(&self, name: &str, ciphertext: &str) -> Result<()> {
+        conn()?
+            .query(
+                "INSERT INTO server_secrets (name, ciphertext) VALUES ($1, $2)
+             ON CONFLICT (name) DO UPDATE SET ciphertext = EXCLUDED.ciphertext, updated_at = now()",
+            )
+            .bind(name)
+            .bind(ciphertext)
+            .execute()
+            .await?;
+        Ok(())
+    }
+
+    pub async fn clear_secret(&self, name: &str) -> Result<()> {
+        conn()?
+            .query("DELETE FROM server_secrets WHERE name = $1")
+            .bind(name)
+            .execute()
+            .await?;
+        Ok(())
+    }
+
     pub async fn profile(&self, user: UserId) -> Result<Profile> {
         let row = conn()?
             .query(PROFILE)

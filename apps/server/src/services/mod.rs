@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 use crate::rate_limit::{RateLimit, RateLimiter};
 use crate::repositories::{Account, Inserted, InviteProblem, NewMessage, Repository, StoreError};
+pub use secret::Secret;
 
 /// Where documents are kept and which the server takes.
 #[derive(Debug, Clone)]
@@ -71,6 +72,8 @@ pub struct ServiceConfig {
     pub login_limit: RateLimit,
     /// How long a session lasts.
     pub session_ttl: Duration,
+    /// The key that encrypts secret settings. Without one none can be saved.
+    pub secrets_key: Option<Secret>,
 }
 
 impl Default for ServiceConfig {
@@ -86,6 +89,7 @@ impl Default for ServiceConfig {
                 per_second: 0.1,
             },
             session_ttl: Duration::from_secs(30 * 24 * 3600),
+            secrets_key: None,
         }
     }
 }
@@ -194,6 +198,14 @@ pub enum ServiceError {
     EmptyMessage,
     #[error("the message is longer than {MAX_MESSAGE_CHARS} characters")]
     MessageTooLong,
+    #[error(
+        "the server has no SECRETS_KEY, so it cannot save a secret; the operator sets one and restarts"
+    )]
+    SecretsKeyMissing,
+    #[error(
+        "SECRETS_KEY must be 32 random bytes in base64, for example from `openssl rand -base64 32`"
+    )]
+    InvalidSecretsKey,
     #[error("too many attempts, slow down")]
     RateLimited,
     #[error(transparent)]
@@ -305,8 +317,11 @@ impl ServiceError {
             Self::EmptyMessage => ErrorCode::EmptyMessage,
             Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
+            Self::SecretsKeyMissing => ErrorCode::SecretsKeyMissing,
             Self::Store(StoreError::UnknownChannel) => ErrorCode::UnknownChannel,
-            Self::Store(StoreError::Backend(_)) | Self::Internal => ErrorCode::Internal,
+            Self::Store(StoreError::Backend(_)) | Self::InvalidSecretsKey | Self::Internal => {
+                ErrorCode::Internal
+            }
         }
     }
 }
@@ -327,6 +342,7 @@ mod pantry;
 mod profile;
 mod quest;
 mod recipe;
+mod secret;
 mod shopping;
 mod task;
 mod wishlist;
@@ -350,6 +366,8 @@ pub struct HouseholdService {
     logins: RateLimiter<String>,
     /// A valid hash nobody knows the password of.
     decoy_hash: String,
+    /// Encrypts secret settings; absent when the operator gave no key.
+    secrets: Option<laravel::crypt::Encrypter>,
 }
 
 fn token_hash(token: &str) -> String {
@@ -408,7 +426,9 @@ async fn hash_password(password: &str) -> Option<String> {
 
 impl HouseholdService {
     pub async fn new(config: ServiceConfig) -> Result<Self> {
+        let secrets = secret::encrypter(config.secrets_key.as_ref())?;
         Ok(Self {
+            secrets,
             sends: RateLimiter::new(config.send_limit),
             logins: RateLimiter::new(config.login_limit),
             decoy_hash: hash_password(&Uuid::new_v4().to_string())

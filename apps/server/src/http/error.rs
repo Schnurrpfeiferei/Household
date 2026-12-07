@@ -84,6 +84,8 @@ impl IntoResponse for ApiFailure {
             | ServiceError::Store(StoreError::EmailTaken | StoreError::HandleTaken) => {
                 StatusCode::CONFLICT
             }
+            ServiceError::SecretsKeyMissing => StatusCode::CONFLICT,
+            ServiceError::InvalidSecretsKey => StatusCode::INTERNAL_SERVER_ERROR,
             ServiceError::PictureTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ServiceError::NotFound
             | ServiceError::Store(

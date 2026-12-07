@@ -4250,3 +4250,96 @@ async fn quests_chests_and_creatures(app: Application) {
             .all(|c| c.count == 0)
     );
 }
+
+const SECRET: &str = "sk-live-0123456789-secret";
+const KEY_A: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+const KEY_B: &str = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4=";
+const NAME: &str = "openrouter_token";
+
+async fn service_with_key(key: Option<&str>) -> HouseholdService {
+    HouseholdService::new(ServiceConfig {
+        secrets_key: key.map(|k| app::Secret::new(k.to_owned())),
+        ..ServiceConfig::default()
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test]
+async fn server_secrets_are_encrypted_and_follow_the_key(_app: Application) {
+    let store = Repository;
+    let keyed = service_with_key(Some(KEY_A)).await;
+    assert!(keyed.secret(NAME).await.unwrap().is_none());
+
+    keyed
+        .store_secret(NAME, app::Secret::new(SECRET.into()))
+        .await
+        .unwrap();
+    // The database holds ciphertext only; the server code reads it back.
+    let stored = store.secret_ciphertext(NAME).await.unwrap().unwrap();
+    assert!(!stored.contains(SECRET));
+    assert_eq!(keyed.secret(NAME).await.unwrap().unwrap().expose(), SECRET);
+
+    // A replacement works at once, without a restart.
+    keyed
+        .store_secret(NAME, app::Secret::new("sk-newer".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        keyed.secret(NAME).await.unwrap().unwrap().expose(),
+        "sk-newer"
+    );
+    assert_ne!(
+        store.secret_ciphertext(NAME).await.unwrap().unwrap(),
+        stored
+    );
+
+    // Empty, huge and oddly named secrets are refused.
+    for (name, value) in [
+        (NAME, String::new()),
+        (NAME, "x".repeat(9000)),
+        ("Bad Name", "x".into()),
+    ] {
+        assert!(matches!(
+            keyed.store_secret(name, app::Secret::new(value)).await,
+            Err(ServiceError::InvalidSetting)
+        ));
+    }
+
+    // Another key cannot open it: it reads as not there, and saving again fixes it.
+    let other = service_with_key(Some(KEY_B)).await;
+    assert!(other.secret(NAME).await.unwrap().is_none());
+    other
+        .store_secret(NAME, app::Secret::new("sk-again".into()))
+        .await
+        .unwrap();
+    assert_eq!(
+        other.secret(NAME).await.unwrap().unwrap().expose(),
+        "sk-again"
+    );
+
+    // Without a key nothing is saved, with a clear answer; removing still works.
+    let keyless = service_with_key(None).await;
+    let refused = keyless
+        .store_secret(NAME, app::Secret::new(SECRET.into()))
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, ServiceError::SecretsKeyMissing));
+    assert_eq!(refused.code(), ErrorCode::SecretsKeyMissing);
+    assert!(!refused.to_string().contains(SECRET));
+    assert!(keyless.secret(NAME).await.unwrap().is_none());
+    keyless.clear_secret(NAME).await.unwrap();
+    assert!(store.secret_ciphertext(NAME).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn a_bad_secrets_key_stops_the_server_from_starting(_app: Application) {
+    let config = ServiceConfig {
+        secrets_key: Some(app::Secret::new("too short".into())),
+        ..ServiceConfig::default()
+    };
+    assert!(matches!(
+        HouseholdService::new(config).await,
+        Err(ServiceError::InvalidSecretsKey)
+    ));
+}

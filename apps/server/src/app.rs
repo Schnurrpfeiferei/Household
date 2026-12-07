@@ -5,11 +5,12 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Response, StatusCode};
 use laravel::{Application, inertia};
 
-use crate::config::{ApiLimits, Documents, TrustedProxies};
+use crate::config::{ApiLimits, Documents, Secrets, TrustedProxies};
 use crate::http::error::error_response;
 use crate::http::handlers::api as handlers;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::routes;
+use crate::services::Secret;
 use crate::services::{DocumentSettings, HouseholdService, ServiceConfig};
 
 pub fn configure() -> ApplicationBuilder {
@@ -19,8 +20,10 @@ pub fn configure() -> ApplicationBuilder {
         .with_services(|app| {
             app.singleton(async |app| {
                 let documents = DocumentSettings::from(app.config().section::<Documents>());
+                let key = app.config().section::<Secrets>().key.trim().to_owned();
                 HouseholdService::new(ServiceConfig {
                     documents,
+                    secrets_key: (!key.is_empty()).then(|| Secret::new(key)),
                     ..ServiceConfig::default()
                 })
                 .await

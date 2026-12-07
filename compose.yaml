@@ -26,6 +26,11 @@ services:
       # Encrypts the cookies of the server's own pages. Make one with
       # `server key:generate --show` and keep it; changing it signs those pages out.
       APP_KEY: ${APP_KEY:?set APP_KEY, see README}
+      # Encrypts secrets the server stores, such as a provider's OAuth token.
+      # Make one with `openssl rand -base64 32`. Keep it out of database backups.
+      # Without it the server runs but saves no secret; changing it makes stored
+      # secrets unreadable until the server obtains them again.
+      SECRETS_KEY: ${SECRETS_KEY:-}
       # The server answers only for this host and its subdomains and rejects
       # every other with 400. Use the shared parent of your domains, such as
       # https://example.com for app.example.com and api.example.com.

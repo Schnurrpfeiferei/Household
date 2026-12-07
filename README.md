@@ -403,6 +403,17 @@ explains how to change them and add a language. Check them with:
 bun run --cwd apps/mobile i18n:check
 ```
 
+## Secrets the server stores
+
+Some features keep a secret the server obtains later, such as an OAuth token from a
+provider. The server encrypts it (AES-256-GCM) in the `server_secrets` table with
+`SECRETS_KEY`: 32 random bytes in base64, made with `openssl rand -base64 32`. Set
+it in the server's environment (the compose file passes it on) and keep it out of
+database backups. Without it the server runs but saves no secret; a wrong key
+stops the server at start; changing it makes stored secrets unreadable until the
+server obtains them again. No client can read or write a secret. See decisions
+140 to 142.
+
 ## Tests and checks
 
 ```powershell

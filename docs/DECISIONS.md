@@ -1071,3 +1071,35 @@ wasm for the web.
     names are translated for the known ones. The opening animation is a function
     of time (`features/chestOpening.ts`), tested without a screen, and with
     "reduce motion" on it shows the result at once.
+
+## Secrets the server stores (#44)
+
+140. **Secrets are for what the server obtains later, not for what the admin
+    types.** An admin-entered key was the first idea of #44; the operator chose
+    instead that `server_secrets` holds secrets that come at run time, such as
+    an OAuth token from a provider (OpenRouter's, for #26). So there is no
+    admin form and no route: no client can read or write a secret, and the
+    server code that needs one calls `HouseholdService::store_secret`, `secret`
+    and `clear_secret`. A secret is never sent to a client, in any answer, page or log, and only
+    server code may read one; a route that returned one would break this decision.
+141. **Encryption: AES-256-GCM with a dedicated `SECRETS_KEY`** (approved by the
+    operator, 2026-12-07). The framework's `Encrypter` does the work, so there
+    is no new crypto crate. The key is 32 random bytes in base64, from the
+    environment; it is separate from `APP_KEY`, so rotating the cookie key
+    never makes a secret unreadable, and a leaked cookie key opens no secret.
+    A random nonce is made for every write. The plaintext is JSON of the name
+    and the value, and a read checks the name, so a ciphertext copied onto
+    another row is refused (the framework gives no associated data to GCM).
+    The table is apart from `server_settings`, so no query over ordinary
+    settings can reach a secret.
+142. **A missing key is allowed, a bad key is not.** Without `SECRETS_KEY` the
+    server runs and saves no secret, answering `SecretsKeyMissing` (409) when
+    something tries; removing a secret needs no key. A key of the wrong length
+    or not base64 stops the server at start with a message. A secret the
+    current key cannot open reads as "not there" and is logged by name only, so
+    the feature asks for it again. A `Secret` prints as `[redacted]`, has no
+    `Serialize` or `Display` and is zeroized on drop. This protects a leaked
+    dump or backup; it does not protect against someone who holds the database
+    and the server's environment, or runs code in the server. Rotating the key
+    is out of scope: the framework already tries previous keys, so a later
+    `SECRETS_PREVIOUS_KEYS` plus a re-encrypt command would cover it.
