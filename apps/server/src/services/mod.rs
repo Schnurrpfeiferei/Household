@@ -213,6 +213,8 @@ pub enum ServiceError {
     InvalidSecretsKey,
     #[error("that is not a web address")]
     InvalidImportUrl,
+    #[error("the text is longer than 20 000 characters")]
+    ImportTextTooLong,
     #[error(transparent)]
     InvalidAi(#[from] crate::protocol::ai::AiSettingsProblem),
     #[error("too many attempts, slow down")]
@@ -328,6 +330,7 @@ impl ServiceError {
             Self::RateLimited => ErrorCode::RateLimited,
             Self::SecretsKeyMissing => ErrorCode::SecretsKeyMissing,
             Self::InvalidImportUrl => ErrorCode::InvalidLink,
+            Self::ImportTextTooLong => ErrorCode::ImportTextTooLong,
             Self::InvalidAi(_) => ErrorCode::InvalidSetting,
             Self::Store(StoreError::NoSuchImport) => ErrorCode::NotFound,
             Self::Store(StoreError::UnknownChannel) => ErrorCode::UnknownChannel,

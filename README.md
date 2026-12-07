@@ -106,6 +106,15 @@ that have no amount marked and AI-estimated nutrition labelled, and nothing is
 saved until you press Save. Links to local and private networks are refused,
 also through redirects. See decisions 143 to 148.
 
+A recipe can also be imported from pasted text (up to 20 000 characters) or from a
+photo (JPEG, PNG, WebP or GIF up to 10 MB; camera or file, and on the web also drag
+and drop or paste) in the same dialog (#27). The AI the admin set up for parsing reads
+the text, the one set up for reading photos reads the picture. An amount the source
+does not give stays empty and is marked, a description about the source is dropped,
+and sections exist only when the source has parts. Over-limit input is refused before
+a job starts, and a model that cannot read images gives a clear message. See decisions
+149 to 151.
+
 Cooking mode (the Cook button on a recipe) shows one step at a time in large
 text with the section, progress and previous and next buttons; the ingredients
 are shown on demand. Times in a step ("30 minutes", "1 hour 30 minutes", in all
@@ -305,7 +314,7 @@ app (#76). What was checked, and where:
 
 | Part | State | What was checked here |
 | --- | --- | --- |
-| Server (Laravel for Rust, Postgres) | **Tested** | `cargo xtask ci` (format, clippy, the whole suite) passed against Postgres 16, including the recipe import and AI settings (#26). The AI provider itself is faked in the tests: no real OpenRouter, LiteLLM or Ollama was called, and a real page was not fetched from the internet (the fetcher was tested against pages served on this machine). |
+| Server (Laravel for Rust, Postgres) | **Tested** | `cargo xtask ci` (format, clippy, the whole suite) passed against Postgres 16, including the recipe import, photo and text import and AI settings (#26, #27). The AI provider itself is faked in the tests: no real OpenRouter, LiteLLM or Ollama was called, and a real page was not fetched from the internet (the fetcher was tested against pages served on this machine). |
 | Mobile app | **Type-checked, unit-tested, seen in a browser** | See [Mobile app](#mobile-app-react-native). Never run on a device or emulator or against the real server. |
 | iOS and Android builds | **Never built** | |
 | Screen readers | **Not tried** | |
@@ -430,7 +439,7 @@ app's Admin screen, in the "AI for imports" section: no AI, OpenRouter (fills in
 address and a model) or a custom OpenAI compatible server such as LiteLLM or Ollama.
 The address, model and API key stay editable; the key is stored encrypted like any
 secret setting and never shown again, so `SECRETS_KEY` must be set to save one. Only
-reading recipe text is used so far. `IMPORT_ALLOW_LOOPBACK=true` lets an import load
+reading recipe text (links, pasted text) and reading photos are used so far. `IMPORT_ALLOW_LOOPBACK=true` lets an import load
 a page from the server's own machine; it is for tests and development and is off
 otherwise. See decisions 143 to 148.
 

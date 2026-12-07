@@ -12,7 +12,10 @@ const COLUMNS: &str = "id, kind, status, step, failure, draft::text AS draft";
 pub struct ClaimedImport {
     pub id: u64,
     pub owner: UserId,
+    pub kind: ImportKind,
     pub input: String,
+    /// The photo of a photo import.
+    pub payload: Option<Vec<u8>>,
 }
 
 /// Seconds without a sign of life after which a running job counts as dropped.
@@ -72,14 +75,16 @@ impl Repository {
         user: UserId,
         kind: ImportKind,
         input: &str,
+        payload: Option<&[u8]>,
     ) -> Result<ImportJob> {
         let row = conn()?
             .query(AssertSqlSafe(format!(
-                "INSERT INTO import_jobs (owner_id, kind, input) VALUES ($1, $2, $3::jsonb) RETURNING {COLUMNS}"
+                "INSERT INTO import_jobs (owner_id, kind, input, payload) VALUES ($1, $2, $3::jsonb, $4) RETURNING {COLUMNS}"
             )))
             .bind(to_db(user.0))
             .bind(word(kind))
             .bind(input)
+            .bind(payload)
             .fetch_one()
             .await?;
         Ok(job(&row)?)
@@ -105,7 +110,7 @@ impl Repository {
     pub async fn claim_import(&self) -> Result<Option<ClaimedImport>> {
         let mut tx = conn()?.begin().await?;
         tx.query(
-            "UPDATE import_jobs SET status = 'failed', step = 'queued', failure = 'interrupted', updated_at = now()
+            "UPDATE import_jobs SET status = 'failed', step = 'queued', failure = 'interrupted', payload = NULL, updated_at = now()
              WHERE status = 'running' AND attempts >= $1
                AND updated_at < now() - make_interval(secs => $2)",
         )
@@ -125,7 +130,7 @@ impl Repository {
                 "UPDATE import_jobs SET status = 'running', attempts = attempts + 1, updated_at = now()
                  WHERE id = (SELECT id FROM import_jobs WHERE status = 'queued'
                              ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1)
-                 RETURNING id, owner_id, input::text AS input",
+                 RETURNING id, owner_id, kind, input::text AS input, payload",
             )
             .fetch_optional()
             .await?;
@@ -134,7 +139,9 @@ impl Repository {
             Some(row) => Some(ClaimedImport {
                 id: from_db(row.try_get("id")?),
                 owner: UserId(from_db(row.try_get("owner_id")?)),
+                kind: text::<ImportKind>(&row.try_get::<String, _>("kind")?)?,
                 input: row.try_get("input")?,
+                payload: row.try_get("payload")?,
             }),
             None => None,
         })
@@ -169,7 +176,7 @@ impl Repository {
         let step = if outcome.is_ok() { "done" } else { "queued" };
         conn()?
             .query(
-                "UPDATE import_jobs SET status = $2, step = $3, failure = $4, draft = $5::jsonb, updated_at = now()
+                "UPDATE import_jobs SET status = $2, step = $3, failure = $4, draft = $5::jsonb, payload = NULL, updated_at = now()
                  WHERE id = $1",
             )
             .bind(to_db(id))

@@ -103,6 +103,10 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             });
 
         route.post(path(import::IMPORTS_PATH), h::create_import);
+        // The photo is the body: room for the largest one and a little more.
+        route.middleware(LimitBody::megabytes(11)).group(|route| {
+            route.post("/imports/photo", h::create_photo_import);
+        });
         route.get("/imports/{job}", h::import_job);
 
         route.get(path(recipe::RECIPES_PATH), h::recipes);

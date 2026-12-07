@@ -691,3 +691,233 @@ async fn pages_are_loaded_safely(_app: Application) {
         ImportFailure::AddressNotAllowed
     );
 }
+
+// --- Pasted text and photos (#27) ---
+
+/// What a JPEG starts with; the server decides the type by the bytes.
+fn jpeg(extra: usize) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, b'J', b'F', b'I', b'F'];
+    bytes.resize(bytes.len() + extra, 7);
+    bytes
+}
+
+async fn set_up_vision(app: &Application, admin: &str) {
+    app.put("/api/admin/ai/vision")
+        .token(admin)
+        .json(json!({"provider": "openrouter", "model": "vision-model"}))
+        .await
+        .assert_ok();
+    app.put("/api/admin/secrets/ai_key_vision")
+        .token(admin)
+        .json(json!({"action": "replace", "value": KEY}))
+        .await
+        .assert_ok();
+}
+
+async fn start_photo(
+    app: &Application,
+    token: &str,
+    bytes: Vec<u8>,
+) -> laravel::testing::TestResponse {
+    app.post("/api/imports/photo?language=de")
+        .token(token)
+        .body(bytes)
+        .await
+}
+
+async fn start_text(app: &Application, token: &str, text: &str) -> laravel::testing::TestResponse {
+    app.post("/api/imports")
+        .token(token)
+        .json(json!({"kind": "recipe_text", "text": text, "language": "de"}))
+        .await
+}
+
+#[laravel::test]
+async fn pasted_text_becomes_a_draft_without_guessing_amounts_or_sections(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({
+            "title": "Pizza",
+            "description": "From my cookbook, as in the text",
+            "servings": 2,
+            "ingredients": [
+                {"name": "Mehl", "amount": 500, "unit": "g", "group": "Teig"},
+                {"name": "Hefe", "amount": null, "unit": null, "group": "Teig"},
+                {"name": "Tomaten", "amount": null, "group": "Belag"}
+            ],
+            "steps": [
+                {"group": "Teig", "text": "Kneten."},
+                {"group": "Belag", "text": "Belegen."}
+            ]
+        })),
+    );
+    let reply = start_text(&app, &member, "Pizza: 500 g Mehl, Hefe, Tomaten ...").await;
+    reply.assert_ok();
+    assert_eq!(reply.json()["kind"], "recipe_text");
+    let job = finished(&app, &member, reply.json()["id"].as_u64().unwrap()).await;
+    assert_eq!(job["status"], "done", "{job}");
+    assert_eq!(job["draft"]["ai_used"], true);
+    let recipe = &job["draft"]["recipe"];
+    // No link to make up, and a description about the source is dropped.
+    assert!(recipe.get("source").is_none());
+    assert!(recipe.get("description").is_none());
+    let groups = recipe["ingredient_groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["name"], "Teig");
+    // An amount that the text does not give is empty.
+    assert!(groups[0]["ingredients"][1].get("amount").is_none());
+    assert!(groups[1]["ingredients"][0].get("amount").is_none());
+    assert_eq!(recipe["step_groups"][1]["name"], "Belag");
+    http.assert_sent(|request| {
+        request.data()["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .contains("500 g Mehl")
+            && request.data()["model"] == "openai/gpt-4o-mini"
+    });
+}
+
+#[laravel::test]
+async fn text_over_the_limit_or_empty_is_refused_before_a_job_starts(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake();
+    let limit = "ä".repeat(20_000);
+    start_text(&app, &member, &limit).await.assert_ok();
+    let reply = start_text(&app, &member, &format!("{limit}x")).await;
+    reply.assert_status(400);
+    assert_eq!(reply.json()["code"], "import_text_too_long");
+    start_text(&app, &member, "   ").await.assert_status(400);
+    // Only the one job at the limit exists.
+    app.get("/api/imports/2")
+        .token(&member)
+        .await
+        .assert_status(404);
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn text_without_an_ai_says_so(app: Application) {
+    let (_, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    let reply = start_text(&app, &member, "Soup: water").await;
+    let job = finished(&app, &member, reply.json()["id"].as_u64().unwrap()).await;
+    assert_eq!(job["failure"], "ai_not_set_up");
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn a_photo_is_read_by_the_vision_ai_and_not_kept(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_vision(&app, &admin).await;
+    let http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({
+            "title": "Kuchen", "ingredients": [{"name": "Zucker", "amount": 100, "unit": "g"}],
+            "steps": ["Backen."]
+        })),
+    );
+    let reply = start_photo(&app, &member, jpeg(100)).await;
+    reply.assert_ok();
+    assert_eq!(reply.json()["kind"], "recipe_photo");
+    let job = finished(&app, &member, reply.json()["id"].as_u64().unwrap()).await;
+    assert_eq!(job["status"], "done", "{job}");
+    assert_eq!(job["draft"]["recipe"]["title"], "Kuchen");
+    assert_eq!(job["draft"]["ai_used"], true);
+    http.assert_sent(|request| {
+        let content = &request.data()["messages"][1]["content"];
+        request.data()["model"] == "vision-model"
+            && content[1]["image_url"]["url"]
+                .as_str()
+                .is_some_and(|url| url.starts_with("data:image/jpeg;base64,/9j/"))
+            && request.has_header("authorization", &format!("Bearer {KEY}"))
+    });
+    // The picture does not stay in the database once the job ended.
+    use laravel::db::sqlx::Postgres;
+    let kept = laravel::db::default_connection_for::<Postgres>()
+        .unwrap()
+        .query("UPDATE import_jobs SET step = step WHERE payload IS NOT NULL")
+        .statement()
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(kept, 0);
+}
+
+#[laravel::test]
+async fn photos_over_the_limit_or_of_another_type_are_refused_before_a_job(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_vision(&app, &admin).await;
+    let http = client::fake();
+    let too_big = start_photo(&app, &member, jpeg(10 * 1024 * 1024)).await;
+    too_big.assert_status(413);
+    assert_eq!(too_big.json()["code"], "file_too_large");
+    let pdf = start_photo(&app, &member, b"%PDF-1.7 hello".to_vec()).await;
+    pdf.assert_status(415);
+    start_photo(&app, &member, Vec::new())
+        .await
+        .assert_status(415);
+    // The types the ticket names are all taken.
+    for bytes in [
+        b"\x89PNG\r\n\x1a\nxxxx".to_vec(),
+        b"RIFF\0\0\0\0WEBPxxxx".to_vec(),
+        b"GIF89axxxx".to_vec(),
+    ] {
+        start_photo(&app, &member, bytes).await.assert_ok();
+    }
+    app.get("/api/imports/5")
+        .token(&member)
+        .await
+        .assert_status(404);
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn a_model_that_cannot_read_images_gives_a_clear_failure(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_vision(&app, &admin).await;
+    // Refused by the provider, as most do for a model without image input.
+    let _http = client::fake().with("openrouter.ai/*", 400);
+    let id = start_photo(&app, &member, jpeg(10)).await.json()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "images_not_supported"
+    );
+    // Or by the model itself.
+    let _http = client::fake().with("openrouter.ai/*", chat_reply(json!({"no_image": true})));
+    let id = start_photo(&app, &member, jpeg(10)).await.json()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "images_not_supported"
+    );
+    // A photo without a recipe is a different failure.
+    let _http = client::fake().with("openrouter.ai/*", chat_reply(json!({"no_recipe": true})));
+    let id = start_photo(&app, &member, jpeg(10)).await.json()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "nothing_readable"
+    );
+}
+
+#[laravel::test]
+async fn a_photo_needs_the_vision_ai_not_the_parsing_one(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake();
+    let id = start_photo(&app, &member, jpeg(10)).await.json()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "ai_not_set_up"
+    );
+    http.assert_nothing_sent();
+}

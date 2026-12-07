@@ -137,11 +137,13 @@ export type ImportFailure =
   | 'ai_not_set_up'
   | 'no_recipe'
   | 'ai_failed'
+  | 'images_not_supported'
+  | 'nothing_readable'
   | 'interrupted';
 
 export interface ImportJob {
   id: number;
-  kind: 'recipe_url';
+  kind: 'recipe_url' | 'recipe_text' | 'recipe_photo';
   status: ImportStatus;
   step: ImportStep;
   failure?: ImportFailure | null;
@@ -278,6 +280,10 @@ export const api = {
   updateAi: (job: AiJob, settings: AiJobSettings) => request<AiJobState>('PUT', `/api/admin/ai/${job}`, settings),
   startImport: (url: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_url', url, language }),
+  startTextImport: (text: string, language: string) =>
+    request<ImportJob>('POST', '/api/imports', { kind: 'recipe_text', text, language }),
+  startPhotoImport: (photo: Blob, contentType: string, language: string) =>
+    upload<ImportJob>(`/api/imports/photo?language=${encodeURIComponent(language)}`, photo, contentType),
   importJob: (id: number) => request<ImportJob>('GET', `/api/imports/${id}`),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/admin/invites'),
   createInvite: (valid_days?: number) =>

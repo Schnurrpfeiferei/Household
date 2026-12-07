@@ -977,4 +977,29 @@ fn import_shapes() {
         serde_json::to_value(ImportStep::AskingAi).unwrap(),
         json!("asking_ai")
     );
+    // Pasted text (#27) and the new kinds and failures.
+    assert_eq!(
+        serde_json::to_value(CreateImport::RecipeText {
+            text: "Soup".into(),
+            language: None
+        })
+        .unwrap(),
+        json!({"kind": "recipe_text", "text": "Soup"})
+    );
+    assert_eq!(
+        serde_json::to_value(ImportKind::RecipePhoto).unwrap(),
+        json!("recipe_photo")
+    );
+    assert_eq!(
+        serde_json::to_value(ImportFailure::ImagesNotSupported).unwrap(),
+        json!("images_not_supported")
+    );
+    assert_eq!(
+        serde_json::to_value(ImportFailure::NothingReadable).unwrap(),
+        json!("nothing_readable")
+    );
+    assert_eq!(
+        serde_json::to_value(app::protocol::error::ErrorCode::ImportTextTooLong).unwrap(),
+        json!("import_text_too_long")
+    );
 }

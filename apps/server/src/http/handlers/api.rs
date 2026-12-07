@@ -15,7 +15,7 @@ use crate::protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
 };
-use crate::protocol::import::{CreateImport, ImportJob};
+use crate::protocol::import::{CreateImport, ImportJob, PhotoQuery};
 use crate::protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
 use crate::protocol::meal::{
     AddPlanToList, CreateMeal, CreateMealPlan, Meal, MealPlan, MealPlansResponse, MealsResponse,
@@ -205,6 +205,17 @@ pub async fn create_import(
 ) -> Result<Json<ImportJob>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.create_import(&token, request).await?))
+}
+
+/// A photo to read: the picture is the body.
+pub async fn create_photo_import(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<PhotoQuery>, QueryRejection>,
+    body: laravel::axum::body::Bytes,
+) -> Result<Json<ImportJob>, ApiFailure> {
+    let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.create_photo_import(&token, query, &body).await?))
 }
 
 pub async fn import_job(

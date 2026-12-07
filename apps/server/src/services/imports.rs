@@ -8,7 +8,8 @@ use super::{HouseholdService, Result, ServiceError};
 use crate::import::{self, ai, fetch};
 use crate::protocol::ai::AiJob;
 use crate::protocol::import::{
-    CreateImport, ImportDraft, ImportFailure, ImportJob, ImportKind, ImportStep, MAX_URL_CHARS,
+    CreateImport, ImportDraft, ImportFailure, ImportJob, ImportKind, ImportStep, MAX_IMAGE_BYTES,
+    MAX_TEXT_CHARS, MAX_URL_CHARS, PhotoQuery, image_type,
 };
 use crate::repositories::ClaimedImport;
 
@@ -32,24 +33,73 @@ impl HouseholdService {
     /// for the address and for every redirect.
     pub async fn create_import(&self, token: &str, request: CreateImport) -> Result<ImportJob> {
         let user = self.authenticate(token).await?;
-        let CreateImport::RecipeUrl { url, language } = request;
-        if url.chars().count() > MAX_URL_CHARS {
-            return Err(ServiceError::InvalidImportUrl);
-        }
-        let url = fetch::parse_url(&url)
-            .map_err(|_| ServiceError::InvalidImportUrl)?
-            .to_string();
+        let (kind, input) = match request {
+            CreateImport::RecipeUrl { url, language } => {
+                if url.chars().count() > MAX_URL_CHARS {
+                    return Err(ServiceError::InvalidImportUrl);
+                }
+                let url = fetch::parse_url(&url)
+                    .map_err(|_| ServiceError::InvalidImportUrl)?
+                    .to_string();
+                (
+                    ImportKind::RecipeUrl,
+                    CreateImport::RecipeUrl {
+                        url,
+                        language: tidy_language(language),
+                    },
+                )
+            }
+            CreateImport::RecipeText { text, language } => {
+                // Refused here, before a job exists (#27).
+                if text.chars().count() > MAX_TEXT_CHARS {
+                    return Err(ServiceError::ImportTextTooLong);
+                }
+                let text = text.trim().to_owned();
+                if text.is_empty() {
+                    return Err(ServiceError::BadRequest);
+                }
+                (
+                    ImportKind::RecipeText,
+                    CreateImport::RecipeText {
+                        text,
+                        language: tidy_language(language),
+                    },
+                )
+            }
+        };
         if self.store.open_imports(user.id).await? >= MAX_OPEN_PER_PERSON {
             return Err(ServiceError::RateLimited);
         }
-        let input = serde_json::to_string(&CreateImport::RecipeUrl {
-            url,
-            language: tidy_language(language),
-        })
-        .map_err(|_| ServiceError::Internal)?;
+        let input = serde_json::to_string(&input).map_err(|_| ServiceError::Internal)?;
         Ok(self
             .store
-            .create_import(user.id, ImportKind::RecipeUrl, &input)
+            .create_import(user.id, kind, &input, None)
+            .await?)
+    }
+
+    /// Queues the reading of a photo (#27). The type is decided by the bytes,
+    /// not by what the client says; the photo waits in the job and is cleared
+    /// when the job ends.
+    pub async fn create_photo_import(
+        &self,
+        token: &str,
+        query: PhotoQuery,
+        bytes: &[u8],
+    ) -> Result<ImportJob> {
+        let user = self.authenticate(token).await?;
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(ServiceError::FileTooLarge);
+        }
+        if image_type(bytes).is_none() {
+            return Err(ServiceError::FileTypeNotAllowed);
+        }
+        if self.store.open_imports(user.id).await? >= MAX_OPEN_PER_PERSON {
+            return Err(ServiceError::RateLimited);
+        }
+        let input = serde_json::json!({"language": tidy_language(query.language)}).to_string();
+        Ok(self
+            .store
+            .create_import(user.id, ImportKind::RecipePhoto, &input, Some(bytes))
             .await?)
     }
 
@@ -89,6 +139,52 @@ impl HouseholdService {
     /// The draft or the reason there is none. The outer error is the server's
     /// own trouble, which leaves the job to be run again.
     async fn import_outcome(
+        &self,
+        claimed: &ClaimedImport,
+    ) -> Result<std::result::Result<ImportDraft, ImportFailure>> {
+        match claimed.kind {
+            ImportKind::RecipeUrl => self.url_outcome(claimed).await,
+            ImportKind::RecipeText | ImportKind::RecipePhoto => self.source_outcome(claimed).await,
+        }
+    }
+
+    /// A pasted text or a photo, read by the AI the admin set up (#27). The
+    /// recipe has no source link; nothing is made up to fill one.
+    async fn source_outcome(
+        &self,
+        claimed: &ClaimedImport,
+    ) -> Result<std::result::Result<ImportDraft, ImportFailure>> {
+        let photo = claimed.kind == ImportKind::RecipePhoto;
+        let (text, language) = match serde_json::from_str::<CreateImport>(&claimed.input) {
+            Ok(CreateImport::RecipeText { text, language }) => (Some(text), language),
+            _ => (
+                None,
+                serde_json::from_str::<serde_json::Value>(&claimed.input)
+                    .ok()
+                    .and_then(|v| v["language"].as_str().map(str::to_owned)),
+            ),
+        };
+        let job = if photo { AiJob::Vision } else { AiJob::Parsing };
+        let Some(ai_config) = self.ai_for(job).await? else {
+            return Ok(Err(import::NO_AI));
+        };
+        let source = match (&text, &claimed.payload) {
+            (Some(text), _) if !photo => ai::Source::Text(text),
+            (_, Some(bytes)) if photo => match image_type(bytes) {
+                Some(media_type) => ai::Source::Photo { bytes, media_type },
+                None => return Ok(Err(ImportFailure::NothingReadable)),
+            },
+            _ => return Ok(Err(ImportFailure::InvalidUrl)),
+        };
+        self.store
+            .set_import_step(claimed.id, ImportStep::AskingAi)
+            .await?;
+        Ok(ai::read_source(&ai_config, source, language.as_deref())
+            .await
+            .map(|recipe| import::from_ai(import::without_source(recipe))))
+    }
+
+    async fn url_outcome(
         &self,
         claimed: &ClaimedImport,
     ) -> Result<std::result::Result<ImportDraft, ImportFailure>> {
