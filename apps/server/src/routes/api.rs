@@ -3,7 +3,7 @@
 
 use crate::protocol::{
     calendar, contact, document, household, inventory, meal, money, note, pantry, profile, quest,
-    recipe, rest, shopping, task, wishlist,
+    recipe, rest, secret, shopping, task, wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -35,6 +35,8 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
     // answer for a path that does not exist, signed in or not.
     route.get(path(rest::SETTINGS_PATH), h::settings);
     route.put(path(rest::SETTINGS_PATH), h::update_settings);
+    route.get(path(secret::SECRETS_PATH), h::secrets);
+    route.put("/admin/secrets/{name}", h::change_secret);
     route.get(path(rest::INVITES_PATH), h::invites);
     route.post(path(rest::INVITES_PATH), h::create_invite);
     route.delete("/admin/invites/{invite}", h::cancel_invite);

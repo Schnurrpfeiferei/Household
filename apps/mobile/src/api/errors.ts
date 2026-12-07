@@ -30,6 +30,7 @@ const known: Record<string, string> = {
   invalid_list: 'error-shopping-list',
   invalid_meal: 'error-plan-recipe',
   invalid_range: 'plan-shopping-empty',
+  secrets_key_missing: 'error-secrets-key-missing',
 };
 
 /** Why a request failed, in words: the server could not be reached, or what it answered. */

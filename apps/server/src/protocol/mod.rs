@@ -18,6 +18,7 @@ pub mod profile;
 pub mod quest;
 pub mod recipe;
 pub mod rest;
+pub mod secret;
 pub mod shopping;
 pub mod task;
 pub mod types;

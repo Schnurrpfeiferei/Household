@@ -106,6 +106,9 @@ pub enum ErrorCode {
     InvalidUnit,
     /// A recipe tag that is not in the list, or a second meal tag.
     InvalidTag,
+    /// The server has no `SECRETS_KEY`, so it saves no secret. No route answers
+    /// with it yet; it is for the first feature that saves one on a person's behalf.
+    SecretsKeyMissing,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

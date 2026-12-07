@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { api, baseUrl, type Invite, type ServerSettings } from '../api/client';
 import { describe } from '../api/errors';
 import { accountLink } from '../links';
+import { SecretsSection } from './SecretsSection';
 import { Button, Card, Choice, ErrorText, Text, colors, space, styles } from '../ui/kit';
 
 const DAYS = [1, 7, 30];
@@ -63,6 +64,8 @@ export function AdminPage() {
         <Text>{t('admin-registration-loading')}</Text>
       )}
       </Card>
+
+      <SecretsSection />
 
       <Card>
       <Text style={styles.label}>{t('admin-invites')}</Text>

@@ -9,6 +9,9 @@ pub fn documents_dir() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("household-test-documents-{}", std::process::id()))
 }
 
+/// The key the tests encrypt secret settings with. It protects nothing.
+pub const TEST_SECRETS_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+
 /// `TEST_DATABASE_URL` names the Postgres server to test on. Each test gets a
 /// copy of its database, so the role needs to be allowed to create databases.
 pub fn configure() -> ApplicationBuilder {
@@ -16,6 +19,7 @@ pub fn configure() -> ApplicationBuilder {
     if let Ok(url) = std::env::var("TEST_DATABASE_URL") {
         app = app.with_env("DATABASE_URL", url);
     }
+    app = app.with_env("SECRETS_KEY", TEST_SECRETS_KEY);
     app = app.with_env("DOCUMENTS_DIR", documents_dir().display().to_string());
     app.refresh_database()
 }

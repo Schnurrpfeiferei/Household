@@ -13,4 +13,4 @@ pub mod services;
 pub mod testing;
 
 pub use app::{configure, create};
-pub use services::{DocumentSettings, HouseholdService, ServiceConfig, ServiceError};
+pub use services::{DocumentSettings, HouseholdService, Secret, ServiceConfig, ServiceError};

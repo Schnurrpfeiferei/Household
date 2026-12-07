@@ -1071,3 +1071,41 @@ wasm for the web.
     names are translated for the known ones. The opening animation is a function
     of time (`features/chestOpening.ts`), tested without a screen, and with
     "reduce motion" on it shows the result at once.
+
+## Secrets the server stores (#44)
+
+140. **Secrets are mainly what the server obtains later; the admin may only
+    write one.** `server_secrets` holds secrets that come at run time, such as
+    an OAuth token from a provider (OpenRouter's, for #26). The server code that
+    needs one calls `HouseholdService::store_secret`, `secret` and
+    `clear_secret`. For the names in `ADMIN_SECRET_NAMES` (now
+    `openrouter_token`) the admin can also replace or remove a secret, on the
+    Admin screen of the app (the server's own pages have no sign-in yet, so the
+    form is not an Inertia page as #44 said). The route is write-only:
+    `PUT /api/admin/secrets/{name}` takes `replace` or `clear`, and
+    `GET /api/admin/secrets` says `set`, `not_set` or `unreadable` and never a
+    value. A secret is never sent to a client, in any answer, page or log, and
+    only server code may read one; a route that returned one would break this
+    decision. The admin routes answer a non-admin like a path that does not
+    exist, and a malformed body is refused without logging it.
+141. **Encryption: AES-256-GCM with a dedicated `SECRETS_KEY`** (approved by the
+    operator, 2026-12-07). The framework's `Encrypter` does the work, so there
+    is no new crypto crate. The key is 32 random bytes in base64, from the
+    environment; it is separate from `APP_KEY`, so rotating the cookie key
+    never makes a secret unreadable, and a leaked cookie key opens no secret.
+    A random nonce is made for every write. The plaintext is JSON of the name
+    and the value, and a read checks the name, so a ciphertext copied onto
+    another row is refused (the framework gives no associated data to GCM).
+    The table is apart from `server_settings`, so no query over ordinary
+    settings can reach a secret.
+142. **A missing key is allowed, a bad key is not.** Without `SECRETS_KEY` the
+    server runs and saves no secret, answering `SecretsKeyMissing` (409) when
+    something tries; removing a secret needs no key. A key of the wrong length
+    or not base64 stops the server at start with a message. A secret the
+    current key cannot open reads as "not there" and is logged by name only, so
+    the feature asks for it again. A `Secret` prints as `[redacted]`, has no
+    `Serialize` or `Display` and is zeroized on drop. This protects a leaked
+    dump or backup; it does not protect against someone who holds the database
+    and the server's environment, or runs code in the server. Rotating the key
+    is out of scope: the framework already tries previous keys, so a later
+    `SECRETS_PREVIOUS_KEYS` plus a re-encrypt command would cover it.

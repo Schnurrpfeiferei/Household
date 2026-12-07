@@ -37,6 +37,7 @@ use crate::protocol::rest::{
     CreatedInvite, HistoryQuery, HistoryResponse, InvitesResponse, LoginRequest, LoginResponse,
     RegisterRequest, SendRequest, ServerSettings, SessionQuery, SessionResponse,
 };
+use crate::protocol::secret::{SecretChange, SecretState, SecretsResponse};
 use crate::protocol::shopping::{
     AddRecipe, AddRecipeResponse as AddedToList, AddRecipeResponse, CreateShoppingItem,
     CreateShoppingList, ShoppingItem, ShoppingItemsResponse, ShoppingList, ShoppingListsResponse,
@@ -152,6 +153,27 @@ pub async fn update_settings(
         ServiceError::BadRequest
     })?;
     Ok(Json(chat.update_settings(&token, settings).await?))
+}
+
+pub async fn secrets(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<SecretsResponse>, ApiFailure> {
+    Ok(Json(chat.secrets(&token).await?))
+}
+
+pub async fn change_secret(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    name: Result<Path<String>, PathRejection>,
+    body: Result<Json<SecretChange>, JsonRejection>,
+) -> Result<Json<SecretState>, ApiFailure> {
+    // Who is asking comes first: only the admin learns that a body is wrong.
+    chat.require_admin(&token).await?;
+    let Path(name) = name.map_err(|_| ServiceError::NotFound)?;
+    // The rejection is not logged: it could quote the body, which holds the secret.
+    let Json(change) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.change_secret(&token, &name, change).await?))
 }
 
 pub async fn check_invite(
