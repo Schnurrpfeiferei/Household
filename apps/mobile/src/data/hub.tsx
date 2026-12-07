@@ -251,7 +251,7 @@ export class Hub {
     await Promise.all(this.syncs.filter((s) => !later.includes(s.name)).map(run));
     await Promise.all(this.syncs.filter((s) => later.includes(s.name)).map(run));
     // What was just sent may have finished a quest.
-    await this.rewards.load();
+    await this.rewards.refresh();
     this.changed();
   }
 

@@ -108,6 +108,9 @@ pub enum StoreError {
     /// A chest that is not the caller's, or does not exist.
     #[error("not found")]
     NoSuchChest,
+    /// A creature the caller does not own, or that does not exist.
+    #[error("not found")]
+    NoSuchCreature,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]

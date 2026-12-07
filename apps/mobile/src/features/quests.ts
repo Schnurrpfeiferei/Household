@@ -23,22 +23,63 @@ export interface Chest {
   season: string | null;
 }
 
+/** The elements the app has an icon for. A newer server may send others; those show a plain icon. */
+export type Element = 'fire' | 'water' | 'plant';
+export const ELEMENTS: Element[] = ['fire', 'water', 'plant'];
+export const isElement = (value: string): value is Element => (ELEMENTS as string[]).includes(value);
+/** The text of an element's name; an element the app does not know gets a general one. */
+export const elementTextKey = (element: string) => (isElement(element) ? `element-${element}` : 'element-unknown');
+
+export interface Stats {
+  health: number;
+  attack: number;
+  defense: number;
+  speed: number;
+}
+export const STAT_KEYS: (keyof Stats)[] = ['health', 'attack', 'defense', 'speed'];
+
 export interface Creature {
   species: string;
   rarity: Rarity;
+  /** The element of the species, or `unknown`. */
+  element: string;
   count: number;
   season: string | null;
   first_at_ms: number | null;
+  level: number;
+  /** Experience towards the next level. */
+  experience: number;
+  /** What the next level asks for; null at the level cap. */
+  next_level_experience: number | null;
+  stats: Stats;
+  companion: boolean;
 }
+
+/** 0 to 1: how far a creature is to its next level; 1 when it is at the cap. */
+export const experienceRatio = (c: Pick<Creature, 'experience' | 'next_level_experience'>) =>
+  c.next_level_experience === null ? 1 : c.next_level_experience <= 0 ? 1 : Math.min(1, Math.max(0, c.experience / c.next_level_experience));
+export const isMaxed = (c: Pick<Creature, 'next_level_experience'>) => c.next_level_experience === null;
+
+/** Creatures of one element, or all of them when `element` is null. "unknown" shows the ones the app has no icon for. */
+export const filterByElement = (list: Creature[], element: Element | 'unknown' | null): Creature[] =>
+  element === null
+    ? list
+    : list.filter((c) => (element === 'unknown' ? !isElement(c.element) : c.element === element));
 
 export interface OpenedChest {
   chest: number;
   chest_key: string;
   species: string;
   rarity: Rarity;
+  element: string;
   season: string | null;
   is_new: boolean;
   count: number;
+  /** What a duplicate gave its species; 0 for a new one or at the level cap. */
+  experience_gained: number;
+  /** The level of the species after this chest. */
+  level: number;
+  leveled_up: boolean;
 }
 
 /** The colour that stands for a rarity: glow, banner and frame. */
@@ -162,7 +203,7 @@ export const hsl = (h: number, s: number, l: number) => `hsl(${Math.round(h)}, $
 
 // --- The store --------------------------------------------------------------
 
-type Http = <T>(method: string, path: string) => Promise<T>;
+type Http = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 
 /** Quests, chests and creatures as the server last said them. Online only: the server owns them. */
 export class Rewards {
@@ -197,6 +238,23 @@ export class Rewards {
     } catch {
       // Keep the collection as it was.
     }
+  }
+
+  /** The creature that gets the experience of daily play, if there is one. */
+  companion(): Creature | null {
+    return this.creatures?.find((c) => c.companion) ?? null;
+  }
+
+  /** After something may have changed: quests and chests, and the collection when it is shown or a companion plays. */
+  async refresh(): Promise<void> {
+    await this.load();
+    if (this.creatures === null || this.companion()) await this.loadCreatures();
+  }
+
+  /** Picks the companion, or none for null. The server checks that the person owns it. */
+  async setCompanion(species: string | null): Promise<void> {
+    const answer = await this.http<{ creatures: Creature[] }>('PUT', '/api/companion', { species });
+    this.creatures = answer.creatures;
   }
 
   /** Opens a chest on the server; the creature is whatever the server rolled. */

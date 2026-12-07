@@ -4,6 +4,7 @@ use super::*;
 use crate::protocol::quest::{
     Chest, Creature, OpenedChest, Quest, QuestKind, QuestsResponse, Rarity,
 };
+use crate::quests::{CATALOG, add_experience};
 use crate::repositories::NewQuest;
 
 fn quest(row: &PgRow) -> core::result::Result<Quest, laravel::db::sqlx::Error> {
@@ -115,11 +116,18 @@ impl Repository {
                      ON CONFLICT (quest_id) DO NOTHING",
                 )
                 .bind(me)
-                .bind(chest)
+                .bind(&chest)
                 .bind(row.try_get::<i64, _>("id")?)
                 .execute()
                 .await?;
-            earned += u32::try_from(given.rows_affected()).unwrap_or(0);
+            let new = u32::try_from(given.rows_affected()).unwrap_or(0);
+            earned += new;
+            // The quest's chest was just given for the first time, so the
+            // companion gets its experience once. A retry gets here no more.
+            if new > 0 {
+                let xp = CATALOG.chest(&chest).map_or(0, |c| c.companion_experience);
+                give_companion_experience(&mut tx, me, xp).await?;
+            }
         }
         tx.commit().await?;
         Ok(earned)
@@ -176,7 +184,8 @@ impl Repository {
         let me = to_db(user.0);
         let row = tx
             .query(
-                "SELECT key, opened_at IS NOT NULL AS opened, species, rarity, was_new
+                "SELECT key, opened_at IS NOT NULL AS opened, species, rarity, was_new,
+                        xp_gained, levels_gained, level_after
                  FROM chests WHERE id = $1 AND user_id = $2 FOR UPDATE",
             )
             .bind(to_db(chest))
@@ -185,19 +194,29 @@ impl Repository {
             .await?
             .ok_or(StoreError::NoSuchChest)?;
         let key: String = row.try_get("key")?;
-        let (species, rarity, is_new) = if row.try_get::<bool, _>("opened")? {
+        let (species, rarity, is_new, (gained, levels, level)) = if row
+            .try_get::<bool, _>("opened")?
+        {
             let rarity: String = row.try_get("rarity")?;
+            let part = |name: &str| -> core::result::Result<u32, laravel::db::sqlx::Error> {
+                Ok(u32::try_from(row.try_get::<i32, _>(name)?).unwrap_or(0))
+            };
             (
                 row.try_get::<String, _>("species")?,
                 Rarity::parse(&rarity).unwrap_or(Rarity::Common),
                 row.try_get::<bool, _>("was_new")?,
+                (
+                    part("xp_gained")?,
+                    part("levels_gained")?,
+                    part("level_after")?,
+                ),
             )
         } else {
             let owned = tx
                 .query(
                     "INSERT INTO creatures (user_id, species, rarity, count) VALUES ($1, $2, $3, 1)
                      ON CONFLICT (user_id, species) DO UPDATE SET count = creatures.count + 1
-                     RETURNING count",
+                     RETURNING count, level, experience",
                 )
                 .bind(me)
                 .bind(species)
@@ -206,17 +225,42 @@ impl Repository {
                 .await?;
             let count: i32 = owned.try_get("count")?;
             let is_new = count == 1;
+            // A duplicate makes its species stronger; the first one does not.
+            let before = level_of(&owned)?;
+            let progress = if is_new {
+                add_experience(before, 0, 0)
+            } else {
+                let experience: i32 = owned.try_get("experience")?;
+                let gain = crate::quests::duplicate_experience(rarity);
+                add_experience(before, u32::try_from(experience).unwrap_or(0), gain)
+            };
+            tx.query("UPDATE creatures SET level = $3, experience = $4 WHERE user_id = $1 AND species = $2")
+                .bind(me)
+                .bind(species)
+                .bind(to_i32(progress.level))
+                .bind(to_i32(progress.experience))
+                .execute()
+                .await?;
             tx.query(
-                "UPDATE chests SET opened_at = now(), species = $2, rarity = $3, was_new = $4
+                "UPDATE chests SET opened_at = now(), species = $2, rarity = $3, was_new = $4,
+                        xp_gained = $5, levels_gained = $6, level_after = $7
                  WHERE id = $1",
             )
             .bind(to_db(chest))
             .bind(species)
             .bind(rarity.as_str())
             .bind(is_new)
+            .bind(to_i32(progress.gained))
+            .bind(to_i32(progress.level - before))
+            .bind(to_i32(progress.level))
             .execute()
             .await?;
-            (species.to_owned(), rarity, is_new)
+            (
+                species.to_owned(),
+                rarity,
+                is_new,
+                (progress.gained, progress.level - before, progress.level),
+            )
         };
         let count: i32 = tx
             .query("SELECT count FROM creatures WHERE user_id = $1 AND species = $2")
@@ -231,9 +275,13 @@ impl Repository {
             chest_key: key,
             species,
             rarity,
+            element: String::new(),
             season: None,
             is_new,
             count: u32::try_from(count).unwrap_or_default(),
+            experience_gained: gained,
+            level,
+            leveled_up: levels > 0,
         })
     }
 
@@ -242,8 +290,12 @@ impl Repository {
         let mut tx = conn()?.begin().await?;
         let rows = tx
             .query(
-                "SELECT species, rarity, count, (extract(epoch FROM first_at) * 1000)::bigint AS first_ms
-                 FROM creatures WHERE user_id = $1 ORDER BY first_at, species",
+                "SELECT c.species, c.rarity, c.count, c.level, c.experience,
+                        (extract(epoch FROM c.first_at) * 1000)::bigint AS first_ms,
+                        (p.species IS NOT NULL) AS companion
+                 FROM creatures c LEFT JOIN companions p
+                   ON p.user_id = c.user_id AND p.species = c.species
+                 WHERE c.user_id = $1 ORDER BY c.first_at, c.species",
             )
             .bind(to_db(user.0))
             .fetch_all()
@@ -252,14 +304,103 @@ impl Repository {
         for row in &rows {
             let rarity: String = row.try_get("rarity")?;
             let count: i32 = row.try_get("count")?;
+            let experience: i32 = row.try_get("experience")?;
             out.push(Creature {
                 species: row.try_get("species")?,
                 rarity: Rarity::parse(&rarity).unwrap_or(Rarity::Common),
+                element: String::new(),
                 count: u32::try_from(count).unwrap_or_default(),
                 season: None,
                 first_at_ms: Some(from_db(row.try_get("first_ms")?)),
+                level: level_of(row)?,
+                experience: u32::try_from(experience).unwrap_or_default(),
+                next_level_experience: None,
+                stats: Default::default(),
+                companion: row.try_get("companion")?,
             });
         }
         Ok(out)
     }
+
+    /// Makes `species` the companion of `user`, or none for `None`. Only a
+    /// species the person owns can be picked.
+    pub async fn set_companion(&self, user: UserId, species: Option<&str>) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        let me = to_db(user.0);
+        let Some(species) = species else {
+            tx.query("DELETE FROM companions WHERE user_id = $1")
+                .bind(me)
+                .execute()
+                .await?;
+            tx.commit().await?;
+            return Ok(());
+        };
+        let owned = tx
+            .query(
+                "SELECT 1 AS one FROM creatures WHERE user_id = $1 AND species = $2 AND count > 0",
+            )
+            .bind(me)
+            .bind(species)
+            .fetch_optional()
+            .await?;
+        if owned.is_none() {
+            return Err(StoreError::NoSuchCreature);
+        }
+        tx.query(
+            "INSERT INTO companions (user_id, species) VALUES ($1, $2)
+             ON CONFLICT (user_id) DO UPDATE SET species = EXCLUDED.species",
+        )
+        .bind(me)
+        .bind(species)
+        .execute()
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+fn to_i32(value: u32) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+fn level_of(row: &PgRow) -> core::result::Result<u32, laravel::db::sqlx::Error> {
+    let level: i32 = row.try_get("level")?;
+    Ok(u32::try_from(level).unwrap_or(1).max(1))
+}
+
+/// Gives the companion of `user`, if there is one, `experience`.
+async fn give_companion_experience(
+    tx: &mut Transaction<'static, Postgres>,
+    user: i64,
+    experience: u32,
+) -> Result<()> {
+    if experience == 0 {
+        return Ok(());
+    }
+    let row = tx
+        .query(
+            "SELECT c.species, c.level, c.experience FROM companions p
+             JOIN creatures c ON c.user_id = p.user_id AND c.species = p.species
+             WHERE p.user_id = $1 FOR UPDATE OF c",
+        )
+        .bind(user)
+        .fetch_optional()
+        .await?;
+    let Some(row) = row else { return Ok(()) };
+    let have: i32 = row.try_get("experience")?;
+    let progress = add_experience(
+        level_of(&row)?,
+        u32::try_from(have).unwrap_or(0),
+        experience,
+    );
+    tx.query(
+        "UPDATE creatures SET level = $3, experience = $4 WHERE user_id = $1 AND species = $2",
+    )
+    .bind(user)
+    .bind(row.try_get::<String, _>("species")?)
+    .bind(to_i32(progress.level))
+    .bind(to_i32(progress.experience))
+    .execute()
+    .await?;
+    Ok(())
 }

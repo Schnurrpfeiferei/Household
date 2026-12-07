@@ -314,8 +314,17 @@ rarities, Common, Rare, Epic or Legendary, to the collection. Chests and the
 collection have a screen each. The basic wooden chest gives a Legendary one time
 in a hundred; silver two, golden six.
 
+Every creature has an element (Fire, Water or Plant), four stats (health, attack,
+defense, speed) and a level up to 30. A duplicate from a chest gives its species
+experience, and finishing a daily quest gives experience to the creature you picked
+as your companion (the switch is on its detail screen; Today shows the companion
+and how far it is to the next level). The collection can be filtered by element.
+The server works out the stats and levels; nothing of it is sent by the app. Battles
+are not built yet: elements and stats are only the data they will use. See
+decisions 161 to 163.
+
 The server decides everything (`apps/server/src/quests.rs` is the catalog; see
-decisions 136 to 139). It counts progress itself from the changes it receives (a
+decisions 136 to 139 and 161 to 163). It counts progress itself from the changes it receives (a
 task ticked off, an expense, a note, a shopping item, a recipe, a meal, a bill
 paid or a deposit), picks the quests, makes the roll and stores the result. The
 app can only read and ask for a chest to be opened, and quests need a

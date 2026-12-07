@@ -32,7 +32,9 @@ use crate::protocol::money::{
 use crate::protocol::note::{CreateNote, Note, NotesQuery, NotesResponse, UpdateNote};
 use crate::protocol::pantry::{AddStaple, PantryQuery, PantryResponse, ResetPantry, Staple};
 use crate::protocol::profile::{Picture, Profile, ProfileUpdate};
-use crate::protocol::quest::{ChestsResponse, CreaturesResponse, OpenedChest, QuestsResponse};
+use crate::protocol::quest::{
+    ChestsResponse, CreaturesResponse, OpenedChest, QuestsResponse, SetCompanionRequest,
+};
 use crate::protocol::recipe::{
     CompleteRecipe, CreateRecipe, Recipe, RecipeAddition, RecipesResponse, UpdateRecipe,
 };
@@ -1471,4 +1473,13 @@ pub async fn creatures(
     Bearer(token): Bearer,
 ) -> Result<Json<CreaturesResponse>, ApiFailure> {
     Ok(Json(chat.creatures(&token).await?))
+}
+
+pub async fn set_companion(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<SetCompanionRequest>, JsonRejection>,
+) -> Result<Json<CreaturesResponse>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_companion(&token, request).await?))
 }

@@ -1298,3 +1298,49 @@ wasm for the web.
     filled in. Amounts are rounded to whole cents, with discounts negative. No total
     is calculated from the items: nothing is guessed. If nothing at all is left, the
     receipt is `failed`. Only categories of the receipt's own space are told to the AI.
+
+## Creature types, stats and levels (#119)
+
+161. **Three element types, one per species, kept in the catalog.** Fire, Water and
+    Plant, assigned as the ticket proposed: Fire has 7 species (wickling, kettlefox,
+    cinderkit, pantrycat, hearthdrake, ember_wyrm, hearthkeeper), Water 6 (puddlefin,
+    drizzlet, ladlepup, saltwhale, tidelantern, aurora_stag) and Plant 8 (mossling,
+    sprouty, pebblet, crumbbug, dustbunny, breadwing, thimbleowl, gildedstag). The element
+    is a field of `CreatureDef` next to the rarity, so a new element or a species that
+    changes element is a catalog edit, never a migration (the tables hold species keys
+    only). A test fails when a species has none, when an element is unused, or when the
+    counts above change without the test. On the wire the element is a text
+    (`fire`, `water`, `plant`, and `unknown` for a species the catalog no longer has); the
+    app shows an icon and the name, and a general icon and name for a text it does not
+    know, so a newer server can add one. The set exists for a chart of strengths and
+    weaknesses in battles. That chart is not built here; adding it later needs no
+    migration either, because it is data on the elements.
+162. **Four stats from a base and a growth per species.** Health, attack, defense and
+    speed. The stats at a level are `base + growth * (level - 1)` for each stat, both
+    from the species in the catalog, with the level cap of 30 (the formula clamps the
+    level). Rarity does not enter the formula, it is in the numbers: a Common has base
+    stats of 40 in total and grows by 4 or 5 per level, a Rare 60 and 7, an Epic 84 and
+    9, a Legendary 120 and 12. A test checks that at every level from 1 to the cap the best
+    species of a rarity has lower stats in total than the worst of the next. The formula
+    and the numbers are in `apps/server/src/quests.rs`; stats are not stored, so a
+    rebalance changes every creature at once, and they are the same on every device
+    because only the server computes them. The wire carries the computed stats, never
+    the formula.
+163. **Experience: duplicates and the companion.** A creature needs `20 + 5 * (level - 1)`
+    experience for the next level (2610 in all to the cap). A duplicate from a chest gives
+    its species 10 (Common), 20 (Rare), 40 (Epic) or 80 (Legendary) experience; the first
+    of a species gives none, it is the creature itself. Finishing a daily quest gives the
+    person's companion experience by the chest the quest gave: 10 for wooden, 20 silver,
+    40 golden (`companion_experience` of the chest in the catalog). A person has at most
+    one companion, picks it with `PUT /api/companion` and can pick none; the server only
+    accepts a species the person owns (404 otherwise). Without a companion the quest
+    experience is not given and not saved for later: the simplest rule, and it
+    costs nothing to pick one. Leftover experience at the cap is dropped, and the app
+    shows "highest level reached". Every duplicate and every quest count once: opening
+    a chest records what it gave (experience, levels, level after) on the chest, so a
+    retry shows the same result and gives nothing more, and a quest's experience is given
+    in the same transaction that gives its chest, which exists once per quest. A client
+    can send no experience, level or stats. Creatures from before the change are at level
+    1 with no experience (column defaults), and keep their counts.
+    The protocol version is 3; `MIN_PROTOCOL_VERSION` stays 2, because the new fields are
+    additions an older app ignores.

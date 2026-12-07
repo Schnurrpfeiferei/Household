@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 pub const QUESTS_PATH: &str = "/api/quests";
 pub const CHESTS_PATH: &str = "/api/chests";
 pub const CREATURES_PATH: &str = "/api/creatures";
+pub const COMPANION_PATH: &str = "/api/companion";
 
 pub fn open_chest_path(chest: u64) -> String {
     format!("{CHESTS_PATH}/{chest}/open")
@@ -40,6 +41,46 @@ impl Rarity {
 
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|r| r.as_str() == text)
+    }
+}
+
+/// The element of a species. Every species has exactly one. The set is meant
+/// for a chart of strengths and weaknesses in battles later; nothing uses it
+/// for that yet, and a newer server may add more, which an older app shows
+/// with a plain icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Element {
+    Fire,
+    Water,
+    Plant,
+}
+
+impl Element {
+    pub const ALL: [Self; 3] = [Self::Fire, Self::Water, Self::Plant];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fire => "fire",
+            Self::Water => "water",
+            Self::Plant => "plant",
+        }
+    }
+}
+
+/// What a creature is worth in a fight, at one level. Computed by the server
+/// from the species and the level, so it is the same on every device.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stats {
+    pub health: u32,
+    pub attack: u32,
+    pub defense: u32,
+    pub speed: u32,
+}
+
+impl Stats {
+    pub fn total(self) -> u32 {
+        self.health + self.attack + self.defense + self.speed
     }
 }
 
@@ -111,14 +152,33 @@ pub struct ChestsResponse {
     pub chests: Vec<Chest>,
 }
 
-/// A creature of the collection. `count` is 0 for one the person has not found.
+/// A creature of the collection. `count` is 0 for one the person has not found;
+/// its level is 1 then, and its stats are those of level 1.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Creature {
     pub species: String,
     pub rarity: Rarity,
+    /// The element of the species ([`Element::as_str`]); `unknown` for one
+    /// the catalog no longer has.
+    pub element: String,
     pub count: u32,
     pub season: Option<String>,
     pub first_at_ms: Option<u64>,
+    pub level: u32,
+    /// Experience towards the next level.
+    pub experience: u32,
+    /// The experience the next level asks for; none at the level cap.
+    pub next_level_experience: Option<u32>,
+    pub stats: Stats,
+    /// The person's companion, which gets the experience of daily play.
+    pub companion: bool,
+}
+
+/// Picks the companion. The server checks that the person owns the species.
+/// `species: null` picks none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetCompanionRequest {
+    pub species: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,9 +193,18 @@ pub struct OpenedChest {
     pub chest_key: String,
     pub species: String,
     pub rarity: Rarity,
+    /// The element of the species ([`Element::as_str`]).
+    pub element: String,
     pub season: Option<String>,
     /// The first of its species the person got.
     pub is_new: bool,
     /// How many of the species the person has now.
     pub count: u32,
+    /// Experience a duplicate gave to its species; 0 for a new one, or at the
+    /// level cap.
+    pub experience_gained: u32,
+    /// The level of the species after this chest.
+    pub level: u32,
+    /// Whether this chest raised the level.
+    pub leveled_up: bool,
 }

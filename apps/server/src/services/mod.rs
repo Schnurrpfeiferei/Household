@@ -280,7 +280,9 @@ impl ServiceError {
             }
             Self::Store(StoreError::EmptyRange) | Self::InvalidMealRange => ErrorCode::InvalidRange,
             Self::Store(StoreError::MealPrep) => ErrorCode::MealPrep,
-            Self::Store(StoreError::NoSuchMoney | StoreError::NoSuchChest) => ErrorCode::NotFound,
+            Self::Store(
+                StoreError::NoSuchMoney | StoreError::NoSuchChest | StoreError::NoSuchCreature,
+            ) => ErrorCode::NotFound,
             Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
                 ErrorCode::InvalidExpense
             }

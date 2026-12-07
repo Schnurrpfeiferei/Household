@@ -816,8 +816,29 @@ fn receipt_shapes() {
 #[test]
 fn quest_shapes() {
     use app::protocol::quest::{
-        Creature, OpenedChest, QUESTS_PATH, Quest, QuestKind, Rarity, open_chest_path,
+        COMPANION_PATH, Creature, Element, OpenedChest, QUESTS_PATH, Quest, QuestKind, Rarity,
+        SetCompanionRequest, Stats, open_chest_path,
     };
+    assert_eq!(COMPANION_PATH, "/api/companion");
+    assert_eq!(
+        serde_json::to_value(Element::Plant).unwrap(),
+        json!("plant")
+    );
+    assert_eq!(Element::Fire.as_str(), "fire");
+    assert_eq!(
+        serde_json::to_value(SetCompanionRequest { species: None }).unwrap(),
+        json!({"species": null})
+    );
+    assert_eq!(
+        serde_json::to_value(Stats {
+            health: 1,
+            attack: 2,
+            defense: 3,
+            speed: 4
+        })
+        .unwrap(),
+        json!({"health": 1, "attack": 2, "defense": 3, "speed": 4})
+    );
     assert_eq!(QUESTS_PATH, "/api/quests");
     assert_eq!(open_chest_path(7), "/api/chests/7/open");
     assert_eq!(
@@ -846,15 +867,26 @@ fn quest_shapes() {
     // A newer server may add fields; an older client ignores them.
     let opened: OpenedChest = serde_json::from_value(json!({
         "chest": 3, "chest_key": "wooden", "species": "mossling", "rarity": "common",
-        "season": null, "is_new": true, "count": 1, "from_the_future": 1
+        "element": "water", "season": null, "is_new": false, "count": 2, "experience_gained": 10, "level": 2,
+        "leveled_up": true, "from_the_future": 1
     }))
     .unwrap();
-    assert_eq!((opened.rarity, opened.is_new), (Rarity::Common, true));
+    assert_eq!((opened.rarity, opened.is_new), (Rarity::Common, false));
+    assert_eq!(opened.element, "water");
+    assert_eq!((opened.experience_gained, opened.level), (10, 2));
+    assert!(opened.leveled_up);
     let creature: Creature = serde_json::from_value(json!({
-        "species": "x", "rarity": "epic", "count": 0, "season": "winter", "first_at_ms": null
+        "species": "x", "rarity": "epic", "element": "fire", "count": 0, "season": "winter",
+        "first_at_ms": null, "level": 1, "experience": 0, "next_level_experience": 20,
+        "stats": {"health": 1, "attack": 2, "defense": 3, "speed": 4}, "companion": false
     }))
     .unwrap();
     assert_eq!(creature.season.as_deref(), Some("winter"));
+    assert_eq!(
+        (creature.element.as_str(), creature.stats.speed),
+        ("fire", 4)
+    );
+    assert_eq!(creature.next_level_experience, Some(20));
 }
 
 #[test]

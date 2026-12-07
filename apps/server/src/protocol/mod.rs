@@ -33,7 +33,7 @@ pub use uuid::Uuid;
 /// Version of the wire protocol, sent when a client checks its session.
 ///
 /// Bump it on any change an older peer cannot understand.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Oldest client version the server still accepts.
 pub const MIN_PROTOCOL_VERSION: u32 = 2;

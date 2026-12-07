@@ -7,30 +7,30 @@ import { Pressable, View } from 'react-native';
 
 import { useHub } from '../data/hub';
 import {
+  ELEMENTS,
   RARITY_COLOR,
   chestTextKey,
+  elementTextKey,
+  filterByElement,
   creatureTextKey,
+  experienceRatio,
   groupChests,
+  isMaxed,
   questDone,
   questRatio,
   questTextKey,
   sortCreatures,
+  type Element,
   type Quest,
 } from '../features/quests';
 import { ChestArt, CreatureArt } from '../ui/CreatureArt';
 import { ChestOpening } from '../ui/ChestOpening';
 import { Button, Card, Choice, Text, colors, radius, space, styles } from '../ui/kit';
-import { Chip, EmptyCard } from '../ui/parts';
+import { ElementBadge, ElementIcon } from '../ui/ElementIcon';
+import { Chip, EmptyCard, ProgressBar } from '../ui/parts';
+import { CreatureDetail } from './CreatureDetail';
 
 type Tab = 'quests' | 'chests' | 'creatures';
-
-export function ProgressBar({ ratio, done }: { ratio: number; done: boolean }) {
-  return (
-    <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.sunken, overflow: 'hidden' }}>
-      <View style={{ width: `${Math.round(ratio * 100)}%`, height: 8, backgroundColor: done ? colors.money : colors.ink }} />
-    </View>
-  );
-}
 
 /** One quest: what to do, how far, and the chest it gives. */
 export function QuestRow({ quest }: { quest: Quest }) {
@@ -59,6 +59,8 @@ export function RewardsScreen() {
   const [tab, setTab] = useState<Tab>('quests');
   // The chests being opened one after the other, and the one in the animation.
   const [queue, setQueue] = useState<number[] | null>(null);
+  const [element, setElement] = useState<Element | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
 
   useEffect(() => {
     void rewards.load().then(() => hub.changed());
@@ -110,30 +112,54 @@ export function RewardsScreen() {
       </View>
     );
 
-  const list = sortCreatures(rewards.creatures ?? []);
-  const found = list.filter((c) => c.count > 0).length;
+  const all = sortCreatures(rewards.creatures ?? []);
+  const list = filterByElement(all, element);
+  const found = all.filter((c) => c.count > 0).length;
+  const shown = detail ? all.find((c) => c.species === detail) : undefined;
   const creatures = (
     <View style={{ gap: space.s3 }}>
-      <Text style={styles.note}>{t('creatures-found', { found, total: list.length })}</Text>
+      <Text style={styles.note}>{t('creatures-found', { found, total: all.length })}</Text>
+      <Choice
+        label={t('creatures-filter')}
+        value={element ?? 'all'}
+        options={[
+          { value: 'all' as const, label: t('creatures-filter-all') },
+          ...ELEMENTS.map((e) => ({ value: e, label: t(elementTextKey(e)) })),
+        ]}
+        onChange={(value) => setElement(value === 'all' ? null : value)}
+      />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s3 }}>
         {list.map((c) => {
           const seen = c.count > 0;
           const label = seen ? t(creatureTextKey(c.species)) : t('creature-hidden');
           return (
-            <View
+            <Pressable
               key={c.species}
-              accessible
-              accessibilityLabel={seen ? t('creature-a11y-count', { name: label, rarity: t(`rarity-${c.rarity}`), count: c.count }) : `${label}, ${t(`rarity-${c.rarity}`)}`}
+              accessibilityRole={seen ? 'button' : undefined}
+              accessibilityLabel={
+                seen
+                  ? t('creature-a11y-card', { name: label, rarity: t(`rarity-${c.rarity}`), element: t(elementTextKey(c.element)), level: c.level, count: c.count })
+                  : `${label}, ${t(`rarity-${c.rarity}`)}, ${t(elementTextKey(c.element))}`
+              }
+              disabled={!seen}
+              onPress={() => setDetail(c.species)}
               style={[styles.sheet, { flexBasis: '47%', flexGrow: 1, alignItems: 'center', gap: space.s1, borderTopWidth: 3, borderTopColor: seen ? RARITY_COLOR[c.rarity] : colors.line }]}
             >
               <CreatureArt species={c.species} rarity={c.rarity} size={96} silhouette={!seen} />
               <Text style={[styles.label, { textAlign: 'center' }]}>{label}</Text>
               <Chip label={t(`rarity-${c.rarity}`)} tone={seen ? '#1d1b18' : colors['ink-soft']} wash={seen ? `${RARITY_COLOR[c.rarity]}55` : colors.sunken} />
-              {seen ? <Text style={styles.note}>{t('creature-count', { count: c.count })}</Text> : null}
-            </View>
+              <ElementBadge element={c.element} size={16} />
+              {seen ? (
+                <Text style={styles.note}>
+                  {t('creature-level', { level: c.level })}
+                  {c.companion ? ` · ${t('companion-badge')}` : ''} · {t('creature-count', { count: c.count })}
+                </Text>
+              ) : null}
+            </Pressable>
           );
         })}
       </View>
+      {rewards.creatures !== null && list.length === 0 ? <EmptyCard title={t('creatures-filter-empty')} note={t('creatures-filter-empty-note')} /> : null}
       {rewards.creatures === null ? <EmptyCard title={t('quests-offline-title')} note={t('quests-offline-note')} /> : null}
     </View>
   );
@@ -151,6 +177,7 @@ export function RewardsScreen() {
         onChange={setTab}
       />
       {tab === 'quests' ? quests : tab === 'chests' ? chests : creatures}
+      {shown ? <CreatureDetail creature={shown} onClose={() => setDetail(null)} /> : null}
       {current !== null && chest ? (
         <ChestOpening
           key={current}
@@ -185,3 +212,36 @@ export function QuestsCard({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** The card of Today for the companion: its level and how far it is to the next. */
+export function CompanionCard({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation();
+  const { rewards } = useHub();
+  const companion = rewards.companion();
+  if (!companion) return null;
+  const name = t(creatureTextKey(companion.species));
+  const maxed = isMaxed(companion);
+  const progress = maxed
+    ? t('creature-maxed')
+    : t('creature-experience', { current: companion.experience, next: companion.next_level_experience });
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('companion-a11y', { name, level: companion.level, progress })}
+      onPress={onOpen}
+      style={styles.sheet}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
+        <CreatureArt species={companion.species} rarity={companion.rarity} size={64} />
+        <View style={{ flex: 1, gap: space.s1 }}>
+          <Text style={styles.note}>{t('companion-title')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
+            <ElementIcon element={companion.element} size={16} />
+            <Text style={styles.label}>{t('companion-line', { name, level: companion.level })}</Text>
+          </View>
+          <ProgressBar ratio={experienceRatio(companion)} done={maxed} />
+          <Text style={styles.note}>{progress}</Text>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
