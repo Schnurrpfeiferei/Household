@@ -60,7 +60,7 @@ async fn token_of(app: &Application, email: &str) -> String {
 #[laravel::test]
 async fn a_secret_never_leaves_the_server_in_an_answer_or_a_log(app: Application) {
     const SECRET: &str = "sk-live-0123456789-secret";
-    const PATH: &str = "/api/admin/secrets/openrouter_token";
+    const PATH: &str = "/api/admin/secrets/ai_key_parsing";
     let logs = Captured::default();
     let _guard = tracing::subscriber::set_default(
         tracing_subscriber::fmt()
@@ -86,13 +86,17 @@ async fn a_secret_never_leaves_the_server_in_an_answer_or_a_log(app: Application
     saved.assert_ok();
     assert_eq!(
         saved.json(),
-        json!({"name": "openrouter_token", "status": "set"})
+        json!({"name": "ai_key_parsing", "status": "set"})
     );
     let listed = app.get("/api/admin/secrets").token(&admin).await;
     listed.assert_ok();
     assert_eq!(
         listed.json(),
-        json!({"key_configured": true, "secrets": [{"name": "openrouter_token", "status": "set"}]})
+        json!({"key_configured": true, "secrets": [
+            {"name": "ai_key_parsing", "status": "set"},
+            {"name": "ai_key_vision", "status": "not_set"},
+            {"name": "ai_key_transcription", "status": "not_set"},
+        ]})
     );
 
     // A refused request must not echo the secret either.
@@ -143,7 +147,7 @@ async fn a_secret_never_leaves_the_server_in_an_answer_or_a_log(app: Application
     cleared.assert_ok();
     assert_eq!(
         cleared.json(),
-        json!({"name": "openrouter_token", "status": "not_set"})
+        json!({"name": "ai_key_parsing", "status": "not_set"})
     );
 
     let written = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();

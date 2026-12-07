@@ -2,6 +2,7 @@
 
 import { Platform } from 'react-native';
 
+import type { RecipeFields } from '../features/recipes';
 import type { HttpRequest } from '../offline/collection';
 
 export const PROTOCOL_VERSION = 2;
@@ -90,6 +91,60 @@ export interface SecretState {
 export interface SecretsResponse {
   key_configured: boolean;
   secrets: SecretState[];
+}
+
+export type AiJob = 'parsing' | 'vision' | 'transcription';
+/** Where an AI job's requests go. The server's list can grow; unknown values are shown as they are. */
+export type AiProvider = 'none' | 'openrouter' | 'custom';
+
+export interface AiJobSettings {
+  provider: AiProvider;
+  base_url?: string | null;
+  model?: string | null;
+}
+
+export interface AiJobState {
+  job: AiJob;
+  settings: AiJobSettings;
+  /** Whether the job's key is stored. The key itself is never sent. */
+  key: SecretStatus;
+  ready: boolean;
+}
+
+export interface AiPreset {
+  provider: AiProvider;
+  base_url?: string | null;
+  model?: string | null;
+  needs_key: boolean;
+}
+
+export interface AiSettingsResponse {
+  key_configured: boolean;
+  presets: AiPreset[];
+  jobs: AiJobState[];
+}
+
+export type ImportStatus = 'queued' | 'running' | 'done' | 'failed';
+export type ImportStep = 'queued' | 'fetching' | 'reading' | 'asking_ai' | 'done';
+export type ImportFailure =
+  | 'invalid_url'
+  | 'address_not_allowed'
+  | 'fetch_failed'
+  | 'too_large'
+  | 'timed_out'
+  | 'not_a_page'
+  | 'ai_not_set_up'
+  | 'no_recipe'
+  | 'ai_failed'
+  | 'interrupted';
+
+export interface ImportJob {
+  id: number;
+  kind: 'recipe_url';
+  status: ImportStatus;
+  step: ImportStep;
+  failure?: ImportFailure | null;
+  draft?: { recipe: RecipeFields; ai_used: boolean } | null;
 }
 
 /** Machine-readable codes of REST error bodies (`ErrorCode` in the protocol). */
@@ -218,6 +273,11 @@ export const api = {
   replaceSecret: (name: string, value: string) =>
     request<SecretState>('PUT', `/api/admin/secrets/${name}`, { action: 'replace', value }),
   clearSecret: (name: string) => request<SecretState>('PUT', `/api/admin/secrets/${name}`, { action: 'clear' }),
+  aiSettings: () => request<AiSettingsResponse>('GET', '/api/admin/ai'),
+  updateAi: (job: AiJob, settings: AiJobSettings) => request<AiJobState>('PUT', `/api/admin/ai/${job}`, settings),
+  startImport: (url: string, language: string) =>
+    request<ImportJob>('POST', '/api/imports', { kind: 'recipe_url', url, language }),
+  importJob: (id: number) => request<ImportJob>('GET', `/api/imports/${id}`),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/admin/invites'),
   createInvite: (valid_days?: number) =>
     request<{ token: string; invite: Invite }>('POST', '/api/admin/invites', { valid_days }),

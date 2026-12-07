@@ -72,6 +72,11 @@ Logic, validation and sync live in `offline` and `features`, not in screens.
   builds stay in use for months. Protocol changes are additive; a breaking one
   raises `PROTOCOL_VERSION`.
 - REST only. The app asks what changed; there is no realtime channel.
+- Imports (#26) are background jobs: the app asks for one, polls it, and gets a
+  draft to review. Jobs are rows in Postgres that a tick of the server runs, so
+  they survive a restart. The server loads pages through a guarded fetcher and
+  asks an OpenAI compatible AI only where a page's own data is not enough; the
+  AI and its key are the admin's to set and stay server side.
 - Postgres is the only database, with migrations written as Rust files in
   `apps/server/database/migrations`.
 

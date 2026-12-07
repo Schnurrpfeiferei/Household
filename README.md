@@ -98,6 +98,14 @@ counts unusable ones and reports both; a broken file imports nothing. Units
 and tags are matched in all five languages; an unknown unit goes into the
 ingredient's note. See decision 121.
 
+A recipe can also be imported from a web link (Recipes, "Import from a web link").
+The server loads the page in a background job that survives a restart, uses the
+page's schema.org recipe data when it is complete (no AI, no key), and otherwise
+asks the AI the admin chose. The result opens in the editor, with ingredients
+that have no amount marked and AI-estimated nutrition labelled, and nothing is
+saved until you press Save. Links to local and private networks are refused,
+also through redirects. See decisions 143 to 148.
+
 Cooking mode (the Cook button on a recipe) shows one step at a time in large
 text with the section, progress and previous and next buttons; the ingredients
 are shown on demand. Times in a step ("30 minutes", "1 hour 30 minutes", in all
@@ -297,7 +305,7 @@ app (#76). What was checked, and where:
 
 | Part | State | What was checked here |
 | --- | --- | --- |
-| Server (Laravel for Rust, Postgres) | **Tested earlier** | The behaviour suite ran against Postgres 16 before the apps were replaced. Not re-run after that change on the machine that made it (no Postgres); CI runs it. `cargo xtask ci` format and clippy passed. |
+| Server (Laravel for Rust, Postgres) | **Tested** | `cargo xtask ci` (format, clippy, the whole suite) passed against Postgres 16, including the recipe import and AI settings (#26). The AI provider itself is faked in the tests: no real OpenRouter, LiteLLM or Ollama was called, and a real page was not fetched from the internet (the fetcher was tested against pages served on this machine). |
 | Mobile app | **Type-checked, unit-tested, seen in a browser** | See [Mobile app](#mobile-app-react-native). Never run on a device or emulator or against the real server. |
 | iOS and Android builds | **Never built** | |
 | Screen readers | **Not tried** | |
@@ -405,8 +413,7 @@ bun run --cwd apps/mobile i18n:check
 
 ## Secrets the server stores
 
-Some features keep a secret the server obtains later, such as an OAuth token from a
-provider. The server encrypts it (AES-256-GCM) in the `server_secrets` table with
+Some features keep a secret, such as an AI provider's API key. The server encrypts it (AES-256-GCM) in the `server_secrets` table with
 `SECRETS_KEY`: 32 random bytes in base64, made with `openssl rand -base64 32`. Set
 it in the server's environment (the compose file passes it on) and keep it out of
 database backups. Without it the server runs but saves no secret; a wrong key
@@ -414,6 +421,18 @@ stops the server at start; changing it makes stored secrets unreadable until the
 server obtains them again. The admin can replace or remove the secrets listed in
 `ADMIN_SECRET_NAMES` on the app's Admin screen, but no client can read one back.
 See decisions 140 to 142.
+
+## AI for imports (admin only)
+
+By default the server uses no AI and sends nothing to one. The admin chooses a
+provider per job (reading recipe text, reading photos, transcribing speech) on the
+app's Admin screen, in the "AI for imports" section: no AI, OpenRouter (fills in its
+address and a model) or a custom OpenAI compatible server such as LiteLLM or Ollama.
+The address, model and API key stay editable; the key is stored encrypted like any
+secret setting and never shown again, so `SECRETS_KEY` must be set to save one. Only
+reading recipe text is used so far. `IMPORT_ALLOW_LOOPBACK=true` lets an import load
+a page from the server's own machine; it is for tests and development and is off
+otherwise. See decisions 143 to 148.
 
 ## Tests and checks
 

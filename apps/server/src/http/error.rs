@@ -75,6 +75,8 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidBirthday
             | ServiceError::BirthdayInFuture
             | ServiceError::InvalidSetting
+            | ServiceError::InvalidImportUrl
+            | ServiceError::InvalidAi(_)
             | ServiceError::NotAnImage
             | ServiceError::EmptyMessage
             | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
@@ -103,6 +105,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchMeal
                 | StoreError::NoSuchMoney
                 | StoreError::NoSuchChest
+                | StoreError::NoSuchImport
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry
                 | StoreError::Invite(InviteProblem::Unknown),

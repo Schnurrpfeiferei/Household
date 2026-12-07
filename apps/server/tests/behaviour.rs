@@ -4255,7 +4255,7 @@ async fn quests_chests_and_creatures(app: Application) {
 const SECRET: &str = "sk-live-0123456789-secret";
 const KEY_A: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const KEY_B: &str = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4=";
-const NAME: &str = "openrouter_token";
+const NAME: &str = "ai_key_parsing";
 
 async fn service_with_key(key: Option<&str>) -> HouseholdService {
     HouseholdService::new(ServiceConfig {

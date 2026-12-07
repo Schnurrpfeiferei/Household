@@ -1,11 +1,13 @@
 //! Configures the application: migrations, services, routes and middleware.
 
 use crate::protocol::ErrorCode;
+use laravel::container::Inject;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::{Response, StatusCode};
+use laravel::prelude::*;
 use laravel::{Application, inertia};
 
-use crate::config::{ApiLimits, Documents, Secrets, TrustedProxies};
+use crate::config::{ApiLimits, Documents, Imports, Secrets, TrustedProxies};
 use crate::http::error::error_response;
 use crate::http::handlers::api as handlers;
 use crate::http::middleware::HandleInertiaRequests;
@@ -24,11 +26,21 @@ pub fn configure() -> ApplicationBuilder {
                 HouseholdService::new(ServiceConfig {
                     documents,
                     secrets_key: (!key.is_empty()).then(|| Secret::new(key)),
+                    import_allow_loopback: app.config().section::<Imports>().allow_loopback,
                     ..ServiceConfig::default()
                 })
                 .await
                 .map_err(|error| laravel::Error::msg(error.to_string()))
             });
+        })
+        .with_ticks(|ticks, _| {
+            // Runs the import jobs that are waiting, or that a stop of the
+            // server interrupted. Jobs live in Postgres, so none is lost.
+            ticks
+                .every(3.seconds(), run_imports)
+                .name("run-imports")
+                .immediately()
+                .when(|host| host.is_server());
         })
         .with_routing(|routing, config| {
             let limits = config.section::<ApiLimits>().clone();
@@ -59,6 +71,14 @@ pub fn configure() -> ApplicationBuilder {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
+}
+
+async fn run_imports(service: Inject<HouseholdService>) -> laravel::Result<()> {
+    service
+        .run_imports()
+        .await
+        .map(drop)
+        .map_err(|error| laravel::Error::msg(error.to_string()))
 }
 
 pub fn create() -> Application {

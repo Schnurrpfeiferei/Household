@@ -74,6 +74,10 @@ pub struct ServiceConfig {
     pub session_ttl: Duration,
     /// The key that encrypts secret settings. Without one none can be saved.
     pub secrets_key: Option<Secret>,
+    /// Whether an import may load a page from this machine itself. Off, so that
+    /// a link cannot reach the server's own services; tests and development
+    /// turn it on to import from a page they serve.
+    pub import_allow_loopback: bool,
 }
 
 impl Default for ServiceConfig {
@@ -90,6 +94,7 @@ impl Default for ServiceConfig {
             },
             session_ttl: Duration::from_secs(30 * 24 * 3600),
             secrets_key: None,
+            import_allow_loopback: false,
         }
     }
 }
@@ -206,6 +211,10 @@ pub enum ServiceError {
         "SECRETS_KEY must be 32 random bytes in base64, for example from `openssl rand -base64 32`"
     )]
     InvalidSecretsKey,
+    #[error("that is not a web address")]
+    InvalidImportUrl,
+    #[error(transparent)]
+    InvalidAi(#[from] crate::protocol::ai::AiSettingsProblem),
     #[error("too many attempts, slow down")]
     RateLimited,
     #[error(transparent)]
@@ -318,6 +327,9 @@ impl ServiceError {
             Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
             Self::SecretsKeyMissing => ErrorCode::SecretsKeyMissing,
+            Self::InvalidImportUrl => ErrorCode::InvalidLink,
+            Self::InvalidAi(_) => ErrorCode::InvalidSetting,
+            Self::Store(StoreError::NoSuchImport) => ErrorCode::NotFound,
             Self::Store(StoreError::UnknownChannel) => ErrorCode::UnknownChannel,
             Self::Store(StoreError::Backend(_)) | Self::InvalidSecretsKey | Self::Internal => {
                 ErrorCode::Internal
@@ -330,10 +342,12 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
 
+mod ai_settings;
 mod calendar;
 mod contact;
 mod document;
 mod household;
+mod imports;
 mod item;
 mod meal;
 mod money;

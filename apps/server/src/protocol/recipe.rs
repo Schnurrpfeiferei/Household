@@ -149,6 +149,9 @@ pub struct Nutrition {
     pub fiber: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sugar: Option<f64>,
+    /// An AI made the values up from the ingredients; the recipe did not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub estimated: bool,
 }
 
 impl Nutrition {

@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { api, baseUrl, type Invite, type ServerSettings } from '../api/client';
 import { describe } from '../api/errors';
 import { accountLink } from '../links';
+import { AiSection } from './AiSection';
 import { SecretsSection } from './SecretsSection';
 import { Button, Card, Choice, ErrorText, Text, colors, space, styles } from '../ui/kit';
 
@@ -65,7 +66,9 @@ export function AdminPage() {
       )}
       </Card>
 
-      <SecretsSection />
+      <AiSection />
+
+      <SecretsSection skip={['ai_key_']} />
 
       <Card>
       <Text style={styles.label}>{t('admin-invites')}</Text>

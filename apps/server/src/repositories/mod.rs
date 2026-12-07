@@ -102,6 +102,9 @@ pub enum StoreError {
     /// An item on a list of another space, or one that is gone.
     #[error("the list does not belong to the same space")]
     InvalidList,
+    /// An import job that is not the caller's, or does not exist.
+    #[error("not found")]
+    NoSuchImport,
     /// A chest that is not the caller's, or does not exist.
     #[error("not found")]
     NoSuchChest,
@@ -238,4 +241,4 @@ pub struct EntryChange {
 
 mod postgres;
 
-pub use postgres::Repository;
+pub use postgres::{ClaimedImport, Repository};
