@@ -25,6 +25,7 @@
       "usesCleartextTraffic": true
     },
     "plugins": [
+      ["expo-share-intent", { "iosActivationRules": { "NSExtensionActivationSupportsWebURLWithMaxCount": 1, "NSExtensionActivationSupportsText": true }, "androidIntentFilters": ["text/*"] }],
       "expo-localization",
       "expo-secure-store",
       "expo-font",

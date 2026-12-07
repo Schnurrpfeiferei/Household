@@ -21,12 +21,14 @@ export type LocalFailure =
   | 'file_type_not_allowed'
   | 'import_text_too_long'
   | 'empty_text'
-  | 'unreadable';
+  | 'unreadable'
+  | 'unsupported_video'
+  | 'invalid_url';
 
 export type ImportOutcome = { draft: RecipeFields; aiUsed: boolean } | { failure: ImportFailure | LocalFailure };
 
 /** What a recipe is imported from. */
-export type ImportSource = 'page' | 'text' | 'photo';
+export type ImportSource = 'page' | 'text' | 'photo' | 'video';
 
 /** The most characters of pasted text, and the largest picture, as the server takes them. */
 export const MAX_TEXT_CHARS = 20_000;
@@ -48,7 +50,10 @@ export function photoProblem(type: string, size: number): LocalFailure | null {
 /** The failure for an error of the request that asks for a job. */
 function refusal(error: unknown): ImportFailure | LocalFailure {
   const code = (error as { code?: string } | null)?.code;
-  return code === 'file_too_large' || code === 'file_type_not_allowed' || code === 'import_text_too_long' ? code : 'network';
+  if (code === 'invalid_link') return 'invalid_url';
+  return code === 'file_too_large' || code === 'file_type_not_allowed' || code === 'import_text_too_long' || code === 'unsupported_video'
+    ? code
+    : 'network';
 }
 
 /** The link as the server will get it, or null when it is not a web address. */
@@ -58,6 +63,17 @@ export function webAddress(text: string): string | null {
   const m = /^https?:\/\/([^/?#]+)/i.exec(url);
   if (!m || m[1].includes('@')) return null;
   return url;
+}
+
+/** The platforms whose short videos can be imported, and their sub domains. */
+export const VIDEO_HOSTS = ['youtube.com', 'youtu.be', 'instagram.com', 'tiktok.com'];
+
+/** Whether a web address is a link to a supported video platform. */
+export function isVideoLink(text: string): boolean {
+  const url = webAddress(text);
+  if (!url) return false;
+  const host = /^https?:\/\/([^/?#:]+)/i.exec(url)?.[1]?.toLowerCase().replace(/\.$/, '');
+  return !!host && VIDEO_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
 /** The text key that says what a running job is doing. */

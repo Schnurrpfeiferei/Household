@@ -921,3 +921,195 @@ async fn a_photo_needs_the_vision_ai_not_the_parsing_one(app: Application) {
     );
     http.assert_nothing_sent();
 }
+
+// --- Short videos (#28) ---
+
+async fn set_up_all_ai(app: &Application, admin: &str) {
+    set_up_ai(app, admin).await;
+    set_up_vision(app, admin).await;
+    app.put("/api/admin/ai/transcription")
+        .token(admin)
+        .json(json!({"provider": "openrouter"}))
+        .await
+        .assert_ok();
+    app.put("/api/admin/secrets/ai_key_transcription")
+        .token(admin)
+        .json(json!({"action": "replace", "value": KEY}))
+        .await
+        .assert_ok();
+}
+
+async fn start_video(app: &Application, token: &str, url: &str) -> laravel::testing::TestResponse {
+    app.post("/api/imports")
+        .token(token)
+        .json(json!({"kind": "recipe_video", "url": url, "language": "de"}))
+        .await
+}
+
+/// The video tests look at one shared work folder, so they run one at a time.
+static ONE_VIDEO_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Whether the folder the video jobs work in holds nothing.
+fn no_temporary_files() -> bool {
+    std::fs::read_dir(app::testing::video_work_dir())
+        .map(|mut entries| entries.next().is_none())
+        .unwrap_or(true)
+}
+
+#[cfg(unix)]
+#[laravel::test]
+async fn a_public_video_becomes_a_recipe_with_its_link_and_leaves_no_files(app: Application) {
+    let _one = ONE_VIDEO_TEST.lock().await;
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_all_ai(&app, &admin).await;
+    let http = client::fake()
+        .with(
+            "openrouter.ai/api/v1/audio/transcriptions",
+            json!({"text": "Dann 250 ml Wasser dazu."}),
+        )
+        .with(
+            "openrouter.ai/api/v1/chat/completions",
+            chat_reply(json!({
+                "title": "Pizza", "ingredients": [
+                    {"name": "Mehl", "amount": 500, "unit": "g"},
+                    {"name": "Wasser", "amount": 250, "unit": "ml"}],
+                "steps": ["Kneten."]
+            })),
+        );
+    let link = "https://www.instagram.com/reel/abc/";
+    let reply = start_video(&app, &member, link).await;
+    reply.assert_ok();
+    assert_eq!(reply.json()["kind"], "recipe_video");
+    let job = finished(&app, &member, reply.json()["id"].as_u64().unwrap()).await;
+    assert_eq!(job["status"], "done", "{job}");
+    assert_eq!(job["draft"]["ai_used"], true);
+    assert_eq!(job["draft"]["recipe"]["title"], "Pizza");
+    assert_eq!(job["draft"]["recipe"]["source"], link);
+    assert!(no_temporary_files());
+
+    // The sound went to the transcription model as MP3, and the chat model
+    // got the caption, the spoken words and four frames.
+    http.assert_sent(|request| {
+        request.url() == "https://openrouter.ai/api/v1/audio/transcriptions"
+            && request.data()["input_audio"]["format"] == "mp3"
+            && request.data()["model"] == "openai/whisper-1"
+            && request.data()["language"] == "de"
+            && request.has_header("authorization", &format!("Bearer {KEY}"))
+    });
+    http.assert_sent(|request| {
+        let content = &request.data()["messages"][1]["content"];
+        let text = content[0]["text"].as_str().unwrap_or("");
+        request.url().ends_with("/chat/completions")
+            && request.data()["model"] == "vision-model"
+            && text.contains("500 g flour")
+            && text.contains("250 ml Wasser")
+            && content.as_array().unwrap().len() == 5
+            && content[1]["image_url"]["url"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("data:image/jpeg;base64,"))
+    });
+}
+
+#[cfg(unix)]
+#[laravel::test]
+async fn a_video_without_sound_or_transcription_uses_the_caption(app: Application) {
+    let _one = ONE_VIDEO_TEST.lock().await;
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake().with(
+        "openrouter.ai/api/v1/chat/completions",
+        chat_reply(json!({"title": "Pizza", "ingredients": [{"name": "Mehl", "amount": 500, "unit": "g"}]})),
+    );
+    // Only the text AI: no frames, no sound.
+    let id = start_video(&app, &member, "https://www.tiktok.com/@u/video/1")
+        .await
+        .json()["id"]
+        .as_u64()
+        .unwrap();
+    let job = finished(&app, &member, id).await;
+    assert_eq!(job["status"], "done", "{job}");
+    http.assert_sent(|request| {
+        request.data()["model"] == "openai/gpt-4o-mini"
+            && request.data()["messages"][1]["content"]
+                .as_array()
+                .is_some_and(|parts| parts.len() == 1)
+    });
+    http.assert_sent_count(1);
+    assert!(no_temporary_files());
+}
+
+#[cfg(unix)]
+#[laravel::test]
+async fn private_long_and_unsupported_videos_give_clear_messages(app: Application) {
+    let _one = ONE_VIDEO_TEST.lock().await;
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake();
+    // Not a supported platform: refused when asking, no job.
+    let reply = start_video(&app, &member, "https://example.com/video.mp4").await;
+    reply.assert_status(400);
+    assert_eq!(reply.json()["code"], "unsupported_video");
+    start_video(&app, &member, "https://evilyoutube.com/x")
+        .await
+        .assert_status(400);
+    start_video(&app, &member, "not a link")
+        .await
+        .assert_status(400);
+    app.get("/api/imports/1")
+        .token(&member)
+        .await
+        .assert_status(404);
+
+    for (link, failure) in [
+        (
+            "https://www.instagram.com/reel/private/",
+            "video_unavailable",
+        ),
+        ("https://www.youtube.com/watch/long", "video_too_long"),
+    ] {
+        let id = start_video(&app, &member, link).await.json()["id"]
+            .as_u64()
+            .unwrap();
+        let job = finished(&app, &member, id).await;
+        assert_eq!(job["failure"], failure, "{job}");
+        assert!(no_temporary_files(), "{link}");
+    }
+    http.assert_nothing_sent();
+}
+
+#[cfg(unix)]
+#[laravel::test]
+async fn a_video_needs_an_ai_and_a_readable_source(app: Application) {
+    let _one = ONE_VIDEO_TEST.lock().await;
+    let (admin, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    let id = start_video(&app, &member, "https://youtu.be/abc")
+        .await
+        .json()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "ai_not_set_up"
+    );
+    assert!(no_temporary_files());
+
+    // A video whose frames and words hold no recipe.
+    set_up_ai(&app, &admin).await;
+    set_up_vision(&app, &admin).await;
+    let _ = http;
+    let _http = client::fake().with(
+        "openrouter.ai/api/v1/chat/completions",
+        chat_reply(json!({"no_recipe": true})),
+    );
+    let id = start_video(&app, &member, "https://youtu.be/abc")
+        .await
+        .json()["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "nothing_readable"
+    );
+    assert!(no_temporary_files());
+}

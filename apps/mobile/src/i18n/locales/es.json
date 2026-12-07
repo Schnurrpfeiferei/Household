@@ -1302,5 +1302,14 @@
   "import-failure-file_type_not_allowed": "Solo sirven imágenes JPEG, PNG, WebP o GIF.",
   "import-failure-import_text_too_long": "Ese texto supera los 20.000 caracteres. Acórtalo.",
   "import-failure-empty_text": "Pega primero algo de texto.",
-  "import-failure-unreadable": "No se pudo abrir la imagen."
+  "import-failure-unreadable": "No se pudo abrir la imagen.",
+  "recipes-import-kind-video": "Vídeo corto",
+  "recipes-import-video-note": "Pega el enlace de un vídeo corto de YouTube, Instagram o TikTok (hasta 5 minutos). El servidor lee la descripción, el habla y unos fotogramas, si el admin configuró una IA para ello. Revisas la receta antes de guardar nada. En el móvil también puedes compartir un enlace con esta app.",
+  "import-step-downloading": "Descargando el vídeo…",
+  "import-step-transcribing": "Escuchando el vídeo…",
+  "import-failure-unsupported_video": "Solo funcionan enlaces a vídeos de YouTube, Instagram o TikTok.",
+  "import-failure-video_unavailable": "El vídeo es privado, fue eliminado o necesita iniciar sesión; el servidor no puede obtenerlo.",
+  "import-failure-video_too_long": "El vídeo es demasiado largo o grande. Solo funcionan vídeos cortos de hasta 5 minutos.",
+  "import-failure-video_failed": "No se pudo descargar el vídeo. Inténtalo más tarde.",
+  "import-failure-video_tools_missing": "Este servidor no puede descargar vídeos: faltan sus herramientas de vídeo. Avisa al admin."
 }

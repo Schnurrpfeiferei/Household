@@ -125,7 +125,7 @@ export interface AiSettingsResponse {
 }
 
 export type ImportStatus = 'queued' | 'running' | 'done' | 'failed';
-export type ImportStep = 'queued' | 'fetching' | 'reading' | 'asking_ai' | 'done';
+export type ImportStep = 'queued' | 'fetching' | 'reading' | 'downloading' | 'transcribing' | 'asking_ai' | 'done';
 export type ImportFailure =
   | 'invalid_url'
   | 'address_not_allowed'
@@ -137,13 +137,18 @@ export type ImportFailure =
   | 'ai_not_set_up'
   | 'no_recipe'
   | 'ai_failed'
+  | 'unsupported_video'
+  | 'video_unavailable'
+  | 'video_too_long'
+  | 'video_failed'
+  | 'video_tools_missing'
   | 'images_not_supported'
   | 'nothing_readable'
   | 'interrupted';
 
 export interface ImportJob {
   id: number;
-  kind: 'recipe_url' | 'recipe_text' | 'recipe_photo';
+  kind: 'recipe_url' | 'recipe_text' | 'recipe_photo' | 'recipe_video';
   status: ImportStatus;
   step: ImportStep;
   failure?: ImportFailure | null;
@@ -280,6 +285,8 @@ export const api = {
   updateAi: (job: AiJob, settings: AiJobSettings) => request<AiJobState>('PUT', `/api/admin/ai/${job}`, settings),
   startImport: (url: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_url', url, language }),
+  startVideoImport: (url: string, language: string) =>
+    request<ImportJob>('POST', '/api/imports', { kind: 'recipe_video', url, language }),
   startTextImport: (text: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_text', text, language }),
   startPhotoImport: (photo: Blob, contentType: string, language: string) =>

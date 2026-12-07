@@ -106,6 +106,8 @@ pub enum ErrorCode {
     InvalidUnit,
     /// A recipe tag that is not in the list, or a second meal tag.
     InvalidTag,
+    /// A video link of a platform that cannot be imported from.
+    UnsupportedVideo,
     /// Text to import that is longer than the server reads.
     ImportTextTooLong,
     /// The server has no `SECRETS_KEY`, so it saves no secret. No route answers

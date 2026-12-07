@@ -7,10 +7,11 @@ use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
 use laravel::{Application, inertia};
 
-use crate::config::{ApiLimits, Documents, Imports, Secrets, TrustedProxies};
+use crate::config::{ApiLimits, Documents, Imports, Secrets, TrustedProxies, VideoTools};
 use crate::http::error::error_response;
 use crate::http::handlers::api as handlers;
 use crate::http::middleware::HandleInertiaRequests;
+use crate::import::video::VideoPrograms;
 use crate::routes;
 use crate::services::Secret;
 use crate::services::{DocumentSettings, HouseholdService, ServiceConfig};
@@ -27,6 +28,7 @@ pub fn configure() -> ApplicationBuilder {
                     documents,
                     secrets_key: (!key.is_empty()).then(|| Secret::new(key)),
                     import_allow_loopback: app.config().section::<Imports>().allow_loopback,
+                    video_tools: VideoPrograms::from(app.config().section::<VideoTools>()),
                     ..ServiceConfig::default()
                 })
                 .await

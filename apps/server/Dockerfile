@@ -15,7 +15,17 @@ RUN cargo build --release --locked -p server
 
 FROM debian:bookworm-slim
 # HTTPS to recipe sites and to the AI provider needs the system's CA certificates.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+# Video imports (#28) run ffmpeg (Debian's 5.1 series, run as a separate program,
+# not linked) and yt-dlp (Unlicense), the standalone release pinned by version and
+# checksum. To update yt-dlp: take the new tag and its line from SHA2-256SUMS of
+# https://github.com/yt-dlp/yt-dlp/releases, change both ARGs, rebuild.
+ARG YT_DLP_VERSION=2026.12.06
+ARG YT_DLP_SHA256=babeaad74de6d6457ea026b3934fff8de57e0d65a353d93895957af07c427046
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl 'ffmpeg=7:5.1.*' \
+    && curl -fsSL -o /usr/local/bin/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/yt-dlp_linux" \
+    && echo "${YT_DLP_SHA256}  /usr/local/bin/yt-dlp" | sha256sum -c - \
+    && chmod 755 /usr/local/bin/yt-dlp \
+    && apt-get purge -y curl && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --no-create-home app
 # The server reads its pages and built frontend from the directory it starts in.

@@ -1002,4 +1002,34 @@ fn import_shapes() {
         serde_json::to_value(app::protocol::error::ErrorCode::ImportTextTooLong).unwrap(),
         json!("import_text_too_long")
     );
+    // Short videos (#28).
+    assert_eq!(
+        serde_json::to_value(CreateImport::RecipeVideo {
+            url: "https://youtu.be/a".into(),
+            language: Some("de".into())
+        })
+        .unwrap(),
+        json!({"kind": "recipe_video", "url": "https://youtu.be/a", "language": "de"})
+    );
+    assert_eq!(
+        serde_json::to_value(ImportKind::RecipeVideo).unwrap(),
+        json!("recipe_video")
+    );
+    assert_eq!(
+        serde_json::to_value(ImportStep::Transcribing).unwrap(),
+        json!("transcribing")
+    );
+    for (failure, name) in [
+        (ImportFailure::UnsupportedVideo, "unsupported_video"),
+        (ImportFailure::VideoUnavailable, "video_unavailable"),
+        (ImportFailure::VideoTooLong, "video_too_long"),
+        (ImportFailure::VideoFailed, "video_failed"),
+        (ImportFailure::VideoToolsMissing, "video_tools_missing"),
+    ] {
+        assert_eq!(serde_json::to_value(failure).unwrap(), json!(name));
+    }
+    assert_eq!(
+        serde_json::to_value(app::protocol::error::ErrorCode::UnsupportedVideo).unwrap(),
+        json!("unsupported_video")
+    );
 }

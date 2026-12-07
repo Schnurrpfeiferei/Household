@@ -25,6 +25,8 @@ pub struct Ai {
     pub base_url: String,
     pub model: String,
     pub key: Option<Secret>,
+    /// OpenRouter, which takes speech as JSON (see [`transcribe`]).
+    pub openrouter: bool,
 }
 
 /// What the AI answers: every part may be missing.
@@ -182,17 +184,28 @@ pub enum Source<'a> {
         bytes: &'a [u8],
         media_type: &'static str,
     },
+    /// A short video: its caption and spoken words as text, and a few frames
+    /// as JPEG (#28).
+    Video {
+        text: &'a str,
+        frames: &'a [Vec<u8>],
+    },
 }
 
-fn source_instructions(language: Option<&str>, photo: bool) -> String {
+fn source_instructions(language: Option<&str>, kind: SourceKind) -> String {
     let base = instructions(language);
-    // The page rules are kept; the source here is a text or a picture, and the
-    // recipe may have parts.
-    let what = if photo {
-        "a photo of a recipe, such as a cookbook page, a screenshot or a note"
-    } else {
-        "a text that holds a recipe, such as a message or a copied page"
+    // The page rules are kept; the source here is a text, a picture or a video,
+    // and the recipe may have parts.
+    let what = match kind {
+        SourceKind::Photo => "a photo of a recipe, such as a cookbook page, a screenshot or a note",
+        SourceKind::Text => "a text that holds a recipe, such as a message or a copied page",
+        SourceKind::Video => {
+            "a short cooking video: its caption, the words spoken in it and a few frames from it. \
+Amounts may be said aloud or shown as text on the screen; use them when they are, and never guess the rest. \
+Hashtags, greetings and requests to follow or like are not part of the recipe"
+        }
     };
+    let photo = kind != SourceKind::Text;
     let image = if photo {
         " If you cannot see an image, answer {\"no_image\": true}."
     } else {
@@ -207,6 +220,13 @@ give a section name in \"group\" of an ingredient or of a step only when the sou
 such as \"Dough\" and \"Filling\", otherwise leave \"group\" out or null. \
 A step may be a string or {{\"group\": string|null, \"text\": string}}.{image}"
     )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SourceKind {
+    Text,
+    Photo,
+    Video,
 }
 
 /// Words that show a description talks about where the recipe came from.
@@ -245,26 +265,41 @@ pub async fn read_source(
     source: Source<'_>,
     language: Option<&str>,
 ) -> Result<RecipeFields, ImportFailure> {
-    let photo = matches!(source, Source::Photo { .. });
+    let has_images = match &source {
+        Source::Text(_) => false,
+        Source::Photo { .. } => true,
+        Source::Video { frames, .. } => !frames.is_empty(),
+    };
+    let kind = match source {
+        Source::Text(_) => SourceKind::Text,
+        Source::Photo { .. } => SourceKind::Photo,
+        Source::Video { .. } => SourceKind::Video,
+    };
+    let image = |media_type: &str, bytes: &[u8]| json!({"type": "image_url", "image_url": {"url": format!("data:{media_type};base64,{}", base64_of(bytes))}});
     let user = match source {
         Source::Text(text) => json!(format!("Recipe text:\n{text}")),
         Source::Photo { bytes, media_type } => json!([
             {"type": "text", "text": "Read the recipe in this image."},
-            {"type": "image_url", "image_url": {"url": format!("data:{media_type};base64,{}", base64_of(bytes))}},
+            image(media_type, bytes),
         ]),
+        Source::Video { text, frames } => {
+            let mut parts = vec![json!({"type": "text", "text": format!("Video:\n{text}")})];
+            parts.extend(frames.iter().map(|frame| image("image/jpeg", frame)));
+            json!(parts)
+        }
     };
     let body = json!({
         "model": ai.model,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": source_instructions(language, photo)},
+            {"role": "system", "content": source_instructions(language, kind)},
             {"role": "user", "content": user},
         ],
     });
     let content = complete(ai, body).await.map_err(|status| match status {
         // A model without image input is refused by most providers like this.
-        Some(400 | 404 | 415 | 422) if photo => ImportFailure::ImagesNotSupported,
+        Some(400 | 404 | 415 | 422) if has_images => ImportFailure::ImagesNotSupported,
         _ => ImportFailure::AiFailed,
     })?;
     let answer: Answer = serde_json::from_value(json_of(&content).ok_or(ImportFailure::AiFailed)?)
@@ -406,6 +441,54 @@ fn recipe_of(answer: Answer) -> Result<RecipeFields, ImportFailure> {
         return Err(ImportFailure::NoRecipe);
     }
     Ok(recipe)
+}
+
+/// Turns speech into text with the AI the admin set up for transcription.
+/// OpenRouter takes the sound as JSON; other servers take the OpenAI form
+/// with the file in a multipart body. Nothing of the answer but its text is
+/// kept.
+pub async fn transcribe(
+    ai: &Ai,
+    openrouter: bool,
+    audio: &[u8],
+    language: Option<&str>,
+) -> Result<String, ImportFailure> {
+    use laravel::http::client::Attachment;
+    let language = language
+        .and_then(|l| l.split('-').next())
+        .filter(|l| l.len() == 2 && l.chars().all(|c| c.is_ascii_alphabetic()))
+        .map(str::to_lowercase);
+    let url = format!("{}/audio/transcriptions", ai.base_url);
+    let mut request = if openrouter {
+        let mut body = json!({
+            "model": ai.model,
+            "input_audio": {"data": base64_of(audio), "format": "mp3"},
+        });
+        if let Some(language) = &language {
+            body["language"] = json!(language);
+        }
+        client::post(url).json(body)
+    } else {
+        let mut fields = vec![("model", ai.model.clone())];
+        if let Some(language) = &language {
+            fields.push(("language", language.clone()));
+        }
+        client::post(url).form(fields).attach(
+            "file",
+            Attachment::from_data(audio.to_vec(), "audio.mp3").mime("audio/mpeg"),
+        )
+    }
+    .timeout(AI_TIME);
+    if let Some(key) = &ai.key {
+        request = request.token(key.expose());
+    }
+    let response = request.await.map_err(|_| ImportFailure::AiFailed)?;
+    if !response.successful() {
+        tracing::warn!(status = %response.status(), "the AI provider refused a transcription");
+        return Err(ImportFailure::AiFailed);
+    }
+    let reply: Value = response.json().map_err(|_| ImportFailure::AiFailed)?;
+    Ok(reply["text"].as_str().unwrap_or("").trim().to_owned())
 }
 
 #[cfg(test)]

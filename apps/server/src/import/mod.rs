@@ -6,6 +6,7 @@ pub mod ai;
 pub mod fetch;
 pub mod html;
 pub mod schema;
+pub mod video;
 
 use crate::protocol::import::{ImportDraft, ImportFailure};
 use crate::protocol::recipe::{MAX_SOURCE_CHARS, RecipeFields};

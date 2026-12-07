@@ -33,6 +33,7 @@ import { Cooking } from './Cooking';
 import { api, request, type ImportStep } from '../api/client';
 import {
   failureKey,
+  isVideoLink,
   notes as importNotes,
   photoProblem,
   runImport,
@@ -45,6 +46,7 @@ import {
   type ImportSource,
 } from '../features/recipeImport';
 import { addRecipe } from '../features/shopping';
+import { clearLink, sourceOfLink, useSharedLink } from '../features/sharedLink';
 import { pickText, saveText } from '../platform/files';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -183,6 +185,14 @@ export function RecipesScreen({ space }: { space: Space }) {
   const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [web, setWeb] = useState<{ kind: ImportSource; url: string; text: string; step: ImportStep | null; error: string | null } | null>(null);
+  // A link that was shared to the app opens the import with it filled in.
+  const sharedLink = useSharedLink();
+  useEffect(() => {
+    if (!sharedLink) return;
+    setWeb({ kind: sourceOfLink(sharedLink), url: sharedLink, text: '', step: null, error: null });
+    setDraft(null);
+    clearLink();
+  }, [sharedLink]);
   const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
 
   const startAdd = () => {
@@ -284,6 +294,11 @@ export function RecipesScreen({ space }: { space: Space }) {
     }
     const url = webAddress(web.url);
     if (!url) return refuse(t('recipes-import-web-invalid'));
+    if (web.kind === 'video') {
+      if (!isVideoLink(url)) return refuse(t(failureKey('unsupported_video')));
+      setWeb({ ...web, error: null, step: 'queued' });
+      return finishImport(await waitForImport(() => api.startVideoImport(url, i18n.language), api.importJob, onStep), 'video');
+    }
     setWeb({ ...web, error: null, step: 'queued' });
     finishImport(await runImport(url, i18n.language, { start: api.startImport, job: api.importJob }, onStep), 'page');
   };
@@ -658,13 +673,14 @@ export function RecipesScreen({ space }: { space: Space }) {
               { value: 'page' as ImportSource, label: t('recipes-import-kind-link') },
               { value: 'text' as ImportSource, label: t('recipes-import-kind-text') },
               { value: 'photo' as ImportSource, label: t('recipes-import-kind-photo') },
+              { value: 'video' as ImportSource, label: t('recipes-import-kind-video') },
             ]}
             onChange={(kind) => (web.step === null ? setWeb({ ...web, kind, error: null }) : undefined)}
           />
           <Text style={styles.note}>
-            {web.kind === 'page' ? t('recipes-import-web-note') : web.kind === 'text' ? t('recipes-import-text-note') : t('recipes-import-photo-note')}
+            {web.kind === 'page' ? t('recipes-import-web-note') : web.kind === 'video' ? t('recipes-import-video-note') : web.kind === 'text' ? t('recipes-import-text-note') : t('recipes-import-photo-note')}
           </Text>
-          {web.kind === 'page' ? (
+          {web.kind === 'page' || web.kind === 'video' ? (
             <Field
               label={t('recipes-import-web-url')}
               value={web.url}
