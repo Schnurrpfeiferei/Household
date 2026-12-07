@@ -669,6 +669,19 @@ async fn pages_are_loaded_safely(_app: Application) {
             .unwrap_err(),
         ImportFailure::FetchFailed
     );
+    for status in [401, 403, 429] {
+        let addr = serve(vec![format!(
+            "HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )])
+        .await;
+        assert_eq!(
+            fetch_page(&format!("http://{addr}/"), open)
+                .await
+                .unwrap_err(),
+            ImportFailure::Blocked,
+            "{status}"
+        );
+    }
     // Without the test switch even this machine is off limits.
     let addr = serve(vec![page("<p>x</p>")]).await;
     assert_eq!(

@@ -134,6 +134,25 @@ async fn resolve(url: &Url, reach: Reach) -> Result<(String, Vec<SocketAddr>), I
     Ok((host, addrs))
 }
 
+/// An error and its causes in one line, without the address it names.
+fn describe(error: &reqwest::Error) -> String {
+    use std::error::Error;
+    let mut text = String::new();
+    let mut next: Option<&dyn Error> = Some(&error);
+    while let Some(cause) = next {
+        if !text.is_empty() {
+            text.push_str(": ");
+        }
+        text.push_str(&cause.to_string());
+        next = cause.source();
+    }
+    // reqwest puts the address into its own message.
+    match error.url() {
+        Some(url) => text.replace(url.as_str(), "[address]"),
+        None => text,
+    }
+}
+
 /// Reads and checks the address a person typed.
 pub fn parse_url(text: &str) -> Result<Url, ImportFailure> {
     let url = Url::parse(text.trim()).map_err(|_| ImportFailure::InvalidUrl)?;
@@ -180,6 +199,9 @@ async fn follow(mut url: Url, reach: Reach, started: Instant) -> Result<Page, Im
             .send()
             .await
             .map_err(|error| {
+                // Why the connection failed (DNS, TLS, refused) is for the
+                // admin's log; the address may hold anything, so it is left out.
+                tracing::info!(host = %host, error = %describe(&error), "an import page could not be reached");
                 if error.is_timeout() {
                     ImportFailure::TimedOut
                 } else {
@@ -197,7 +219,13 @@ async fn follow(mut url: Url, reach: Reach, started: Instant) -> Result<Page, Im
             continue;
         }
         if !status.is_success() {
-            return Err(ImportFailure::FetchFailed);
+            // The host and the status help the admin; the path and query may
+            // hold anything and stay out of the log.
+            tracing::info!(host = %host, status = status.as_u16(), "an import page was not given");
+            return Err(match status.as_u16() {
+                401 | 403 | 429 => ImportFailure::Blocked,
+                _ => ImportFailure::FetchFailed,
+            });
         }
         let kind = response
             .headers()

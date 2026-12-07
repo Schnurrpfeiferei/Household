@@ -1280,5 +1280,6 @@
   "recipes-import-missing-amounts": "{{count}} Zutat(en) ohne Menge: Die Seite nennt keine. Ergänze sie oder lass sie leer.",
   "recipes-import-missing-amount": "Keine Menge auf der Seite.",
   "recipes-import-estimate": "Die Nährwerte sind eine Schätzung der KI, nicht von der Seite.",
-  "recipes-nutrition-estimated": "Von KI geschätzt"
+  "recipes-nutrition-estimated": "Von KI geschätzt",
+  "import-failure-blocked": "Die Seite hat dem Server den Zugriff verweigert. Viele Seiten sperren automatische Abrufe; probiere eine andere Seite oder gib das Rezept von Hand ein."
 }

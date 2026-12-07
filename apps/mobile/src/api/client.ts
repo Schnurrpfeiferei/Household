@@ -130,6 +130,7 @@ export type ImportFailure =
   | 'invalid_url'
   | 'address_not_allowed'
   | 'fetch_failed'
+  | 'blocked'
   | 'too_large'
   | 'timed_out'
   | 'not_a_page'

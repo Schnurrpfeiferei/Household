@@ -1280,5 +1280,6 @@
   "recipes-import-missing-amounts": "{{count}} ingredient(s) have no amount: the page did not give one. Add it or leave it empty.",
   "recipes-import-missing-amount": "No amount on the page.",
   "recipes-import-estimate": "The nutrition values are an AI estimate, not from the page.",
-  "recipes-nutrition-estimated": "Estimated by AI"
+  "recipes-nutrition-estimated": "Estimated by AI",
+  "import-failure-blocked": "The site refused to give the page to the server. Many sites block automated visits; try another site, or enter the recipe by hand."
 }

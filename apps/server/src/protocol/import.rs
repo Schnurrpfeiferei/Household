@@ -68,6 +68,10 @@ pub enum ImportFailure {
     AddressNotAllowed,
     #[error("the page could not be loaded")]
     FetchFailed,
+    /// The site refused the server (401, 403 or 429), as many sites do for
+    /// automated visits.
+    #[error("the site refused to give the page to the server")]
+    Blocked,
     #[error("the page is too large")]
     TooLarge,
     #[error("the page took too long")]

@@ -14,7 +14,10 @@ COPY . .
 RUN cargo build --release --locked -p server
 
 FROM debian:bookworm-slim
-RUN useradd --system --no-create-home app
+# HTTPS to recipe sites and to the AI provider needs the system's CA certificates.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --no-create-home app
 # The server reads its pages and built frontend from the directory it starts in.
 WORKDIR /srv/household
 COPY --from=build /src/target/release/server /usr/local/bin/server
