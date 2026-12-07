@@ -16,6 +16,34 @@ pub fn import_path(job: u64) -> String {
 }
 
 pub const MAX_URL_CHARS: usize = 2000;
+/// The most characters of pasted recipe text (#27).
+pub const MAX_TEXT_CHARS: usize = 20_000;
+/// The largest photo, in bytes (#27).
+pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+/// A photo is sent as the body of this path; the language is in the query.
+pub const PHOTO_IMPORTS_PATH: &str = "/api/imports/photo";
+
+/// The picture types an import accepts, by what the bytes start with.
+pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else {
+        None
+    }
+}
+
+/// The query of a photo import.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhotoQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
 
 /// What to import. New sources are new variants, run by the same job.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,12 +57,20 @@ pub enum CreateImport {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<String>,
     },
+    /// Recipe text that was pasted (#27). A photo goes to [`PHOTO_IMPORTS_PATH`].
+    RecipeText {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportKind {
     RecipeUrl,
+    RecipeText,
+    RecipePhoto,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +121,12 @@ pub enum ImportFailure {
     NoRecipe,
     #[error("the AI did not answer")]
     AiFailed,
+    /// The model the admin chose for images does not read them (#27).
+    #[error("the AI model cannot read images")]
+    ImagesNotSupported,
+    /// The picture or text holds no recipe the AI could read.
+    #[error("the AI found no recipe in what was given")]
+    NothingReadable,
     /// The server stopped again and again while it ran the job.
     #[error("the job was interrupted")]
     Interrupted,

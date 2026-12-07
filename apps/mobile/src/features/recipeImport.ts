@@ -13,9 +13,43 @@ export const GIVE_UP_MS = 4 * 60 * 1000;
 /** The most characters of a link the server takes. */
 export const MAX_URL_CHARS = 2000;
 
-export type ImportOutcome =
-  | { draft: RecipeFields; aiUsed: boolean }
-  | { failure: ImportFailure | 'network' | 'timeout' };
+/** Failures only the app knows, and the codes of the server's own refusals. */
+export type LocalFailure =
+  | 'network'
+  | 'timeout'
+  | 'file_too_large'
+  | 'file_type_not_allowed'
+  | 'import_text_too_long'
+  | 'empty_text'
+  | 'unreadable';
+
+export type ImportOutcome = { draft: RecipeFields; aiUsed: boolean } | { failure: ImportFailure | LocalFailure };
+
+/** What a recipe is imported from. */
+export type ImportSource = 'page' | 'text' | 'photo';
+
+/** The most characters of pasted text, and the largest picture, as the server takes them. */
+export const MAX_TEXT_CHARS = 20_000;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+/** Why pasted text is refused before a job is asked for, or null when it is fine. */
+export function textProblem(text: string): LocalFailure | null {
+  if (!text.trim()) return 'empty_text';
+  return [...text].length > MAX_TEXT_CHARS ? 'import_text_too_long' : null;
+}
+
+/** Why a picture is refused before it is sent, or null when it is fine. */
+export function photoProblem(type: string, size: number): LocalFailure | null {
+  if (!IMAGE_TYPES.includes(type.split(';')[0].trim().toLowerCase())) return 'file_type_not_allowed';
+  return size > MAX_IMAGE_BYTES ? 'file_too_large' : null;
+}
+
+/** The failure for an error of the request that asks for a job. */
+function refusal(error: unknown): ImportFailure | LocalFailure {
+  const code = (error as { code?: string } | null)?.code;
+  return code === 'file_too_large' || code === 'file_type_not_allowed' || code === 'import_text_too_long' ? code : 'network';
+}
 
 /** The link as the server will get it, or null when it is not a web address. */
 export function webAddress(text: string): string | null {
@@ -30,7 +64,7 @@ export function webAddress(text: string): string | null {
 export const stepKey = (step: ImportStep): string => `import-step-${step}`;
 
 /** The text key that says why an import failed. */
-export const failureKey = (failure: ImportFailure | 'network' | 'timeout' | string): string =>
+export const failureKey = (failure: ImportFailure | LocalFailure | string): string =>
   `import-failure-${failure}`;
 
 /** What a person should look at before saving a draft. */
@@ -41,12 +75,14 @@ export interface ImportNotes {
   aiUsed: boolean;
   /** The nutrition values are an AI's estimate. */
   estimatedNutrition: boolean;
+  /** What the recipe was read from. */
+  source: ImportSource;
 }
 
 export const hasAmount = (amount: number | string | null | undefined): boolean =>
   amount !== null && amount !== undefined && String(amount).trim() !== '';
 
-export function notes(fields: RecipeFields, aiUsed: boolean): ImportNotes {
+export function notes(fields: RecipeFields, aiUsed: boolean, source: ImportSource = 'page'): ImportNotes {
   return {
     missingAmounts: fields.ingredient_groups.reduce(
       (n, g) => n + g.ingredients.filter((i) => i.name.trim() && !hasAmount(i.amount)).length,
@@ -54,6 +90,7 @@ export function notes(fields: RecipeFields, aiUsed: boolean): ImportNotes {
     ),
     aiUsed,
     estimatedNutrition: !!fields.nutrition?.estimated,
+    source,
   };
 }
 
@@ -62,34 +99,35 @@ interface Remote {
   job: (id: number) => Promise<ImportJob>;
 }
 
+const nap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 /**
- * Starts an import and waits for it to end, telling `onStep` where it is. The
+ * Waits for the job that `start` asks for, telling `onStep` where it is. The
  * wait is for the server's job, which goes on if the app stops looking.
  */
-export async function runImport(
-  url: string,
-  language: string,
-  remote: Remote,
+export async function waitForImport(
+  start: () => Promise<ImportJob>,
+  job: (id: number) => Promise<ImportJob>,
   onStep: (step: ImportStep) => void,
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  sleep: (ms: number) => Promise<void> = nap,
   now: () => number = Date.now,
 ): Promise<ImportOutcome> {
-  let job: ImportJob;
+  let current: ImportJob;
   try {
-    job = await remote.start(url, language);
-  } catch {
-    return { failure: 'network' };
+    current = await start();
+  } catch (error) {
+    return { failure: refusal(error) };
   }
   const started = now();
   let failures = 0;
   for (;;) {
-    if (job.status === 'done' && job.draft) return { draft: job.draft.recipe, aiUsed: job.draft.ai_used };
-    if (job.status === 'done' || job.status === 'failed') return { failure: job.failure ?? 'fetch_failed' };
-    onStep(job.step);
+    if (current.status === 'done' && current.draft) return { draft: current.draft.recipe, aiUsed: current.draft.ai_used };
+    if (current.status === 'done' || current.status === 'failed') return { failure: current.failure ?? 'fetch_failed' };
+    onStep(current.step);
     if (now() - started > GIVE_UP_MS) return { failure: 'timeout' };
     await sleep(POLL_MS);
     try {
-      job = await remote.job(job.id);
+      current = await job(current.id);
       failures = 0;
     } catch {
       // A moment without a connection is not the end of the job.
@@ -97,3 +135,12 @@ export async function runImport(
     }
   }
 }
+
+export const runImport = (
+  url: string,
+  language: string,
+  remote: Remote,
+  onStep: (step: ImportStep) => void,
+  sleep?: (ms: number) => Promise<void>,
+  now?: () => number,
+): Promise<ImportOutcome> => waitForImport(() => remote.start(url, language), remote.job, onStep, sleep, now);

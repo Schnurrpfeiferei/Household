@@ -1185,3 +1185,27 @@ wasm for the web.
     Saving is the ordinary create of a recipe, offline included, so nothing is
     saved before the person confirms. Importing itself needs a connection and says
     so offline.
+149. **Pasted text and photos use the same import job.** `recipe_text` is another
+    `CreateImport` variant; a photo is the body of `POST /api/imports/photo` (the
+    language in the query), like a document upload, because a 10 MB picture does not
+    belong in a JSON text. Both end as the same draft in the same editor, with no
+    source link: there is nothing to link to and nothing is made up. Text and
+    picture limits are checked when asking, before a job exists: 20 000 characters
+    (`import_text_too_long`), 10 MB (`file_too_large`) and a type decided by the
+    first bytes, not by what the client says (`file_type_not_allowed`).
+150. **A photo waits in the job row and is cleared when the job ends.**
+    `import_jobs.payload` holds the bytes (`bytea`) until the job is done or given
+    up, then it is set to null, so no picture stays in the database. Files on disk
+    were not used: the job already survives a restart in Postgres, and one place to
+    clean is simpler. Photos use the "reading photos" AI of the admin settings, text
+    the "reading recipe text" one; a photo does not fall back to the text AI.
+151. **The source is read with stricter rules than a page.** The prompt forbids an
+    amount the source does not give, descriptions about the source and sections
+    unless the source splits the recipe; the server also drops a description that
+    mentions the photo, cookbook or text (a short word list in five languages) and
+    folds a single named section into no section. A model that cannot read images
+    shows as a provider refusal (400, 404, 415 or 422 on a photo) or as the model's
+    own "no image" answer, and gives `images_not_supported`; a photo without a
+    recipe gives `nothing_readable`. The 4xx rule can also match a provider that
+    refuses for another reason: the message then points to the model, which is the
+    first thing the admin should check anyway.

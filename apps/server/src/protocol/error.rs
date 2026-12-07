@@ -106,6 +106,8 @@ pub enum ErrorCode {
     InvalidUnit,
     /// A recipe tag that is not in the list, or a second meal tag.
     InvalidTag,
+    /// Text to import that is longer than the server reads.
+    ImportTextTooLong,
     /// The server has no `SECRETS_KEY`, so it saves no secret. No route answers
     /// with it yet; it is for the first feature that saves one on a person's behalf.
     SecretsKeyMissing,

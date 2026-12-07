@@ -1,8 +1,9 @@
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
-import { useState } from 'react';
+import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { useHub } from '../data/hub';
 import { defaultSystem, showGroups, unitsFor, type UnitSystem } from '../features/scaling';
@@ -30,7 +31,19 @@ import { useDock } from '../ui/dock';
 import { exportFile, parseFile, plan, type ExportFormat } from '../features/recipeFiles';
 import { Cooking } from './Cooking';
 import { api, request, type ImportStep } from '../api/client';
-import { failureKey, notes as importNotes, runImport, stepKey, webAddress, type ImportNotes } from '../features/recipeImport';
+import {
+  failureKey,
+  notes as importNotes,
+  photoProblem,
+  runImport,
+  stepKey,
+  textProblem,
+  waitForImport,
+  webAddress,
+  type ImportNotes,
+  type ImportOutcome,
+  type ImportSource,
+} from '../features/recipeImport';
 import { addRecipe } from '../features/shopping';
 import { pickText, saveText } from '../platform/files';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
@@ -169,7 +182,7 @@ export function RecipesScreen({ space }: { space: Space }) {
   const [listing, setListing] = useState<{ row: string; list: string } | null>(null);
   const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
-  const [web, setWeb] = useState<{ url: string; step: ImportStep | null; error: string | null } | null>(null);
+  const [web, setWeb] = useState<{ kind: ImportSource; url: string; text: string; step: ImportStep | null; error: string | null } | null>(null);
   const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
 
   const startAdd = () => {
@@ -250,21 +263,75 @@ export function RecipesScreen({ space }: { space: Space }) {
     }
   };
 
-  const doWebImport = async () => {
-    if (!web) return;
-    const url = webAddress(web.url);
-    if (!url) return setWeb({ ...web, error: t('recipes-import-web-invalid') });
-    if (hub.offline) return setWeb({ ...web, error: t('recipes-import-web-offline') });
-    setWeb({ ...web, error: null, step: 'queued' });
-    const outcome = await runImport(url, i18n.language, { start: api.startImport, job: api.importJob }, (step) =>
-      setWeb((w) => w && { ...w, step }),
-    );
+  /** Runs an import and opens its draft in the editor, as a new recipe: nothing is saved until the person saves it. */
+  const finishImport = (outcome: ImportOutcome, source: ImportSource) => {
     if ('failure' in outcome) return setWeb((w) => w && { ...w, step: null, error: t(failureKey(outcome.failure)) });
-    // The draft opens in the editor, as a new recipe: nothing is saved until the person saves it.
     setWeb(null);
     setError(null);
-    setDraft({ ...toDraft(null, outcome.draft), imported: importNotes(outcome.draft, outcome.aiUsed) });
+    setDraft({ ...toDraft(null, outcome.draft), imported: importNotes(outcome.draft, outcome.aiUsed, source) });
   };
+  const onStep = (step: ImportStep) => setWeb((w) => w && { ...w, step });
+  const refuse = (message: string) => setWeb((w) => w && { ...w, error: message });
+
+  const doWebImport = async () => {
+    if (!web) return;
+    if (hub.offline) return refuse(t('recipes-import-offline'));
+    if (web.kind === 'text') {
+      const problem = textProblem(web.text);
+      if (problem) return refuse(t(failureKey(problem)));
+      setWeb({ ...web, error: null, step: 'queued' });
+      return finishImport(await waitForImport(() => api.startTextImport(web.text, i18n.language), api.importJob, onStep), 'text');
+    }
+    const url = webAddress(web.url);
+    if (!url) return refuse(t('recipes-import-web-invalid'));
+    setWeb({ ...web, error: null, step: 'queued' });
+    finishImport(await runImport(url, i18n.language, { start: api.startImport, job: api.importJob }, onStep), 'page');
+  };
+
+  /** Sends a picture to be read: from the camera, a file, a drop or a paste. */
+  const importPhoto = async (blob: Blob, type: string) => {
+    if (hub.offline) return refuse(t('recipes-import-offline'));
+    const problem = photoProblem(type, blob.size);
+    if (problem) return refuse(t(failureKey(problem)));
+    setWeb((w) => w && { ...w, error: null, step: 'queued' });
+    finishImport(await waitForImport(() => api.startPhotoImport(blob, type, i18n.language), api.importJob, onStep), 'photo');
+  };
+
+  const pickPhoto = async (camera: boolean) => {
+    try {
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8 };
+      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const a = result.canceled ? null : result.assets[0];
+      if (!a) return;
+      const blob = await (await fetch(a.uri)).blob();
+      await importPhoto(blob, a.mimeType ?? blob.type);
+    } catch {
+      refuse(t(failureKey('unreadable')));
+    }
+  };
+
+  // On the web a picture may also be dropped or pasted while the photo import is open.
+  const photoOpen = web?.kind === 'photo' && web.step === null;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !photoOpen) return;
+    const take = (file: File | undefined | null) => file && void importPhoto(file, file.type);
+    const onPaste = (e: ClipboardEvent) => take([...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/')));
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      take(e.dataTransfer?.files?.[0]);
+    };
+    const onOver = (e: DragEvent) => e.preventDefault();
+    document.addEventListener('paste', onPaste);
+    document.addEventListener('drop', onDrop);
+    document.addEventListener('dragover', onOver);
+    return () => {
+      document.removeEventListener('paste', onPaste);
+      document.removeEventListener('drop', onDrop);
+      document.removeEventListener('dragover', onOver);
+    };
+    // importPhoto closes over the current screen state; the listeners are replaced when the panel changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photoOpen, hub.offline, i18n.language]);
 
   const doImport = async () => {
     setReport(null);
@@ -578,27 +645,68 @@ export function RecipesScreen({ space }: { space: Space }) {
       {exportDialog}
       <View style={[styles.row, { flexWrap: 'wrap' }]}>
         <Button small outline label={t('recipes-import')} onPress={() => void doImport()} />
-        <Button small outline label={t('recipes-import-web')} onPress={() => setWeb({ url: '', step: null, error: null })} />
+        <Button small outline label={t('recipes-import-ai')} onPress={() => setWeb({ kind: 'page', url: '', text: '', step: null, error: null })} />
         <Button small outline label={t('recipes-export-all')} onPress={() => setExporting({ row: null })} />
       </View>
       {web ? (
         <View style={{ gap: gap.s3 }}>
-          <Text accessibilityRole="header" style={styles.subheading}>{t('recipes-import-web-heading')}</Text>
-          <Text style={styles.note}>{t('recipes-import-web-note')}</Text>
-          <Field
-            label={t('recipes-import-web-url')}
-            value={web.url}
-            editable={web.step === null}
-            keyboardType="url"
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="https://"
-            onChangeText={(url) => setWeb({ ...web, url, error: null })}
+          <Text accessibilityRole="header" style={styles.subheading}>{t('recipes-import-heading')}</Text>
+          <Choice
+            label={t('recipes-import-kind')}
+            value={web.kind}
+            options={[
+              { value: 'page' as ImportSource, label: t('recipes-import-kind-link') },
+              { value: 'text' as ImportSource, label: t('recipes-import-kind-text') },
+              { value: 'photo' as ImportSource, label: t('recipes-import-kind-photo') },
+            ]}
+            onChange={(kind) => (web.step === null ? setWeb({ ...web, kind, error: null }) : undefined)}
           />
+          <Text style={styles.note}>
+            {web.kind === 'page' ? t('recipes-import-web-note') : web.kind === 'text' ? t('recipes-import-text-note') : t('recipes-import-photo-note')}
+          </Text>
+          {web.kind === 'page' ? (
+            <Field
+              label={t('recipes-import-web-url')}
+              value={web.url}
+              editable={web.step === null}
+              keyboardType="url"
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="https://"
+              onChangeText={(url) => setWeb({ ...web, url, error: null })}
+            />
+          ) : null}
+          {web.kind === 'text' ? (
+            <Field
+              label={t('recipes-import-text-label')}
+              value={web.text}
+              editable={web.step === null}
+              multiline
+              onChangeText={(text) => setWeb({ ...web, text, error: null })}
+            />
+          ) : null}
+          {web.kind === 'photo' ? (
+            <View style={{ gap: gap.s2 }}>
+              {Platform.OS === 'web' ? <Text style={styles.note}>{t('recipes-import-photo-web-hint')}</Text> : null}
+              <View style={[styles.row, { flexWrap: 'wrap' }]}>
+                {Platform.OS === 'web' ? null : (
+                  <Button outline label={t('recipes-import-photo-camera')} disabled={web.step !== null} onPress={() => void pickPhoto(true)} />
+                )}
+                <Button outline label={t('recipes-import-photo-file')} disabled={web.step !== null} onPress={() => void pickPhoto(false)} />
+              </View>
+            </View>
+          ) : null}
           {web.error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{web.error}</Text> : null}
           {web.step ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.note}>{t(stepKey(web.step))}</Text> : null}
           <View style={styles.row}>
-            <Button primary label={t('recipes-import-web-start')} disabled={web.step !== null || !web.url.trim()} onPress={() => void doWebImport()} />
+            {web.kind === 'photo' ? null : (
+              <Button
+                primary
+                label={web.kind === 'text' ? t('recipes-import-text-start') : t('recipes-import-web-start')}
+                disabled={web.step !== null || !(web.kind === 'text' ? web.text.trim() : web.url.trim())}
+                onPress={() => void doWebImport()}
+              />
+            )}
             <Button outline label={t('recipes-cancel')} disabled={web.step !== null} onPress={() => setWeb(null)} />
           </View>
         </View>

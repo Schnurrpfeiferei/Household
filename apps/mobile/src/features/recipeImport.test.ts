@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ImportJob } from '../api/client';
-import { failureKey, notes, runImport, stepKey, webAddress } from './recipeImport';
+import { failureKey, notes, photoProblem, runImport, stepKey, textProblem, waitForImport, webAddress } from './recipeImport';
 import type { RecipeFields } from './recipes';
 
 const recipe = (over: Partial<RecipeFields> = {}): RecipeFields => ({
@@ -29,10 +29,10 @@ describe('webAddress', () => {
 
 describe('notes', () => {
   it('counts the ingredients without an amount and ignores empty rows', () => {
-    expect(notes(recipe(), false)).toEqual({ missingAmounts: 1, aiUsed: false, estimatedNutrition: false });
+    expect(notes(recipe(), false)).toEqual({ missingAmounts: 1, aiUsed: false, estimatedNutrition: false, source: 'page' });
   });
   it('says when the nutrition is an estimate', () => {
-    expect(notes(recipe({ nutrition: { calories: 90, estimated: true } }), true)).toEqual({ missingAmounts: 1, aiUsed: true, estimatedNutrition: true });
+    expect(notes(recipe({ nutrition: { calories: 90, estimated: true } }), true)).toEqual({ missingAmounts: 1, aiUsed: true, estimatedNutrition: true, source: 'page' });
   });
 });
 
@@ -85,5 +85,31 @@ describe('runImport', () => {
     let t = 0;
     const outcome = await runImport('x', 'en', { start: async () => job({ status: 'running' }), job: async () => job({ status: 'running' }) }, () => {}, async () => void (t += 60_000), () => t);
     expect(outcome).toEqual({ failure: 'timeout' });
+  });
+});
+
+describe('text and photos', () => {
+  it('refuses empty or too long text before asking for a job', () => {
+    expect(textProblem('  ')).toBe('empty_text');
+    expect(textProblem('ä'.repeat(20_000))).toBeNull();
+    expect(textProblem('ä'.repeat(20_001))).toBe('import_text_too_long');
+  });
+  it('refuses other types and large pictures before sending', () => {
+    expect(photoProblem('image/jpeg', 10)).toBeNull();
+    expect(photoProblem('IMAGE/WEBP; x=1', 10)).toBeNull();
+    expect(photoProblem('image/gif', 10 * 1024 * 1024)).toBeNull();
+    expect(photoProblem('image/gif', 10 * 1024 * 1024 + 1)).toBe('file_too_large');
+    expect(photoProblem('application/pdf', 10)).toBe('file_type_not_allowed');
+    expect(photoProblem('', 10)).toBe('file_type_not_allowed');
+  });
+  it('remembers what the notes are about', () => {
+    expect(notes(recipe(), true, 'photo').source).toBe('photo');
+  });
+  it('tells the server refusals apart from a missing connection', async () => {
+    const refused = (code: string) => async (): Promise<ImportJob> => { throw Object.assign(new Error(code), { code }); };
+    const never = async (): Promise<ImportJob> => job({});
+    expect(await waitForImport(refused('file_too_large'), never, () => {}, async () => {})).toEqual({ failure: 'file_too_large' });
+    expect(await waitForImport(refused('import_text_too_long'), never, () => {}, async () => {})).toEqual({ failure: 'import_text_too_long' });
+    expect(await waitForImport(refused('unknown'), never, () => {}, async () => {})).toEqual({ failure: 'network' });
   });
 });

@@ -91,6 +91,18 @@ pub fn finish(mut recipe: RecipeFields, url: &str) -> RecipeFields {
     }
 }
 
+/// An AI-read recipe from a text or a photo: nothing to link to, and the
+/// recipe is checked like any other. A refused draft is shown anyway; the
+/// review screen is where it gets fixed.
+pub fn without_source(recipe: RecipeFields) -> RecipeFields {
+    let mut checked = recipe.clone();
+    if checked.tidy().is_ok() {
+        checked
+    } else {
+        recipe
+    }
+}
+
 /// The draft for a page whose own data is complete.
 pub fn from_page(recipe: RecipeFields, url: &str) -> ImportDraft {
     ImportDraft {

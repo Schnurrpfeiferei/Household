@@ -32,20 +32,36 @@ pub struct Ai {
 #[serde(default)]
 struct Answer {
     no_recipe: bool,
+    /// The model could not see an image (#27).
+    no_image: bool,
     title: Option<String>,
     description: Option<String>,
     servings: Option<f64>,
     prep_minutes: Option<f64>,
     cook_minutes: Option<f64>,
     ingredients: Vec<AnswerIngredient>,
-    steps: Vec<String>,
+    steps: Vec<AnswerStep>,
     tags: Vec<String>,
     nutrition: Option<AnswerNutrition>,
+}
+
+/// A step is a text, or a text with the section it belongs to.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum AnswerStep {
+    Text(String),
+    Row {
+        #[serde(default)]
+        group: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+    },
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct AnswerIngredient {
+    group: Option<String>,
     name: Option<String>,
     amount: Option<f64>,
     unit: Option<String>,
@@ -105,6 +121,28 @@ fn json_of(content: &str) -> Option<Value> {
     })
 }
 
+/// Sends a chat request and returns the text of the first answer. The error
+/// is the provider's refusal status, when it gave one. The body of a refusal
+/// may name the model or the account; none of it is kept.
+async fn complete(ai: &Ai, body: Value) -> Result<String, Option<u16>> {
+    let mut request = client::post(format!("{}/chat/completions", ai.base_url))
+        .json(body)
+        .timeout(AI_TIME);
+    if let Some(key) = &ai.key {
+        request = request.token(key.expose());
+    }
+    let response = request.await.map_err(|_| None)?;
+    if !response.successful() {
+        tracing::warn!(status = %response.status(), "the AI provider refused an import request");
+        return Err(Some(response.status().as_u16()));
+    }
+    let reply: Value = response.json().map_err(|_| None)?;
+    reply["choices"][0]["message"]["content"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or(None)
+}
+
 /// Asks the AI for a recipe from the page's text. `known` is what the page's
 /// own data already gave, if anything.
 pub async fn read_page(
@@ -127,25 +165,130 @@ pub async fn read_page(
             {"role": "user", "content": format!("Page address: {url}\n\n{known}Page text:\n{text}")},
         ],
     });
-    let mut request = client::post(format!("{}/chat/completions", ai.base_url))
-        .json(body)
-        .timeout(AI_TIME);
-    if let Some(key) = &ai.key {
-        request = request.token(key.expose());
-    }
-    let response = request.await.map_err(|_| ImportFailure::AiFailed)?;
-    if !response.successful() {
-        // The body may name the model or the account; none of it is kept.
-        tracing::warn!(status = %response.status(), "the AI provider refused an import request");
-        return Err(ImportFailure::AiFailed);
-    }
-    let reply: Value = response.json().map_err(|_| ImportFailure::AiFailed)?;
-    let content = reply["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or(ImportFailure::AiFailed)?;
-    let answer: Answer = serde_json::from_value(json_of(content).ok_or(ImportFailure::AiFailed)?)
+    let content = complete(ai, body)
+        .await
+        .map_err(|_| ImportFailure::AiFailed)?;
+    let answer: Answer = serde_json::from_value(json_of(&content).ok_or(ImportFailure::AiFailed)?)
         .map_err(|_| ImportFailure::AiFailed)?;
     recipe_of(answer)
+}
+
+/// What a recipe is read from besides a page (#27).
+pub enum Source<'a> {
+    /// Pasted text.
+    Text(&'a str),
+    /// A photo, already checked for its type and size.
+    Photo {
+        bytes: &'a [u8],
+        media_type: &'static str,
+    },
+}
+
+fn source_instructions(language: Option<&str>, photo: bool) -> String {
+    let base = instructions(language);
+    // The page rules are kept; the source here is a text or a picture, and the
+    // recipe may have parts.
+    let what = if photo {
+        "a photo of a recipe, such as a cookbook page, a screenshot or a note"
+    } else {
+        "a text that holds a recipe, such as a message or a copied page"
+    };
+    let image = if photo {
+        " If you cannot see an image, answer {\"no_image\": true}."
+    } else {
+        ""
+    };
+    format!(
+        "{base}\n\nThe source here is {what}, not a web page. Rules for it: \
+every amount must be written in the source, otherwise use null, never an estimate; \
+the description is only about the dish, never about the source (not \"from the cookbook\", \"in the photo\", \"the text says\"), \
+and null when the source has none; \
+give a section name in \"group\" of an ingredient or of a step only when the source itself splits the recipe into parts \
+such as \"Dough\" and \"Filling\", otherwise leave \"group\" out or null. \
+A step may be a string or {{\"group\": string|null, \"text\": string}}.{image}"
+    )
+}
+
+/// Words that show a description talks about where the recipe came from.
+const SOURCE_TALK: &[&str] = &[
+    "photo",
+    "image",
+    "picture",
+    "screenshot",
+    "cookbook",
+    "cook book",
+    "the text",
+    "this text",
+    "pasted",
+    "the page",
+    "kochbuch",
+    "foto",
+    "bild",
+    "der text",
+    "libro de cocina",
+    "imagen",
+    "livre de cuisine",
+    "libro di cucina",
+    "immagine",
+    "ricettario",
+];
+
+fn talks_about_source(description: &str) -> bool {
+    let lower = description.to_lowercase();
+    SOURCE_TALK.iter().any(|word| lower.contains(word))
+}
+
+/// Reads a recipe from pasted text or a photo with the AI. `vision_failed` is
+/// what a model that cannot read images gives.
+pub async fn read_source(
+    ai: &Ai,
+    source: Source<'_>,
+    language: Option<&str>,
+) -> Result<RecipeFields, ImportFailure> {
+    let photo = matches!(source, Source::Photo { .. });
+    let user = match source {
+        Source::Text(text) => json!(format!("Recipe text:\n{text}")),
+        Source::Photo { bytes, media_type } => json!([
+            {"type": "text", "text": "Read the recipe in this image."},
+            {"type": "image_url", "image_url": {"url": format!("data:{media_type};base64,{}", base64_of(bytes))}},
+        ]),
+    };
+    let body = json!({
+        "model": ai.model,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": source_instructions(language, photo)},
+            {"role": "user", "content": user},
+        ],
+    });
+    let content = complete(ai, body).await.map_err(|status| match status {
+        // A model without image input is refused by most providers like this.
+        Some(400 | 404 | 415 | 422) if photo => ImportFailure::ImagesNotSupported,
+        _ => ImportFailure::AiFailed,
+    })?;
+    let answer: Answer = serde_json::from_value(json_of(&content).ok_or(ImportFailure::AiFailed)?)
+        .map_err(|_| ImportFailure::AiFailed)?;
+    if answer.no_image {
+        return Err(ImportFailure::ImagesNotSupported);
+    }
+    let mut recipe = recipe_of(answer).map_err(|failure| match failure {
+        ImportFailure::NoRecipe => ImportFailure::NothingReadable,
+        other => other,
+    })?;
+    if recipe
+        .description
+        .as_deref()
+        .is_some_and(talks_about_source)
+    {
+        recipe.description = None;
+    }
+    Ok(recipe)
+}
+
+fn base64_of(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 fn number(value: Option<f64>, max: f64) -> Option<f64> {
@@ -156,14 +299,34 @@ fn clean(value: Option<String>) -> Option<String> {
     value.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
 }
 
+/// Rows in the order given, grouped by consecutive equal section names. A
+/// single section is no section: the recipe has parts only when the source says
+/// at least two. Always at least one group, so a recipe has a place for rows.
+pub(crate) fn sections<T>(rows: Vec<(Option<String>, T)>) -> Vec<(Option<String>, Vec<T>)> {
+    let mut groups: Vec<(Option<String>, Vec<T>)> = Vec::new();
+    for (name, row) in rows {
+        match groups.last_mut() {
+            Some((last, items)) if *last == name => items.push(row),
+            _ => groups.push((name, vec![row])),
+        }
+    }
+    let named: std::collections::BTreeSet<&Option<String>> = groups.iter().map(|g| &g.0).collect();
+    if named.len() < 2 {
+        let items: Vec<T> = groups.into_iter().flat_map(|g| g.1).collect();
+        return vec![(None, items)];
+    }
+    groups
+}
+
 fn recipe_of(answer: Answer) -> Result<RecipeFields, ImportFailure> {
     if answer.no_recipe {
         return Err(ImportFailure::NoRecipe);
     }
-    let ingredients: Vec<Ingredient> = answer
+    let ingredients: Vec<(Option<String>, Ingredient)> = answer
         .ingredients
         .into_iter()
         .filter_map(|i| {
+            let group = clean(i.group);
             let name = clean(i.name)?;
             let given = clean(i.unit);
             let unit = given.as_deref().and_then(fit_unit).map(str::to_owned);
@@ -173,19 +336,26 @@ fn recipe_of(answer: Answer) -> Result<RecipeFields, ImportFailure> {
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(", ");
-            Some(Ingredient {
-                name,
-                amount: number(i.amount, MAX_AMOUNT),
-                unit,
-                note: (!note.is_empty()).then_some(note),
-            })
+            Some((
+                group,
+                Ingredient {
+                    name,
+                    amount: number(i.amount, MAX_AMOUNT),
+                    unit,
+                    note: (!note.is_empty()).then_some(note),
+                },
+            ))
         })
         .collect();
-    let steps: Vec<String> = answer
+    let steps: Vec<(Option<String>, String)> = answer
         .steps
         .into_iter()
-        .filter_map(|s| clean(Some(s)))
+        .filter_map(|s| match s {
+            AnswerStep::Text(text) => clean(Some(text)).map(|t| (None, t)),
+            AnswerStep::Row { group, text } => clean(text).map(|t| (clean(group), t)),
+        })
         .collect();
+    let (has_ingredients, has_steps) = (!ingredients.is_empty(), !steps.is_empty());
     let nutrition = answer.nutrition.map(|n| Nutrition {
         calories: n
             .calories
@@ -213,11 +383,14 @@ fn recipe_of(answer: Answer) -> Result<RecipeFields, ImportFailure> {
         servings: number(answer.servings, f64::from(MAX_SERVINGS)).map(|n| n.round() as u32),
         prep_minutes: number(answer.prep_minutes, f64::from(MAX_MINUTES)).map(|n| n.round() as u32),
         cook_minutes: number(answer.cook_minutes, f64::from(MAX_MINUTES)).map(|n| n.round() as u32),
-        ingredient_groups: vec![IngredientGroup {
-            name: None,
-            ingredients,
-        }],
-        step_groups: vec![StepGroup { name: None, steps }],
+        ingredient_groups: sections(ingredients)
+            .into_iter()
+            .map(|(name, ingredients)| IngredientGroup { name, ingredients })
+            .collect(),
+        step_groups: sections(steps)
+            .into_iter()
+            .map(|(name, steps)| StepGroup { name, steps })
+            .collect(),
         tags: tidy_tags(
             answer
                 .tags
@@ -229,8 +402,7 @@ fn recipe_of(answer: Answer) -> Result<RecipeFields, ImportFailure> {
         source: None,
     };
     recipe.tidy().map_err(|_| ImportFailure::AiFailed)?;
-    if recipe.ingredient_groups[0].ingredients.is_empty() && recipe.step_groups[0].steps.is_empty()
-    {
+    if !has_ingredients && !has_steps {
         return Err(ImportFailure::NoRecipe);
     }
     Ok(recipe)
@@ -275,6 +447,7 @@ mod tests {
         assert_eq!(ingredients[1].note.as_deref(), Some("to taste"));
         assert_eq!(ingredients[1].amount, None);
         assert_eq!(recipe.step_groups[0].steps, vec!["Boil."]);
+        assert_eq!(recipe.ingredient_groups.len(), 1);
         assert_eq!(recipe.tags, vec!["soup", "midday"]);
         let n = recipe.nutrition.unwrap();
         assert_eq!((n.calories, n.protein), (Some(120.0), None));
@@ -286,6 +459,36 @@ mod tests {
         assert_eq!(recipe_of(none).unwrap_err(), ImportFailure::NoRecipe);
         let empty: Answer = serde_json::from_value(json!({"title": "X"})).unwrap();
         assert_eq!(recipe_of(empty).unwrap_err(), ImportFailure::NoRecipe);
+    }
+
+    #[test]
+    fn sections_exist_only_when_the_source_has_parts() {
+        let one: Answer = serde_json::from_value(json!({
+            "title": "X",
+            "ingredients": [{"name": "a", "group": "Dough"}, {"name": "b", "group": "Dough"}],
+            "steps": ["Do."]
+        }))
+        .unwrap();
+        let recipe = recipe_of(one).unwrap();
+        assert_eq!(recipe.ingredient_groups.len(), 1);
+        assert_eq!(recipe.ingredient_groups[0].name, None);
+        let two: Answer = serde_json::from_value(json!({
+            "title": "X",
+            "ingredients": [{"name": "a", "group": "Dough"}, {"name": "b", "group": "Filling"}],
+            "steps": [{"group": "Dough", "text": "Knead."}, {"group": "Filling", "text": "Mix."}]
+        }))
+        .unwrap();
+        let recipe = recipe_of(two).unwrap();
+        assert_eq!(recipe.ingredient_groups.len(), 2);
+        assert_eq!(recipe.ingredient_groups[1].name.as_deref(), Some("Filling"));
+        assert_eq!(recipe.step_groups[0].steps, vec!["Knead."]);
+    }
+
+    #[test]
+    fn a_description_about_the_source_is_recognised() {
+        assert!(talks_about_source("A recipe from my Cookbook"));
+        assert!(talks_about_source("Das Foto zeigt einen Kuchen"));
+        assert!(!talks_about_source("A creamy soup with carrots."));
     }
 
     #[test]
