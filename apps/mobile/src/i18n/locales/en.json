@@ -1302,5 +1302,14 @@
   "import-failure-file_type_not_allowed": "Only JPEG, PNG, WebP or GIF pictures work.",
   "import-failure-import_text_too_long": "That text is longer than 20,000 characters. Shorten it.",
   "import-failure-empty_text": "Paste some text first.",
-  "import-failure-unreadable": "The picture could not be opened."
+  "import-failure-unreadable": "The picture could not be opened.",
+  "recipes-import-kind-video": "Short video",
+  "recipes-import-video-note": "Paste a link to a short video on YouTube, Instagram or TikTok (up to 5 minutes). The server reads the caption, the speech and a few frames, if the admin set up an AI for them. You review the recipe before anything is saved. On a phone you can also share a link to this app.",
+  "import-step-downloading": "Downloading the video…",
+  "import-step-transcribing": "Listening to the video…",
+  "import-failure-unsupported_video": "Only links to videos on YouTube, Instagram or TikTok work.",
+  "import-failure-video_unavailable": "The video is private, removed, or needs a sign-in, so the server cannot get it.",
+  "import-failure-video_too_long": "The video is too long or too large. Only short videos of up to 5 minutes work.",
+  "import-failure-video_failed": "The video could not be downloaded. Try again later.",
+  "import-failure-video_tools_missing": "This server cannot download videos: its video tools are missing. Tell the admin."
 }

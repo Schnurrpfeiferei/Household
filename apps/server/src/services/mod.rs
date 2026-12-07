@@ -78,6 +78,8 @@ pub struct ServiceConfig {
     /// a link cannot reach the server's own services; tests and development
     /// turn it on to import from a page they serve.
     pub import_allow_loopback: bool,
+    /// The programs that download and read short videos (#28).
+    pub video_tools: crate::import::video::VideoPrograms,
 }
 
 impl Default for ServiceConfig {
@@ -95,6 +97,7 @@ impl Default for ServiceConfig {
             session_ttl: Duration::from_secs(30 * 24 * 3600),
             secrets_key: None,
             import_allow_loopback: false,
+            video_tools: crate::import::video::VideoPrograms::default(),
         }
     }
 }
@@ -213,6 +216,8 @@ pub enum ServiceError {
     InvalidSecretsKey,
     #[error("that is not a web address")]
     InvalidImportUrl,
+    #[error("that is not a link to a video of YouTube, Instagram or TikTok")]
+    UnsupportedVideo,
     #[error("the text is longer than 20 000 characters")]
     ImportTextTooLong,
     #[error(transparent)]
@@ -331,6 +336,7 @@ impl ServiceError {
             Self::SecretsKeyMissing => ErrorCode::SecretsKeyMissing,
             Self::InvalidImportUrl => ErrorCode::InvalidLink,
             Self::ImportTextTooLong => ErrorCode::ImportTextTooLong,
+            Self::UnsupportedVideo => ErrorCode::UnsupportedVideo,
             Self::InvalidAi(_) => ErrorCode::InvalidSetting,
             Self::Store(StoreError::NoSuchImport) => ErrorCode::NotFound,
             Self::Store(StoreError::UnknownChannel) => ErrorCode::UnknownChannel,

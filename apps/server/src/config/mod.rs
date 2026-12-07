@@ -13,6 +13,6 @@ mod server;
 
 pub use api::{ApiLimits, TrustedProxies};
 pub use documents::Documents;
-pub use imports::Imports;
+pub use imports::{Imports, VideoTools};
 pub use secrets::Secrets;
 pub use server::DEFAULT_PORT;

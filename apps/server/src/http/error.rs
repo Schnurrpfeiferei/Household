@@ -77,6 +77,7 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidSetting
             | ServiceError::InvalidImportUrl
             | ServiceError::ImportTextTooLong
+            | ServiceError::UnsupportedVideo
             | ServiceError::InvalidAi(_)
             | ServiceError::NotAnImage
             | ServiceError::EmptyMessage

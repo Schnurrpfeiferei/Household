@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use super::{HouseholdService, Result, ServiceError};
-use crate::import::{self, ai, fetch};
+use crate::import::{self, ai, fetch, video};
 use crate::protocol::ai::AiJob;
 use crate::protocol::import::{
     CreateImport, ImportDraft, ImportFailure, ImportJob, ImportKind, ImportStep, MAX_IMAGE_BYTES,
@@ -19,6 +19,8 @@ const MAX_OPEN_PER_PERSON: u64 = 5;
 const MAX_PER_TICK: usize = 10;
 /// The longest a single job may run.
 const JOB_TIME: Duration = Duration::from_secs(150);
+/// A video is downloaded, read and transcribed first.
+const VIDEO_JOB_TIME: Duration = Duration::from_secs(300);
 
 /// A language code such as `de` or `pt-BR`, or nothing.
 fn tidy_language(language: Option<String>) -> Option<String> {
@@ -44,6 +46,22 @@ impl HouseholdService {
                 (
                     ImportKind::RecipeUrl,
                     CreateImport::RecipeUrl {
+                        url,
+                        language: tidy_language(language),
+                    },
+                )
+            }
+            CreateImport::RecipeVideo { url, language } => {
+                if url.chars().count() > MAX_URL_CHARS {
+                    return Err(ServiceError::InvalidImportUrl);
+                }
+                let url = video::check_link(&url).map_err(|failure| match failure {
+                    ImportFailure::UnsupportedVideo => ServiceError::UnsupportedVideo,
+                    _ => ServiceError::InvalidImportUrl,
+                })?;
+                (
+                    ImportKind::RecipeVideo,
+                    CreateImport::RecipeVideo {
                         url,
                         language: tidy_language(language),
                     },
@@ -125,7 +143,16 @@ impl HouseholdService {
     }
 
     async fn run_import(&self, claimed: ClaimedImport) -> Result<()> {
-        let outcome = match tokio::time::timeout(JOB_TIME, self.import_outcome(&claimed)).await {
+        let outcome = match tokio::time::timeout(
+            if claimed.kind == ImportKind::RecipeVideo {
+                VIDEO_JOB_TIME
+            } else {
+                JOB_TIME
+            },
+            self.import_outcome(&claimed),
+        )
+        .await
+        {
             Ok(outcome) => outcome?,
             Err(_) => Err(ImportFailure::TimedOut),
         };
@@ -144,6 +171,7 @@ impl HouseholdService {
     ) -> Result<std::result::Result<ImportDraft, ImportFailure>> {
         match claimed.kind {
             ImportKind::RecipeUrl => self.url_outcome(claimed).await,
+            ImportKind::RecipeVideo => self.video_outcome(claimed).await,
             ImportKind::RecipeText | ImportKind::RecipePhoto => self.source_outcome(claimed).await,
         }
     }
@@ -182,6 +210,93 @@ impl HouseholdService {
         Ok(ai::read_source(&ai_config, source, language.as_deref())
             .await
             .map(|recipe| import::from_ai(import::without_source(recipe))))
+    }
+
+    /// A short video (#28): the caption, the sound and a few frames go to the
+    /// AIs the admin set up. Without a transcription AI the sound is not used;
+    /// without a vision AI the frames are not. The recipe links to the video.
+    async fn video_outcome(
+        &self,
+        claimed: &ClaimedImport,
+    ) -> Result<std::result::Result<ImportDraft, ImportFailure>> {
+        let Ok(CreateImport::RecipeVideo { url, language }) =
+            serde_json::from_str::<CreateImport>(&claimed.input)
+        else {
+            return Ok(Err(ImportFailure::InvalidUrl));
+        };
+        let (vision, parsing, transcription) = (
+            self.ai_for(AiJob::Vision).await?,
+            self.ai_for(AiJob::Parsing).await?,
+            self.ai_for(AiJob::Transcription).await?,
+        );
+        if vision.is_none() && parsing.is_none() {
+            return Ok(Err(import::NO_AI));
+        }
+        self.store
+            .set_import_step(claimed.id, ImportStep::Downloading)
+            .await?;
+        let loaded = match video::load(&self.config.video_tools, &url).await {
+            Ok(loaded) => loaded,
+            Err(failure) => return Ok(Err(failure)),
+        };
+
+        let mut text = String::new();
+        if !loaded.caption.is_empty() {
+            text.push_str(&format!("Caption:\n{}\n\n", loaded.caption));
+        }
+        if let (Some(ai_config), Some(audio)) = (&transcription, &loaded.audio) {
+            self.store
+                .set_import_step(claimed.id, ImportStep::Transcribing)
+                .await?;
+            match ai::transcribe(ai_config, ai_config.openrouter, audio, language.as_deref()).await
+            {
+                Ok(spoken) if !spoken.is_empty() => {
+                    text.push_str(&format!("Spoken words:\n{spoken}\n"));
+                }
+                // The caption may be enough; a failed transcription is not the end.
+                Ok(_) => {}
+                Err(failure) => tracing::info!(job = claimed.id, %failure, "transcription failed"),
+            }
+        }
+        let frames = if vision.is_some() {
+            loaded.frames
+        } else {
+            Vec::new()
+        };
+        if text.trim().is_empty() && frames.is_empty() {
+            return Ok(Err(ImportFailure::NothingReadable));
+        }
+
+        self.store
+            .set_import_step(claimed.id, ImportStep::AskingAi)
+            .await?;
+        // Frames go to the vision AI; text alone goes to the parsing one.
+        let first = if frames.is_empty() {
+            parsing.as_ref().or(vision.as_ref())
+        } else {
+            vision.as_ref()
+        };
+        let Some(ai_config) = first else {
+            return Ok(Err(import::NO_AI));
+        };
+        let mut answered = ai::read_source(
+            ai_config,
+            ai::Source::Video {
+                text: &text,
+                frames: &frames,
+            },
+            language.as_deref(),
+        )
+        .await;
+        // A model that cannot read images may still read the words.
+        if answered == Err(ImportFailure::ImagesNotSupported)
+            && !text.trim().is_empty()
+            && let Some(ai_config) = parsing.as_ref()
+        {
+            answered =
+                ai::read_source(ai_config, ai::Source::Text(&text), language.as_deref()).await;
+        }
+        Ok(answered.map(|recipe| import::from_ai(import::finish(recipe, &url))))
     }
 
     async fn url_outcome(

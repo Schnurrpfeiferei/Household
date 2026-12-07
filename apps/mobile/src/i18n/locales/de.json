@@ -1302,5 +1302,14 @@
   "import-failure-file_type_not_allowed": "Nur Bilder als JPEG, PNG, WebP oder GIF funktionieren.",
   "import-failure-import_text_too_long": "Der Text ist länger als 20.000 Zeichen. Kürze ihn.",
   "import-failure-empty_text": "Füge zuerst Text ein.",
-  "import-failure-unreadable": "Das Bild konnte nicht geöffnet werden."
+  "import-failure-unreadable": "Das Bild konnte nicht geöffnet werden.",
+  "recipes-import-kind-video": "Kurzvideo",
+  "recipes-import-video-note": "Füge den Link zu einem Kurzvideo auf YouTube, Instagram oder TikTok ein (bis 5 Minuten). Der Server liest Beschreibung, Sprache und einige Bilder, wenn der Admin dafür eine KI eingerichtet hat. Du prüfst das Rezept, bevor etwas gespeichert wird. Auf dem Handy kannst du einen Link auch mit dieser App teilen.",
+  "import-step-downloading": "Das Video wird geladen …",
+  "import-step-transcribing": "Die Sprache im Video wird gelesen …",
+  "import-failure-unsupported_video": "Nur Links zu Videos auf YouTube, Instagram oder TikTok funktionieren.",
+  "import-failure-video_unavailable": "Das Video ist privat, entfernt oder braucht eine Anmeldung, der Server kommt nicht heran.",
+  "import-failure-video_too_long": "Das Video ist zu lang oder zu groß. Nur Kurzvideos bis 5 Minuten funktionieren.",
+  "import-failure-video_failed": "Das Video konnte nicht geladen werden. Versuche es später noch einmal.",
+  "import-failure-video_tools_missing": "Dieser Server kann keine Videos laden: Die Video-Werkzeuge fehlen. Sag dem Admin Bescheid."
 }

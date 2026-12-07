@@ -1209,3 +1209,39 @@ wasm for the web.
     recipe gives `nothing_readable`. The 4xx rule can also match a provider that
     refuses for another reason: the message then points to the model, which is the
     first thing the admin should check anyway.
+152. **yt-dlp and ffmpeg, as before.** The operator (Danny Becker, in the project thread
+    on 2026-12-07) said that yt-dlp and ffmpeg were used for videos in the past and
+    worked well, which is the approval the ticket asks for before adding a tool. yt-dlp
+    is public domain (Unlicense); ffmpeg is Debian's, whose licence is LGPL and GPL
+    depending on the build. Neither is linked into the server: each runs as a separate
+    program, so their licences do not reach the server's own code, and the image
+    carries Debian's licence texts. ffmpeg is pinned to Debian's 5.1 series; yt-dlp is
+    the standalone release pinned by version and SHA-256 in the Dockerfile. Sites
+    change often, so yt-dlp ages quickly: updating it is two lines in the Dockerfile
+    and a rebuild, and a broken download shows as "could not be downloaded".
+153. **Only three platforms, and only their links reach yt-dlp.** A link must be an
+    http(s) address of youtube.com, youtu.be, instagram.com or tiktok.com (or a sub
+    domain), checked after parsing; anything else is refused when asking
+    (`unsupported_video`), so the server never gives yt-dlp an address of someone
+    else's choosing (yt-dlp can fetch from hundreds of sites, and from the server's
+    own network). The link is passed after `--`, config files are ignored, only a
+    single video is taken (`--no-playlist`) and a download is limited to 5 minutes
+    and 60 MB. Private videos and videos behind a sign-in fail with
+    `video_unavailable`: the server has no account on any platform.
+154. **A video job works in a folder of its own that a guard deletes.** The folder
+    (`household-video-<id>` in `IMPORT_WORK_DIR` or the system's temporary folder) is
+    removed when the job's future is dropped, which also happens on a timeout (five
+    minutes for a video) and when the job fails. The programs are killed with it. If
+    the server itself is killed, a folder can stay; the image's temporary folder does
+    not survive a restart of the container. The sound becomes a small MP3 (mono, 16
+    kHz) and four frames are taken at equal distances.
+155. **Each AI does what it can; none is required but one.** The caption always goes to
+    the AI. The sound is transcribed only if the admin set up transcription (OpenRouter:
+    JSON to `/audio/transcriptions`, default model `openai/whisper-1`; a custom
+    server: the OpenAI multipart form), the frames are read only if vision is set up,
+    and if the vision model refuses images the words alone go to the text AI. A failed
+    transcription does not fail the import. With neither the text nor the vision AI set
+    up, the job fails as `ai_not_set_up`. Receiving a shared link uses
+    `expo-share-intent` (MIT) with its config plugin: Android adds a text intent
+    filter, iOS adds a share extension. That needs a native build (`expo prebuild`),
+    which was not done or run here, so sharing is unverified.

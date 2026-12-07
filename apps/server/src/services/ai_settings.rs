@@ -99,6 +99,7 @@ impl HouseholdService {
             base_url,
             model,
             key,
+            openrouter: settings.provider == AiProvider::Openrouter,
         }))
     }
 }

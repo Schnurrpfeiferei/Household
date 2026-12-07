@@ -10,3 +10,18 @@ pub struct Imports {
     #[env("IMPORT_ALLOW_LOOPBACK", default = false)]
     pub allow_loopback: bool,
 }
+
+/// The programs that download and read short videos (#28).
+#[derive(Clone, Section)]
+pub struct VideoTools {
+    /// The `yt-dlp` program. The server image has one at a pinned version.
+    #[env("IMPORT_YT_DLP", default = "yt-dlp")]
+    pub yt_dlp: String,
+    /// The `ffmpeg` program.
+    #[env("IMPORT_FFMPEG", default = "ffmpeg")]
+    pub ffmpeg: String,
+    /// Where a job keeps its temporary files, which it deletes when it ends.
+    /// Empty means the system's temporary folder.
+    #[env("IMPORT_WORK_DIR", default = "")]
+    pub work_dir: String,
+}

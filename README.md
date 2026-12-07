@@ -115,6 +115,18 @@ and sections exist only when the source has parts. Over-limit input is refused b
 a job starts, and a model that cannot read images gives a clear message. See decisions
 149 to 151.
 
+A link to a short YouTube, Instagram or TikTok video (up to 5 minutes) can be imported
+too (#28). The server downloads the caption and the video with yt-dlp, reads the sound
+with the admin's transcription AI and a few frames with the vision AI (each only if set
+up; the caption alone also works with the text AI), and deletes every temporary file
+when the job ends. The recipe keeps the video link as its source. A private, removed or
+unsupported link gives a message. On Android and iOS, sharing a link from another app
+opens the import with it filled in (needs a native build, see decisions 152 to 155); on
+the web the link is pasted. yt-dlp and ffmpeg are in the server image at pinned versions;
+`IMPORT_YT_DLP`, `IMPORT_FFMPEG` and `IMPORT_WORK_DIR` name other programs or a work
+folder. To update yt-dlp, change the two `ARG`s in `apps/server/Dockerfile` (version and
+SHA-256 from the release's `SHA2-256SUMS`).
+
 Cooking mode (the Cook button on a recipe) shows one step at a time in large
 text with the section, progress and previous and next buttons; the ingredients
 are shown on demand. Times in a step ("30 minutes", "1 hour 30 minutes", in all

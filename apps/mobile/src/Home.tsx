@@ -12,6 +12,7 @@ import { JoinOffer } from './screens/Households';
 import { InventoryScreen } from './screens/Inventory';
 import { DocumentsScreen } from './screens/Documents';
 import { RewardsScreen } from './screens/Rewards';
+import { useSharedLink } from './features/sharedLink';
 import { RecipesScreen } from './screens/Recipes';
 import { WishlistScreen } from './screens/Wishlist';
 import { NotesScreen } from './screens/Notes';
@@ -79,6 +80,13 @@ export function Home({
   const [space_, setSpace] = useState<Space>(personal);
   const [menu, setMenu] = useState(false);
   const [kitchen, setKitchen] = useState<'recipes' | 'plan' | 'shopping' | 'pantry'>('recipes');
+  // A link shared from another app opens the recipe import.
+  const sharedLink = useSharedLink();
+  useEffect(() => {
+    if (!sharedLink) return;
+    setPlace({ area: 'kitchen', section: null });
+    setKitchen('recipes');
+  }, [sharedLink]);
   const [searching, setSearching] = useState(false);
   const [quick, setQuick] = useState(false);
   const dock = useDockState();

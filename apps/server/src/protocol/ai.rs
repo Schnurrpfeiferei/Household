@@ -82,6 +82,7 @@ impl AiProvider {
     pub fn default_model(self, job: AiJob) -> Option<&'static str> {
         match (self, job) {
             (Self::Openrouter, AiJob::Parsing | AiJob::Vision) => Some("openai/gpt-4o-mini"),
+            (Self::Openrouter, AiJob::Transcription) => Some("openai/whisper-1"),
             _ => None,
         }
     }
@@ -270,7 +271,10 @@ mod tests {
         let (url, model) = empty.effective(AiJob::Parsing);
         assert_eq!(url.as_deref(), Some("https://openrouter.ai/api/v1"));
         assert!(model.is_some());
-        assert_eq!(empty.effective(AiJob::Transcription).1, None);
+        assert_eq!(
+            empty.effective(AiJob::Transcription).1.as_deref(),
+            Some("openai/whisper-1")
+        );
         let own = AiJobSettings {
             provider: AiProvider::Openrouter,
             base_url: Some("https://proxy.example/v1".into()),

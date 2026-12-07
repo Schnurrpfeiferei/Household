@@ -14,6 +14,7 @@ import { Home } from './src/Home';
 import i18n, { deviceLanguage } from './src/i18n';
 import { accountToken, householdToken } from './src/links';
 import type { Appearance } from './src/screens/Settings';
+import { useShareToApp } from './src/platform/share';
 import { SignIn } from './src/SignIn';
 import { applyScheme, colors, fontFiles } from './src/ui/kit';
 
@@ -31,6 +32,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [join, setJoin] = useState<string | null>(null);
   const [invite, setInvite] = useState<string | null>(null);
+
+  // A link shared from another app waits for the recipe import.
+  useShareToApp();
 
   const scheme = appearance === 'system' ? (system === 'dark' ? 'dark' : 'light') : appearance;
   applyScheme(scheme);

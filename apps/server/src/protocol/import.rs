@@ -38,6 +38,21 @@ pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Platforms whose short videos can be imported (#28), with their sub domains.
+pub const VIDEO_HOSTS: &[&str] = &["youtube.com", "youtu.be", "instagram.com", "tiktok.com"];
+
+/// Whether a host belongs to a supported video platform.
+pub fn video_host(host: &str) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    VIDEO_HOSTS
+        .iter()
+        .any(|h| host == *h || host.ends_with(&format!(".{h}")))
+}
+
+/// The longest video, in seconds, and the largest download, in megabytes.
+pub const MAX_VIDEO_SECONDS: u32 = 300;
+pub const MAX_VIDEO_MB: u32 = 60;
+
 /// The query of a photo import.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhotoQuery {
@@ -57,6 +72,12 @@ pub enum CreateImport {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<String>,
     },
+    /// A short video on one of the supported platforms (#28).
+    RecipeVideo {
+        url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
+    },
     /// Recipe text that was pasted (#27). A photo goes to [`PHOTO_IMPORTS_PATH`].
     RecipeText {
         text: String,
@@ -71,6 +92,7 @@ pub enum ImportKind {
     RecipeUrl,
     RecipeText,
     RecipePhoto,
+    RecipeVideo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +111,8 @@ pub enum ImportStep {
     Queued,
     Fetching,
     Reading,
+    Downloading,
+    Transcribing,
     AskingAi,
     Done,
 }
@@ -127,6 +151,19 @@ pub enum ImportFailure {
     /// The picture or text holds no recipe the AI could read.
     #[error("the AI found no recipe in what was given")]
     NothingReadable,
+    /// A link that is not to a video of a supported platform (#28).
+    #[error("that link is not to a video of a supported platform")]
+    UnsupportedVideo,
+    /// Private, removed, or behind a sign-in.
+    #[error("the video is private, removed or needs a sign-in")]
+    VideoUnavailable,
+    #[error("the video is too long or too large")]
+    VideoTooLong,
+    #[error("the video could not be downloaded")]
+    VideoFailed,
+    /// The server has no `yt-dlp` or `ffmpeg` it can run.
+    #[error("the server cannot download videos")]
+    VideoToolsMissing,
     /// The server stopped again and again while it ran the job.
     #[error("the job was interrupted")]
     Interrupted,
