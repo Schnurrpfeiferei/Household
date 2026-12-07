@@ -1311,5 +1311,21 @@
   "import-failure-video_unavailable": "Il video è privato, rimosso o richiede un accesso: il server non può ottenerlo.",
   "import-failure-video_too_long": "Il video è troppo lungo o pesante. Funzionano solo video brevi fino a 5 minuti.",
   "import-failure-video_failed": "Non è stato possibile scaricare il video. Riprova più tardi.",
-  "import-failure-video_tools_missing": "Questo server non può scaricare video: mancano i suoi strumenti video. Avvisa l’admin."
+  "import-failure-video_tools_missing": "Questo server non può scaricare video: mancano i suoi strumenti video. Avvisa l’admin.",
+  "recipes-complete": "Aggiungi la parte mancante con l’IA",
+  "recipes-complete-note": "Di’ cosa manca, per esempio come fare l’impasto. L’IA scrive solo nuovi ingredienti e passaggi. Nulla di ciò che c’è già cambia e non si salva nulla finché non premi Salva.",
+  "recipes-complete-message": "Cosa manca?",
+  "recipes-complete-message-empty": "Di’ prima cosa manca.",
+  "recipes-complete-message-long": "Il messaggio supera i 1000 caratteri.",
+  "recipes-complete-write": "Scrivilo",
+  "recipes-complete-writing": "L’IA sta scrivendo…",
+  "recipes-complete-written": "Scritto dall’IA. Controlla le nuove righe prima di salvare. Il resto della ricetta resta com’è.",
+  "recipes-complete-ai-mark": "IA:",
+  "recipes-complete-save": "Salva con queste righe",
+  "recipes-complete-discard": "Scarta",
+  "recipes-complete-nothing": "L’IA non ha trovato nulla da aggiungere.",
+  "recipes-complete-offline": "Serve una connessione al server.",
+  "recipes-complete-failed": "L’IA non ha potuto farlo. {{reason}}",
+  "error-ai-not-set-up": "Il server non ha un’IA configurata per questo. Chiedi all’admin di configurarne una.",
+  "error-ai-failed": "L’IA non ha risposto o ha dato una risposta inutilizzabile. Riprova o chiedi all’admin di controllare le impostazioni dell’IA."
 }

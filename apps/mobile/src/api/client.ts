@@ -2,6 +2,7 @@
 
 import { Platform } from 'react-native';
 
+import type { RecipeAddition } from '../features/recipeComplete';
 import type { RecipeFields } from '../features/recipes';
 import type { HttpRequest } from '../offline/collection';
 
@@ -285,6 +286,8 @@ export const api = {
   updateAi: (job: AiJob, settings: AiJobSettings) => request<AiJobState>('PUT', `/api/admin/ai/${job}`, settings),
   startImport: (url: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_url', url, language }),
+  completeRecipe: (recipe: RecipeFields, message: string, language: string) =>
+    request<RecipeAddition>('POST', '/api/recipes/complete', { recipe, message, language }),
   startVideoImport: (url: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_video', url, language }),
   startTextImport: (text: string, language: string) =>

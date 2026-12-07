@@ -1113,3 +1113,111 @@ async fn a_video_needs_an_ai_and_a_readable_source(app: Application) {
     );
     assert!(no_temporary_files());
 }
+
+// --- Adding the missing part of a recipe with AI (#29) ---
+
+fn pizza() -> serde_json::Value {
+    json!({
+        "title": "Pizza", "servings": 4,
+        "ingredient_groups": [
+            {"ingredients": [{"name": "Tomatoes", "amount": 2.0}, {"name": "Dough"}]}
+        ],
+        "step_groups": [{"steps": ["Top the dough.", "Bake."]}],
+        "tags": []
+    })
+}
+
+async fn complete(app: &Application, token: &str, message: &str) -> laravel::testing::TestResponse {
+    app.post("/api/recipes/complete")
+        .token(token)
+        .json(json!({"recipe": pizza(), "message": message, "language": "en"}))
+        .await
+}
+
+#[laravel::test]
+async fn the_ai_writes_only_the_missing_part_and_nothing_is_saved(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({
+            "ingredients": [
+                {"name": "dough", "amount": 1},
+                {"group": "Dough", "name": "Flour", "amount": 500, "unit": "g"},
+                {"group": "Dough", "name": "Water", "amount": 300, "unit": "ml"}
+            ],
+            "steps": [
+                {"group": "Dough", "text": "Knead flour and water."},
+                {"text": "bake."}
+            ]
+        })),
+    );
+    let reply = complete(&app, &member, "how to make the dough").await;
+    reply.assert_ok();
+    let added = reply.json();
+    // The duplicates of "Dough" and "Bake." are gone, the section is new.
+    let groups = added["ingredient_groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1, "{added}");
+    assert_eq!(groups[0]["name"], "Dough");
+    assert_eq!(groups[0]["ingredients"][0]["name"], "Flour");
+    assert_eq!(added["step_groups"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        added["step_groups"][0]["steps"],
+        json!(["Knead flour and water."])
+    );
+    // The AI was told the recipe and the message, with the key in a header only.
+    http.assert_sent(|request| {
+        let data = request.data();
+        let user = data["messages"][1]["content"].as_str().unwrap();
+        user.contains("Top the dough.")
+            && user.contains("how to make the dough")
+            && request.has_header("authorization", &format!("Bearer {KEY}"))
+            && !String::from_utf8_lossy(request.body()).contains(KEY)
+    });
+    // Asking saved nothing.
+    let recipes = app.get("/api/recipes?since=0").token(&member).await;
+    recipes.assert_ok();
+    assert_eq!(recipes.json()["recipes"].as_array().unwrap().len(), 0);
+}
+
+#[laravel::test]
+async fn completing_a_recipe_checks_the_message_and_the_ai(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    // Without an AI there is a clear answer, and nothing is sent anywhere.
+    let none = complete(&app, &member, "the dough").await;
+    none.assert_status(409);
+    assert_eq!(none.json()["code"], "ai_not_set_up");
+    set_up_ai(&app, &admin).await;
+    complete(&app, &member, "   ").await.assert_status(400);
+    let long = complete(&app, &member, &"x".repeat(1001)).await;
+    long.assert_status(400);
+    assert_eq!(long.json()["code"], "message_too_long");
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn a_failing_ai_or_a_stranger_cannot_complete_a_recipe(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let _http = client::fake().with("openrouter.ai/*", 500);
+    let failed = complete(&app, &member, "the dough").await;
+    failed.assert_status(502);
+    assert_eq!(failed.json()["code"], "ai_failed");
+    let _http = client::fake().with("openrouter.ai/*", json!({"choices": []}));
+    complete(&app, &member, "the dough")
+        .await
+        .assert_status(502);
+    // An answer with nothing to add is an empty addition, not an error.
+    let _http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({"ingredients": [], "steps": []})),
+    );
+    let empty = complete(&app, &member, "the dough").await;
+    empty.assert_ok();
+    assert_eq!(empty.json()["ingredient_groups"], json!([]));
+    app.post("/api/recipes/complete")
+        .json(json!({"recipe": pizza(), "message": "x"}))
+        .await
+        .assert_status(401);
+}

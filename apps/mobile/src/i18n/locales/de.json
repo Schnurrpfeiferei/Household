@@ -1311,5 +1311,21 @@
   "import-failure-video_unavailable": "Das Video ist privat, entfernt oder braucht eine Anmeldung, der Server kommt nicht heran.",
   "import-failure-video_too_long": "Das Video ist zu lang oder zu groß. Nur Kurzvideos bis 5 Minuten funktionieren.",
   "import-failure-video_failed": "Das Video konnte nicht geladen werden. Versuche es später noch einmal.",
-  "import-failure-video_tools_missing": "Dieser Server kann keine Videos laden: Die Video-Werkzeuge fehlen. Sag dem Admin Bescheid."
+  "import-failure-video_tools_missing": "Dieser Server kann keine Videos laden: Die Video-Werkzeuge fehlen. Sag dem Admin Bescheid.",
+  "recipes-complete": "Fehlenden Teil mit KI ergänzen",
+  "recipes-complete-note": "Sag, was fehlt, zum Beispiel wie der Teig gemacht wird. Die KI schreibt nur neue Zutaten und Schritte. Nichts, was schon da ist, ändert sich, und nichts wird gespeichert, bis du auf Speichern drückst.",
+  "recipes-complete-message": "Was fehlt?",
+  "recipes-complete-message-empty": "Sag zuerst, was fehlt.",
+  "recipes-complete-message-long": "Die Nachricht ist länger als 1000 Zeichen.",
+  "recipes-complete-write": "Schreiben lassen",
+  "recipes-complete-writing": "Die KI schreibt …",
+  "recipes-complete-written": "Von der KI geschrieben. Prüfe die neuen Zeilen vor dem Speichern. Der Rest des Rezepts bleibt, wie er ist.",
+  "recipes-complete-ai-mark": "KI:",
+  "recipes-complete-save": "Mit diesen Zeilen speichern",
+  "recipes-complete-discard": "Verwerfen",
+  "recipes-complete-nothing": "Die KI fand nichts zu ergänzen.",
+  "recipes-complete-offline": "Das braucht eine Verbindung zum Server.",
+  "recipes-complete-failed": "Die KI konnte das nicht tun. {{reason}}",
+  "error-ai-not-set-up": "Der Server hat dafür keine KI eingerichtet. Bitte den Admin, eine einzurichten.",
+  "error-ai-failed": "Die KI hat nicht geantwortet oder eine unbrauchbare Antwort gegeben. Versuche es noch einmal oder bitte den Admin, die KI-Einstellungen zu prüfen."
 }

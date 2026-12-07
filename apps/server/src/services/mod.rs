@@ -216,6 +216,10 @@ pub enum ServiceError {
     InvalidSecretsKey,
     #[error("that is not a web address")]
     InvalidImportUrl,
+    #[error("the server has no AI set up for this")]
+    AiNotSetUp,
+    #[error("the AI did not answer, or gave an answer that cannot be used")]
+    AiFailed,
     #[error("that is not a link to a video of YouTube, Instagram or TikTok")]
     UnsupportedVideo,
     #[error("the text is longer than 20 000 characters")]
@@ -337,6 +341,8 @@ impl ServiceError {
             Self::InvalidImportUrl => ErrorCode::InvalidLink,
             Self::ImportTextTooLong => ErrorCode::ImportTextTooLong,
             Self::UnsupportedVideo => ErrorCode::UnsupportedVideo,
+            Self::AiNotSetUp => ErrorCode::AiNotSetUp,
+            Self::AiFailed => ErrorCode::AiFailed,
             Self::InvalidAi(_) => ErrorCode::InvalidSetting,
             Self::Store(StoreError::NoSuchImport) => ErrorCode::NotFound,
             Self::Store(StoreError::UnknownChannel) => ErrorCode::UnknownChannel,

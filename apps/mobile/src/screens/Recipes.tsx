@@ -45,6 +45,8 @@ import {
   type ImportOutcome,
   type ImportSource,
 } from '../features/recipeImport';
+import { describe } from '../api/errors';
+import { isEmpty as noAddition, messageProblem, withAddition, type RecipeAddition } from '../features/recipeComplete';
 import { addRecipe } from '../features/shopping';
 import { clearLink, sourceOfLink, useSharedLink } from '../features/sharedLink';
 import { pickText, saveText } from '../platform/files';
@@ -184,6 +186,7 @@ export function RecipesScreen({ space }: { space: Space }) {
   const [listing, setListing] = useState<{ row: string; list: string } | null>(null);
   const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
+  const [ai, setAi] = useState<{ message: string; busy: boolean; error: string | null; added: RecipeAddition | null; fields: RecipeFields | null } | null>(null);
   const [web, setWeb] = useState<{ kind: ImportSource; url: string; text: string; step: ImportStep | null; error: string | null } | null>(null);
   // A link that was shared to the app opens the import with it filled in.
   const sharedLink = useSharedLink();
@@ -216,9 +219,9 @@ export function RecipesScreen({ space }: { space: Space }) {
     .filter((x) => !MEALS.includes(x));
   void counts;
 
-  const save = () => {
+  const save = (merged?: RecipeFields) => {
     if (!draft) return;
-    const fields = toFields(draft);
+    const fields = merged ?? toFields(draft);
     if (typeof fields === 'string') return setError(t(refusalKeys[fields]));
     let refusal: Refusal | null = null;
     if (draft.row === null) refusal = recipes.add(space, fields, randomUUID(), Date.now());
@@ -228,8 +231,26 @@ export function RecipesScreen({ space }: { space: Space }) {
     }
     if (refusal) return setError(t(refusalKeys[refusal]));
     setDraft(null);
+    setAi(null);
     setError(null);
     hub.save();
+  };
+
+  /** Asks the AI for the missing part of the recipe being edited. Nothing changes until the person saves. */
+  const askAi = async () => {
+    if (!draft || !ai) return;
+    const problem = messageProblem(ai.message);
+    if (problem) return setAi({ ...ai, error: t(`recipes-complete-message-${problem === 'empty' ? 'empty' : 'long'}`) });
+    if (hub.offline) return setAi({ ...ai, error: t('recipes-complete-offline') });
+    const fields = toFields(draft);
+    if (typeof fields === 'string') return setAi({ ...ai, error: t(refusalKeys[fields]) });
+    setAi({ ...ai, busy: true, error: null, added: null });
+    try {
+      const added = await api.completeRecipe(fields, ai.message.trim(), i18n.language);
+      setAi((a) => a && { ...a, busy: false, fields, added, error: noAddition(added) ? t('recipes-complete-nothing') : null });
+    } catch (error) {
+      setAi((a) => a && { ...a, busy: false, error: describe(error, t, 'recipes-complete-failed') });
+    }
   };
 
   const doList = async () => {
@@ -534,9 +555,57 @@ export function RecipesScreen({ space }: { space: Space }) {
           ))}
         </View>
         <Field label={t('recipes-field-source')} value={draft.source} onChangeText={(source) => set({ source })} />
+        {ai ? (
+          <View style={{ gap: gap.s3 }}>
+            <Text accessibilityRole="header" style={styles.subheading}>{t('recipes-complete')}</Text>
+            <Text style={styles.note}>{t('recipes-complete-note')}</Text>
+            <Field
+              label={t('recipes-complete-message')}
+              value={ai.message}
+              multiline
+              editable={!ai.busy}
+              maxLength={1000}
+              onChangeText={(message) => setAi({ ...ai, message, error: null, added: null })}
+            />
+            {ai.error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{ai.error}</Text> : null}
+            {ai.busy ? <Text accessibilityLiveRegion="polite" style={styles.note}>{t('recipes-complete-writing')}</Text> : null}
+            {ai.added && ai.fields && !noAddition(ai.added) ? (
+              <View style={{ gap: gap.s2 }}>
+                <Text accessibilityRole="alert" style={styles.note}>{t('recipes-complete-written')}</Text>
+                {ai.added.ingredient_groups.filter((g) => g.ingredients.length).map((g, gi) => (
+                  <View key={`i${gi}`} style={{ gap: gap.s1 }}>
+                    <Text style={styles.label}>{[t('recipes-ingredients'), g.name].filter(Boolean).join(' · ')}</Text>
+                    {g.ingredients.map((i, n) => (
+                      <Text key={n}>{`${t('recipes-complete-ai-mark')} ${[i.amount == null ? null : formatAmount(i.amount), i.unit ? t(`unit-${i.unit}`) : null, i.name, i.note ? `(${i.note})` : null].filter(Boolean).join(' ')}`}</Text>
+                    ))}
+                  </View>
+                ))}
+                {ai.added.step_groups.filter((g) => g.steps.length).map((g, gi) => (
+                  <View key={`s${gi}`} style={{ gap: gap.s1 }}>
+                    <Text style={styles.label}>{[t('recipes-steps'), g.name].filter(Boolean).join(' · ')}</Text>
+                    {g.steps.map((step, n) => (
+                      <Text key={n}>{`${t('recipes-complete-ai-mark')} ${step}`}</Text>
+                    ))}
+                  </View>
+                ))}
+                <View style={styles.row}>
+                  <Button primary label={t('recipes-complete-save')} onPress={() => save(withAddition(ai.fields!, ai.added!))} />
+                  <Button outline label={t('recipes-complete-discard')} onPress={() => setAi({ ...ai, added: null, error: null })} />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.row}>
+                <Button primary label={t('recipes-complete-write')} disabled={ai.busy || !ai.message.trim()} onPress={() => void askAi()} />
+                <Button outline label={t('recipes-cancel')} disabled={ai.busy} onPress={() => setAi(null)} />
+              </View>
+            )}
+          </View>
+        ) : (
+          <Button outline label={t('recipes-complete')} onPress={() => setAi({ message: '', busy: false, error: null, added: null, fields: null })} />
+        )}
         <View style={styles.row}>
-          <Button primary label={t('recipes-save')} onPress={save} />
-          <Button outline label={t('recipes-cancel')} onPress={() => { setDraft(null); setError(null); }} />
+          <Button primary label={t('recipes-save')} onPress={() => save()} />
+          <Button outline label={t('recipes-cancel')} onPress={() => { setDraft(null); setAi(null); setError(null); }} />
         </View>
       </View>
     );

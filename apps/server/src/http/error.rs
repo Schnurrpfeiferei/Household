@@ -121,6 +121,8 @@ impl IntoResponse for ApiFailure {
             ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
             ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            ServiceError::AiNotSetUp => StatusCode::CONFLICT,
+            ServiceError::AiFailed => StatusCode::BAD_GATEWAY,
             ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
             ServiceError::Store(StoreError::Backend(_)) | ServiceError::Internal => {
                 StatusCode::INTERNAL_SERVER_ERROR

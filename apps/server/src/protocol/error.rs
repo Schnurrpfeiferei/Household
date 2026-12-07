@@ -106,6 +106,10 @@ pub enum ErrorCode {
     InvalidUnit,
     /// A recipe tag that is not in the list, or a second meal tag.
     InvalidTag,
+    /// The admin has not set up the AI the request needs.
+    AiNotSetUp,
+    /// The AI did not answer, or gave an answer that cannot be used.
+    AiFailed,
     /// A video link of a platform that cannot be imported from.
     UnsupportedVideo,
     /// Text to import that is longer than the server reads.

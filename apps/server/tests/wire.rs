@@ -1002,6 +1002,31 @@ fn import_shapes() {
         serde_json::to_value(app::protocol::error::ErrorCode::ImportTextTooLong).unwrap(),
         json!("import_text_too_long")
     );
+    // Adding the missing part of a recipe (#29).
+    assert_eq!(
+        serde_json::to_value(app::protocol::recipe::CompleteRecipe {
+            recipe: serde_json::from_value(
+                json!({"title": "Pizza", "ingredient_groups": [], "step_groups": [], "tags": []})
+            )
+            .unwrap(),
+            message: "the dough".into(),
+            language: None,
+        })
+        .unwrap()["message"],
+        json!("the dough")
+    );
+    assert_eq!(
+        serde_json::to_value(app::protocol::recipe::RecipeAddition::default()).unwrap(),
+        json!({"ingredient_groups": [], "step_groups": []})
+    );
+    assert_eq!(
+        serde_json::to_value(app::protocol::error::ErrorCode::AiNotSetUp).unwrap(),
+        json!("ai_not_set_up")
+    );
+    assert_eq!(
+        serde_json::to_value(app::protocol::error::ErrorCode::AiFailed).unwrap(),
+        json!("ai_failed")
+    );
     // Short videos (#28).
     assert_eq!(
         serde_json::to_value(CreateImport::RecipeVideo {
