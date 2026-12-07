@@ -151,6 +151,7 @@ impl Repository {
                     key: row.try_get("key")?,
                     earned_at_ms: from_db(row.try_get("earned_ms")?),
                     season: None,
+                    drops: String::new(),
                 })
             })
             .collect::<core::result::Result<_, laravel::db::sqlx::Error>>()
@@ -273,6 +274,7 @@ impl Repository {
         Ok(OpenedChest {
             chest,
             chest_key: key,
+            kind: String::new(),
             species,
             rarity,
             element: String::new(),
@@ -282,6 +284,8 @@ impl Repository {
             experience_gained: gained,
             level,
             leveled_up: levels > 0,
+            item: None,
+            slot: None,
         })
     }
 

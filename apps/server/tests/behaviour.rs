@@ -4455,6 +4455,258 @@ async fn creatures_level_up_and_the_companion_plays(app: Application) {
     assert!(c.count >= 33);
 }
 
+#[laravel::test]
+async fn avatars_equipment_and_the_equipment_chest(app: Application) {
+    use app::protocol::avatar::{AvatarLook, SetWornRequest, Slot};
+    use app::protocol::quest::{DropKind, QuestKind};
+    use app::quests::CATALOG;
+    use app::repositories::NewQuest;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let join = async |name: &str| {
+        let email = format!("avatar-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let ada = join("ada").await;
+    let open = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(&ada.token, open).await.unwrap();
+    let bob = join("bob").await;
+    let (ad, bo) = (ada.token.as_str(), bob.token.as_str());
+    let me = chat.authenticate(ad).await.unwrap().id;
+    let day = "2026-12-07";
+
+    // A new person gets the default avatar: the first option of each part, no
+    // equipment on, nothing found. The options come with it.
+    let first = chat.avatar(ad).await.unwrap();
+    let looks = CATALOG.looks;
+    assert_eq!(
+        (first.look.skin.as_str(), first.look.hair_style.as_str()),
+        (looks.skin[0], looks.hair_style[0])
+    );
+    assert_eq!(first.options.face.len(), looks.face.len());
+    assert!(first.worn.is_empty());
+    assert_eq!(first.equipment.len(), CATALOG.equipment.len());
+    assert!(
+        first
+            .equipment
+            .iter()
+            .all(|e| e.count == 0 && e.first_at_ms.is_none())
+    );
+    assert_eq!(chat.avatar(ad).await.unwrap(), first);
+
+    // The base look is free to change and the same on every read. A value that
+    // is not in the catalog is refused, and nothing changes.
+    let look = AvatarLook {
+        skin: looks.skin[2].into(),
+        hair_style: looks.hair_style[3].into(),
+        hair_color: looks.hair_color[1].into(),
+        face: looks.face[1].into(),
+    };
+    assert_eq!(
+        chat.set_avatar_look(ad, look.clone()).await.unwrap().look,
+        look
+    );
+    assert_eq!(chat.avatar(ad).await.unwrap().look, look);
+    assert_eq!(chat.avatar(bo).await.unwrap().look, first.look);
+    for bad in [
+        AvatarLook {
+            skin: "purple".into(),
+            ..look.clone()
+        },
+        AvatarLook {
+            hair_style: String::new(),
+            ..look.clone()
+        },
+        AvatarLook {
+            hair_color: "Brown".into(),
+            ..look.clone()
+        },
+        AvatarLook {
+            face: "cap".into(),
+            ..look.clone()
+        },
+    ] {
+        assert!(matches!(
+            chat.set_avatar_look(ad, bad).await,
+            Err(ServiceError::BadRequest)
+        ));
+    }
+    assert_eq!(chat.avatar(ad).await.unwrap().look, look);
+
+    // Nothing is owned yet, so nothing can be put on, whatever it is.
+    let wear = |slot, item: Option<&str>| SetWornRequest {
+        slot,
+        item: item.map(str::to_owned),
+    };
+    for (slot, item) in [(Slot::Head, "cap"), (Slot::Face, "nothing_like_this")] {
+        assert!(matches!(
+            chat.set_avatar_worn(ad, wear(slot, Some(item))).await,
+            Err(ServiceError::Store(StoreError::NoSuchEquipment))
+        ));
+    }
+    assert_eq!(
+        ServiceError::Store(StoreError::NoSuchEquipment).code(),
+        ErrorCode::NotFound
+    );
+
+    // Equipment chests: a quest can give one, and it shows what it drops.
+    let keys: Vec<&'static str> = (0..14)
+        .map(|i| &*Box::leak(format!("gear{i}").into_boxed_str()))
+        .collect();
+    let quests: Vec<NewQuest> = keys
+        .iter()
+        .map(|key| NewQuest {
+            key,
+            kind: QuestKind::NoteWritten,
+            goal: 1,
+            chest: "equipment",
+        })
+        .collect();
+    store.ensure_quests(me, day, &quests).await.unwrap();
+    assert_eq!(
+        store
+            .record_quest_event(me, day, QuestKind::NoteWritten, 1)
+            .await
+            .unwrap(),
+        14
+    );
+    let waiting = chat.chests(ad).await.unwrap().chests;
+    assert_eq!(waiting.len(), 14);
+    assert!(
+        waiting
+            .iter()
+            .all(|c| c.key == "equipment" && c.drops == "equipment")
+    );
+
+    // Opening gives an item of the catalog, never a creature; opening again
+    // shows the same item and adds it once.
+    let id = waiting[0].id;
+    let opened = chat.open_chest(ad, id).await.unwrap();
+    let item = opened.item.clone().unwrap();
+    let def = CATALOG.item(&item).unwrap();
+    assert_eq!(opened.kind, "equipment");
+    assert_eq!(opened.species, "");
+    assert_eq!(opened.slot.as_deref(), Some(def.slot.as_str()));
+    assert_eq!(
+        (opened.rarity, opened.is_new, opened.count),
+        (def.rarity, true, 1)
+    );
+    assert_eq!(chat.open_chest(ad, id).await.unwrap(), opened);
+    let owned = |a: &app::protocol::avatar::AvatarResponse| -> u32 {
+        a.equipment.iter().map(|e| e.count).sum()
+    };
+    assert_eq!(owned(&chat.avatar(ad).await.unwrap()), 1);
+    assert!(
+        chat.creatures(ad)
+            .await
+            .unwrap()
+            .creatures
+            .iter()
+            .all(|c| c.count == 0)
+    );
+    for chest in [id, waiting[1].id] {
+        assert!(matches!(
+            chat.open_chest(bo, chest).await,
+            Err(ServiceError::Store(StoreError::NoSuchChest))
+        ));
+    }
+    for chest in &waiting[1..] {
+        let o = chat.open_chest(ad, chest.id).await.unwrap();
+        let def = CATALOG.item(o.item.as_deref().unwrap()).unwrap();
+        assert_eq!((o.kind.as_str(), o.rarity), ("equipment", def.rarity));
+    }
+    let avatar = chat.avatar(ad).await.unwrap();
+    assert_eq!(owned(&avatar), 14);
+    assert!(chat.chests(ad).await.unwrap().chests.is_empty());
+    assert!(
+        chat.avatar(bo)
+            .await
+            .unwrap()
+            .equipment
+            .iter()
+            .all(|e| e.count == 0)
+    );
+
+    // Putting on: only what is owned, only in the slot it fits, one item per
+    // slot, and taking it off empties the slot.
+    let mine: Vec<_> = avatar.equipment.iter().filter(|e| e.count > 0).collect();
+    let first = mine[0];
+    let wrong = Slot::ALL.into_iter().find(|s| *s != first.slot).unwrap();
+    assert!(matches!(
+        chat.set_avatar_worn(ad, wear(wrong, Some(&first.key)))
+            .await,
+        Err(ServiceError::BadRequest)
+    ));
+    assert!(matches!(
+        chat.set_avatar_worn(bo, wear(first.slot, Some(&first.key)))
+            .await,
+        Err(ServiceError::Store(StoreError::NoSuchEquipment))
+    ));
+    let on = chat
+        .set_avatar_worn(ad, wear(first.slot, Some(&first.key)))
+        .await
+        .unwrap();
+    assert_eq!(on.worn.len(), 1);
+    assert_eq!(
+        (on.worn[0].slot, on.worn[0].item.as_str()),
+        (first.slot, first.key.as_str())
+    );
+    // Another item of the same slot takes its place.
+    if let Some(other) = mine
+        .iter()
+        .find(|e| e.slot == first.slot && e.key != first.key)
+    {
+        let on = chat
+            .set_avatar_worn(ad, wear(first.slot, Some(&other.key)))
+            .await
+            .unwrap();
+        assert_eq!(on.worn.len(), 1);
+        assert_eq!(on.worn[0].item, other.key);
+    }
+    // Wearing does not use the item up, and the other person is untouched.
+    assert_eq!(owned(&chat.avatar(ad).await.unwrap()), 14);
+    assert!(chat.avatar(bo).await.unwrap().worn.is_empty());
+    let off = chat
+        .set_avatar_worn(ad, wear(first.slot, None))
+        .await
+        .unwrap();
+    assert!(off.worn.is_empty());
+    assert!(
+        chat.set_avatar_worn(ad, wear(first.slot, None))
+            .await
+            .unwrap()
+            .worn
+            .is_empty()
+    );
+
+    // Creature chests never drop equipment.
+    store
+        .ensure_quests(
+            me,
+            day,
+            &[NewQuest {
+                key: "plain",
+                kind: QuestKind::MealPlanned,
+                goal: 1,
+                chest: "wooden",
+            }],
+        )
+        .await
+        .unwrap();
+    store
+        .record_quest_event(me, day, QuestKind::MealPlanned, 2)
+        .await
+        .unwrap();
+    let chest = chat.chests(ad).await.unwrap().chests;
+    assert_eq!(chest[0].drops, DropKind::Creature.as_str());
+    let o = chat.open_chest(ad, chest[0].id).await.unwrap();
+    assert_eq!((o.kind.as_str(), o.item, o.slot), ("creature", None, None));
+    assert!(!o.species.is_empty());
+}
+
 const SECRET: &str = "sk-live-0123456789-secret";
 const KEY_A: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const KEY_B: &str = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4=";

@@ -2,7 +2,8 @@
 //! rolling them. All of it is data: a holiday set is more entries here (and a
 //! `Season`), not new code. The tables of the database hold keys only.
 
-use crate::protocol::quest::{Element, QuestKind, Rarity, Stats};
+use crate::protocol::avatar::Slot;
+use crate::protocol::quest::{DropKind, Element, QuestKind, Rarity, Stats};
 
 /// Basis points: the odds of one chest add up to this.
 pub const ODDS_TOTAL: u32 = 10_000;
@@ -95,6 +96,8 @@ pub struct ChestDef {
     pub odds: [u32; 4],
     /// The experience a quest that gives this chest gives the companion.
     pub companion_experience: u32,
+    /// What the chest drops: creatures or equipment, never both.
+    pub drops: DropKind,
     /// Only creatures of this season drop from it; none, only the others.
     pub season: Option<&'static str>,
 }
@@ -111,6 +114,26 @@ pub struct CreatureDef {
     pub season: Option<&'static str>,
 }
 
+/// A piece of avatar equipment. Like a creature it is data: a holiday set is
+/// more entries with a season.
+#[derive(Debug, Clone, Copy)]
+pub struct EquipmentDef {
+    pub key: &'static str,
+    pub slot: Slot,
+    pub rarity: Rarity,
+    pub season: Option<&'static str>,
+}
+
+/// The values of the base look of an avatar, by key. The app draws them. The
+/// first of each is the default of a new person.
+#[derive(Debug, Clone, Copy)]
+pub struct LookCatalog {
+    pub skin: &'static [&'static str],
+    pub hair_style: &'static [&'static str],
+    pub hair_color: &'static [&'static str],
+    pub face: &'static [&'static str],
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct QuestDef {
     pub key: &'static str,
@@ -125,6 +148,10 @@ pub struct Catalog {
     pub seasons: &'static [Season],
     pub chests: &'static [ChestDef],
     pub creatures: &'static [CreatureDef],
+    pub equipment: &'static [EquipmentDef],
+    pub looks: LookCatalog,
+    /// The chest a top-tier quest gives on some days, instead of its own.
+    pub equipment_chest: Option<&'static str>,
     pub quests: &'static [QuestDef],
     /// The chests of the three daily quests, easiest first.
     pub tiers: [&'static str; 3],
@@ -169,6 +196,15 @@ impl CreatureDef {
     }
 }
 
+const fn item(key: &'static str, slot: Slot, rarity: Rarity) -> EquipmentDef {
+    EquipmentDef {
+        key,
+        slot,
+        rarity,
+        season: None,
+    }
+}
+
 const fn quest(key: &'static str, kind: QuestKind, goal: u32, chest: &'static str) -> QuestDef {
     QuestDef {
         key,
@@ -188,18 +224,29 @@ pub const CATALOG: Catalog = Catalog {
             key: "wooden",
             odds: [6200, 2700, 1000, 100],
             companion_experience: 10,
+            drops: DropKind::Creature,
             season: None,
         },
         ChestDef {
             key: "silver",
             odds: [3800, 3800, 2200, 200],
             companion_experience: 20,
+            drops: DropKind::Creature,
             season: None,
         },
         ChestDef {
             key: "golden",
             odds: [1500, 4000, 3900, 600],
             companion_experience: 40,
+            drops: DropKind::Creature,
+            season: None,
+        },
+        // Avatar equipment only. A top-tier quest gives it on one day in three.
+        ChestDef {
+            key: "equipment",
+            odds: [5500, 3000, 1300, 200],
+            companion_experience: 40,
+            drops: DropKind::Equipment,
             season: None,
         },
     ],
@@ -354,6 +401,24 @@ pub const CATALOG: Catalog = Catalog {
             [4, 3, 3, 2],
         ),
     ],
+    equipment: &[
+        item("cap", Slot::Head, Rarity::Common),
+        item("chef_hat", Slot::Head, Rarity::Rare),
+        item("crown", Slot::Head, Rarity::Legendary),
+        item("round_glasses", Slot::Face, Rarity::Common),
+        item("sunglasses", Slot::Face, Rarity::Rare),
+        item("star_shades", Slot::Face, Rarity::Epic),
+        item("tshirt", Slot::Outfit, Rarity::Common),
+        item("apron", Slot::Outfit, Rarity::Rare),
+        item("cape", Slot::Outfit, Rarity::Epic),
+    ],
+    looks: LookCatalog {
+        skin: &["light", "fair", "tan", "brown", "deep"],
+        hair_style: &["short", "long", "curly", "bun", "bald"],
+        hair_color: &["black", "brown", "blonde", "red", "gray"],
+        face: &["smile", "grin", "calm"],
+    },
+    equipment_chest: Some("equipment"),
     quests: &[
         quest("tasks_1", QuestKind::TaskDone, 1, "wooden"),
         quest("shopping_2", QuestKind::ShoppingAdded, 2, "wooden"),
@@ -392,6 +457,48 @@ fn seed(user: u64, day: &str) -> u64 {
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
     hash
+}
+
+/// Whether the quest of the top tier gives equipment to `user` on `day`: one
+/// day in three, by a hash that does not depend on which quest was picked.
+fn equipment_day(user: u64, day: &str) -> bool {
+    let mixed = seed(user, day)
+        .rotate_left(31)
+        .wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    (mixed >> 33).is_multiple_of(3)
+}
+
+/// The rarity a roll falls on for a chest's odds, and what is left of the roll
+/// to pick an entry of that rarity with.
+fn roll_rarity(chest: &ChestDef, roll: u64) -> (Rarity, u64) {
+    let mut left = (roll % u64::from(ODDS_TOTAL)) as u32;
+    let mut rarity = Rarity::Legendary;
+    for (r, odds) in Rarity::ALL.into_iter().zip(chest.odds) {
+        if left < odds {
+            rarity = r;
+            break;
+        }
+        left -= odds;
+    }
+    (rarity, roll / u64::from(ODDS_TOTAL))
+}
+
+/// An entry of `rarity` from `pool`, picked by `pick`. A rarity with none falls
+/// back to the next lower, then to any higher.
+fn pick_by_rarity<'a, T>(
+    rarity: Rarity,
+    pick: u64,
+    pool: impl Fn(Rarity) -> Vec<&'a T>,
+) -> Option<&'a T> {
+    let index = Rarity::ALL.iter().position(|r| *r == rarity)?;
+    let order = (0..=index).rev().chain(index + 1..Rarity::ALL.len());
+    for i in order {
+        let pool = pool(Rarity::ALL[i]);
+        if !pool.is_empty() {
+            return Some(pool[(pick % pool.len() as u64) as usize]);
+        }
+    }
+    None
 }
 
 impl Catalog {
@@ -453,34 +560,71 @@ impl Catalog {
 
     /// What a chest gives for `roll`, a number that is uniform over `u64`.
     /// The rarity comes from the chest's odds. A rarity with no creature for
-    /// this chest falls back to the next lower, then to any higher.
+    /// this chest falls back to the next lower, then to any higher. A chest
+    /// that drops equipment gives no creature.
     pub fn open(&self, chest: &str, roll: u64) -> Option<&CreatureDef> {
-        let chest = self.chest(chest)?;
-        let mut left = (roll % u64::from(ODDS_TOTAL)) as u32;
-        let mut rarity = Rarity::Legendary;
-        for (r, odds) in Rarity::ALL.into_iter().zip(chest.odds) {
-            if left < odds {
-                rarity = r;
-                break;
-            }
-            left -= odds;
-        }
-        let pick = roll / u64::from(ODDS_TOTAL);
+        let chest = self
+            .chest(chest)
+            .filter(|c| c.drops == DropKind::Creature)?;
+        let (rarity, pick) = roll_rarity(chest, roll);
         let pool = |r: Rarity| -> Vec<&CreatureDef> {
             self.creatures
                 .iter()
                 .filter(|c| c.rarity == r && c.season == chest.season)
                 .collect()
         };
-        let index = Rarity::ALL.iter().position(|r| *r == rarity)?;
-        let order = (0..=index).rev().chain(index + 1..Rarity::ALL.len());
-        for i in order {
-            let pool = pool(Rarity::ALL[i]);
-            if !pool.is_empty() {
-                return Some(pool[(pick % pool.len() as u64) as usize]);
+        pick_by_rarity(rarity, pick, pool)
+    }
+
+    /// What an equipment chest gives for `roll`, the same way [`Self::open`]
+    /// does for creatures. A chest that drops creatures gives no equipment.
+    pub fn open_equipment(&self, chest: &str, roll: u64) -> Option<&EquipmentDef> {
+        let chest = self
+            .chest(chest)
+            .filter(|c| c.drops == DropKind::Equipment)?;
+        let (rarity, pick) = roll_rarity(chest, roll);
+        let pool = |r: Rarity| -> Vec<&EquipmentDef> {
+            self.equipment
+                .iter()
+                .filter(|e| e.rarity == r && e.season == chest.season)
+                .collect()
+        };
+        pick_by_rarity(rarity, pick, pool)
+    }
+
+    pub fn item(&self, key: &str) -> Option<&EquipmentDef> {
+        self.equipment.iter().find(|e| e.key == key)
+    }
+
+    /// The chest a quest gives to `user` on `day`: its own, except that a quest
+    /// of the top tier gives the equipment chest on one day in three. The day
+    /// is a fixed function of the user and the date, so it is the same on every
+    /// device and for every request.
+    pub fn quest_chest(&self, quest: &QuestDef, user: u64, day: &str) -> &'static str {
+        let top = self.tiers[self.tiers.len() - 1];
+        match self.equipment_chest {
+            Some(equipment)
+                if quest.chest == top
+                    && quest.season.is_none()
+                    && self.chest(equipment).is_some()
+                    && equipment_day(user, day) =>
+            {
+                equipment
             }
+            _ => quest.chest,
         }
-        None
+    }
+
+    /// The equipment a collection page lists on `day`: what is not seasonal,
+    /// what is in season, and what is in `owned`.
+    pub fn equipment_collection<'a>(
+        &'a self,
+        day: &'a str,
+        owned: &'a [String],
+    ) -> impl Iterator<Item = &'a EquipmentDef> + 'a {
+        self.equipment
+            .iter()
+            .filter(move |e| self.is_active(e.season, day) || owned.iter().any(|o| o == e.key))
     }
 
     /// The creatures a collection page lists on `day`: the ones that are not
@@ -567,15 +711,20 @@ mod tests {
                 key: "plain",
                 odds: [10_000, 0, 0, 0],
                 companion_experience: 0,
+                drops: DropKind::Creature,
                 season: None,
             },
             ChestDef {
                 key: "winter",
                 odds: [0, 0, 0, 10_000],
                 companion_experience: 0,
+                drops: DropKind::Creature,
                 season: Some("winter"),
             },
         ],
+        equipment: &[],
+        looks: CATALOG.looks,
+        equipment_chest: None,
         creatures: &[
             creature("plain_one", Rarity::Common, Element::Fire, [1; 4], [1; 4]),
             CreatureDef {
@@ -751,5 +900,138 @@ mod tests {
             .map(|t| CATALOG.chest(t).unwrap().companion_experience)
             .collect();
         assert!(quest.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn equipment_has_three_slots_and_every_rarity() {
+        for slot in Slot::ALL {
+            assert!(
+                CATALOG.equipment.iter().any(|e| e.slot == slot),
+                "{slot:?} has no item"
+            );
+        }
+        for rarity in Rarity::ALL {
+            assert!(
+                CATALOG.equipment.iter().any(|e| e.rarity == rarity),
+                "{rarity:?} has no item"
+            );
+        }
+        assert!(CATALOG.equipment.len() >= 6);
+        let mut keys: Vec<_> = CATALOG.equipment.iter().map(|e| e.key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), CATALOG.equipment.len(), "an item twice");
+    }
+
+    #[test]
+    fn the_look_options_are_there_and_unique() {
+        let looks = CATALOG.looks;
+        for options in [looks.skin, looks.hair_style, looks.hair_color, looks.face] {
+            assert!(options.len() >= 3);
+            let mut sorted = options.to_vec();
+            sorted.sort_unstable();
+            sorted.dedup();
+            assert_eq!(sorted.len(), options.len());
+        }
+    }
+
+    #[test]
+    fn the_equipment_chest_adds_up_and_every_rarity_can_drop() {
+        let chest = CATALOG.chest("equipment").unwrap();
+        assert_eq!(chest.drops, DropKind::Equipment);
+        assert_eq!(chest.odds.iter().sum::<u32>(), ODDS_TOTAL);
+        // Rolls 0..10000 meet every outcome of the odds exactly once, so every
+        // rarity with odds drops, in the share of its odds.
+        for (rarity, odds) in Rarity::ALL.into_iter().zip(chest.odds) {
+            assert!(odds > 0, "{rarity:?} never drops");
+            let count = (0..u64::from(ODDS_TOTAL))
+                .filter_map(|roll| CATALOG.open_equipment("equipment", roll))
+                .filter(|e| e.rarity == rarity)
+                .count();
+            assert_eq!(count as u32, odds, "{rarity:?}");
+        }
+    }
+
+    #[test]
+    fn creature_chests_never_drop_equipment_and_the_other_way_round() {
+        for chest in CATALOG.chests {
+            for roll in 0..3000 {
+                match chest.drops {
+                    DropKind::Creature => {
+                        assert!(CATALOG.open(chest.key, roll).is_some());
+                        assert!(CATALOG.open_equipment(chest.key, roll).is_none());
+                    }
+                    DropKind::Equipment => {
+                        assert!(CATALOG.open(chest.key, roll).is_none());
+                        assert!(CATALOG.open_equipment(chest.key, roll).is_some());
+                    }
+                }
+            }
+        }
+        assert!(CATALOG.open_equipment("missing", 1).is_none());
+    }
+
+    #[test]
+    fn the_top_quest_gives_equipment_on_some_days_by_a_fixed_rule() {
+        let top = CATALOG.tiers[2];
+        let quest = |tier: &str| {
+            CATALOG
+                .quests
+                .iter()
+                .find(|q| q.chest == tier && q.season.is_none())
+                .unwrap()
+        };
+        let mut equipment_days = 0;
+        for user in 1..=3 {
+            for d in 0..365 {
+                let day = format!("2027-{:02}-{:02}", 1 + d / 28 % 12, 1 + d % 28);
+                let chest = CATALOG.quest_chest(quest(top), user, &day);
+                assert_eq!(chest, CATALOG.quest_chest(quest(top), user, &day));
+                equipment_days += usize::from(chest == "equipment");
+                // The lower tiers always give what they say.
+                for tier in &CATALOG.tiers[..2] {
+                    assert_eq!(CATALOG.quest_chest(quest(tier), user, &day), *tier);
+                }
+            }
+        }
+        // About a third of 1095 quest days.
+        assert!((250..480).contains(&equipment_days), "{equipment_days}");
+        // Without an equipment chest in the catalog nothing changes.
+        assert_eq!(
+            WINTER.quest_chest(&WINTER.quests[0], 1, "2026-07-01"),
+            "plain"
+        );
+    }
+
+    #[test]
+    fn equipment_of_a_season_is_listed_while_on_or_when_owned() {
+        const SET: Catalog = Catalog {
+            equipment: &[
+                EquipmentDef {
+                    key: "plain",
+                    slot: Slot::Head,
+                    rarity: Rarity::Common,
+                    season: None,
+                },
+                EquipmentDef {
+                    key: "snow_hat",
+                    slot: Slot::Head,
+                    rarity: Rarity::Rare,
+                    season: Some("winter"),
+                },
+            ],
+            ..WINTER
+        };
+        let keys = |day: &str, owned: &[String]| -> Vec<&'static str> {
+            SET.equipment_collection(day, owned)
+                .map(|e| e.key)
+                .collect()
+        };
+        assert_eq!(keys("2026-07-01", &[]), ["plain"]);
+        assert_eq!(keys("2026-12-25", &[]), ["plain", "snow_hat"]);
+        assert_eq!(
+            keys("2026-07-01", &["snow_hat".to_owned()]),
+            ["plain", "snow_hat"]
+        );
     }
 }

@@ -1,8 +1,8 @@
-// The questions after the first sign-in: handle, name, region, picture and
-// birthday. Only the handle and the first name are needed.
+// The questions after the first sign-in: handle, name, avatar, region, picture
+// and birthday. Only the handle and the first name are needed.
 
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -10,15 +10,16 @@ import { api } from './api/client';
 import { describe } from './api/errors';
 import { useHub } from './data/hub';
 import { MAX_PICTURE_BYTES, normalizeHandle } from './region';
+import { AvatarEditor } from './screens/AvatarEditor';
 import { RegionForm } from './screens/RegionForm';
 import { Button, ErrorText, Field, Heading, Text, colors, space, styles } from './ui/kit';
-import { Mascot } from './ui/Mascot';
+import { AvatarFigure } from './ui/AvatarFigure';
 
-type Step = 'welcome' | 'handle' | 'name' | 'region' | 'picture' | 'birthday' | 'done';
+type Step = 'welcome' | 'handle' | 'name' | 'avatar' | 'region' | 'picture' | 'birthday' | 'done';
 
-const COUNTED: Step[] = ['handle', 'name', 'region', 'picture', 'birthday'];
+const COUNTED: Step[] = ['handle', 'name', 'avatar', 'region', 'picture', 'birthday'];
 const ORDER: Step[] = ['welcome', ...COUNTED, 'done'];
-const SKIPPABLE: Step[] = ['region', 'picture', 'birthday'];
+const SKIPPABLE: Step[] = ['avatar', 'region', 'picture', 'birthday'];
 
 export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) => void }) {
   const { t } = useTranslation();
@@ -31,6 +32,12 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
   const [birthday, setBirthday] = useState(hub.profile.birthday ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // The avatar is drawn from the first screen on, with the default look until the server answers.
+  useEffect(() => {
+    void hub.avatar.load().then(() => hub.changed());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const avatar = <AvatarFigure look={hub.avatar.data?.look} worn={hub.avatar.data?.worn} size={140} />;
 
   const go = (to: Step) => {
     setError(null);
@@ -87,7 +94,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
 
       {step === 'welcome' ? (
         <>
-          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}><Mascot move="hello" /></View>
+          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}>{avatar}</View>
           <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>{t('onboarding-welcome-title')}</Text>
           <Text style={[styles.note, { textAlign: 'center' }]}>{t('onboarding-welcome-note')}</Text>
           <View style={[styles.row, { justifyContent: 'center' }]}>
@@ -111,6 +118,14 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
           <Field label={t('profile-first-name')} value={first} onChangeText={setFirst} />
           <Field label={t('profile-optional', { label: t('profile-middle-name') })} value={middle} onChangeText={setMiddle} />
           <Field label={t('profile-optional', { label: t('profile-surname') })} value={surname} onChangeText={setSurname} />
+        </>
+      ) : null}
+
+      {step === 'avatar' ? (
+        <>
+          <Heading>{t('onboarding-avatar-title')}</Heading>
+          <Text style={styles.note}>{t('onboarding-avatar-note')}</Text>
+          <AvatarEditor lookOnly />
         </>
       ) : null}
 
@@ -148,7 +163,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
 
       {step === 'done' ? (
         <>
-          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}><Mascot move="done" /></View>
+          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}>{avatar}</View>
           <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>{t('onboarding-done-title')}</Text>
           <Text>{t('onboarding-done-note', { handle: hub.profile.handle ?? '' })}</Text>
           <View style={[styles.row, { justifyContent: 'center' }]}>

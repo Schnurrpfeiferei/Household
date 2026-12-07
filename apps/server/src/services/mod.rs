@@ -281,7 +281,10 @@ impl ServiceError {
             Self::Store(StoreError::EmptyRange) | Self::InvalidMealRange => ErrorCode::InvalidRange,
             Self::Store(StoreError::MealPrep) => ErrorCode::MealPrep,
             Self::Store(
-                StoreError::NoSuchMoney | StoreError::NoSuchChest | StoreError::NoSuchCreature,
+                StoreError::NoSuchMoney
+                | StoreError::NoSuchChest
+                | StoreError::NoSuchCreature
+                | StoreError::NoSuchEquipment,
             ) => ErrorCode::NotFound,
             Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
                 ErrorCode::InvalidExpense
@@ -360,6 +363,7 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 type Result<T> = std::result::Result<T, ServiceError>;
 
 mod ai_settings;
+mod avatar;
 mod calendar;
 mod contact;
 mod document;

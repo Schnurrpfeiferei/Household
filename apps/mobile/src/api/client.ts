@@ -6,7 +6,7 @@ import type { RecipeAddition } from '../features/recipeComplete';
 import type { RecipeFields } from '../features/recipes';
 import type { HttpRequest, Space } from '../offline/collection';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export interface User {
   id: number;

@@ -262,12 +262,10 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 71. **A birthday in the future** is judged against the device's date by the
     core. The server accepts any date that has begun somewhere (UTC+14), as it
     does not know the sender's time zone. Dates use `jiff`.
-72. **The mascot's frames come from the core**, so one drawing and timing serve
-    four shells. Each move plays once, under five seconds, then holds still: a
-    departure from the mascot document's constant breathing, which would need a
-    stop control and battery measurements. GPUI does not read the system's
-    reduced-motion setting, and calling the system would need `unsafe`, so the
-    desktop app asks `powershell`, `defaults` or `gsettings` once at start.
+72. **The first drawing, a figure animated from the core, was replaced** by the avatar
+    (decision 164). It played short moves once and held still; GPUI did not read the
+    system's reduced-motion setting, and calling the system would need `unsafe`, so the
+    desktop app asked `powershell`, `defaults` or `gsettings` once at start.
 73. **No name or connection status in the sidebar**, at the operator's request
     when approving the mock. Phones never showed them.
 
@@ -322,9 +320,8 @@ Choices made while implementing [ARCHITECTURE.md](ARCHITECTURE.md), dated
 85. **The space is a setting of the device**, not the account, and falls back to
     the personal space when its household is gone from the list. No data differs
     by space yet.
-86. **The mascot greets on the household invite screen**, playing "hello" once
-    in every state of that screen. The server invite's registration screen has
-    none.
+86. **The household invite screen** had a greeting figure in every state; the avatar
+    replaced it (decision 164) and that screen shows none.
 87. **The space switcher is the member avatars of the current space**, at the
     right of the header beside the profile and settings buttons; it opens a
     menu, and the name of the space is only for assistive technology and a
@@ -666,7 +663,7 @@ wasm for the web.
   them to plain HTTP tests of the server is a follow-up. Deleted with the
   crates: 132 Rust tests of the core, i18n, design-gen, desktop and ffi code,
   whose behaviour the app's vitest suites cover for the offline engine,
-  validators, links, region and mascot.
+  validators, links and region.
 - `AGENTS.md` rules 9, 10, 11 and 13 still name the Rust core and shells. They
   come from the template and change only through a template PR; the "This
   repository" section says how they apply here.
@@ -1344,3 +1341,48 @@ wasm for the web.
     1 with no experience (column defaults), and keep their counts.
     The protocol version is 3; `MIN_PROTOCOL_VERSION` stays 2, because the new fields are
     additions an older app ignores.
+
+## The avatar replaces the mascot (#120)
+
+164. **A human avatar stands for the person; the mascot is gone.** The app had a
+    mascot that greeted people in onboarding. It is replaced by a figure the person
+    makes: skin, hair style, hair colour and face (the base look, free to change at any
+    time, no chest needed), plus equipment they found. The collectible creatures are its
+    friends, like the companions of a trainer: the card shows the companion (decision
+    163) first, then the creatures found most recently, up to three. The mascot code,
+    its tests, its document and its preview page were deleted. The art style and how it
+    fits the design system are in `docs/design/AVATAR.md`.
+165. **Look and equipment are data; the server checks every key.** The options of the
+    base look (5 skin tones, 5 hair styles, 5 hair colours, 3 faces) and the equipment
+    (9 items in 3 slots: head, face, outfit; at least one of every rarity) are in the
+    catalog in `quests.rs`, like creatures. The tables hold keys only (`avatars`,
+    `equipment`, `avatar_worn`). A new person has no row until the avatar is first read;
+    reading makes the default (the first option of each part), so every device sees the
+    same. The server rejects a base look with a value outside the catalog (400), an item
+    the person does not own or that does not exist (404), and an item in the wrong slot
+    (400). A slot holds one item: putting one on replaces it, and `item: null` takes it
+    off. A client can set the look, put on and take off, and open chests; it cannot grant
+    itself equipment or choose a drop. Equipment is cosmetic: no stats or gameplay.
+    Equipment can have a season like creatures: outside it, it cannot drop and is not
+    listed, owned items stay.
+166. **A chest has a drop kind: `creature` or `equipment`.** All earlier chests drop
+    creatures; the new `equipment` chest drops equipment, with its own odds (55%
+    Common, 30% Rare, 13% Epic, 2% Legendary; a test checks they add up to 100% and every
+    rarity can drop). A creature chest never drops equipment and the other way round
+    (tests). An opened chest keeps what it gave, so opening it again shows the same item
+    and adds it once. The wire gives the chest its `drops` and the opened chest its `kind`
+    with the item and slot; fields that only creatures have are neutral for equipment.
+    Protocol version 4; `MIN_PROTOCOL_VERSION` stays 2.
+167. **How equipment chests are earned.** A quest of the top (golden) tier gives the
+    equipment chest instead of a golden creature chest on one day in three, by a hash of
+    the person and the day (`quest_chest` in `quests.rs`), so it is the same on every
+    device and on every request, and the quest's chest is stored with the quest. The other
+    tiers always give what they say. The quest already says which chest it gives, so the
+    app only shows another chest.
+168. **The avatar is drawn from shared shape data, with fixed anchors.** The view is 100
+    by 120. The head, the eyes and the torso have fixed places; every piece of
+    equipment is placed from those, never from the base look, so every item fits every
+    look. A test draws every item on every combination of the base look and checks that
+    it stays in the view. Equipment the app has no drawing for (a newer server) shows a
+    "?" tile in the editor and is not drawn. The avatar does not move, so "reduce motion"
+    has nothing to switch off; the chest opening keeps its own handling of it.

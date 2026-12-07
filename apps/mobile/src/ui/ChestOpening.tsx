@@ -8,7 +8,9 @@ import { AccessibilityInfo, Modal, Pressable, View, useWindowDimensions } from '
 import Svg, { Circle, Defs, G, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { openingFrame, particleAt, particles, confettiPalette, totalMs } from '../features/chestOpening';
+import { DEFAULT_LOOK, equipmentTextKey, type AvatarLook, type Slot } from '../features/avatar';
 import { RARITY_COLOR, chestTextKey, creatureTextKey, elementTextKey, type OpenedChest } from '../features/quests';
+import { AvatarFigure } from './AvatarFigure';
 import { ErrorText, Text, radius, space } from './kit';
 import { ChestArt, CreatureArt } from './CreatureArt';
 import { ElementIcon } from './ElementIcon';
@@ -19,6 +21,8 @@ export function ChestOpening({
   waiting,
   onClose,
   onNext,
+  look = DEFAULT_LOOK,
+  onWear,
 }: {
   chestKey: string;
   /** Asks the server to open the chest. */
@@ -27,12 +31,17 @@ export function ChestOpening({
   waiting: number;
   onClose: () => void;
   onNext: () => void;
+  /** The person's base look, to show a new piece of equipment on. */
+  look?: AvatarLook;
+  /** Puts a piece of equipment on; the reveal of an equipment chest offers it. */
+  onWear?: (slot: Slot, item: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
   const [result, setResult] = useState<OpenedChest | null>(null);
   const [failed, setFailed] = useState(false);
   const [reduced, setReduced] = useState(false);
+  const [wearing, setWearing] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
   const [now, setNow] = useState(0);
   const answeredAt = useRef<number | null>(null);
   const skipped = useRef(0);
@@ -86,7 +95,8 @@ export function ChestOpening({
     if (result && !finished) skipped.current += totalMs(rarity);
   };
 
-  const name = result ? t(creatureTextKey(result.species)) : '';
+  const equipment = result?.kind === 'equipment' && result.item ? { key: result.item, slot: (result.slot ?? 'head') as Slot } : null;
+  const name = result ? (equipment ? t(equipmentTextKey(equipment.key)) : t(creatureTextKey(result.species))) : '';
   const rarityName = result ? t(`rarity-${result.rarity}`) : '';
 
   return (
@@ -160,7 +170,11 @@ export function ChestOpening({
               accessibilityRole="image"
               accessibilityLabel={t('creature-a11y', { name, rarity: rarityName })}
             >
-              <CreatureArt species={result.species} rarity={result.rarity} size={view * 0.8} />
+              {equipment ? (
+                <AvatarFigure look={look} worn={[{ slot: equipment.slot, item: equipment.key }]} size={view * 0.62} />
+              ) : (
+                <CreatureArt species={result.species} rarity={result.rarity} size={view * 0.8} />
+              )}
             </View>
           ) : null}
         </View>
@@ -181,12 +195,14 @@ export function ChestOpening({
                 {result.is_new ? `  ·  ${t('creature-new')}` : ''}
               </Text>
               <Text style={{ color: '#fff', fontSize: 30, fontWeight: '700', textAlign: 'center' }}>{name}</Text>
+              {equipment ? null : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
                 <ElementIcon element={result.element} size={18} />
                 <Text style={{ color: '#c9c4d6', fontWeight: '600' }}>{t(elementTextKey(result.element))}</Text>
               </View>
-              <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t('opening-first') : t('creature-count', { count: result.count })}</Text>
-              {!result.is_new ? (
+              )}
+              <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t(equipment ? 'opening-first-item' : 'opening-first') : t('creature-count', { count: result.count })}</Text>
+              {!result.is_new && !equipment ? (
                 <Text style={{ color: '#fff', fontWeight: '700' }} accessibilityLiveRegion="polite">
                   {result.experience_gained > 0
                     ? t('opening-experience', { count: result.experience_gained })
@@ -194,6 +210,21 @@ export function ChestOpening({
                   {result.leveled_up ? `  ·  ${t('opening-level-up', { level: result.level })}` : ''}
                 </Text>
               ) : null}
+              {finished && equipment && onWear ? (
+                <OverlayButton
+                  solid
+                  label={wearing === 'done' ? t('opening-wearing') : t('opening-wear')}
+                  onPress={() => {
+                    if (wearing === 'busy' || wearing === 'done') return;
+                    setWearing('busy');
+                    onWear(equipment.slot, equipment.key).then(
+                      () => setWearing('done'),
+                      () => setWearing('failed'),
+                    );
+                  }}
+                />
+              ) : null}
+              {wearing === 'failed' ? <ErrorText>{t('opening-wear-error')}</ErrorText> : null}
               {finished ? (
                 <View style={{ flexDirection: 'row', gap: space.s3, marginTop: space.s2 }}>
                   {waiting > 0 ? <OverlayButton solid label={t('opening-next', { count: waiting })} onPress={onNext} /> : null}

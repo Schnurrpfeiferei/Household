@@ -44,6 +44,25 @@ impl Rarity {
     }
 }
 
+/// What a chest drops. A chest drops one kind only: creatures or avatar
+/// equipment, never both. A newer server may add kinds; an older app shows a
+/// plain chest it cannot open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DropKind {
+    Creature,
+    Equipment,
+}
+
+impl DropKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Creature => "creature",
+            Self::Equipment => "equipment",
+        }
+    }
+}
+
 /// The element of a species. Every species has exactly one. The set is meant
 /// for a chart of strengths and weaknesses in battles later; nothing uses it
 /// for that yet, and a newer server may add more, which an older app shows
@@ -145,6 +164,8 @@ pub struct Chest {
     pub earned_at_ms: u64,
     /// The holiday the chest belongs to, if any.
     pub season: Option<String>,
+    /// What it drops ([`DropKind::as_str`]): `creature` or `equipment`.
+    pub drops: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,19 +207,25 @@ pub struct CreaturesResponse {
     pub creatures: Vec<Creature>,
 }
 
-/// What opening a chest gave.
+/// What opening a chest gave: a creature or a piece of avatar equipment,
+/// by `kind`. For equipment, `species` is empty, `item` and `slot` say what
+/// dropped, `rarity`, `season`, `is_new` and `count` are those of the item, and
+/// the creature-only fields are neutral (`element` empty, no experience,
+/// level 1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenedChest {
     pub chest: u64,
     pub chest_key: String,
+    /// [`DropKind::as_str`].
+    pub kind: String,
     pub species: String,
     pub rarity: Rarity,
     /// The element of the species ([`Element::as_str`]).
     pub element: String,
     pub season: Option<String>,
-    /// The first of its species the person got.
+    /// The first of its kind the person got.
     pub is_new: bool,
-    /// How many of the species the person has now.
+    /// How many of the kind the person has now.
     pub count: u32,
     /// Experience a duplicate gave to its species; 0 for a new one, or at the
     /// level cap.
@@ -207,4 +234,8 @@ pub struct OpenedChest {
     pub level: u32,
     /// Whether this chest raised the level.
     pub leveled_up: bool,
+    /// The equipment that dropped, for an equipment chest.
+    pub item: Option<String>,
+    /// The slot of that equipment ([`crate::protocol::avatar::Slot::as_str`]).
+    pub slot: Option<String>,
 }
