@@ -1027,3 +1027,47 @@ wasm for the web.
     the only form. The Today screen offers the Add button through the dock; other
     screens keep their own Add for their own kind, and Alt+N reaches the quick form
     from them.
+
+136. Quests, chests and creatures belong to the server alone. Progress is not
+    reported by the app: the service counts a change after it has been stored
+    (`HouseholdService::quest_event`, called from the create or tick of a task,
+    expense, note, shopping item, recipe, meal, bill payment and deposit). One
+    thing counts once per kind and day (`quest_events` has the thing's id in its
+    key), so a retried request, a task ticked off and on, or a create sent again
+    with its key does not count twice. A failure to count is logged and never
+    fails the change. A person could still farm by making and deleting things, but
+    a day has three quests and so at most three chests. No endpoint takes a
+    creature, rarity or progress.
+
+137. The day is the UTC calendar day, as the ticket says; the app has no time
+    zone setting yet. Quests are made when first needed for a day and stored,
+    picked from the user id and the day so that they do not change on a reload.
+    Each day has one quest per tier (wooden, silver and golden chest), and no
+    kind twice. While a season with quests is on, one of its quests replaces the
+    easiest, so a person never has more than three.
+
+138. The catalog is code (`quests.rs`), the tables hold keys. Odds are in basis
+    points and a test checks that each chest adds up to 10 000 and that the basic
+    chest gives Legendary exactly 100 times in 10 000 rolls. Wooden is 62, 27, 10
+    and 1 percent (Common, Rare, Epic, Legendary), silver 38, 38, 22 and 2, golden
+    15, 40, 39 and 6; the ticket fixed only the 1 percent. A rarity with no
+    creature for the chest falls back to the next lower one. There is no pity
+    timer. A holiday set is a `Season` (a yearly window, which may wrap over New
+    Year) and entries that name it. Seasonal quests and chests can only be earned
+    in the window; a seasonal chest drops only creatures of its season, and a chest
+    that was earned in time can still be opened later, because wasting it would be
+    unfair. Seasonal creatures are in the collection page during the season and
+    after they were found. Nothing seasonal ships yet; tests use a made-up winter
+    set.
+
+139. Opening is safe to retry: the row of the chest is locked, and a chest that was
+    opened keeps what it gave (`species`, `rarity`, `was_new`), so the same request
+    shows the same creature and adds nothing. The roll is a random 64-bit number
+    made on the server from a v4 UUID, which needs no new dependency. The app
+    holds no copy: quests, chests and creatures are fetched, after every sync and
+    when a screen opens, and are not queued offline, since the server owns them.
+    Creatures are drawn from their key (`creatureLook`), so a species added by a
+    newer server has a face in an older app, and no art files are needed; the
+    names are translated for the known ones. The opening animation is a function
+    of time (`features/chestOpening.ts`), tested without a screen, and with
+    "reduce motion" on it shows the result at once.

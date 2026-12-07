@@ -5,6 +5,7 @@ mod app;
 pub mod config;
 pub mod http;
 pub mod protocol;
+pub mod quests;
 pub mod rate_limit;
 pub mod repositories;
 pub mod routes;

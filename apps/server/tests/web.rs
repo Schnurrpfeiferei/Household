@@ -18,3 +18,11 @@ async fn an_unknown_api_path_answers_in_json(app: Application) {
         .assert_status(404)
         .assert_json(json!({"code": "not_found"}));
 }
+
+#[laravel::test]
+async fn quests_need_a_session(app: Application) {
+    for path in ["/api/quests", "/api/chests", "/api/creatures"] {
+        app.get(path).await.assert_status(401);
+    }
+    app.post("/api/chests/1/open").await.assert_status(401);
+}

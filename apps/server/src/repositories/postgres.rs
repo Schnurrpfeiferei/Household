@@ -23,6 +23,7 @@ mod documents;
 mod meals;
 mod money;
 mod pantry;
+mod quests;
 mod receipts;
 mod recipes;
 mod shopping;

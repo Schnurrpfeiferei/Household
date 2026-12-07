@@ -8,11 +8,12 @@ import { Card, Text, colors, space, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { Chip, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
+import { QuestsCard } from './Rewards';
 import { RoutineCard } from './Routines';
 import { TaskItem } from './Tasks';
 
 /** What is due today or earlier from every space, and the next two days of the calendar. */
-export function TodayScreen({ onAdd }: { onAdd?: () => void }) {
+export function TodayScreen({ onAdd, onRewards }: { onAdd?: () => void; onRewards?: () => void }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const day = today();
@@ -39,6 +40,7 @@ export function TodayScreen({ onAdd }: { onAdd?: () => void }) {
   return (
     <View style={{ gap: space.s4 }}>
       <SyncNotice />
+      {onRewards ? <QuestsCard onOpen={onRewards} /> : null}
       {routines.length > 0 ? (
         <RowsCard>
           {routines.map((r) => (

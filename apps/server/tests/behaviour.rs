@@ -3938,3 +3938,315 @@ async fn money(chat: &HouseholdService, ada: &str) {
     assert!(chat.currency(ev, space).await.is_err());
     assert!(chat.set_currency(ev, set(space, "USD")).await.is_err());
 }
+
+#[laravel::test]
+async fn quests_chests_and_creatures(app: Application) {
+    use app::protocol::quest::{QuestKind, Rarity};
+    use app::quests::CATALOG;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let join = async |name: &str| {
+        let email = format!("quest-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let ada = join("ada").await;
+    let open = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(&ada.token, open).await.unwrap();
+    let bob = join("bob").await;
+    let (ad, bo) = (ada.token.as_str(), bob.token.as_str());
+    let ada_user = chat.authenticate(ad).await.unwrap().id;
+    let today = jiff::Timestamp::now()
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .date()
+        .to_string();
+
+    // A person has three different quests for today, the same on every read,
+    // and starts with no chest and no creature.
+    let first = chat.quests(ad).await.unwrap();
+    assert_eq!(first.day, today);
+    assert_eq!(first.quests.len(), 3);
+    assert!(
+        first
+            .quests
+            .iter()
+            .all(|q| q.progress == 0 && q.chest_id.is_none())
+    );
+    assert_eq!(chat.quests(ad).await.unwrap(), first);
+    let kinds: std::collections::HashSet<_> = first.quests.iter().map(|q| &q.kind).collect();
+    assert_eq!(kinds.len(), 3);
+    assert!(chat.chests(ad).await.unwrap().chests.is_empty());
+    let dex = chat.creatures(ad).await.unwrap().creatures;
+    assert_eq!(dex.len(), CATALOG.creatures.len());
+    assert!(dex.iter().all(|c| c.count == 0 && c.first_at_ms.is_none()));
+
+    // One quest of every kind, to see that each real action counts. Task
+    // quests want two, to see that one task counts once.
+    let all = [
+        QuestKind::TaskDone,
+        QuestKind::ShoppingAdded,
+        QuestKind::ExpenseLogged,
+        QuestKind::RecipeSaved,
+        QuestKind::MealPlanned,
+        QuestKind::NoteWritten,
+        QuestKind::BillPaid,
+        QuestKind::SavingDeposited,
+    ];
+    let mine: Vec<_> = all
+        .iter()
+        .map(|kind| app::repositories::NewQuest {
+            key: kind.as_str(),
+            kind: *kind,
+            goal: if *kind == QuestKind::TaskDone { 2 } else { 1 },
+            chest: "wooden",
+        })
+        .collect();
+    store.ensure_quests(ada_user, &today, &mine).await.unwrap();
+    let progress = async |token: &str, kind: QuestKind| {
+        let quests = chat.quests(token).await.unwrap().quests;
+        let found = quests.into_iter().find(|q| q.key == kind.as_str());
+        found.map(|q| (q.progress, q.chest_id.is_some()))
+    };
+
+    // A task counts once however often it is ticked.
+    let one = chat
+        .create_task(ad, new_task(TaskSpace::Personal, "One"))
+        .await
+        .unwrap();
+    assert_eq!(progress(ad, QuestKind::TaskDone).await, Some((0, false)));
+    for done in [true, false, true] {
+        chat.set_task_done(ad, one.id, done).await.unwrap();
+    }
+    assert_eq!(progress(ad, QuestKind::TaskDone).await, Some((1, false)));
+    let two = chat
+        .create_task(ad, new_task(TaskSpace::Personal, "Two"))
+        .await
+        .unwrap();
+    chat.set_task_done(ad, two.id, true).await.unwrap();
+    assert_eq!(progress(ad, QuestKind::TaskDone).await, Some((2, true)));
+    // Going past the goal changes nothing: one quest, one chest.
+    let three = chat
+        .create_task(ad, new_task(TaskSpace::Personal, "Three"))
+        .await
+        .unwrap();
+    chat.set_task_done(ad, three.id, true).await.unwrap();
+    assert_eq!(progress(ad, QuestKind::TaskDone).await, Some((2, true)));
+    // Someone else's work is not mine.
+    assert_eq!(progress(bo, QuestKind::TaskDone).await, None);
+
+    // Every other kind, through the action that counts. Sending a create
+    // again with its key must not count twice.
+    let note = new_note(TaskSpace::Personal, Some("Idea"), None);
+    chat.create_note(ad, note.clone()).await.unwrap();
+    chat.create_note(ad, note).await.unwrap();
+    let expense = CreateExpense {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Personal,
+        fields: ExpenseFields {
+            amount: 500,
+            day: today.clone(),
+            category: None,
+            note: "Milk".into(),
+            payer: None,
+            split: None,
+        },
+    };
+    chat.create_expense(ad, expense.clone()).await.unwrap();
+    chat.create_expense(ad, expense).await.unwrap();
+    let list = chat
+        .create_shopping_list(
+            ad,
+            CreateShoppingList {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                name: "Weekly".into(),
+            },
+        )
+        .await
+        .unwrap();
+    chat.create_shopping_item(
+        ad,
+        CreateShoppingItem {
+            key: Uuid::new_v4(),
+            space: TaskSpace::Personal,
+            fields: ShoppingFields {
+                list: list.id,
+                name: "Salt".into(),
+                ..ShoppingFields::default()
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let recipe = chat
+        .create_recipe(
+            ad,
+            CreateRecipe {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                fields: RecipeFields {
+                    title: "Soup".into(),
+                    ..RecipeFields::default()
+                },
+            },
+        )
+        .await
+        .unwrap();
+    let plan = chat
+        .create_meal_plan(
+            ad,
+            CreateMealPlan {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                name: "Week".into(),
+            },
+        )
+        .await
+        .unwrap();
+    chat.create_meal(
+        ad,
+        CreateMeal {
+            key: Uuid::new_v4(),
+            space: TaskSpace::Personal,
+            fields: MealFields {
+                plan: plan.id,
+                day: today.clone(),
+                slot: "midday".into(),
+                recipe: recipe.id,
+                servings: 2,
+                leftover_of: None,
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let bill = chat
+        .create_bill(
+            ad,
+            CreateBill {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                fields: BillFields {
+                    name: "Rent".into(),
+                    amount: 80_000,
+                    due: today.clone(),
+                    repeat: Repeat::Monthly,
+                    category: None,
+                },
+            },
+        )
+        .await
+        .unwrap();
+    let pay = PayBill {
+        key: Uuid::new_v4(),
+        day: today.clone(),
+        payer: None,
+        split: None,
+    };
+    chat.pay_bill(ad, bill.id, pay.clone()).await.unwrap();
+    chat.pay_bill(ad, bill.id, pay).await.unwrap();
+    let goal = chat
+        .create_saving_goal(
+            ad,
+            CreateSavingGoal {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                fields: SavingGoalFields {
+                    name: "Trip".into(),
+                    target: 100_000,
+                    date: None,
+                },
+            },
+        )
+        .await
+        .unwrap();
+    let deposit = |amount| CreateSavingEntry {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Personal,
+        fields: SavingEntryFields {
+            goal: goal.id,
+            amount,
+            day: today.clone(),
+            note: String::new(),
+        },
+    };
+    // A withdrawal is no deposit.
+    chat.create_saving_entry(ad, deposit(1000)).await.unwrap();
+    chat.create_saving_entry(ad, deposit(-200)).await.unwrap();
+    for kind in &all[1..] {
+        assert_eq!(
+            progress(ad, *kind).await,
+            Some((1, true)),
+            "{}",
+            kind.as_str()
+        );
+    }
+
+    // Each completed quest gave one chest, and the quests of other days are separate.
+    let waiting = chat.chests(ad).await.unwrap().chests;
+    // The three quests the server picked count the same actions, so there may be more.
+    let total = waiting.len();
+    assert!(total >= all.len());
+    assert!(waiting.iter().all(|c| c.season.is_none()));
+    store
+        .ensure_quests(ada_user, "2000-01-01", &mine[..1])
+        .await
+        .unwrap();
+    let old = store.quests_on(ada_user, "2000-01-01").await.unwrap();
+    assert_eq!((old.quests.len(), old.quests[0].progress), (1, 0));
+
+    // Opening gives a creature of the catalog, from the server's roll, and
+    // opening again shows the same one without adding it twice.
+    let id = waiting[0].id;
+    let opened = chat.open_chest(ad, id).await.unwrap();
+    let def = CATALOG.creature(&opened.species).unwrap();
+    assert_eq!(
+        (opened.rarity, opened.chest_key.as_str()),
+        (def.rarity, "wooden")
+    );
+    assert_eq!((opened.is_new, opened.count, opened.chest), (true, 1, id));
+    assert_eq!(chat.open_chest(ad, id).await.unwrap(), opened);
+    assert_eq!(chat.chests(ad).await.unwrap().chests.len(), total - 1);
+    let owned =
+        |dex: Vec<app::protocol::quest::Creature>| -> u32 { dex.iter().map(|c| c.count).sum() };
+    assert_eq!(owned(chat.creatures(ad).await.unwrap().creatures), 1);
+
+    // Nobody opens another person's chest, and nothing else exists to open.
+    for (token, chest) in [(bo, id), (bo, waiting[1].id), (ad, 999_999)] {
+        assert!(matches!(
+            chat.open_chest(token, chest).await,
+            Err(ServiceError::Store(StoreError::NoSuchChest))
+        ));
+    }
+    assert_eq!(
+        ServiceError::Store(StoreError::NoSuchChest).code(),
+        ErrorCode::NotFound
+    );
+
+    // The rest: every chest adds one to the collection, and a species found
+    // twice is new only the first time.
+    let mut news = 1;
+    for chest in &waiting[1..] {
+        news += u32::from(chat.open_chest(ad, chest.id).await.unwrap().is_new);
+    }
+    assert!(chat.chests(ad).await.unwrap().chests.is_empty());
+    let dex = chat.creatures(ad).await.unwrap().creatures;
+    assert_eq!(owned(dex.clone()), total as u32);
+    assert_eq!(dex.iter().filter(|c| c.count > 0).count() as u32, news);
+    assert!(
+        dex.iter()
+            .filter(|c| c.count > 0)
+            .all(|c| c.first_at_ms.is_some())
+    );
+    assert!(dex.iter().any(|c| c.rarity == Rarity::Legendary));
+    assert!(
+        chat.creatures(bo)
+            .await
+            .unwrap()
+            .creatures
+            .iter()
+            .all(|c| c.count == 0)
+    );
+}

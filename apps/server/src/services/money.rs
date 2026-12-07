@@ -9,6 +9,7 @@ use crate::protocol::money::{
     SavingEntry, SavingGoal, SavingGoalFields, SavingGoalsResponse, SetCurrency,
     tidy_category_name,
 };
+use crate::protocol::quest::QuestKind;
 use crate::protocol::task::TaskSpace;
 
 use super::{HouseholdService, Result, ServiceError};
@@ -75,7 +76,10 @@ impl HouseholdService {
     pub async fn create_expense(&self, token: &str, mut new: CreateExpense) -> Result<Expense> {
         let user = self.authenticate(token).await?;
         new.fields.tidy().map_err(problem)?;
-        Ok(self.store.create_expense(user.id, &new).await?)
+        let expense = self.store.create_expense(user.id, &new).await?;
+        self.quest_event(user.id, QuestKind::ExpenseLogged, expense.id)
+            .await;
+        Ok(expense)
     }
 
     pub async fn update_expense(
@@ -163,7 +167,10 @@ impl HouseholdService {
         if let Some(split) = &pay.split {
             split.check().map_err(problem)?;
         }
-        Ok(self.store.pay_bill(user.id, bill, &pay).await?)
+        let paid = self.store.pay_bill(user.id, bill, &pay).await?;
+        self.quest_event(user.id, QuestKind::BillPaid, paid.expense.id)
+            .await;
+        Ok(paid)
     }
 
     pub async fn create_saving_goal(
@@ -207,7 +214,12 @@ impl HouseholdService {
     ) -> Result<SavingEntry> {
         let user = self.authenticate(token).await?;
         new.fields.tidy().map_err(problem)?;
-        Ok(self.store.create_saving_entry(user.id, &new).await?)
+        let entry = self.store.create_saving_entry(user.id, &new).await?;
+        if entry.fields.amount > 0 {
+            self.quest_event(user.id, QuestKind::SavingDeposited, entry.id)
+                .await;
+        }
+        Ok(entry)
     }
 
     pub async fn delete_saving_entry(&self, token: &str, entry: u64) -> Result<SavingEntry> {

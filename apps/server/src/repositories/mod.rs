@@ -102,6 +102,9 @@ pub enum StoreError {
     /// An item on a list of another space, or one that is gone.
     #[error("the list does not belong to the same space")]
     InvalidList,
+    /// A chest that is not the caller's, or does not exist.
+    #[error("not found")]
+    NoSuchChest,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -169,6 +172,15 @@ pub enum Inserted {
     Created(Sequenced),
     /// This author already used this nonce. Holds the original message.
     Duplicate(Sequenced),
+}
+
+/// A quest to store for a day.
+#[derive(Debug, Clone, Copy)]
+pub struct NewQuest {
+    pub key: &'static str,
+    pub kind: crate::protocol::quest::QuestKind,
+    pub goal: u32,
+    pub chest: &'static str,
 }
 
 /// A task as it is after a change, with who has to hear of it.

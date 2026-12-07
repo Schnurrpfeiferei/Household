@@ -2,8 +2,8 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    calendar, contact, document, household, inventory, meal, money, note, pantry, profile, recipe,
-    rest, shopping, task, wishlist,
+    calendar, contact, document, household, inventory, meal, money, note, pantry, profile, quest,
+    recipe, rest, shopping, task, wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -192,6 +192,11 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.post(path(note::NOTES_PATH), h::create_note);
         route.put("/notes/{note}", h::update_note);
         route.delete("/notes/{note}", h::delete_note);
+
+        route.get(path(quest::QUESTS_PATH), h::quests);
+        route.get(path(quest::CHESTS_PATH), h::chests);
+        route.post("/chests/{chest}/open", h::open_chest);
+        route.get(path(quest::CREATURES_PATH), h::creatures);
 
         route.get(path(calendar::CALENDAR_PATH), h::calendar_entries);
         route.post(path(calendar::CALENDAR_PATH), h::create_entry);

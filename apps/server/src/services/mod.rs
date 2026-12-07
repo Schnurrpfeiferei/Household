@@ -248,7 +248,7 @@ impl ServiceError {
             }
             Self::Store(StoreError::EmptyRange) | Self::InvalidMealRange => ErrorCode::InvalidRange,
             Self::Store(StoreError::MealPrep) => ErrorCode::MealPrep,
-            Self::Store(StoreError::NoSuchMoney) => ErrorCode::NotFound,
+            Self::Store(StoreError::NoSuchMoney | StoreError::NoSuchChest) => ErrorCode::NotFound,
             Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
                 ErrorCode::InvalidExpense
             }
@@ -325,6 +325,7 @@ mod money;
 mod note;
 mod pantry;
 mod profile;
+mod quest;
 mod recipe;
 mod shopping;
 mod task;
