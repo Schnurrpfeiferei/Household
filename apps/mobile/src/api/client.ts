@@ -79,6 +79,19 @@ export interface ServerSettings {
   registration: 'open' | 'invite';
 }
 
+export type SecretStatus = 'not_set' | 'set' | 'unreadable';
+
+/** What the server says about a secret setting. It never holds the value. */
+export interface SecretState {
+  name: string;
+  status: SecretStatus;
+}
+
+export interface SecretsResponse {
+  key_configured: boolean;
+  secrets: SecretState[];
+}
+
 /** Machine-readable codes of REST error bodies (`ErrorCode` in the protocol). */
 export type ErrorCode = string;
 
@@ -201,6 +214,10 @@ export const api = {
   settings: () => request<ServerSettings>('GET', '/api/admin/settings'),
   updateSettings: (settings: ServerSettings) =>
     request<ServerSettings>('PUT', '/api/admin/settings', settings),
+  secrets: () => request<SecretsResponse>('GET', '/api/admin/secrets'),
+  replaceSecret: (name: string, value: string) =>
+    request<SecretState>('PUT', `/api/admin/secrets/${name}`, { action: 'replace', value }),
+  clearSecret: (name: string) => request<SecretState>('PUT', `/api/admin/secrets/${name}`, { action: 'clear' }),
   invites: () => request<{ invites: Invite[] }>('GET', '/api/admin/invites'),
   createInvite: (valid_days?: number) =>
     request<{ token: string; invite: Invite }>('POST', '/api/admin/invites', { valid_days }),

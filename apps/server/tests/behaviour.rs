@@ -26,6 +26,7 @@ use app::protocol::recipe::{
     CreateRecipe, Ingredient, IngredientGroup, RecipeFields, RecipeProblem, StepGroup,
 };
 use app::protocol::rest::{HistoryQuery, RegistrationMode, ServerSettings};
+use app::protocol::secret::{SecretChange, SecretStatus};
 use app::protocol::shopping::{
     AddRecipe, CreateShoppingItem, CreateShoppingList, ItemFields as ShoppingFields,
 };
@@ -4342,4 +4343,103 @@ async fn a_bad_secrets_key_stops_the_server_from_starting(_app: Application) {
         HouseholdService::new(config).await,
         Err(ServiceError::InvalidSecretsKey)
     ));
+}
+
+#[laravel::test]
+async fn the_admin_can_replace_a_secret_but_never_read_it(_app: Application) {
+    let store = Repository;
+    let keyed = service_with_key(Some(KEY_A)).await;
+    let ada = keyed
+        .register("ada@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    keyed
+        .update_settings(
+            &ada.token,
+            ServerSettings {
+                registration: RegistrationMode::Open,
+            },
+        )
+        .await
+        .unwrap();
+    let bob = keyed
+        .register("bob@example.org", "hunter2hunter2", None)
+        .await
+        .unwrap();
+    let replace = |value: &str| SecretChange::Replace {
+        value: value.to_owned(),
+    };
+
+    let start = keyed.secrets(&ada.token).await.unwrap();
+    assert!(start.key_configured);
+    assert_eq!(start.secrets[0].name, NAME);
+    assert_eq!(start.secrets[0].status, SecretStatus::NotSet);
+
+    // Saving gives "set" and an answer without the value; the server can read it.
+    let state = keyed
+        .change_secret(&ada.token, NAME, replace(SECRET))
+        .await
+        .unwrap();
+    assert_eq!(state.status, SecretStatus::Set);
+    let shown = serde_json::to_string(&keyed.secrets(&ada.token).await.unwrap()).unwrap();
+    assert!(!shown.contains(SECRET) && !format!("{state:?}").contains(SECRET));
+    assert_eq!(keyed.secret(NAME).await.unwrap().unwrap().expose(), SECRET);
+
+    // The admin replaces it, and the server uses the new one at once.
+    keyed
+        .change_secret(&ada.token, NAME, replace("sk-newer"))
+        .await
+        .unwrap();
+    assert_eq!(
+        keyed.secret(NAME).await.unwrap().unwrap().expose(),
+        "sk-newer"
+    );
+
+    // A name that is not the admin's to change is not found, and neither is
+    // anything for someone who is not the admin.
+    assert!(matches!(
+        keyed
+            .change_secret(&ada.token, "other_token", replace("x"))
+            .await,
+        Err(ServiceError::NotFound)
+    ));
+    for token in [bob.token.as_str(), "nope"] {
+        assert!(matches!(
+            keyed.secrets(token).await,
+            Err(ServiceError::NotFound)
+        ));
+        for change in [replace("x"), SecretChange::Clear] {
+            assert!(matches!(
+                keyed.change_secret(token, NAME, change).await,
+                Err(ServiceError::NotFound)
+            ));
+        }
+    }
+    assert_eq!(
+        keyed.secret(NAME).await.unwrap().unwrap().expose(),
+        "sk-newer"
+    );
+
+    // A key that cannot open it shows as unreadable.
+    let other = service_with_key(Some(KEY_B)).await;
+    assert_eq!(
+        other.secrets(&ada.token).await.unwrap().secrets[0].status,
+        SecretStatus::Unreadable
+    );
+
+    // Without a key nothing is saved, with a clear answer; removing still works.
+    let keyless = service_with_key(None).await;
+    assert!(!keyless.secrets(&ada.token).await.unwrap().key_configured);
+    assert!(matches!(
+        keyless
+            .change_secret(&ada.token, NAME, replace(SECRET))
+            .await,
+        Err(ServiceError::SecretsKeyMissing)
+    ));
+    let cleared = keyless
+        .change_secret(&ada.token, NAME, SecretChange::Clear)
+        .await
+        .unwrap();
+    assert_eq!(cleared.status, SecretStatus::NotSet);
+    assert!(store.secret_ciphertext(NAME).await.unwrap().is_none());
 }

@@ -411,8 +411,9 @@ provider. The server encrypts it (AES-256-GCM) in the `server_secrets` table wit
 it in the server's environment (the compose file passes it on) and keep it out of
 database backups. Without it the server runs but saves no secret; a wrong key
 stops the server at start; changing it makes stored secrets unreadable until the
-server obtains them again. No client can read or write a secret. See decisions
-140 to 142.
+server obtains them again. The admin can replace or remove the secrets listed in
+`ADMIN_SECRET_NAMES` on the app's Admin screen, but no client can read one back.
+See decisions 140 to 142.
 
 ## Tests and checks
 

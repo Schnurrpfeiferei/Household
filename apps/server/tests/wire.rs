@@ -856,3 +856,32 @@ fn quest_shapes() {
     .unwrap();
     assert_eq!(creature.season.as_deref(), Some("winter"));
 }
+
+#[test]
+fn secret_shapes() {
+    use app::protocol::secret::{SecretChange, SecretState, SecretStatus, SecretsResponse};
+    assert_eq!(
+        serde_json::to_value(SecretChange::Replace { value: "v".into() }).unwrap(),
+        json!({"action": "replace", "value": "v"})
+    );
+    assert_eq!(
+        serde_json::to_value(SecretChange::Clear).unwrap(),
+        json!({"action": "clear"})
+    );
+    // The answer has a status and no value field to put one in.
+    assert_eq!(
+        serde_json::to_value(SecretsResponse {
+            key_configured: false,
+            secrets: vec![SecretState {
+                name: "a".into(),
+                status: SecretStatus::Unreadable
+            }]
+        })
+        .unwrap(),
+        json!({"key_configured": false, "secrets": [{"name": "a", "status": "unreadable"}]})
+    );
+    assert_eq!(
+        serde_json::to_value(SecretStatus::NotSet).unwrap(),
+        json!("not_set")
+    );
+}

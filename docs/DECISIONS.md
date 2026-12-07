@@ -1074,14 +1074,20 @@ wasm for the web.
 
 ## Secrets the server stores (#44)
 
-140. **Secrets are for what the server obtains later, not for what the admin
-    types.** An admin-entered key was the first idea of #44; the operator chose
-    instead that `server_secrets` holds secrets that come at run time, such as
-    an OAuth token from a provider (OpenRouter's, for #26). So there is no
-    admin form and no route: no client can read or write a secret, and the
-    server code that needs one calls `HouseholdService::store_secret`, `secret`
-    and `clear_secret`. A secret is never sent to a client, in any answer, page or log, and only
-    server code may read one; a route that returned one would break this decision.
+140. **Secrets are mainly what the server obtains later; the admin may only
+    write one.** `server_secrets` holds secrets that come at run time, such as
+    an OAuth token from a provider (OpenRouter's, for #26). The server code that
+    needs one calls `HouseholdService::store_secret`, `secret` and
+    `clear_secret`. For the names in `ADMIN_SECRET_NAMES` (now
+    `openrouter_token`) the admin can also replace or remove a secret, on the
+    Admin screen of the app (the server's own pages have no sign-in yet, so the
+    form is not an Inertia page as #44 said). The route is write-only:
+    `PUT /api/admin/secrets/{name}` takes `replace` or `clear`, and
+    `GET /api/admin/secrets` says `set`, `not_set` or `unreadable` and never a
+    value. A secret is never sent to a client, in any answer, page or log, and
+    only server code may read one; a route that returned one would break this
+    decision. The admin routes answer a non-admin like a path that does not
+    exist, and a malformed body is refused without logging it.
 141. **Encryption: AES-256-GCM with a dedicated `SECRETS_KEY`** (approved by the
     operator, 2026-12-07). The framework's `Encrypter` does the work, so there
     is no new crypto crate. The key is 32 random bytes in base64, from the

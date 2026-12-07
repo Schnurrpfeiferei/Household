@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::{HouseholdService, Result, ServiceError};
+use crate::protocol::secret::{
+    ADMIN_SECRET_NAMES, SecretChange, SecretState, SecretStatus, SecretsResponse,
+};
 
-/// The longest secret the server stores, in characters.
-pub const MAX_SECRET_CHARS: usize = 8192;
+pub use crate::protocol::secret::MAX_SECRET_CHARS;
 
 /// A secret in memory. It prints as `[redacted]`, cannot be serialized or
 /// displayed, and is overwritten when dropped.
@@ -125,6 +127,59 @@ impl HouseholdService {
             );
         }
         Ok(opened)
+    }
+
+    /// The admin's view of the secrets they may replace. Never holds a value.
+    /// Anyone else gets [`ServiceError::NotFound`].
+    pub async fn secrets(&self, token: &str) -> Result<SecretsResponse> {
+        self.require_admin(token).await?;
+        let mut secrets = Vec::with_capacity(ADMIN_SECRET_NAMES.len());
+        for name in ADMIN_SECRET_NAMES {
+            secrets.push(self.secret_state(name).await?);
+        }
+        Ok(SecretsResponse {
+            key_configured: self.secrets.is_some(),
+            secrets,
+        })
+    }
+
+    async fn secret_state(&self, name: &str) -> Result<SecretState> {
+        let status = match self.store.secret_ciphertext(name).await? {
+            None => SecretStatus::NotSet,
+            Some(ciphertext) => match self
+                .secrets
+                .as_ref()
+                .and_then(|e| open(e, name, &ciphertext))
+            {
+                Some(_) => SecretStatus::Set,
+                None => SecretStatus::Unreadable,
+            },
+        };
+        Ok(SecretState {
+            name: name.to_owned(),
+            status,
+        })
+    }
+
+    /// Replaces or removes one of the admin's secrets. Admin only. Saving
+    /// needs `SECRETS_KEY`; removing does not. Takes effect for the next
+    /// [`secret`](Self::secret) call, with no restart. The answer is the new
+    /// state, never the value.
+    pub async fn change_secret(
+        &self,
+        token: &str,
+        name: &str,
+        change: SecretChange,
+    ) -> Result<SecretState> {
+        self.require_admin(token).await?;
+        if !ADMIN_SECRET_NAMES.contains(&name) {
+            return Err(ServiceError::NotFound);
+        }
+        match change {
+            SecretChange::Clear => self.clear_secret(name).await?,
+            SecretChange::Replace { value } => self.store_secret(name, Secret::new(value)).await?,
+        }
+        self.secret_state(name).await
     }
 
     /// Removes the secret stored under `name`. Needs no key.
