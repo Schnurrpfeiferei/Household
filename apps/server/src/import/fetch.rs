@@ -197,7 +197,13 @@ async fn follow(mut url: Url, reach: Reach, started: Instant) -> Result<Page, Im
             continue;
         }
         if !status.is_success() {
-            return Err(ImportFailure::FetchFailed);
+            // The host and the status help the admin; the path and query may
+            // hold anything and stay out of the log.
+            tracing::info!(host = %host, status = status.as_u16(), "an import page was not given");
+            return Err(match status.as_u16() {
+                401 | 403 | 429 => ImportFailure::Blocked,
+                _ => ImportFailure::FetchFailed,
+            });
         }
         let kind = response
             .headers()

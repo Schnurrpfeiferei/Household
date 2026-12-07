@@ -1280,5 +1280,6 @@
   "recipes-import-missing-amounts": "{{count}} ingrédient(s) sans quantité : la page n’en donne pas. Ajoutez-la ou laissez vide.",
   "recipes-import-missing-amount": "Pas de quantité sur la page.",
   "recipes-import-estimate": "Les valeurs nutritionnelles sont une estimation de l’IA, pas de la page.",
-  "recipes-nutrition-estimated": "Estimé par IA"
+  "recipes-nutrition-estimated": "Estimé par IA",
+  "import-failure-blocked": "Le site a refusé de donner la page au serveur. Beaucoup de sites bloquent les visites automatiques ; essayez un autre site ou saisissez la recette à la main."
 }
