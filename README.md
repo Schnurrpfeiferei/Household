@@ -231,6 +231,14 @@ the app shows and can fix by taking the item sum. A receipt that has been made i
 expenses can no longer change, and doing it twice makes no second expense. See
 decision 134.
 
+A photo of a receipt can be read by the AI the admin set up for photos (#35; Money,
+Receipts, "Read a photo with AI", needs a connection). The receipt is saved at once and
+shown as being read; a background job fills in shop, date, total and items, chooses only
+categories of the space (or none) and leaves out what is unclear, impossible or
+unreasonable. The result is marked "check" until you save it, and nothing becomes an
+expense before that. Without an AI, or when it fails, the receipt is saved as failed with
+its photo and is typed in. See decisions 158 to 160.
+
 ## Documents
 
 Contracts, warranties and scans are kept on the server's own disk, without a

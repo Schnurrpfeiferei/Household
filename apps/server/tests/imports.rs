@@ -1221,3 +1221,245 @@ async fn a_failing_ai_or_a_stranger_cannot_complete_a_recipe(app: Application) {
         .await
         .assert_status(401);
 }
+
+// --- Reading receipt photos with AI (#35) ---
+
+async fn upload_photo(app: &Application, token: &str, bytes: Vec<u8>, kind: &str) -> u64 {
+    let reply = app
+        .post("/api/documents?name=receipt")
+        .token(token)
+        .header("content-type", kind)
+        .body(bytes)
+        .await;
+    reply.assert_ok();
+    reply.json()["id"].as_u64().unwrap()
+}
+
+async fn start_receipt_read(
+    app: &Application,
+    token: &str,
+    photo: u64,
+    key: &str,
+) -> laravel::testing::TestResponse {
+    app.post("/api/receipts/read")
+        .token(token)
+        .json(json!({"key": key, "space": {"kind": "personal"}, "photo": photo, "language": "de"}))
+        .await
+}
+
+async fn receipts(app: &Application, token: &str) -> Vec<serde_json::Value> {
+    app.tick("run-imports").await.unwrap();
+    let reply = app.get("/api/receipts?since=0").token(token).await;
+    reply.assert_ok();
+    reply.json()["receipts"].as_array().unwrap().clone()
+}
+
+async fn category(app: &Application, token: &str, name: &str) -> u64 {
+    let reply = app
+        .post("/api/expense-categories")
+        .token(token)
+        .json(json!({"key": uuid_like(name), "space": {"kind": "personal"}, "name": name}))
+        .await;
+    reply.assert_ok();
+    reply.json()["id"].as_u64().unwrap()
+}
+
+/// A fixed key per name, so that a test does not need a random one.
+fn uuid_like(name: &str) -> String {
+    let hex: String =
+        name.bytes().map(|b| format!("{b:02x}")).collect::<String>() + &"0".repeat(32);
+    format!(
+        "{}-{}-4{}-8{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[13..16],
+        &hex[17..20],
+        &hex[20..32]
+    )
+}
+
+const RECEIPT_KEY: &str = "11111111-1111-4111-8111-111111111111";
+
+#[laravel::test]
+async fn a_receipt_photo_pre_fills_a_receipt_that_a_person_checks(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_vision(&app, &admin).await;
+    let groceries = category(&app, &member, "Groceries").await;
+    let other = category(&app, &admin, "Admins only").await;
+    let http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({
+            "shop": "Corner Shop", "date": "2026-02-30", "total": 5.58,
+            "items": [
+                {"name": "Milk", "amount": 1.29, "category": groceries},
+                {"name": "Soap", "amount": 4.29, "category": other},
+                {"name": "Unclear", "amount": null}
+            ]
+        })),
+    );
+    let photo = upload_photo(&app, &member, jpeg(50), "image/jpeg").await;
+    let started = start_receipt_read(&app, &member, photo, RECEIPT_KEY).await;
+    started.assert_ok();
+    // The receipt exists at once, empty and being read.
+    assert_eq!(started.json()["read"], "reading");
+    assert_eq!(started.json()["photo"], photo);
+    let id = started.json()["id"].as_u64().unwrap();
+
+    let all = receipts(&app, &member).await;
+    assert_eq!(all.len(), 1);
+    let r = &all[0];
+    assert_eq!(
+        (r["id"].as_u64(), r["read"].as_str()),
+        (Some(id), Some("check"))
+    );
+    assert_eq!(r["shop"], "Corner Shop");
+    assert_eq!(r["total"], 558);
+    // An impossible date is not kept; a category of another space is dropped.
+    assert_eq!(r["day"], "");
+    assert_eq!(r["items"].as_array().unwrap().len(), 2);
+    assert_eq!(r["items"][0]["category"], groceries);
+    assert!(r["items"][1].get("category").is_none());
+    assert_eq!(r["converted"], false);
+    assert_eq!(r["photo"], photo);
+    // Nothing became an expense.
+    let expenses = app.get("/api/expenses?since=0").token(&member).await;
+    assert_eq!(expenses.json()["expenses"].as_array().unwrap().len(), 0);
+    // The AI got the image and only the member's categories, with the key in a header.
+    http.assert_sent(|request| {
+        let data = request.data();
+        let system = data["messages"][0]["content"].as_str().unwrap();
+        system.contains(&format!("{groceries} = Groceries"))
+            && !system.contains("Admins only")
+            && data["model"] == "vision-model"
+            && data["messages"][1]["content"][1]["image_url"]["url"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("data:image/jpeg;base64,"))
+            && request.has_header("authorization", &format!("Bearer {KEY}"))
+    });
+
+    // It cannot be converted before it is checked.
+    let unchecked = app
+        .put(format!("/api/receipts/{id}"))
+        .token(&member)
+        .json(
+            json!({"shop": "Corner Shop", "day": "2026-12-05", "total": 558, "converted": true,
+                     "items": [{"name": "Milk", "amount": 129}, {"name": "Soap", "amount": 429}]}),
+        )
+        .await;
+    unchecked.assert_status(400);
+    // Saving it, whatever the client says about its state, is checking it.
+    let saved = app
+        .put(format!("/api/receipts/{id}"))
+        .token(&member)
+        .json(
+            json!({"shop": "Corner Shop", "day": "2026-12-05", "total": 558, "read": "check",
+                     "items": [{"name": "Milk", "amount": 129}, {"name": "Soap", "amount": 429}]}),
+        )
+        .await;
+    saved.assert_ok();
+    assert!(saved.json().get("read").is_none());
+    assert!(receipts(&app, &member).await[0].get("read").is_none());
+}
+
+#[laravel::test]
+async fn without_an_ai_or_when_it_fails_the_receipt_is_failed_and_can_be_typed_in(
+    app: Application,
+) {
+    let (admin, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    let photo = upload_photo(&app, &member, jpeg(50), "image/jpeg").await;
+    // No AI set up.
+    start_receipt_read(&app, &member, photo, RECEIPT_KEY)
+        .await
+        .assert_ok();
+    assert_eq!(receipts(&app, &member).await[0]["read"], "failed");
+    http.assert_nothing_sent();
+
+    // An AI that fails, a model that cannot read images, and something that is not a receipt.
+    set_up_vision(&app, &admin).await;
+    for (n, answer) in [
+        (2, client::fake().with("openrouter.ai/*", 500)),
+        (
+            3,
+            client::fake().with("openrouter.ai/*", chat_reply(json!({"no_image": true}))),
+        ),
+        (
+            4,
+            client::fake().with("openrouter.ai/*", chat_reply(json!({"no_receipt": true}))),
+        ),
+    ] {
+        let _http = answer;
+        let key = format!("11111111-1111-4111-8111-11111111111{n}");
+        start_receipt_read(&app, &member, photo, &key)
+            .await
+            .assert_ok();
+        let all = receipts(&app, &member).await;
+        assert_eq!(all.len(), n, "{all:?}");
+        assert!(all.iter().all(|r| r["read"] == "failed"), "{all:?}");
+    }
+
+    // A failed receipt is typed in the ordinary way, which makes it an ordinary receipt.
+    let all = receipts(&app, &member).await;
+    let id = all[0]["id"].as_u64().unwrap();
+    let typed = app
+        .put(format!("/api/receipts/{id}"))
+        .token(&member)
+        .json(json!({"shop": "Shop", "day": "2026-12-05", "total": 1000, "photo": photo, "items": []}))
+        .await;
+    typed.assert_ok();
+    assert!(typed.json().get("read").is_none());
+}
+
+#[laravel::test]
+async fn a_photo_that_is_not_a_picture_is_a_failed_receipt_and_a_retry_reads_it_once(
+    app: Application,
+) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_vision(&app, &admin).await;
+    let http = client::fake();
+    let pdf = upload_photo(&app, &member, b"%PDF-1.4 x".to_vec(), "application/pdf").await;
+    start_receipt_read(&app, &member, pdf, RECEIPT_KEY)
+        .await
+        .assert_ok();
+    assert_eq!(receipts(&app, &member).await[0]["read"], "failed");
+    http.assert_nothing_sent();
+
+    // The same key again is the same receipt, and no second job.
+    let _http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({"shop": "Shop", "total": 1})),
+    );
+    let photo = upload_photo(&app, &member, jpeg(20), "image/jpeg").await;
+    let key = "22222222-2222-4222-8222-222222222222";
+    let first = start_receipt_read(&app, &member, photo, key).await.json()["id"].clone();
+    let second = start_receipt_read(&app, &member, photo, key).await.json()["id"].clone();
+    assert_eq!(first, second);
+    let all = receipts(&app, &member).await;
+    assert_eq!(all.len(), 2);
+    _http.assert_sent_count(1);
+}
+
+#[laravel::test]
+async fn someone_elses_photo_cannot_be_read_and_a_lost_job_fails_the_receipt(app: Application) {
+    use laravel::db::sqlx::Postgres;
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_vision(&app, &admin).await;
+    let _http = client::fake();
+    let theirs = upload_photo(&app, &admin, jpeg(20), "image/jpeg").await;
+    // A photo the person may not see is reported like one that does not exist.
+    let refused = start_receipt_read(&app, &member, theirs, RECEIPT_KEY).await;
+    assert!(refused.status().is_client_error(), "{}", refused.text());
+
+    // A job that is gone, such as one given up after the server kept stopping, does not leave a receipt waiting.
+    let mine = upload_photo(&app, &member, jpeg(20), "image/jpeg").await;
+    start_receipt_read(&app, &member, mine, "33333333-3333-4333-8333-333333333333")
+        .await
+        .assert_ok();
+    laravel::db::default_connection_for::<Postgres>()
+        .unwrap()
+        .query("UPDATE import_jobs SET status = 'failed' WHERE kind = 'receipt_photo'")
+        .statement()
+        .await
+        .unwrap();
+    assert_eq!(receipts(&app, &member).await[0]["read"], "failed");
+}

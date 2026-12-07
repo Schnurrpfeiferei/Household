@@ -1268,3 +1268,33 @@ wasm for the web.
     not inside the editor's rows: the editor has no per row marks, and a preview
     makes "Discard" trivial, since nothing was changed. After saving, the rows are
     ordinary rows that can be edited.
+158. **A receipt that an AI reads exists from the start and says where it is.** Sending a
+    photo (`POST /api/receipts/read`, with the photo already uploaded as a document)
+    saves a receipt at once, empty, with `read: "reading"`; the same key again gives
+    the same receipt and queues nothing. A job (`receipt_photo`, in the same
+    `import_jobs` table, so it survives a restart) uses the "reading photos" AI and
+    writes the result into the receipt: `check` (filled in, nobody has looked) or
+    `failed` (no AI set up, the AI failed, the model cannot read images, the photo is
+    not a picture, or it is not a receipt). A job that was given up leaves no receipt
+    waiting: the next tick marks it failed. The fields are `receipts.read_state`; the
+    receipt is an ordinary synced receipt, so it shows up on the person's other devices
+    and the app only has to fetch it again every few seconds while one is `reading`.
+    "Saved as failed" in the ticket is taken literally for this reason: the receipt and
+    its photo are kept and are typed in.
+159. **Saving is checking; nothing is converted before.** The state is the server's: a
+    client cannot set it, and every update, whatever it says, clears it. A receipt with
+    a state cannot be marked converted (400), and the app refuses to make expenses from
+    it (`unchecked`) and shows "Check" or "Type it in" instead of "Convert". Converting
+    was already a separate step that makes expenses; this adds nothing to it but the
+    refusal. If a person saves a receipt while it is still being read, the job's result
+    is dropped, and theirs wins.
+160. **What the AI read is filtered by the server, and empty means unknown.** The prompt
+    lists the space's categories by number and says to use null when unsure; the
+    server drops every category that is not one of them, items without a clear name
+    or amount, a date that does not exist, is before 2000 or is more than a day ahead,
+    and an amount of more than 100,000 (in the receipt's currency) as a total or as an
+    item, or of nothing. A shop, date or total that is dropped is left empty (an empty
+    text, 0), so the editor shows an empty field and cannot be saved before it is
+    filled in. Amounts are rounded to whole cents, with discounts negative. No total
+    is calculated from the items: nothing is guessed. If nothing at all is left, the
+    receipt is `failed`. Only categories of the receipt's own space are told to the AI.

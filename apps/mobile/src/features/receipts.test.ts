@@ -110,3 +110,50 @@ describe('receipts', () => {
     expect(receipts.next()).toBeNull();
   });
 });
+
+describe('receipts that an AI read from a photo', () => {
+  const fromServer = (read: 'reading' | 'check' | 'failed', over: Record<string, unknown> = {}) => {
+    const s = setup();
+    s.receipts.merge({
+      id: 5,
+      space: personal,
+      version: 3,
+      shop: 'Corner Shop',
+      day: '2026-12-05',
+      total: 250,
+      items: [{ name: 'Milk', amount: 250 }],
+      converted: false,
+      read,
+      photo: 9,
+      ...over,
+    });
+    return s;
+  };
+
+  it('show where they are, and an empty day or total stays empty', () => {
+    const { receipts } = fromServer('failed', { shop: '', day: '', total: 0, items: [] });
+    expect(receipts.rows(personal, false)[0]).toMatchObject({ read: 'failed', shop: '', day: '', total: 0 });
+  });
+
+  it('are not turned into expenses before they are checked', () => {
+    for (const read of ['reading', 'check', 'failed'] as const) {
+      const { receipts, expenses } = fromServer(read);
+      const row = receipts.rows(personal, false)[0].id;
+      expect(receipts.convert(row, { payer: null, split: null, fallback: null }, expenses), read).toBe('unchecked');
+      expect(expenses.next()).toBeNull();
+    }
+  });
+
+  it('become ordinary receipts when they are saved, and can then be converted', () => {
+    const { receipts, expenses } = fromServer('check');
+    const row = receipts.rows(personal, false)[0].id;
+    const target = receipts.target(row)!;
+    expect(receipts.edit(target, { shop: 'Corner Shop', day: '2026-12-05', total: '2,50', items: [item('Milk', '2,50')], photo: 9 })).toBeNull();
+    expect(receipts.rows(personal, false)[0].read).toBeNull();
+    // What goes to the server never says the receipt is still being read.
+    const pending = receipts.next();
+    expect(pending && 'op' in pending ? pending.op : null).toMatchObject({ edit: { read: null, converted: false } });
+    expect(receipts.convert(row, { payer: null, split: null, fallback: null }, expenses)).toBeNull();
+  });
+});
+

@@ -14,7 +14,7 @@ use crate::protocol::task::TaskSpace;
 use super::{HouseholdService, Result, ServiceError, now_ms};
 
 impl HouseholdService {
-    fn file_path(&self, key: Uuid) -> PathBuf {
+    pub(super) fn file_path(&self, key: Uuid) -> PathBuf {
         self.config.documents.dir.join(key.to_string())
     }
 

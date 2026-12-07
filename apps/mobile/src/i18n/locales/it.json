@@ -1327,5 +1327,18 @@
   "recipes-complete-offline": "Serve una connessione al server.",
   "recipes-complete-failed": "L’IA non ha potuto farlo. {{reason}}",
   "error-ai-not-set-up": "Il server non ha un’IA configurata per questo. Chiedi all’admin di configurarne una.",
-  "error-ai-failed": "L’IA non ha risposto o ha dato una risposta inutilizzabile. Riprova o chiedi all’admin di controllare le impostazioni dell’IA."
+  "error-ai-failed": "L’IA non ha risposto o ha dato una risposta inutilizzabile. Riprova o chiedi all’admin di controllare le impostazioni dell’IA.",
+  "receipts-read-camera": "Leggi una foto con l’IA",
+  "receipts-read-file": "Leggi un’immagine con l’IA",
+  "receipts-read-note": "L’IA del server può leggere negozio, data, totale e articoli dalla foto di uno scontrino. Serve una connessione. Controlli tutto prima dell’uso e nulla diventa una spesa da solo.",
+  "receipts-read-offline": "Leggere una foto richiede una connessione al server.",
+  "receipts-read-started": "La foto è in lettura. Lo scontrino compare nell’elenco e si compila al termine.",
+  "receipts-read-failed": "Non è stato possibile inviare la foto. Controlla la connessione e riprova.",
+  "receipts-read-check": "Letto dall’IA. Controlla ogni valore sullo scontrino prima di salvare.",
+  "receipts-read-type": "Questo scontrino non si è potuto leggere (nessuna IA configurata o è fallita). Scrivilo a partire dalla foto.",
+  "receipts-reading": "Lettura della foto…",
+  "receipts-unnamed": "Scontrino senza negozio",
+  "receipts-check": "Controlla",
+  "receipts-type-in": "Scrivilo",
+  "receipts-error-unchecked": "Controlla e salva prima questo scontrino. Prima non diventa nulla una spesa."
 }

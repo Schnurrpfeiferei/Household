@@ -1327,5 +1327,18 @@
   "recipes-complete-offline": "Das braucht eine Verbindung zum Server.",
   "recipes-complete-failed": "Die KI konnte das nicht tun. {{reason}}",
   "error-ai-not-set-up": "Der Server hat dafür keine KI eingerichtet. Bitte den Admin, eine einzurichten.",
-  "error-ai-failed": "Die KI hat nicht geantwortet oder eine unbrauchbare Antwort gegeben. Versuche es noch einmal oder bitte den Admin, die KI-Einstellungen zu prüfen."
+  "error-ai-failed": "Die KI hat nicht geantwortet oder eine unbrauchbare Antwort gegeben. Versuche es noch einmal oder bitte den Admin, die KI-Einstellungen zu prüfen.",
+  "receipts-read-camera": "Foto mit KI lesen",
+  "receipts-read-file": "Bild mit KI lesen",
+  "receipts-read-note": "Die KI des Servers kann Geschäft, Datum, Summe und Posten aus einem Foto des Kassenbons lesen. Dafür braucht es eine Verbindung. Du prüfst alles, bevor es verwendet wird, und nichts wird von allein zu einer Ausgabe.",
+  "receipts-read-offline": "Das Lesen eines Fotos braucht eine Verbindung zum Server.",
+  "receipts-read-started": "Das Foto wird gelesen. Der Bon erscheint in der Liste und füllt sich, wenn es fertig ist.",
+  "receipts-read-failed": "Das Foto konnte nicht gesendet werden. Prüfe die Verbindung und versuche es noch einmal.",
+  "receipts-read-check": "Von der KI gelesen. Prüfe jeden Wert am Bon, bevor du speicherst.",
+  "receipts-read-type": "Dieser Bon konnte nicht gelesen werden (keine KI eingerichtet oder sie ist fehlgeschlagen). Tippe ihn anhand des Fotos ein.",
+  "receipts-reading": "Das Foto wird gelesen …",
+  "receipts-unnamed": "Bon ohne Geschäft",
+  "receipts-check": "Prüfen",
+  "receipts-type-in": "Eintippen",
+  "receipts-error-unchecked": "Prüfe und speichere diesen Bon zuerst. Vorher wird nichts zu einer Ausgabe."
 }

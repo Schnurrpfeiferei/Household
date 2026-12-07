@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 
 import type { RecipeAddition } from '../features/recipeComplete';
 import type { RecipeFields } from '../features/recipes';
-import type { HttpRequest } from '../offline/collection';
+import type { HttpRequest, Space } from '../offline/collection';
 
 export const PROTOCOL_VERSION = 2;
 
@@ -286,6 +286,9 @@ export const api = {
   updateAi: (job: AiJob, settings: AiJobSettings) => request<AiJobState>('PUT', `/api/admin/ai/${job}`, settings),
   startImport: (url: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_url', url, language }),
+  /** Saves the receipt of a photo (a document) and has an AI read it; the receipt arrives with the next sync. */
+  readReceipt: (space: Space, photo: number, key: string, language: string) =>
+    request<unknown>('POST', '/api/receipts/read', { key, space, photo, language }),
   completeRecipe: (recipe: RecipeFields, message: string, language: string) =>
     request<RecipeAddition>('POST', '/api/recipes/complete', { recipe, message, language }),
   startVideoImport: (url: string, language: string) =>

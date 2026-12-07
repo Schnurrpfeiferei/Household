@@ -1327,5 +1327,18 @@
   "recipes-complete-offline": "This needs a connection to the server.",
   "recipes-complete-failed": "The AI could not do that. {{reason}}",
   "error-ai-not-set-up": "The server has no AI set up for this. Ask the admin to set one up.",
-  "error-ai-failed": "The AI did not answer or gave an answer that cannot be used. Try again, or ask the admin to check the AI settings."
+  "error-ai-failed": "The AI did not answer or gave an answer that cannot be used. Try again, or ask the admin to check the AI settings.",
+  "receipts-read-camera": "Read a photo with AI",
+  "receipts-read-file": "Read a picture with AI",
+  "receipts-read-note": "The server’s AI can read shop, date, total and items from a photo of a receipt. This needs a connection. You check everything before it is used, and nothing becomes an expense on its own.",
+  "receipts-read-offline": "Reading a photo needs a connection to the server.",
+  "receipts-read-started": "The photo is being read. The receipt shows up in the list and fills in when it is done.",
+  "receipts-read-failed": "The photo could not be sent. Check the connection and try again.",
+  "receipts-read-check": "Read by AI. Check every value against the receipt before you save it.",
+  "receipts-read-type": "This receipt could not be read (no AI is set up, or it failed). Type it in from the photo.",
+  "receipts-reading": "Reading the photo…",
+  "receipts-unnamed": "Receipt without a shop",
+  "receipts-check": "Check",
+  "receipts-type-in": "Type it in",
+  "receipts-error-unchecked": "Check and save this receipt first. Nothing becomes an expense before that."
 }

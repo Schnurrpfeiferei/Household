@@ -1327,5 +1327,18 @@
   "recipes-complete-offline": "Cela nécessite une connexion au serveur.",
   "recipes-complete-failed": "L’IA n’a pas pu le faire. {{reason}}",
   "error-ai-not-set-up": "Le serveur n’a pas d’IA configurée pour cela. Demandez à l’admin d’en configurer une.",
-  "error-ai-failed": "L’IA n’a pas répondu ou a donné une réponse inutilisable. Réessayez ou demandez à l’admin de vérifier les réglages de l’IA."
+  "error-ai-failed": "L’IA n’a pas répondu ou a donné une réponse inutilisable. Réessayez ou demandez à l’admin de vérifier les réglages de l’IA.",
+  "receipts-read-camera": "Lire une photo avec l’IA",
+  "receipts-read-file": "Lire une image avec l’IA",
+  "receipts-read-note": "L’IA du serveur peut lire le magasin, la date, le total et les articles sur la photo d’un ticket. Cela nécessite une connexion. Vous vérifiez tout avant utilisation et rien ne devient une dépense tout seul.",
+  "receipts-read-offline": "La lecture d’une photo nécessite une connexion au serveur.",
+  "receipts-read-started": "La photo est en cours de lecture. Le ticket apparaît dans la liste et se remplit une fois terminé.",
+  "receipts-read-failed": "La photo n’a pas pu être envoyée. Vérifiez la connexion et réessayez.",
+  "receipts-read-check": "Lu par l’IA. Vérifiez chaque valeur sur le ticket avant d’enregistrer.",
+  "receipts-read-type": "Ce ticket n’a pas pu être lu (aucune IA configurée, ou elle a échoué). Saisissez-le à partir de la photo.",
+  "receipts-reading": "Lecture de la photo…",
+  "receipts-unnamed": "Ticket sans magasin",
+  "receipts-check": "Vérifier",
+  "receipts-type-in": "Saisir",
+  "receipts-error-unchecked": "Vérifiez et enregistrez d’abord ce ticket. Rien ne devient une dépense avant."
 }

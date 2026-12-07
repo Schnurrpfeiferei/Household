@@ -93,6 +93,8 @@ pub enum ImportKind {
     RecipeText,
     RecipePhoto,
     RecipeVideo,
+    /// Reading the photo of a receipt (#35); the result is written to the receipt.
+    ReceiptPhoto,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

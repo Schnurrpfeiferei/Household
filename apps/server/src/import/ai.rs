@@ -111,7 +111,7 @@ If the page holds no recipe, answer {{\"no_recipe\": true}}."
 }
 
 /// Takes the JSON object out of a reply, also when it is wrapped in a code fence.
-fn json_of(content: &str) -> Option<Value> {
+pub(super) fn json_of(content: &str) -> Option<Value> {
     let text = content.trim();
     let text = text
         .strip_prefix("```json")
@@ -126,7 +126,7 @@ fn json_of(content: &str) -> Option<Value> {
 /// Sends a chat request and returns the text of the first answer. The error
 /// is the provider's refusal status, when it gave one. The body of a refusal
 /// may name the model or the account; none of it is kept.
-async fn complete(ai: &Ai, body: Value) -> Result<String, Option<u16>> {
+pub(super) async fn complete(ai: &Ai, body: Value) -> Result<String, Option<u16>> {
     let mut request = client::post(format!("{}/chat/completions", ai.base_url))
         .json(body)
         .timeout(AI_TIME);
@@ -321,7 +321,7 @@ pub async fn read_source(
     Ok(recipe)
 }
 
-fn base64_of(bytes: &[u8]) -> String {
+pub(super) fn base64_of(bytes: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }

@@ -23,9 +23,9 @@ use crate::protocol::meal::{
 };
 use crate::protocol::money::{
     Bill, BillsResponse, Budget, BudgetsResponse, CreateBill, CreateBudget, CreateExpense,
-    CreateExpenseCategory, CreateReceipt, CreateSavingEntry, CreateSavingGoal, Currency,
-    CurrencyQuery, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse, Paid,
-    PayBill, Receipt, ReceiptsResponse, SavingEntriesResponse, SavingEntry, SavingGoal,
+    CreateExpenseCategory, CreateReceipt, CreateReceiptRead, CreateSavingEntry, CreateSavingGoal,
+    Currency, CurrencyQuery, Expense, ExpenseCategoriesResponse, ExpenseCategory, ExpensesResponse,
+    Paid, PayBill, Receipt, ReceiptsResponse, SavingEntriesResponse, SavingEntry, SavingGoal,
     SavingGoalsResponse, SetCurrency, UpdateBill, UpdateBudget, UpdateExpense,
     UpdateExpenseCategory, UpdateReceipt, UpdateSavingGoal,
 };
@@ -218,6 +218,15 @@ pub async fn create_photo_import(
 ) -> Result<Json<ImportJob>, ApiFailure> {
     let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
     Ok(Json(chat.create_photo_import(&token, query, &body).await?))
+}
+
+pub async fn create_receipt_read(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateReceiptRead>, JsonRejection>,
+) -> Result<Json<Receipt>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_receipt_read(&token, request).await?))
 }
 
 pub async fn import_job(

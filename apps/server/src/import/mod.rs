@@ -5,6 +5,7 @@
 pub mod ai;
 pub mod fetch;
 pub mod html;
+pub mod receipt;
 pub mod schema;
 pub mod video;
 

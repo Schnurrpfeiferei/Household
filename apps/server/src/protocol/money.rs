@@ -574,6 +574,19 @@ pub struct ReceiptItem {
     pub category: Option<u64>,
 }
 
+/// Where a receipt that an AI reads from its photo is (#35). A receipt that a
+/// person typed or confirmed has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptRead {
+    /// The job is reading the photo; the fields are empty.
+    Reading,
+    /// The AI filled in what it could read; nobody has checked it yet.
+    Check,
+    /// No AI could read it (none set up, or it failed); it is typed in.
+    Failed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ReceiptFields {
     pub shop: String,
@@ -591,6 +604,29 @@ pub struct ReceiptFields {
     /// longer changes.
     #[serde(default)]
     pub converted: bool,
+    /// Only the server sets this. Saving a receipt, in any way, clears it: that
+    /// is the person checking it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<ReceiptRead>,
+}
+
+/// The photo of a receipt, which an AI is to read (#35).
+pub const RECEIPT_READS_PATH: &str = "/api/receipts/read";
+
+/// Reasonable limits for what an AI read, in whole cents: a receipt of more than
+/// this is more likely a misreading than a purchase.
+pub const MAX_READ_CENTS: i64 = 10_000_000;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateReceiptRead {
+    /// Makes a retry safe: the same key gives the same receipt, read once.
+    pub key: Uuid,
+    pub space: TaskSpace,
+    /// A document of the same space: the photo (JPEG, PNG, WebP or GIF).
+    pub photo: u64,
+    /// The language of the receipt's text, such as `de`, when it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 impl ReceiptFields {

@@ -5,12 +5,13 @@
 use std::time::Duration;
 
 use super::{HouseholdService, Result, ServiceError};
-use crate::import::{self, ai, fetch, video};
+use crate::import::{self, ai, fetch, receipt, video};
 use crate::protocol::ai::AiJob;
 use crate::protocol::import::{
     CreateImport, ImportDraft, ImportFailure, ImportJob, ImportKind, ImportStep, MAX_IMAGE_BYTES,
     MAX_TEXT_CHARS, MAX_URL_CHARS, PhotoQuery, image_type,
 };
+use crate::protocol::money::{CreateReceiptRead, Receipt};
 use crate::repositories::ClaimedImport;
 
 /// Jobs one person may have waiting or running.
@@ -121,6 +122,99 @@ impl HouseholdService {
             .await?)
     }
 
+    /// Saves the receipt of a photo and queues the reading of it (#35). The
+    /// receipt exists at once, empty and marked as being read; the job fills it
+    /// in or marks it failed, and a person checks it before it is anything
+    /// more. The same key again returns the same receipt and queues nothing.
+    pub async fn create_receipt_read(
+        &self,
+        token: &str,
+        request: CreateReceiptRead,
+    ) -> Result<Receipt> {
+        let user = self.authenticate(token).await?;
+        if self.store.open_imports(user.id).await? >= MAX_OPEN_PER_PERSON {
+            return Err(ServiceError::RateLimited);
+        }
+        let (created, new) = self.store.create_receipt_read(user.id, &request).await?;
+        if new {
+            let input = serde_json::json!({
+                "receipt": created.id,
+                "language": tidy_language(request.language),
+            })
+            .to_string();
+            self.store
+                .create_import(user.id, ImportKind::ReceiptPhoto, &input, None)
+                .await?;
+        }
+        Ok(created)
+    }
+
+    /// Reads a receipt's photo and writes what could be read into the receipt.
+    /// Whatever goes wrong with the AI ends as a failed receipt, never as a
+    /// job that goes on: the receipt can be typed in.
+    async fn run_receipt_read(&self, claimed: ClaimedImport) -> Result<()> {
+        let input: serde_json::Value = serde_json::from_str(&claimed.input).unwrap_or_default();
+        let id = input["receipt"].as_u64().unwrap_or_default();
+        let language = tidy_language(input["language"].as_str().map(str::to_owned));
+        let read = match tokio::time::timeout(JOB_TIME, self.receipt_read(id, language.as_deref()))
+            .await
+        {
+            Ok(read) => read?,
+            Err(_) => None,
+        };
+        self.store.finish_receipt_read(id, read.as_ref()).await?;
+        self.store.complete_import(claimed.id).await?;
+        Ok(())
+    }
+
+    /// What the AI read, or nothing. The outer error is the server's own trouble.
+    async fn receipt_read(
+        &self,
+        id: u64,
+        language: Option<&str>,
+    ) -> Result<Option<crate::protocol::money::ReceiptFields>> {
+        // A receipt that is not waiting any more (changed by a person, or deleted) is left alone.
+        let Some(waiting) = self.store.receipt_to_read(id).await? else {
+            return Ok(None);
+        };
+        let Some(ai_config) = self.ai_for(AiJob::Vision).await? else {
+            return Ok(None);
+        };
+        let Some(photo) = waiting.photo else {
+            return Ok(None);
+        };
+        let Ok((_, key)) = self.store.document_file(waiting.owner, photo).await else {
+            return Ok(None);
+        };
+        let Ok(bytes) = tokio::fs::read(self.file_path(key)).await else {
+            return Ok(None);
+        };
+        let media_type = match image_type(&bytes) {
+            Some(media_type) if bytes.len() <= MAX_IMAGE_BYTES => media_type,
+            _ => return Ok(None),
+        };
+        let categories = self.store.categories_of_receipt(id).await?;
+        let read = receipt::read(
+            &ai_config,
+            media_type,
+            &bytes,
+            &categories,
+            language,
+            &receipt::today(),
+        )
+        .await;
+        Ok(match read {
+            Ok(mut fields) => {
+                fields.photo = Some(photo);
+                Some(fields)
+            }
+            Err(failure) => {
+                tracing::info!(receipt = id, %failure, "a receipt could not be read");
+                None
+            }
+        })
+    }
+
     /// The caller's job, to poll. Someone else's job does not exist.
     pub async fn import_job(&self, token: &str, id: u64) -> Result<ImportJob> {
         let user = self.authenticate(token).await?;
@@ -131,6 +225,8 @@ impl HouseholdService {
     /// few seconds; it returns how many jobs it ran.
     pub async fn run_imports(&self) -> Result<usize> {
         self.store.purge_imports().await?;
+        // A receipt that waits for a job that is gone is not left waiting.
+        self.store.fail_unread_receipts().await?;
         let mut ran = 0;
         while ran < MAX_PER_TICK {
             let Some(claimed) = self.store.claim_import().await? else {
@@ -143,6 +239,9 @@ impl HouseholdService {
     }
 
     async fn run_import(&self, claimed: ClaimedImport) -> Result<()> {
+        if claimed.kind == ImportKind::ReceiptPhoto {
+            return self.run_receipt_read(claimed).await;
+        }
         let outcome = match tokio::time::timeout(
             if claimed.kind == ImportKind::RecipeVideo {
                 VIDEO_JOB_TIME
@@ -172,6 +271,8 @@ impl HouseholdService {
         match claimed.kind {
             ImportKind::RecipeUrl => self.url_outcome(claimed).await,
             ImportKind::RecipeVideo => self.video_outcome(claimed).await,
+            // Receipts are read by `run_receipt_read`, which never gets here.
+            ImportKind::ReceiptPhoto => Ok(Err(ImportFailure::InvalidUrl)),
             ImportKind::RecipeText | ImportKind::RecipePhoto => self.source_outcome(claimed).await,
         }
     }
