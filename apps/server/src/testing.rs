@@ -20,6 +20,8 @@ pub fn configure() -> ApplicationBuilder {
         app = app.with_env("DATABASE_URL", url);
     }
     app = app.with_env("SECRETS_KEY", TEST_SECRETS_KEY);
+    // Tests serve the pages they import from this machine.
+    app = app.with_env("IMPORT_ALLOW_LOOPBACK", "true");
     app = app.with_env("DOCUMENTS_DIR", documents_dir().display().to_string());
     app.refresh_database()
 }

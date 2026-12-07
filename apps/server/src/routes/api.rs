@@ -2,8 +2,8 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    calendar, contact, document, household, inventory, meal, money, note, pantry, profile, quest,
-    recipe, rest, secret, shopping, task, wishlist,
+    ai, calendar, contact, document, household, import, inventory, meal, money, note, pantry,
+    profile, quest, recipe, rest, secret, shopping, task, wishlist,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -37,6 +37,8 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
     route.put(path(rest::SETTINGS_PATH), h::update_settings);
     route.get(path(secret::SECRETS_PATH), h::secrets);
     route.put("/admin/secrets/{name}", h::change_secret);
+    route.get(path(ai::AI_PATH), h::ai_settings);
+    route.put("/admin/ai/{job}", h::update_ai_job);
     route.get(path(rest::INVITES_PATH), h::invites);
     route.post(path(rest::INVITES_PATH), h::create_invite);
     route.delete("/admin/invites/{invite}", h::cancel_invite);
@@ -99,6 +101,9 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             .group(|route| {
                 route.post(path(document::DOCUMENTS_PATH), h::upload_document);
             });
+
+        route.post(path(import::IMPORTS_PATH), h::create_import);
+        route.get("/imports/{job}", h::import_job);
 
         route.get(path(recipe::RECIPES_PATH), h::recipes);
         route.post(path(recipe::RECIPES_PATH), h::create_recipe);

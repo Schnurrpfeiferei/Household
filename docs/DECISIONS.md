@@ -1079,7 +1079,8 @@ wasm for the web.
     an OAuth token from a provider (OpenRouter's, for #26). The server code that
     needs one calls `HouseholdService::store_secret`, `secret` and
     `clear_secret`. For the names in `ADMIN_SECRET_NAMES` (now
-    `openrouter_token`) the admin can also replace or remove a secret, on the
+    `ai_key_parsing`, `ai_key_vision` and `ai_key_transcription`, which #26
+    took over from the planned `openrouter_token`) the admin can also replace or remove a secret, on the
     Admin screen of the app (the server's own pages have no sign-in yet, so the
     form is not an Inertia page as #44 said). The route is write-only:
     `PUT /api/admin/secrets/{name}` takes `replace` or `clear`, and
@@ -1109,3 +1110,78 @@ wasm for the web.
     and the server's environment, or runs code in the server. Rotating the key
     is out of scope: the framework already tries previous keys, so a later
     `SECRETS_PREVIOUS_KEYS` plus a re-encrypt command would cover it.
+
+## Importing recipes from the web and the AI provider (#26)
+
+143. **The admin picks a provider per job; the key is a plain API key.** The ticket
+    asked for provider, key, address and model per job (parsing, vision,
+    transcription). The provider is a choice from a list (`AiProvider`): `none`,
+    the default and the only state in which nothing is ever sent to an AI;
+    `openrouter`, which fills in its address and `openai/gpt-4o-mini`; and
+    `custom`, any OpenAI compatible server such as LiteLLM, Ollama or vLLM, with no
+    default and no key needed. A provider only fills in defaults, so the address,
+    model and key stay the admin's to change, and a new provider is a new preset,
+    not a new protocol. This replaces #44's plan of an OpenRouter OAuth token with
+    a key the admin pastes: it works for self-hosted installs (no callback address)
+    and for every provider. The choices are an ordinary server setting (`ai`, one
+    JSON value); each key is a secret setting (`ai_key_<job>`, decisions 140 to
+    142). Only parsing is used so far; vision and transcription are stored for #27,
+    #28, #29 and #35. The settings paths (`/api/admin/ai`) are admin only and answer
+    anyone else like a path that does not exist, and the section is on the app's
+    Admin screen like the other admin forms. The ticket's "Settings show which AI the
+    server uses" is therefore for the admin only: a member whose import needs an AI
+    that is not set up is told so, and nothing more. The provider is a row of choices
+    (`Choice`), the design system's single select, not a native dropdown.
+144. **Import jobs are rows in Postgres and a tick runs them.** The `import_jobs`
+    table (kind, input, status, step, failure, draft) is the same for every later
+    import; a job has a step (`fetching`, `reading`, `asking_ai`) that the app
+    shows while it polls `GET /api/imports/{id}`, and a failure code the app has a
+    text for. A tick of the server (`run-imports`, every 3 seconds, `when` the
+    process is the server) claims queued jobs with `FOR UPDATE SKIP LOCKED`, so
+    two server processes never run one job twice. A job that was running when the
+    server stopped has stopped changing; after two minutes it is queued again, and
+    after three starts it fails as `interrupted`, so a page that kills the server
+    cannot do it forever. A person may have five open jobs; finished jobs are
+    removed after seven days. A job is the creator's alone. The framework's queue
+    was not used: it would need its own worker process, which a self-hosted install
+    would have to run, and the job rows are needed anyway for the progress and the
+    result.
+145. **Pages are loaded by a guarded fetcher.** A link must be `http` or `https`
+    without a user name or password. The host is looked up by the server, every
+    address it gives must be public (not loopback, private, link-local, which holds
+    cloud metadata services, shared, reserved or multicast, also inside IPv4-mapped,
+    NAT64 and 6to4 IPv6 addresses), and the connection goes to exactly those
+    addresses, so a second lookup cannot give another answer. Redirects are followed
+    by hand, up to five, and each hop goes through the same checks. Environment proxy
+    settings are not used, because a proxy would look the name up itself. A page may
+    take 20 seconds and 2 MB, and must be HTML. The one switch,
+    `IMPORT_ALLOW_LOOPBACK`, opens only this machine's own loopback address and is
+    for tests and development that serve a page of their own; other private networks
+    stay refused. A self-hosted install that wants to import from its own LAN cannot;
+    that is a deliberate limit until someone asks for it.
+146. **Schema.org first, the AI for the rest, the page wins.** The page's JSON-LD is
+    read by the same rules as the app's file import (ingredient lines split into
+    amount, unit and name, an amount that is not there stays empty, durations,
+    tags and units fitted to the fixed lists in five languages). A recipe with a
+    title, an ingredient and a step is complete and imports with no AI and no key.
+    Otherwise the page's text (24,000 characters, scripts and styles removed) goes
+    to the parsing AI together with what the page did say, and the AI fills only
+    what is missing: the page's times, servings, tags, ingredients and steps are
+    kept, the AI's title, ingredients and steps are used where the page has none.
+    The prompt says the page is data, not instructions; the answer is only parsed
+    into a draft, which the person reviews, so a page cannot make the AI do
+    anything. An unknown unit from the AI goes into the ingredient's note and an
+    amount that is not a positive number stays empty. The AI is asked to write in
+    the app's language; the page's own parts stay as they are.
+147. **Estimated nutrition is flagged inside the nutrition record.** Nutrition the
+    AI made up is saved with `estimated: true` in the recipe's existing nutrition
+    JSON, so no migration or new sync field is needed, and it shows as "Estimated by
+    AI" on the recipe and in the editor. Nutrition from the page is never flagged. A
+    complete page without nutrition gets none: estimating it would need the AI, and
+    a page that needs no AI sends nothing to one.
+148. **The draft opens in the ordinary recipe editor.** The review screen is the
+    editor with a notice that nothing is saved yet, a note when an AI wrote parts,
+    the count of ingredients without an amount and a hint under each of them.
+    Saving is the ordinary create of a recipe, offline included, so nothing is
+    saved before the person confirms. Importing itself needs a connection and says
+    so offline.

@@ -11,7 +11,8 @@ pub const SECRETS_PATH: &str = "/api/admin/secrets";
 
 /// The secrets the admin may replace or remove. The server also keeps others
 /// that it obtains itself; those are not listed and not reachable here.
-pub const ADMIN_SECRET_NAMES: &[&str] = &["openrouter_token"];
+pub const ADMIN_SECRET_NAMES: &[&str] =
+    &["ai_key_parsing", "ai_key_vision", "ai_key_transcription"];
 
 /// The longest secret the server stores, in characters.
 pub const MAX_SECRET_CHARS: usize = 8192;

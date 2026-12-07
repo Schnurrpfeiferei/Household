@@ -29,7 +29,8 @@ import { Button, Choice, Field, Text, colors, space as gap, styles } from '../ui
 import { useDock } from '../ui/dock';
 import { exportFile, parseFile, plan, type ExportFormat } from '../features/recipeFiles';
 import { Cooking } from './Cooking';
-import { request } from '../api/client';
+import { api, request, type ImportStep } from '../api/client';
+import { failureKey, notes as importNotes, runImport, stepKey, webAddress, type ImportNotes } from '../features/recipeImport';
 import { addRecipe } from '../features/shopping';
 import { pickText, saveText } from '../platform/files';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
@@ -57,8 +58,12 @@ interface Draft {
   source: string;
   tags: string[];
   nutrition: Record<string, string>;
+  /** The nutrition values are an AI's estimate (they came from an import). */
+  nutritionEstimated: boolean;
   ingredients: { name: string | null; rows: { name: string; amount: string; unit: string; note: string }[] }[];
   steps: { name: string | null; rows: string[] }[];
+  /** Set while an imported recipe is being reviewed: what to look at before saving. */
+  imported?: ImportNotes;
 }
 
 const blank: Draft = {
@@ -71,13 +76,14 @@ const blank: Draft = {
   source: '',
   tags: [],
   nutrition: {},
+  nutritionEstimated: false,
   ingredients: [{ name: null, rows: [{ name: '', amount: '', unit: '', note: '' }] }],
   steps: [{ name: null, rows: [''] }],
 };
 
 const text = (n: number | null | undefined) => (n == null ? '' : String(n));
 
-function toDraft(row: string, r: Recipe): Draft {
+function toDraft(row: string | null, r: RecipeFields): Draft {
   return {
     row,
     title: r.title,
@@ -88,6 +94,7 @@ function toDraft(row: string, r: Recipe): Draft {
     source: r.source ?? '',
     tags: r.tags,
     nutrition: Object.fromEntries(NUTRITION_KEYS.map((k) => [k, text(r.nutrition?.[k])])),
+    nutritionEstimated: !!r.nutrition?.estimated,
     ingredients: r.ingredient_groups.map((g) => ({
       name: g.name ?? null,
       rows: g.ingredients.map((i) => ({ name: i.name, amount: i.amount == null ? '' : formatAmount(i.amount), unit: i.unit ?? '', note: i.note ?? '' })),
@@ -105,13 +112,14 @@ function toFields(d: Draft): RecipeFields | Refusal {
   };
   const [servings, prep_minutes, cook_minutes] = [whole(d.servings), whole(d.prep), whole(d.cook)];
   if ([servings, prep_minutes, cook_minutes].includes('bad')) return 'number';
-  const nutrition: Record<string, number | null> = {};
+  const nutrition: Record<string, number | boolean | null> = {};
   for (const k of NUTRITION_KEYS) {
     const t = (d.nutrition[k] ?? '').trim();
     if (!t) nutrition[k] = null;
     else if (/^\d+(\.\d+)?$/.test(t)) nutrition[k] = Number(t);
     else return 'nutrition';
   }
+  if (d.nutritionEstimated && NUTRITION_KEYS.some((k) => nutrition[k] !== null)) nutrition.estimated = true;
   const ingredient_groups = [];
   for (const g of d.ingredients) {
     const ingredients = [];
@@ -161,6 +169,7 @@ export function RecipesScreen({ space }: { space: Space }) {
   const [listing, setListing] = useState<{ row: string; list: string } | null>(null);
   const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
+  const [web, setWeb] = useState<{ url: string; step: ImportStep | null; error: string | null } | null>(null);
   const system = (hub.profile.unit_system as UnitSystem | null | undefined) ?? defaultSystem(hub.formatLocale);
 
   const startAdd = () => {
@@ -241,6 +250,22 @@ export function RecipesScreen({ space }: { space: Space }) {
     }
   };
 
+  const doWebImport = async () => {
+    if (!web) return;
+    const url = webAddress(web.url);
+    if (!url) return setWeb({ ...web, error: t('recipes-import-web-invalid') });
+    if (hub.offline) return setWeb({ ...web, error: t('recipes-import-web-offline') });
+    setWeb({ ...web, error: null, step: 'queued' });
+    const outcome = await runImport(url, i18n.language, { start: api.startImport, job: api.importJob }, (step) =>
+      setWeb((w) => w && { ...w, step }),
+    );
+    if ('failure' in outcome) return setWeb((w) => w && { ...w, step: null, error: t(failureKey(outcome.failure)) });
+    // The draft opens in the editor, as a new recipe: nothing is saved until the person saves it.
+    setWeb(null);
+    setError(null);
+    setDraft({ ...toDraft(null, outcome.draft), imported: importNotes(outcome.draft, outcome.aiUsed) });
+  };
+
   const doImport = async () => {
     setReport(null);
     let text: string | null;
@@ -293,6 +318,15 @@ export function RecipesScreen({ space }: { space: Space }) {
           {draft.row === null ? t('recipes-add-heading') : t('recipes-edit-heading')}
         </Text>
         {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
+        {draft.imported ? (
+          <View style={{ gap: gap.s2 }}>
+            <Text accessibilityRole="alert" style={styles.note}>{t('recipes-import-review')}</Text>
+            {draft.imported.aiUsed ? <Text style={styles.note}>{t('recipes-import-from-ai')}</Text> : null}
+            {draft.imported.missingAmounts > 0 ? (
+              <Text style={styles.note}>{t('recipes-import-missing-amounts', { count: draft.imported.missingAmounts })}</Text>
+            ) : null}
+          </View>
+        ) : null}
         <Field label={t('recipes-field-title')} value={draft.title} onChangeText={(title) => set({ title })} />
         <Field label={t('recipes-field-description')} value={draft.description} multiline onChangeText={(description) => set({ description })} />
         <View style={styles.row}>
@@ -327,7 +361,12 @@ export function RecipesScreen({ space }: { space: Space }) {
                 <View key={ri} style={{ gap: gap.s2 }}>
                   <View style={styles.row}>
                     <View style={{ flex: 1 }}>
-                      <Field label={t('recipes-field-amount')} value={r.amount} onChangeText={(amount) => patch({ amount })} />
+                      <Field
+                        label={t('recipes-field-amount')}
+                        value={r.amount}
+                        hint={draft.imported && r.name.trim() && !r.amount.trim() ? t('recipes-import-missing-amount') : undefined}
+                        onChangeText={(amount) => patch({ amount })}
+                      />
                     </View>
                     <View style={{ flex: 2 }}>
                       <Field label={t('recipes-field-ingredient')} value={r.name} onChangeText={(name) => patch({ name })} />
@@ -404,6 +443,7 @@ export function RecipesScreen({ space }: { space: Space }) {
         ))}
 
         <Text style={styles.label}>{t('recipes-nutrition')}</Text>
+        {draft.nutritionEstimated ? <Text style={styles.note}>{t('recipes-import-estimate')}</Text> : null}
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
           {NUTRITION_KEYS.map((k) => (
             <View key={k} style={{ minWidth: 120, flex: 1 }}>
@@ -520,7 +560,7 @@ export function RecipesScreen({ space }: { space: Space }) {
         </RowsCard>
         {shown.nutrition ? (
           <>
-            <Text style={styles.label}>{t('recipes-nutrition')}</Text>
+            <Text style={styles.label}>{shown.nutrition.estimated ? `${t('recipes-nutrition')} (${t('recipes-nutrition-estimated')})` : t('recipes-nutrition')}</Text>
             <Text style={styles.note}>
               {NUTRITION_KEYS.filter((k) => shown.nutrition?.[k] != null).map((k) => `${t(`recipes-nutrition-${k}`)}: ${shown.nutrition?.[k]}`).join(' · ')}
             </Text>
@@ -538,8 +578,31 @@ export function RecipesScreen({ space }: { space: Space }) {
       {exportDialog}
       <View style={[styles.row, { flexWrap: 'wrap' }]}>
         <Button small outline label={t('recipes-import')} onPress={() => void doImport()} />
+        <Button small outline label={t('recipes-import-web')} onPress={() => setWeb({ url: '', step: null, error: null })} />
         <Button small outline label={t('recipes-export-all')} onPress={() => setExporting({ row: null })} />
       </View>
+      {web ? (
+        <View style={{ gap: gap.s3 }}>
+          <Text accessibilityRole="header" style={styles.subheading}>{t('recipes-import-web-heading')}</Text>
+          <Text style={styles.note}>{t('recipes-import-web-note')}</Text>
+          <Field
+            label={t('recipes-import-web-url')}
+            value={web.url}
+            editable={web.step === null}
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="https://"
+            onChangeText={(url) => setWeb({ ...web, url, error: null })}
+          />
+          {web.error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{web.error}</Text> : null}
+          {web.step ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.note}>{t(stepKey(web.step))}</Text> : null}
+          <View style={styles.row}>
+            <Button primary label={t('recipes-import-web-start')} disabled={web.step !== null || !web.url.trim()} onPress={() => void doWebImport()} />
+            <Button outline label={t('recipes-cancel')} disabled={web.step !== null} onPress={() => setWeb(null)} />
+          </View>
+        </View>
+      ) : null}
       {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
       <Choice
         label={t('recipes-sort')}

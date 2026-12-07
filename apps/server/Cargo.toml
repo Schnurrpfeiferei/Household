@@ -24,7 +24,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt", "fs"] }
+tokio = { workspace = true, features = ["rt", "fs", "net", "time"] }
+url = "2"
 tracing.workspace = true
 zeroize = "1"
 uuid = { workspace = true, features = ["v4"] }

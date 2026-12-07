@@ -7,12 +7,12 @@ import { describe } from '../api/errors';
 import { Button, Card, ErrorText, Field, Text, space, styles } from '../ui/kit';
 
 /**
- * The secrets the admin may replace, such as the OpenRouter token. They are
+ * The secrets the admin may replace, such as an AI provider's key. They are
  * write-only: the server says whether one is set and never what it is, so the
  * field starts empty and what is typed is sent once and forgotten. A secret
  * added to the server's list needs only its `secret-name-<name>` texts.
  */
-export function SecretsSection() {
+export function SecretsSection({ skip = [] }: { skip?: string[] }) {
   const { t } = useTranslation();
   const [state, setState] = useState<SecretsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +45,11 @@ export function SecretsSection() {
     }
   };
 
+  const visible = state?.secrets.filter((secret) => !skip.some((prefix) => secret.name.startsWith(prefix))) ?? [];
+  // A secret that another section shows (the AI keys) is not listed twice, and
+  // with none left there is nothing to show.
+  if (state !== null && visible.length === 0) return null;
+
   return (
     <Card>
       <Text style={styles.label}>{t('admin-secrets')}</Text>
@@ -55,7 +60,7 @@ export function SecretsSection() {
       ) : (
         <>
           {state.key_configured ? null : <ErrorText>{t('admin-secrets-no-key')}</ErrorText>}
-          {state.secrets.map((secret) => (
+          {visible.map((secret) => (
             <SecretField
               key={secret.name}
               name={secret.name}
@@ -71,7 +76,7 @@ export function SecretsSection() {
   );
 }
 
-function SecretField({
+export function SecretField({
   name,
   status,
   canSave,

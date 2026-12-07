@@ -68,6 +68,8 @@ export interface Nutrition {
   fat?: number | null;
   fiber?: number | null;
   sugar?: number | null;
+  /** An AI made the values up from the ingredients; the recipe did not say. */
+  estimated?: boolean;
 }
 export const NUTRITION_KEYS = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const;
 
@@ -170,7 +172,10 @@ export function tidy(fields: RecipeFields): { fields: RecipeFields } | { refusal
   if (fields.nutrition) {
     const entries = NUTRITION_KEYS.map((k) => [k, fields.nutrition?.[k] ?? null] as const);
     if (entries.some(([, v]) => v !== null && (!Number.isFinite(v) || v < 0 || v > 100_000))) return { refusal: 'nutrition' };
-    if (entries.some(([, v]) => v !== null)) nutrition = Object.fromEntries(entries) as Nutrition;
+    if (entries.some(([, v]) => v !== null)) {
+      nutrition = Object.fromEntries(entries) as Nutrition;
+      if (fields.nutrition.estimated) nutrition.estimated = true;
+    }
   }
   return {
     fields: {

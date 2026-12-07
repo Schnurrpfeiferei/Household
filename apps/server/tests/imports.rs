@@ -1,0 +1,680 @@
+//! Importing a recipe from a web page (#26), through the real application: the
+//! admin's AI settings, the jobs, the page loader and the AI call, which is
+//! faked. Pages are served from this machine; `IMPORT_ALLOW_LOOPBACK` is on
+//! for tests, and a private network address is refused all the same.
+
+use laravel::http::client;
+use laravel::testing::prelude::*;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+const KEY: &str = "sk-or-v1-0123456789-secret-key";
+
+/// A tiny web server: each connection gets the next canned response.
+async fn serve(responses: Vec<String>) -> std::net::SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        for response in responses {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buffer = [0u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            let _ = socket.write_all(response.as_bytes()).await;
+            let _ = socket.shutdown().await;
+        }
+    });
+    addr
+}
+
+fn page(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn redirect(to: &str) -> String {
+    format!(
+        "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+const COMPLETE: &str = r#"<html><head><script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Recipe","name":"Pancakes","recipeYield":"4",
+ "prepTime":"PT10M","cookTime":"PT20M","recipeCategory":"Dessert",
+ "recipeIngredient":["200 g flour","2 eggs","a pinch of salt"],
+ "recipeInstructions":[{"@type":"HowToStep","text":"Mix."},{"@type":"HowToStep","text":"Fry."}]}
+</script></head><body>Pancakes</body></html>"#;
+
+const PLAIN: &str = "<html><body><h1>Grandma's soup</h1><p>Boil 1 liter of water with 2 carrots for 20 minutes.</p></body></html>";
+
+async fn register(app: &Application, email: &str) -> String {
+    let reply = app
+        .post("/api/register")
+        .json(json!({"email": email, "password": "correct horse"}))
+        .await;
+    reply.assert_ok();
+    reply.json()["token"].as_str().unwrap().to_owned()
+}
+
+/// The first account is the admin; a second one signs up with open registration.
+async fn admin_and_member(app: &Application) -> (String, String) {
+    let admin = register(app, "ada@example.org").await;
+    app.put("/api/admin/settings")
+        .token(&admin)
+        .json(json!({"registration": "open"}))
+        .await
+        .assert_ok();
+    let member = register(app, "bob@example.org").await;
+    (admin, member)
+}
+
+async fn start(app: &Application, token: &str, url: &str) -> u64 {
+    let reply = app
+        .post("/api/imports")
+        .token(token)
+        .json(json!({"kind": "recipe_url", "url": url, "language": "de"}))
+        .await;
+    reply.assert_ok();
+    assert_eq!(reply.json()["status"], "queued");
+    reply.json()["id"].as_u64().unwrap()
+}
+
+async fn finished(app: &Application, token: &str, id: u64) -> serde_json::Value {
+    app.tick("run-imports").await.unwrap();
+    let reply = app.get(format!("/api/imports/{id}")).token(token).await;
+    reply.assert_ok();
+    reply.json()
+}
+
+async fn set_up_ai(app: &Application, admin: &str) {
+    app.put("/api/admin/ai/parsing")
+        .token(admin)
+        .json(json!({"provider": "openrouter"}))
+        .await
+        .assert_ok();
+    app.put("/api/admin/secrets/ai_key_parsing")
+        .token(admin)
+        .json(json!({"action": "replace", "value": KEY}))
+        .await
+        .assert_ok();
+}
+
+fn chat_reply(answer: serde_json::Value) -> serde_json::Value {
+    json!({"choices": [{"message": {"role": "assistant", "content": answer.to_string()}}]})
+}
+
+#[laravel::test]
+async fn a_page_with_complete_data_imports_without_an_ai(app: Application) {
+    let (_, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    let addr = serve(vec![page(COMPLETE)]).await;
+    let id = start(&app, &member, &format!("http://{addr}/pancakes")).await;
+
+    let job = finished(&app, &member, id).await;
+    assert_eq!(job["status"], "done", "{job}");
+    assert_eq!(job["step"], "done");
+    assert_eq!(job["draft"]["ai_used"], false);
+    let recipe = &job["draft"]["recipe"];
+    assert_eq!(recipe["title"], "Pancakes");
+    assert_eq!(recipe["servings"], 4);
+    assert_eq!(
+        (
+            recipe["prep_minutes"].as_u64(),
+            recipe["cook_minutes"].as_u64()
+        ),
+        (Some(10), Some(20))
+    );
+    assert_eq!(recipe["tags"], json!(["dessert"]));
+    let ingredients = &recipe["ingredient_groups"][0]["ingredients"];
+    assert_eq!(
+        ingredients[0],
+        json!({"name": "flour", "amount": 200.0, "unit": "g"})
+    );
+    // Nothing is guessed: no amount for "a pinch of salt".
+    assert!(ingredients[2].get("amount").is_none());
+    assert!(recipe["source"].as_str().unwrap().ends_with("/pancakes"));
+    assert!(recipe.get("nutrition").is_none());
+    http.assert_nothing_sent();
+
+    // Nothing is saved before the person confirms.
+    let saved = app.get("/api/recipes").token(&member).await;
+    saved.assert_ok();
+    assert_eq!(saved.json()["recipes"], json!([]));
+}
+
+#[laravel::test]
+async fn a_page_that_needs_an_ai_says_so_without_a_key(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    let addr = serve(vec![page(PLAIN), page(PLAIN), page(PLAIN)]).await;
+
+    // No AI set up at all.
+    let id = start(&app, &member, &format!("http://{addr}/soup")).await;
+    let job = finished(&app, &member, id).await;
+    assert_eq!(
+        (job["status"].as_str(), job["failure"].as_str()),
+        (Some("failed"), Some("ai_not_set_up"))
+    );
+
+    // A provider that needs a key, without one.
+    app.put("/api/admin/ai/parsing")
+        .token(&admin)
+        .json(json!({"provider": "openrouter"}))
+        .await
+        .assert_ok();
+    let id = start(&app, &member, &format!("http://{addr}/soup")).await;
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "ai_not_set_up"
+    );
+
+    // A custom provider without an address or model is not set up either.
+    app.put("/api/admin/ai/parsing")
+        .token(&admin)
+        .json(json!({"provider": "custom"}))
+        .await
+        .assert_ok();
+    let id = start(&app, &member, &format!("http://{addr}/soup")).await;
+    assert_eq!(
+        finished(&app, &member, id).await["failure"],
+        "ai_not_set_up"
+    );
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn an_ai_reads_a_page_and_the_nutrition_is_marked_as_an_estimate(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({
+            "title": "Omas Suppe", "servings": 2, "cook_minutes": 20,
+            "ingredients": [
+                {"name": "Wasser", "amount": 1, "unit": "liter"},
+                {"name": "Möhren", "amount": 2, "unit": null},
+                {"name": "Salz", "amount": null, "unit": null}
+            ],
+            "steps": ["Wasser mit den Möhren 20 Minuten kochen."],
+            "tags": ["soup", "invented"],
+            "nutrition": {"calories": 90, "protein": 2}
+        })),
+    );
+    let addr = serve(vec![page(PLAIN)]).await;
+    let id = start(&app, &member, &format!("http://{addr}/soup")).await;
+
+    let job = finished(&app, &member, id).await;
+    assert_eq!(job["status"], "done", "{job}");
+    assert_eq!(job["draft"]["ai_used"], true);
+    let recipe = &job["draft"]["recipe"];
+    assert_eq!(recipe["title"], "Omas Suppe");
+    assert_eq!(recipe["tags"], json!(["soup"]));
+    assert_eq!(recipe["nutrition"]["estimated"], true);
+    assert_eq!(recipe["nutrition"]["calories"], 90.0);
+    let ingredients = &recipe["ingredient_groups"][0]["ingredients"];
+    assert_eq!(ingredients[0]["unit"], "l");
+    assert!(ingredients[2].get("amount").is_none());
+
+    // The key went to the provider in a header, with the default model and
+    // the app's language, and into no body.
+    http.assert_sent(|request| {
+        request.url() == "https://openrouter.ai/api/v1/chat/completions"
+            && request.has_header("authorization", &format!("Bearer {KEY}"))
+            && request.data()["model"] == "openai/gpt-4o-mini"
+            && request.data()["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("\"de\"")
+            && request.data()["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .contains("Boil 1 liter")
+            && !String::from_utf8_lossy(request.body()).contains(KEY)
+    });
+}
+
+#[laravel::test]
+async fn the_page_data_wins_and_an_ai_fills_only_what_is_missing(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let partial = r#"<script type="application/ld+json">{"@type":"Recipe","name":"Stew","prepTime":"PT15M",
+        "recipeCategory":"Main","recipeIngredient":["500 g beef"],"nutrition":{"calories":"400 kcal"}}</script>
+        <p>Brown the beef, then simmer for two hours.</p>"#;
+    let http = client::fake().with(
+        "openrouter.ai/*",
+        chat_reply(json!({
+            "title": "Different title", "prep_minutes": 99, "cook_minutes": 120,
+            "ingredients": [{"name": "water", "amount": 1, "unit": "l"}],
+            "steps": ["Brown the beef.", "Simmer."], "tags": ["soup"],
+            "nutrition": {"calories": 1}
+        })),
+    );
+    let addr = serve(vec![page(partial)]).await;
+    let id = start(&app, &member, &format!("http://{addr}/stew")).await;
+    let job = finished(&app, &member, id).await;
+    assert_eq!(job["status"], "done", "{job}");
+    let recipe = &job["draft"]["recipe"];
+    assert_eq!(recipe["title"], "Stew");
+    assert_eq!(recipe["prep_minutes"], 15);
+    assert_eq!(recipe["cook_minutes"], 120);
+    assert_eq!(
+        recipe["ingredient_groups"][0]["ingredients"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        recipe["ingredient_groups"][0]["ingredients"][0]["name"],
+        "beef"
+    );
+    assert_eq!(
+        recipe["step_groups"][0]["steps"],
+        json!(["Brown the beef.", "Simmer."])
+    );
+    assert_eq!(recipe["tags"], json!(["main", "soup"]));
+    // Nutrition from the page is the page's, not an estimate.
+    assert_eq!(recipe["nutrition"]["calories"], 400.0);
+    assert!(recipe["nutrition"].get("estimated").is_none());
+    http.assert_sent_count(1);
+}
+
+#[laravel::test]
+async fn an_ai_that_fails_or_finds_no_recipe_gives_a_clear_failure(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let addr = serve(vec![page(PLAIN), page(PLAIN), page(PLAIN)]).await;
+    let cases = [
+        (chat_reply(json!({"no_recipe": true})), "no_recipe"),
+        (json!({"choices": []}), "ai_failed"),
+        (json!("not even json"), "ai_failed"),
+    ];
+    for (answer, failure) in cases {
+        let http = client::fake().with("openrouter.ai/*", answer);
+        let id = start(&app, &member, &format!("http://{addr}/x")).await;
+        let job = finished(&app, &member, id).await;
+        assert_eq!(job["failure"], failure, "{job}");
+        http.assert_sent_count(1);
+    }
+}
+
+#[laravel::test]
+async fn links_to_private_addresses_are_refused_also_through_a_redirect(app: Application) {
+    let (_, member) = admin_and_member(&app).await;
+    let http = client::fake();
+    for url in [
+        "http://10.0.0.5/admin",
+        "http://192.168.1.1/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[fd00::1]/",
+        "http://[::ffff:10.0.0.1]/",
+        "http://localhost.localdomain/",
+    ] {
+        let id = start(&app, &member, url).await;
+        let job = finished(&app, &member, id).await;
+        let failure = job["failure"].as_str();
+        assert!(
+            matches!(failure, Some("address_not_allowed" | "fetch_failed")),
+            "{url}: {job}"
+        );
+        if url != "http://localhost.localdomain/" {
+            assert_eq!(failure, Some("address_not_allowed"), "{url}");
+        }
+    }
+    for target in [
+        "http://10.0.0.5/secret",
+        "http://169.254.169.254/",
+        "http://[fd00::1]/",
+    ] {
+        let addr = serve(vec![redirect(target)]).await;
+        let id = start(&app, &member, &format!("http://{addr}/")).await;
+        let job = finished(&app, &member, id).await;
+        assert_eq!(job["failure"], "address_not_allowed", "{target}: {job}");
+        assert!(job.get("draft").is_none());
+    }
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn an_ai_error_status_is_a_failure_too(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let http = client::fake().with("openrouter.ai/*", 500);
+    let addr = serve(vec![page(PLAIN)]).await;
+    let id = start(&app, &member, &format!("http://{addr}/x")).await;
+    assert_eq!(finished(&app, &member, id).await["failure"], "ai_failed");
+    http.assert_sent_count(1);
+}
+
+#[laravel::test]
+async fn a_bad_link_and_too_many_jobs_are_refused_when_asking(app: Application) {
+    let (_, member) = admin_and_member(&app).await;
+    for url in [
+        "",
+        "not a link",
+        "ftp://example.com/x",
+        "file:///etc/passwd",
+        "https://user:pw@example.com/",
+    ] {
+        app.post("/api/imports")
+            .token(&member)
+            .json(json!({"kind": "recipe_url", "url": url}))
+            .await
+            .assert_status(400);
+    }
+    app.post("/api/imports")
+        .token(&member)
+        .json(json!({"kind": "nonsense", "url": "https://example.com/"}))
+        .await
+        .assert_status(400);
+    for _ in 0..5 {
+        start(&app, &member, "https://example.com/r").await;
+    }
+    app.post("/api/imports")
+        .token(&member)
+        .json(json!({"kind": "recipe_url", "url": "https://example.com/r"}))
+        .await
+        .assert_status(429);
+    app.post("/api/imports")
+        .json(json!({"kind": "recipe_url", "url": "https://example.com/r"}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn a_job_is_only_its_creators(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+    let id = start(&app, &member, "https://example.com/r").await;
+    for token in [&admin] {
+        app.get(format!("/api/imports/{id}"))
+            .token(token)
+            .await
+            .assert_status(404);
+    }
+    app.get(format!("/api/imports/{id}"))
+        .await
+        .assert_status(401);
+    app.get("/api/imports/999")
+        .token(&member)
+        .await
+        .assert_status(404);
+    app.get(format!("/api/imports/{id}"))
+        .token(&member)
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn a_job_survives_a_restart_and_a_stuck_job_runs_again(app: Application) {
+    use laravel::db::sqlx::Postgres;
+    let (_, member) = admin_and_member(&app).await;
+    let addr = serve(vec![page(COMPLETE)]).await;
+    let id = start(&app, &member, &format!("http://{addr}/pancakes")).await;
+
+    // The server took the job and stopped while it ran: it is running, and
+    // quiet, so the next worker takes it again.
+    let store = app::repositories::Repository;
+    let taken = store.claim_import().await.unwrap().unwrap();
+    assert_eq!(taken.id, id);
+    assert!(
+        store.claim_import().await.unwrap().is_none(),
+        "a live job is not taken twice"
+    );
+    let job = app.get(format!("/api/imports/{id}")).token(&member).await;
+    assert_eq!(job.json()["status"], "running");
+    laravel::db::default_connection_for::<Postgres>()
+        .unwrap()
+        .query("UPDATE import_jobs SET updated_at = now() - interval '10 minutes'")
+        .statement()
+        .await
+        .unwrap();
+    assert_eq!(finished(&app, &member, id).await["status"], "done");
+}
+
+#[laravel::test]
+async fn a_job_that_keeps_stopping_the_server_is_given_up(app: Application) {
+    use laravel::db::sqlx::Postgres;
+    let (_, member) = admin_and_member(&app).await;
+    let id = start(&app, &member, "https://example.com/r").await;
+    let store = app::repositories::Repository;
+    for _ in 0..3 {
+        assert!(store.claim_import().await.unwrap().is_some());
+        laravel::db::default_connection_for::<Postgres>()
+            .unwrap()
+            .query("UPDATE import_jobs SET updated_at = now() - interval '10 minutes'")
+            .statement()
+            .await
+            .unwrap();
+    }
+    assert!(store.claim_import().await.unwrap().is_none());
+    let job = app
+        .get(format!("/api/imports/{id}"))
+        .token(&member)
+        .await
+        .json();
+    assert_eq!(
+        (job["status"].as_str(), job["failure"].as_str()),
+        (Some("failed"), Some("interrupted"))
+    );
+}
+
+#[laravel::test]
+async fn only_the_admin_sees_and_changes_the_ai_settings(app: Application) {
+    let (admin, member) = admin_and_member(&app).await;
+
+    // Anyone else, signed in or not, gets the answer for a path that is not there.
+    for token in [Some(member.as_str()), None] {
+        for method in ["GET", "PUT"] {
+            let path = if method == "GET" {
+                "/api/admin/ai"
+            } else {
+                "/api/admin/ai/parsing"
+            };
+            let mut request = if method == "GET" {
+                app.get(path)
+            } else {
+                app.put(path)
+            };
+            if let Some(token) = token {
+                request = request.token(token);
+            }
+            let answer = request.json(json!({"provider": "openrouter"})).await;
+            assert_eq!(answer.status().as_u16(), 404, "{method}");
+        }
+    }
+
+    // The default is no AI at all.
+    let start = app.get("/api/admin/ai").token(&admin).await;
+    start.assert_ok();
+    let start = start.json();
+    assert_eq!(start["key_configured"], true);
+    let jobs = start["jobs"].as_array().unwrap();
+    assert_eq!(jobs.len(), 3);
+    for job in jobs {
+        assert_eq!(job["settings"]["provider"], "none");
+        assert_eq!(job["key"], "not_set");
+        assert_eq!(job["ready"], false);
+    }
+    let presets = start["presets"].as_array().unwrap();
+    assert!(presets.iter().any(|p| p["provider"] == "openrouter"
+        && p["base_url"] == "https://openrouter.ai/api/v1"
+        && p["needs_key"] == true));
+
+    // OpenRouter fills in defaults but everything stays editable.
+    let saved = app
+        .put("/api/admin/ai/parsing")
+        .token(&admin)
+        .json(json!({"provider": "openrouter", "model": "anthropic/claude-haiku"}))
+        .await;
+    saved.assert_ok();
+    assert_eq!(
+        saved.json()["settings"],
+        json!({"provider": "openrouter", "model": "anthropic/claude-haiku"})
+    );
+    assert_eq!(saved.json()["ready"], false, "no key yet");
+    app.put("/api/admin/secrets/ai_key_parsing")
+        .token(&admin)
+        .json(json!({"action": "replace", "value": KEY}))
+        .await
+        .assert_ok();
+    let shown = app.get("/api/admin/ai").token(&admin).await;
+    assert!(!shown.text().contains(KEY));
+    assert_eq!(shown.json()["jobs"][0]["ready"], true);
+    assert_eq!(shown.json()["jobs"][0]["key"], "set");
+
+    // A self-hosted, compatible provider: any address, no key needed.
+    let custom = app
+        .put("/api/admin/ai/vision")
+        .token(&admin)
+        .json(json!({"provider": "custom", "base_url": "http://litellm.lan:4000/v1/", "model": "llava"}))
+        .await;
+    custom.assert_ok();
+    assert_eq!(
+        custom.json()["settings"]["base_url"],
+        "http://litellm.lan:4000/v1"
+    );
+    assert_eq!(custom.json()["ready"], true);
+
+    // Bad values are refused, an unknown job does not exist, and none turns it off.
+    for body in [
+        json!({"provider": "custom", "base_url": "ftp://x/v1", "model": "m"}),
+        json!({"provider": "custom", "base_url": "https://user:pw@x/v1", "model": "m"}),
+        json!({"provider": "custom", "base_url": "https://x/v1", "model": "m".repeat(300)}),
+        json!({"provider": "skynet"}),
+    ] {
+        app.put("/api/admin/ai/parsing")
+            .token(&admin)
+            .json(body)
+            .await
+            .assert_status(400);
+    }
+    app.put("/api/admin/ai/nonsense")
+        .token(&admin)
+        .json(json!({"provider": "none"}))
+        .await
+        .assert_status(404);
+    let off = app
+        .put("/api/admin/ai/parsing")
+        .token(&admin)
+        .json(json!({"provider": "none", "base_url": "http://ignored"}))
+        .await;
+    assert_eq!(off.json()["settings"], json!({"provider": "none"}));
+    assert_eq!(off.json()["ready"], false);
+}
+
+#[laravel::test]
+async fn the_ai_key_never_reaches_an_answer_a_job_or_a_log(app: Application) {
+    let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    #[derive(Clone)]
+    struct Sink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Sink {
+        type Writer = Self;
+        fn make_writer(&'a self) -> Self {
+            self.clone()
+        }
+    }
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(Sink(logs.clone()))
+            .finish(),
+    );
+    let (admin, member) = admin_and_member(&app).await;
+    set_up_ai(&app, &admin).await;
+    let _http = client::fake().with("openrouter.ai/*", 401);
+    let addr = serve(vec![page(PLAIN)]).await;
+    let id = start(&app, &member, &format!("http://{addr}/x")).await;
+    let job = finished(&app, &member, id).await;
+    assert_eq!(job["failure"], "ai_failed");
+    for text in [
+        job.to_string(),
+        app.get("/api/admin/ai")
+            .token(&admin)
+            .await
+            .text()
+            .to_string(),
+        app.get("/api/admin/secrets")
+            .token(&admin)
+            .await
+            .text()
+            .to_string(),
+    ] {
+        assert!(!text.contains(KEY));
+    }
+    let written = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
+    assert!(!written.is_empty(), "the log was not captured");
+    assert!(!written.contains(KEY), "the AI key reached the log");
+}
+
+#[laravel::test]
+async fn pages_are_loaded_safely(_app: Application) {
+    use app::import::fetch::{MAX_PAGE_BYTES, Reach, fetch_page};
+    use app::protocol::import::ImportFailure;
+    let open = Reach {
+        allow_loopback: true,
+    };
+
+    let addr = serve(vec![redirect("/final"), page("<p>hello</p>")]).await;
+    let loaded = fetch_page(&format!("http://{addr}/start"), open)
+        .await
+        .unwrap();
+    assert_eq!(loaded.html, "<p>hello</p>");
+    assert!(loaded.url.ends_with("/final"));
+
+    let hop = redirect("/again");
+    let addr = serve(vec![hop; 8]).await;
+    assert_eq!(
+        fetch_page(&format!("http://{addr}/"), open)
+            .await
+            .unwrap_err(),
+        ImportFailure::FetchFailed
+    );
+
+    let addr = serve(vec![page(&"x".repeat(MAX_PAGE_BYTES + 1))]).await;
+    assert_eq!(
+        fetch_page(&format!("http://{addr}/"), open)
+            .await
+            .unwrap_err(),
+        ImportFailure::TooLarge
+    );
+    let addr = serve(vec![
+        "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: 2\r\nConnection: close\r\n\r\n%P".into(),
+    ])
+    .await;
+    assert_eq!(
+        fetch_page(&format!("http://{addr}/"), open)
+            .await
+            .unwrap_err(),
+        ImportFailure::NotAPage
+    );
+    let addr = serve(vec![
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+    ])
+    .await;
+    assert_eq!(
+        fetch_page(&format!("http://{addr}/"), open)
+            .await
+            .unwrap_err(),
+        ImportFailure::FetchFailed
+    );
+    // Without the test switch even this machine is off limits.
+    let addr = serve(vec![page("<p>x</p>")]).await;
+    assert_eq!(
+        fetch_page(&format!("http://{addr}/"), Reach::default())
+            .await
+            .unwrap_err(),
+        ImportFailure::AddressNotAllowed
+    );
+}

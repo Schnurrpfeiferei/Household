@@ -885,3 +885,96 @@ fn secret_shapes() {
         json!("not_set")
     );
 }
+
+#[test]
+fn ai_settings_shapes() {
+    use app::protocol::ai::{AiJob, AiJobSettings, AiProvider};
+    assert_eq!(
+        serde_json::to_value(AiJobSettings::default()).unwrap(),
+        json!({"provider": "none"})
+    );
+    // Values left out mean the provider's default; unknown fields are ignored.
+    let settings: AiJobSettings =
+        serde_json::from_value(json!({"provider": "openrouter", "from_the_future": 1})).unwrap();
+    assert_eq!(settings.provider, AiProvider::Openrouter);
+    assert_eq!(settings.base_url, None);
+    let custom: AiJobSettings = serde_json::from_value(
+        json!({"provider": "custom", "base_url": "http://x/v1", "model": "m"}),
+    )
+    .unwrap();
+    assert_eq!(custom.model.as_deref(), Some("m"));
+    for (job, name, secret) in [
+        (AiJob::Parsing, "parsing", "ai_key_parsing"),
+        (AiJob::Vision, "vision", "ai_key_vision"),
+        (
+            AiJob::Transcription,
+            "transcription",
+            "ai_key_transcription",
+        ),
+    ] {
+        assert_eq!(serde_json::to_value(job).unwrap(), json!(name));
+        assert_eq!(job.secret_name(), secret);
+        assert!(app::protocol::secret::ADMIN_SECRET_NAMES.contains(&secret));
+    }
+}
+
+#[test]
+fn import_shapes() {
+    use app::protocol::import::{
+        CreateImport, ImportDraft, ImportFailure, ImportJob, ImportKind, ImportStatus, ImportStep,
+    };
+    use app::protocol::recipe::{Nutrition, RecipeFields};
+    assert_eq!(
+        serde_json::to_value(CreateImport::RecipeUrl {
+            url: "https://a.b/r".into(),
+            language: None
+        })
+        .unwrap(),
+        json!({"kind": "recipe_url", "url": "https://a.b/r"})
+    );
+    let job = ImportJob {
+        id: 7,
+        kind: ImportKind::RecipeUrl,
+        status: ImportStatus::Done,
+        step: ImportStep::Done,
+        failure: None,
+        draft: Some(ImportDraft {
+            recipe: RecipeFields {
+                title: "Soup".into(),
+                nutrition: Some(Nutrition {
+                    calories: Some(90.0),
+                    estimated: true,
+                    ..Nutrition::default()
+                }),
+                ..RecipeFields::default()
+            },
+            ai_used: true,
+        }),
+    };
+    let value = serde_json::to_value(&job).unwrap();
+    assert_eq!(
+        value["draft"]["recipe"]["nutrition"],
+        json!({"calories": 90.0, "estimated": true})
+    );
+    assert_eq!(serde_json::from_value::<ImportJob>(value).unwrap(), job);
+    // Nutrition that is not estimated does not carry the flag, and old data without it decodes.
+    let plain = serde_json::to_value(Nutrition {
+        calories: Some(1.0),
+        ..Nutrition::default()
+    })
+    .unwrap();
+    assert_eq!(plain, json!({"calories": 1.0}));
+    assert!(
+        !serde_json::from_value::<Nutrition>(plain)
+            .unwrap()
+            .estimated
+    );
+    assert_eq!(
+        serde_json::to_value(ImportFailure::AddressNotAllowed).unwrap(),
+        json!("address_not_allowed")
+    );
+    assert_eq!(
+        serde_json::to_value(ImportStep::AskingAi).unwrap(),
+        json!("asking_ai")
+    );
+}

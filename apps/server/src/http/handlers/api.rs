@@ -1,5 +1,6 @@
 //! The REST handlers. Each is a thin wrapper over a [`HouseholdService`] method.
 
+use crate::protocol::ai::{AiJobSettings, AiJobState, AiSettingsResponse};
 use crate::protocol::calendar::{
     CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
 };
@@ -14,6 +15,7 @@ use crate::protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
 };
+use crate::protocol::import::{CreateImport, ImportJob};
 use crate::protocol::inventory::{CreateItem, Item, ItemsQuery, ItemsResponse, UpdateItem};
 use crate::protocol::meal::{
     AddPlanToList, CreateMeal, CreateMealPlan, Meal, MealPlan, MealPlansResponse, MealsResponse,
@@ -174,6 +176,44 @@ pub async fn change_secret(
     // The rejection is not logged: it could quote the body, which holds the secret.
     let Json(change) = body.map_err(|_| ServiceError::BadRequest)?;
     Ok(Json(chat.change_secret(&token, &name, change).await?))
+}
+
+pub async fn ai_settings(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<AiSettingsResponse>, ApiFailure> {
+    Ok(Json(chat.ai_settings(&token).await?))
+}
+
+pub async fn update_ai_job(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    job: Result<Path<String>, PathRejection>,
+    body: Result<Json<AiJobSettings>, JsonRejection>,
+) -> Result<Json<AiJobState>, ApiFailure> {
+    // Who is asking comes first: only the admin learns that a body is wrong.
+    chat.require_admin(&token).await?;
+    let Path(job) = job.map_err(|_| ServiceError::NotFound)?;
+    let Json(settings) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.update_ai_job(&token, &job, settings).await?))
+}
+
+pub async fn create_import(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CreateImport>, JsonRejection>,
+) -> Result<Json<ImportJob>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.create_import(&token, request).await?))
+}
+
+pub async fn import_job(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<ImportJob>, ApiFailure> {
+    let Path(id) = path.map_err(|_| ServiceError::NotFound)?;
+    Ok(Json(chat.import_job(&token, id).await?))
 }
 
 pub async fn check_invite(

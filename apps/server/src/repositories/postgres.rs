@@ -20,6 +20,7 @@ use super::{
 
 mod bills;
 mod documents;
+mod imports;
 mod meals;
 mod money;
 mod pantry;
@@ -28,6 +29,8 @@ mod receipts;
 mod recipes;
 mod shopping;
 mod wishlist;
+
+pub use imports::ClaimedImport;
 
 /// Storage in Postgres, through Laravel's default connection, so that every
 /// query of a request or a test joins its transaction. The schema is in
@@ -953,6 +956,32 @@ impl Repository {
                 "INSERT INTO server_settings (key, value) VALUES ('registration', $1)
              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
             )
+            .bind(value)
+            .execute()
+            .await?;
+        Ok(())
+    }
+
+    /// An ordinary server setting, by key.
+    pub async fn server_setting(&self, key: &str) -> Result<Option<String>> {
+        let row = conn()?
+            .query("SELECT value FROM server_settings WHERE key = $1")
+            .bind(key)
+            .fetch_optional()
+            .await?;
+        Ok(match row {
+            Some(row) => Some(row.try_get("value")?),
+            None => None,
+        })
+    }
+
+    pub async fn set_server_setting(&self, key: &str, value: &str) -> Result<()> {
+        conn()?
+            .query(
+                "INSERT INTO server_settings (key, value) VALUES ($1, $2)
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            )
+            .bind(key)
             .bind(value)
             .execute()
             .await?;

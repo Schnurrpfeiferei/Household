@@ -143,7 +143,7 @@ impl HouseholdService {
         })
     }
 
-    async fn secret_state(&self, name: &str) -> Result<SecretState> {
+    pub(super) async fn secret_state(&self, name: &str) -> Result<SecretState> {
         let status = match self.store.secret_ciphertext(name).await? {
             None => SecretStatus::NotSet,
             Some(ciphertext) => match self
