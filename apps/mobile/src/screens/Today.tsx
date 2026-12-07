@@ -8,7 +8,7 @@ import { Card, Text, colors, space, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { Chip, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
-import { QuestsCard } from './Rewards';
+import { CompanionCard, QuestsCard } from './Rewards';
 import { RoutineCard } from './Routines';
 import { TaskItem } from './Tasks';
 
@@ -41,6 +41,7 @@ export function TodayScreen({ onAdd, onRewards }: { onAdd?: () => void; onReward
     <View style={{ gap: space.s4 }}>
       <SyncNotice />
       {onRewards ? <QuestsCard onOpen={onRewards} /> : null}
+      {onRewards ? <CompanionCard onOpen={onRewards} /> : null}
       {routines.length > 0 ? (
         <RowsCard>
           {routines.map((r) => (

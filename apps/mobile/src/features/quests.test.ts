@@ -6,6 +6,10 @@ import {
   Rewards,
   creatureLook,
   creatureTextKey,
+  elementTextKey,
+  experienceRatio,
+  filterByElement,
+  isMaxed,
   groupChests,
   questDone,
   questRatio,
@@ -16,6 +20,20 @@ import {
 } from './quests';
 
 const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+const base: Creature = {
+  species: 'kettlefox',
+  rarity: 'rare',
+  element: 'fire',
+  count: 1,
+  season: null,
+  first_at_ms: null,
+  level: 1,
+  experience: 0,
+  next_level_experience: 20,
+  stats: { health: 16, attack: 18, defense: 10, speed: 16 },
+  companion: false,
+};
 
 describe('quests', () => {
   it('measures progress and never goes past done', () => {
@@ -42,7 +60,7 @@ describe('quests', () => {
   });
 
   it('lists rarer creatures first and found before missing', () => {
-    const c = (species: string, rarity: Rarity, count: number): Creature => ({ species, rarity, count, season: null, first_at_ms: null });
+    const c = (species: string, rarity: Rarity, count: number): Creature => ({ ...base, species, rarity, count });
     const sorted = sortCreatures([c('b', 'common', 1), c('a', 'common', 0), c('z', 'legendary', 0), c('y', 'common', 2)]);
     expect(sorted.map((x) => x.species)).toEqual(['z', 'b', 'y', 'a']);
   });
@@ -108,7 +126,7 @@ describe('opening a chest', () => {
 
 describe('the rewards store', () => {
   const chest = { id: 5, key: 'wooden', earned_at_ms: 1, season: null };
-  const opened = { chest: 5, chest_key: 'wooden', species: 'mossling', rarity: 'common', season: null, is_new: true, count: 1 };
+  const opened = { chest: 5, chest_key: 'wooden', species: 'mossling', rarity: 'common', element: 'plant', season: null, is_new: true, count: 1, experience_gained: 0, level: 1, leveled_up: false };
 
   it('keeps what it had when the server cannot be reached', async () => {
     let up = true;
@@ -143,5 +161,65 @@ describe('the rewards store', () => {
     expect(rewards.chests).toEqual([]);
     expect(rewards.creatures).toEqual([]);
     expect(calls).toContain('POST /api/chests/5/open');
+  });
+
+  it('picks the companion on the server and keeps the collection it answers with', async () => {
+    const calls: { method: string; path: string; body?: unknown }[] = [];
+    const http = (async (method: string, path: string, body?: unknown) => {
+      calls.push({ method, path, body });
+      return { creatures: [{ ...base, companion: true }, { ...base, species: 'mossling', companion: false }] };
+    }) as never;
+    const rewards = new Rewards(http);
+    expect(rewards.companion()).toBeNull();
+    await rewards.setCompanion('kettlefox');
+    expect(calls).toEqual([{ method: 'PUT', path: '/api/companion', body: { species: 'kettlefox' } }]);
+    expect(rewards.companion()?.species).toBe('kettlefox');
+    await rewards.setCompanion(null);
+    expect(calls[1].body).toEqual({ species: null });
+  });
+
+  it('asks for the collection again after a sync only when it is needed', async () => {
+    const paths: string[] = [];
+    const http = (async (_method: string, path: string) => {
+      paths.push(path);
+      if (path === '/api/quests') return { day: 'd', quests: [] };
+      if (path === '/api/chests') return { chests: [] };
+      return { creatures: [{ ...base, companion: paths.length > 6 }] };
+    }) as never;
+    const rewards = new Rewards(http);
+    await rewards.refresh();
+    expect(paths.filter((p) => p === '/api/creatures')).toHaveLength(1);
+    await rewards.refresh();
+    // No companion yet, and the collection is known: no new request for it.
+    expect(paths.filter((p) => p === '/api/creatures')).toHaveLength(1);
+    rewards.creatures = [{ ...base, companion: true }];
+    await rewards.refresh();
+    expect(paths.filter((p) => p === '/api/creatures')).toHaveLength(2);
+  });
+});
+
+describe('elements and levels', () => {
+  it('names the elements it knows and falls back for a newer one', () => {
+    expect(elementTextKey('fire')).toBe('element-fire');
+    expect(elementTextKey('water')).toBe('element-water');
+    expect(elementTextKey('plant')).toBe('element-plant');
+    expect(elementTextKey('light')).toBe('element-unknown');
+  });
+
+  it('filters the collection by element, with unknown ones apart', () => {
+    const list = [base, { ...base, species: 'a', element: 'water' }, { ...base, species: 'b', element: 'light' }];
+    expect(filterByElement(list, null)).toHaveLength(3);
+    expect(filterByElement(list, 'fire').map((c) => c.species)).toEqual(['kettlefox']);
+    expect(filterByElement(list, 'water').map((c) => c.species)).toEqual(['a']);
+    expect(filterByElement(list, 'plant')).toEqual([]);
+    expect(filterByElement(list, 'unknown').map((c) => c.species)).toEqual(['b']);
+  });
+
+  it('measures the experience bar and knows the level cap', () => {
+    expect(experienceRatio({ experience: 5, next_level_experience: 20 })).toBe(0.25);
+    expect(experienceRatio({ experience: 40, next_level_experience: 20 })).toBe(1);
+    expect(experienceRatio({ experience: 0, next_level_experience: null })).toBe(1);
+    expect(isMaxed({ next_level_experience: null })).toBe(true);
+    expect(isMaxed({ next_level_experience: 25 })).toBe(false);
   });
 });

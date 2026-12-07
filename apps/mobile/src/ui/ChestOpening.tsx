@@ -8,9 +8,10 @@ import { AccessibilityInfo, Modal, Pressable, View, useWindowDimensions } from '
 import Svg, { Circle, Defs, G, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { openingFrame, particleAt, particles, confettiPalette, totalMs } from '../features/chestOpening';
-import { RARITY_COLOR, chestTextKey, creatureTextKey, type OpenedChest } from '../features/quests';
+import { RARITY_COLOR, chestTextKey, creatureTextKey, elementTextKey, type OpenedChest } from '../features/quests';
 import { ErrorText, Text, radius, space } from './kit';
 import { ChestArt, CreatureArt } from './CreatureArt';
+import { ElementIcon } from './ElementIcon';
 
 export function ChestOpening({
   chestKey,
@@ -180,7 +181,19 @@ export function ChestOpening({
                 {result.is_new ? `  ·  ${t('creature-new')}` : ''}
               </Text>
               <Text style={{ color: '#fff', fontSize: 30, fontWeight: '700', textAlign: 'center' }}>{name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
+                <ElementIcon element={result.element} size={18} />
+                <Text style={{ color: '#c9c4d6', fontWeight: '600' }}>{t(elementTextKey(result.element))}</Text>
+              </View>
               <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t('opening-first') : t('creature-count', { count: result.count })}</Text>
+              {!result.is_new ? (
+                <Text style={{ color: '#fff', fontWeight: '700' }} accessibilityLiveRegion="polite">
+                  {result.experience_gained > 0
+                    ? t('opening-experience', { count: result.experience_gained })
+                    : t('opening-maxed')}
+                  {result.leveled_up ? `  ·  ${t('opening-level-up', { level: result.level })}` : ''}
+                </Text>
+              ) : null}
               {finished ? (
                 <View style={{ flexDirection: 'row', gap: space.s3, marginTop: space.s2 }}>
                   {waiting > 0 ? <OverlayButton solid label={t('opening-next', { count: waiting })} onPress={onNext} /> : null}

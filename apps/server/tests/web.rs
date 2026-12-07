@@ -25,6 +25,10 @@ async fn quests_need_a_session(app: Application) {
         app.get(path).await.assert_status(401);
     }
     app.post("/api/chests/1/open").await.assert_status(401);
+    app.put("/api/companion")
+        .json(json!({"species": null}))
+        .await
+        .assert_status(401);
 }
 
 /// A log writer the test can read back.

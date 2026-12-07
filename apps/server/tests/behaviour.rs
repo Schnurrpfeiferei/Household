@@ -4253,6 +4253,208 @@ async fn quests_chests_and_creatures(app: Application) {
     );
 }
 
+#[laravel::test]
+async fn creatures_level_up_and_the_companion_plays(app: Application) {
+    use app::protocol::quest::{QuestKind, Rarity, SetCompanionRequest};
+    use app::quests::{CATALOG, LEVEL_CAP};
+    use app::repositories::NewQuest;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let join = async |name: &str| {
+        let email = format!("level-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let ada = join("ada").await;
+    let open = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(&ada.token, open).await.unwrap();
+    let bob = join("bob").await;
+    let (ad, bo) = (ada.token.as_str(), bob.token.as_str());
+    let me = chat.authenticate(ad).await.unwrap().id;
+    let day = "2026-12-07";
+    let species = async |token: &str, key: &str| {
+        let dex = chat.creatures(token).await.unwrap().creatures;
+        dex.into_iter().find(|c| c.species == key).unwrap()
+    };
+    let new_quest = |key: &'static str, kind, chest| NewQuest {
+        key,
+        kind,
+        goal: 1,
+        chest,
+    };
+    // Finishes a quest of `kind` with a thing of the given id.
+    let finish = async |kind: QuestKind, reference: u64| {
+        store
+            .record_quest_event(me, day, kind, reference)
+            .await
+            .unwrap()
+    };
+    store
+        .ensure_quests(
+            me,
+            day,
+            &[
+                new_quest("one", QuestKind::NoteWritten, "wooden"),
+                new_quest("two", QuestKind::MealPlanned, "silver"),
+                new_quest("three", QuestKind::BillPaid, "golden"),
+                new_quest("four", QuestKind::ShoppingAdded, "wooden"),
+            ],
+        )
+        .await
+        .unwrap();
+
+    // A creature owned before levels existed starts at level 1 with the stats
+    // of its species, and everyone can see every species' level 1 stats.
+    let kettlefox = CATALOG.creature("kettlefox").unwrap();
+    let dex = chat.creatures(ad).await.unwrap().creatures;
+    assert!(
+        dex.iter()
+            .all(|c| c.level == 1 && c.experience == 0 && !c.companion)
+    );
+    assert!(dex.iter().all(|c| c.next_level_experience == Some(20)));
+    assert_eq!(species(ad, "kettlefox").await.element, "fire");
+    assert_eq!(species(ad, "kettlefox").await.stats, kettlefox.base);
+
+    // Without a companion, finishing a quest gives no experience to anyone.
+    assert_eq!(finish(QuestKind::NoteWritten, 1).await, 1);
+    let chests = chat.chests(ad).await.unwrap().chests;
+    assert_eq!(chests.len(), 1);
+    let first = store
+        .open_chest(me, chests[0].id, "kettlefox", Rarity::Rare)
+        .await
+        .unwrap();
+    // The first of a species gives no experience.
+    assert_eq!(
+        (
+            first.is_new,
+            first.experience_gained,
+            first.level,
+            first.leveled_up
+        ),
+        (true, 0, 1, false)
+    );
+    // The repository leaves the element to the service, which names it; the
+    // chest was opened, so this shows the same creature again.
+    let shown = chat.open_chest(ad, chests[0].id).await.unwrap();
+    assert_eq!(
+        (shown.species.as_str(), shown.element.as_str()),
+        ("kettlefox", "fire")
+    );
+
+    // Only a species the person owns can be the companion, and only on the
+    // person's own account.
+    for (token, key) in [(ad, "mossling"), (bo, "kettlefox"), (ad, "no_such_species")] {
+        let request = SetCompanionRequest {
+            species: Some(key.into()),
+        };
+        assert!(matches!(
+            chat.set_companion(token, request).await,
+            Err(ServiceError::Store(StoreError::NoSuchCreature))
+        ));
+    }
+    assert_eq!(
+        ServiceError::Store(StoreError::NoSuchCreature).code(),
+        ErrorCode::NotFound
+    );
+    let request = SetCompanionRequest {
+        species: Some("kettlefox".into()),
+    };
+    let dex = chat.set_companion(ad, request).await.unwrap().creatures;
+    assert_eq!(dex.iter().filter(|c| c.companion).count(), 1);
+    assert!(species(ad, "kettlefox").await.companion);
+
+    // A quest gives the companion experience once: 20 from a silver chest is
+    // the whole of level 1.
+    assert_eq!(finish(QuestKind::MealPlanned, 7).await, 1);
+    assert_eq!(finish(QuestKind::MealPlanned, 7).await, 0);
+    let c = species(ad, "kettlefox").await;
+    assert_eq!(
+        (c.level, c.experience, c.next_level_experience),
+        (2, 0, Some(25))
+    );
+    assert_eq!(c.stats, kettlefox.stats_at(2));
+    assert_eq!(
+        c.stats.attack,
+        kettlefox.base.attack + kettlefox.growth.attack
+    );
+    // 40 from a golden chest: 25 for level 2, and 15 towards level 3.
+    assert_eq!(finish(QuestKind::BillPaid, 8).await, 1);
+    let c = species(ad, "kettlefox").await;
+    assert_eq!((c.level, c.experience), (3, 15));
+    // Somebody else's play changes nothing here.
+    assert!(species(bo, "kettlefox").await.level == 1);
+
+    // A duplicate gives its species experience, once, even when the chest is
+    // opened again. The wooden chest's quest gave the companion 10 (15 + 10 =
+    // 25); a rare duplicate gives 20, and level 3 asks for 30.
+    assert_eq!(finish(QuestKind::ShoppingAdded, 9).await, 1);
+    let waiting = chat.chests(ad).await.unwrap().chests;
+    let id = waiting.iter().map(|c| c.id).max().unwrap();
+    assert_ne!(id, chests[0].id);
+    let again = store
+        .open_chest(me, id, "kettlefox", Rarity::Rare)
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            again.is_new,
+            again.count,
+            again.experience_gained,
+            again.level,
+            again.leveled_up
+        ),
+        (false, 2, 20, 4, true)
+    );
+    let retry = store
+        .open_chest(me, id, "mossling", Rarity::Common)
+        .await
+        .unwrap();
+    assert_eq!(retry, again);
+    let c = species(ad, "kettlefox").await;
+    assert_eq!((c.count, c.level, c.experience), (2, 4, 15));
+
+    // Taking the companion away stops the experience; the level stays.
+    let none = SetCompanionRequest { species: None };
+    chat.set_companion(ad, none).await.unwrap();
+    assert!(!species(ad, "kettlefox").await.companion);
+
+    // The level cap: a legendary duplicate gives 80, so about 33 of them reach
+    // it, and after that nothing counts.
+    let keys: Vec<&'static str> = (0..40)
+        .map(|i| &*Box::leak(format!("cap{i}").into_boxed_str()))
+        .collect();
+    let many: Vec<NewQuest> = keys
+        .iter()
+        .map(|k| new_quest(k, QuestKind::SavingDeposited, "wooden"))
+        .collect();
+    store.ensure_quests(me, day, &many).await.unwrap();
+    assert_eq!(finish(QuestKind::SavingDeposited, 1).await, 40);
+    let waiting = chat.chests(ad).await.unwrap().chests;
+    let mut last = None;
+    let mut level_ups = 0;
+    for chest in waiting.iter().filter(|c| c.id > id) {
+        let o = store
+            .open_chest(me, chest.id, "ember_wyrm", Rarity::Legendary)
+            .await
+            .unwrap();
+        level_ups += u32::from(o.leveled_up);
+        last = Some(o);
+    }
+    let last = last.unwrap();
+    assert_eq!((last.level, last.experience_gained), (LEVEL_CAP, 0));
+    assert!(!last.leveled_up && level_ups > 1);
+    let c = species(ad, "ember_wyrm").await;
+    assert_eq!(
+        (c.level, c.experience, c.next_level_experience),
+        (LEVEL_CAP, 0, None)
+    );
+    let wyrm = CATALOG.creature("ember_wyrm").unwrap();
+    assert_eq!(c.stats, wyrm.stats_at(LEVEL_CAP));
+    assert!(c.count >= 33);
+}
+
 const SECRET: &str = "sk-live-0123456789-secret";
 const KEY_A: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const KEY_B: &str = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4=";

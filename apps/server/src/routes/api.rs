@@ -210,6 +210,7 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.get(path(quest::CHESTS_PATH), h::chests);
         route.post("/chests/{chest}/open", h::open_chest);
         route.get(path(quest::CREATURES_PATH), h::creatures);
+        route.put(path(quest::COMPANION_PATH), h::set_companion);
 
         route.get(path(calendar::CALENDAR_PATH), h::calendar_entries);
         route.post(path(calendar::CALENDAR_PATH), h::create_entry);

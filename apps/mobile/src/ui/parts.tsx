@@ -229,3 +229,12 @@ export function Chip({ label, tone, wash }: { label: string; tone: string; wash:
     </View>
   );
 }
+
+/** A thin bar, filled to `ratio` (0 to 1). `done` colours it as finished. */
+export function ProgressBar({ ratio, done }: { ratio: number; done: boolean }) {
+  return (
+    <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.sunken, overflow: 'hidden' }}>
+      <View style={{ width: `${Math.round(ratio * 100)}%`, height: 8, backgroundColor: done ? colors.money : colors.ink }} />
+    </View>
+  );
+}

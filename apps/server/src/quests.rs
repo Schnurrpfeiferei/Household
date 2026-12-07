@@ -2,10 +2,71 @@
 //! rolling them. All of it is data: a holiday set is more entries here (and a
 //! `Season`), not new code. The tables of the database hold keys only.
 
-use crate::protocol::quest::{QuestKind, Rarity};
+use crate::protocol::quest::{Element, QuestKind, Rarity, Stats};
 
 /// Basis points: the odds of one chest add up to this.
 pub const ODDS_TOTAL: u32 = 10_000;
+
+/// The highest level a creature reaches. Experience at the cap is not kept.
+pub const LEVEL_CAP: u32 = 30;
+
+/// The experience a creature at `level` needs for the next one; none at the
+/// cap. Level 1 asks for 20 and every level asks 5 more, so the whole way to
+/// the cap is 2610.
+pub fn experience_to_next(level: u32) -> Option<u32> {
+    (level < LEVEL_CAP).then(|| 20 + 5 * level.saturating_sub(1))
+}
+
+/// The experience a duplicate of a creature of `rarity` gives its species.
+pub fn duplicate_experience(rarity: Rarity) -> u32 {
+    match rarity {
+        Rarity::Common => 10,
+        Rarity::Rare => 20,
+        Rarity::Epic => 40,
+        Rarity::Legendary => 80,
+    }
+}
+
+/// What adding experience did to a creature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    pub level: u32,
+    /// Experience towards the next level; 0 at the cap.
+    pub experience: u32,
+    /// The part of the gain that counted: 0 at the cap.
+    pub gained: u32,
+}
+
+/// A creature at `level` with `experience` towards the next one gets `gain`
+/// more. Levels roll over; at the cap the rest is dropped. A level or an
+/// experience from storage that makes no sense is brought back into range.
+pub fn add_experience(level: u32, experience: u32, gain: u32) -> Progress {
+    let mut level = level.clamp(1, LEVEL_CAP);
+    let mut experience = experience;
+    let mut left = gain;
+    let mut gained = 0;
+    while let Some(need) = experience_to_next(level) {
+        let room = need.saturating_sub(experience);
+        if left < room {
+            experience += left;
+            gained += left;
+            return Progress {
+                level,
+                experience,
+                gained,
+            };
+        }
+        left -= room;
+        gained += room;
+        level += 1;
+        experience = 0;
+    }
+    Progress {
+        level,
+        experience: 0,
+        gained,
+    }
+}
 
 /// A yearly window of days, both ends included. `from` after `to` wraps over
 /// New Year. Months and days are 1-based.
@@ -32,6 +93,8 @@ pub struct ChestDef {
     pub key: &'static str,
     /// Chance of each rarity in [`Rarity::ALL`] order, in basis points.
     pub odds: [u32; 4],
+    /// The experience a quest that gives this chest gives the companion.
+    pub companion_experience: u32,
     /// Only creatures of this season drop from it; none, only the others.
     pub season: Option<&'static str>,
 }
@@ -40,6 +103,11 @@ pub struct ChestDef {
 pub struct CreatureDef {
     pub key: &'static str,
     pub rarity: Rarity,
+    pub element: Element,
+    /// The stats at level 1.
+    pub base: Stats,
+    /// What each level adds.
+    pub growth: Stats,
     pub season: Option<&'static str>,
 }
 
@@ -62,11 +130,42 @@ pub struct Catalog {
     pub tiers: [&'static str; 3],
 }
 
-const fn creature(key: &'static str, rarity: Rarity) -> CreatureDef {
+const fn stats([health, attack, defense, speed]: [u32; 4]) -> Stats {
+    Stats {
+        health,
+        attack,
+        defense,
+        speed,
+    }
+}
+
+const fn creature(
+    key: &'static str,
+    rarity: Rarity,
+    element: Element,
+    base: [u32; 4],
+    growth: [u32; 4],
+) -> CreatureDef {
     CreatureDef {
         key,
         rarity,
+        element,
+        base: stats(base),
+        growth: stats(growth),
         season: None,
+    }
+}
+
+impl CreatureDef {
+    /// The stats at `level`, which is brought into range.
+    pub fn stats_at(&self, level: u32) -> Stats {
+        let more = level.clamp(1, LEVEL_CAP) - 1;
+        Stats {
+            health: self.base.health + self.growth.health * more,
+            attack: self.base.attack + self.growth.attack * more,
+            defense: self.base.defense + self.growth.defense * more,
+            speed: self.base.speed + self.growth.speed * more,
+        }
     }
 }
 
@@ -88,41 +187,172 @@ pub const CATALOG: Catalog = Catalog {
         ChestDef {
             key: "wooden",
             odds: [6200, 2700, 1000, 100],
+            companion_experience: 10,
             season: None,
         },
         ChestDef {
             key: "silver",
             odds: [3800, 3800, 2200, 200],
+            companion_experience: 20,
             season: None,
         },
         ChestDef {
             key: "golden",
             odds: [1500, 4000, 3900, 600],
+            companion_experience: 40,
             season: None,
         },
     ],
     creatures: &[
-        creature("mossling", Rarity::Common),
-        creature("puddlefin", Rarity::Common),
-        creature("crumbbug", Rarity::Common),
-        creature("dustbunny", Rarity::Common),
-        creature("sprouty", Rarity::Common),
-        creature("pebblet", Rarity::Common),
-        creature("drizzlet", Rarity::Common),
-        creature("wickling", Rarity::Common),
-        creature("kettlefox", Rarity::Rare),
-        creature("ladlepup", Rarity::Rare),
-        creature("breadwing", Rarity::Rare),
-        creature("thimbleowl", Rarity::Rare),
-        creature("pantrycat", Rarity::Rare),
-        creature("saltwhale", Rarity::Rare),
-        creature("hearthdrake", Rarity::Epic),
-        creature("cinderkit", Rarity::Epic),
-        creature("tidelantern", Rarity::Epic),
-        creature("gildedstag", Rarity::Epic),
-        creature("ember_wyrm", Rarity::Legendary),
-        creature("aurora_stag", Rarity::Legendary),
-        creature("hearthkeeper", Rarity::Legendary),
+        // Health, attack, defense and speed. Totals by rarity: Common 40
+        // (+4 or 5 a level), Rare 60 (+7), Epic 84 (+9), Legendary 120 (+12).
+        creature(
+            "mossling",
+            Rarity::Common,
+            Element::Plant,
+            [14, 8, 12, 6],
+            [2, 1, 1, 1],
+        ),
+        creature(
+            "puddlefin",
+            Rarity::Common,
+            Element::Water,
+            [12, 8, 8, 12],
+            [1, 1, 1, 2],
+        ),
+        creature(
+            "crumbbug",
+            Rarity::Common,
+            Element::Plant,
+            [12, 8, 14, 6],
+            [1, 1, 2, 1],
+        ),
+        creature(
+            "dustbunny",
+            Rarity::Common,
+            Element::Plant,
+            [10, 8, 8, 14],
+            [1, 1, 1, 2],
+        ),
+        creature(
+            "sprouty",
+            Rarity::Common,
+            Element::Plant,
+            [12, 8, 10, 10],
+            [1, 1, 1, 1],
+        ),
+        creature(
+            "pebblet",
+            Rarity::Common,
+            Element::Plant,
+            [14, 8, 14, 4],
+            [2, 1, 1, 1],
+        ),
+        creature(
+            "drizzlet",
+            Rarity::Common,
+            Element::Water,
+            [12, 10, 8, 10],
+            [1, 1, 1, 1],
+        ),
+        creature(
+            "wickling",
+            Rarity::Common,
+            Element::Fire,
+            [10, 12, 6, 12],
+            [1, 2, 1, 1],
+        ),
+        creature(
+            "kettlefox",
+            Rarity::Rare,
+            Element::Fire,
+            [16, 18, 10, 16],
+            [2, 2, 1, 2],
+        ),
+        creature(
+            "ladlepup",
+            Rarity::Rare,
+            Element::Water,
+            [18, 14, 14, 14],
+            [2, 2, 2, 1],
+        ),
+        creature(
+            "breadwing",
+            Rarity::Rare,
+            Element::Plant,
+            [14, 14, 12, 20],
+            [1, 2, 1, 3],
+        ),
+        creature(
+            "thimbleowl",
+            Rarity::Rare,
+            Element::Plant,
+            [16, 16, 12, 16],
+            [2, 2, 1, 2],
+        ),
+        creature(
+            "pantrycat",
+            Rarity::Rare,
+            Element::Fire,
+            [14, 20, 10, 16],
+            [1, 3, 1, 2],
+        ),
+        creature(
+            "saltwhale",
+            Rarity::Rare,
+            Element::Water,
+            [26, 12, 16, 6],
+            [3, 1, 2, 1],
+        ),
+        creature(
+            "hearthdrake",
+            Rarity::Epic,
+            Element::Fire,
+            [22, 26, 16, 20],
+            [2, 3, 2, 2],
+        ),
+        creature(
+            "cinderkit",
+            Rarity::Epic,
+            Element::Fire,
+            [18, 26, 12, 28],
+            [1, 3, 1, 4],
+        ),
+        creature(
+            "tidelantern",
+            Rarity::Epic,
+            Element::Water,
+            [26, 18, 22, 18],
+            [3, 2, 3, 1],
+        ),
+        creature(
+            "gildedstag",
+            Rarity::Epic,
+            Element::Plant,
+            [22, 20, 18, 24],
+            [2, 2, 2, 3],
+        ),
+        creature(
+            "ember_wyrm",
+            Rarity::Legendary,
+            Element::Fire,
+            [30, 40, 20, 30],
+            [3, 4, 2, 3],
+        ),
+        creature(
+            "aurora_stag",
+            Rarity::Legendary,
+            Element::Water,
+            [32, 28, 28, 32],
+            [3, 3, 3, 3],
+        ),
+        creature(
+            "hearthkeeper",
+            Rarity::Legendary,
+            Element::Fire,
+            [36, 30, 30, 24],
+            [4, 3, 3, 2],
+        ),
     ],
     quests: &[
         quest("tasks_1", QuestKind::TaskDone, 1, "wooden"),
@@ -336,25 +566,25 @@ mod tests {
             ChestDef {
                 key: "plain",
                 odds: [10_000, 0, 0, 0],
+                companion_experience: 0,
                 season: None,
             },
             ChestDef {
                 key: "winter",
                 odds: [0, 0, 0, 10_000],
+                companion_experience: 0,
                 season: Some("winter"),
             },
         ],
         creatures: &[
-            creature("plain_one", Rarity::Common),
+            creature("plain_one", Rarity::Common, Element::Fire, [1; 4], [1; 4]),
             CreatureDef {
-                key: "snow_one",
-                rarity: Rarity::Common,
                 season: Some("winter"),
+                ..creature("snow_one", Rarity::Common, Element::Water, [1; 4], [1; 4])
             },
             CreatureDef {
-                key: "snow_two",
-                rarity: Rarity::Rare,
                 season: Some("winter"),
+                ..creature("snow_two", Rarity::Rare, Element::Water, [1; 4], [1; 4])
             },
         ],
         quests: &[
@@ -417,5 +647,109 @@ mod tests {
             keys("2026-07-01", &["snow_two".to_owned()]),
             ["plain_one", "snow_two"]
         );
+    }
+
+    #[test]
+    fn every_species_has_one_element_and_all_elements_are_used() {
+        for element in Element::ALL {
+            assert!(
+                CATALOG.creatures.iter().any(|c| c.element == element),
+                "{element:?} is not used"
+            );
+        }
+        let count = |e: Element| CATALOG.creatures.iter().filter(|c| c.element == e).count();
+        assert_eq!(
+            (
+                count(Element::Fire),
+                count(Element::Water),
+                count(Element::Plant)
+            ),
+            (7, 6, 8)
+        );
+        let mut keys: Vec<_> = CATALOG.creatures.iter().map(|c| c.key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), CATALOG.creatures.len(), "a species twice");
+    }
+
+    #[test]
+    fn a_species_without_stats_or_growth_fails() {
+        for c in CATALOG.creatures {
+            assert!(c.base.total() > 0 && c.growth.total() > 0, "{}", c.key);
+            for part in [c.base.health, c.base.attack, c.base.defense, c.base.speed] {
+                assert!(part > 0, "{}", c.key);
+            }
+        }
+    }
+
+    #[test]
+    fn higher_rarity_means_higher_stats_at_every_level() {
+        for level in 1..=LEVEL_CAP {
+            for (i, low) in Rarity::ALL.iter().enumerate() {
+                for high in &Rarity::ALL[i + 1..] {
+                    let best_low = CATALOG
+                        .creatures
+                        .iter()
+                        .filter(|c| c.rarity == *low)
+                        .map(|c| c.stats_at(level).total())
+                        .max()
+                        .unwrap();
+                    let worst_high = CATALOG
+                        .creatures
+                        .iter()
+                        .filter(|c| c.rarity == *high)
+                        .map(|c| c.stats_at(level).total())
+                        .min()
+                        .unwrap();
+                    assert!(best_low < worst_high, "{low:?} vs {high:?} at {level}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stats_grow_with_the_level_and_stop_at_the_cap() {
+        let def = CATALOG.creature("kettlefox").unwrap();
+        assert_eq!(def.stats_at(1), def.base);
+        assert_eq!(def.stats_at(0), def.base);
+        assert!(def.stats_at(2).total() > def.stats_at(1).total());
+        assert_eq!(def.stats_at(LEVEL_CAP + 9), def.stats_at(LEVEL_CAP));
+        assert_eq!(def.stats_at(2).attack, 18 + 2);
+    }
+
+    #[test]
+    fn experience_rolls_over_levels_and_stops_at_the_cap() {
+        assert_eq!(experience_to_next(1), Some(20));
+        assert_eq!(experience_to_next(2), Some(25));
+        assert_eq!(experience_to_next(LEVEL_CAP), None);
+        let p = add_experience(1, 0, 10);
+        assert_eq!((p.level, p.experience, p.gained), (1, 10, 10));
+        let p = add_experience(1, 15, 10);
+        assert_eq!((p.level, p.experience, p.gained), (2, 5, 10));
+        // Enough for two levels at once.
+        let p = add_experience(1, 0, 20 + 25 + 3);
+        assert_eq!((p.level, p.experience), (3, 3));
+        // Everything up to the cap, and then nothing counts.
+        let all: u32 = (1..LEVEL_CAP).filter_map(experience_to_next).sum();
+        assert_eq!(all, 2610);
+        let p = add_experience(1, 0, all + 500);
+        assert_eq!((p.level, p.experience, p.gained), (LEVEL_CAP, 0, all));
+        let p = add_experience(LEVEL_CAP, 0, 80);
+        assert_eq!((p.level, p.experience, p.gained), (LEVEL_CAP, 0, 0));
+        // Nonsense from storage is brought into range.
+        assert_eq!(add_experience(0, 0, 0).level, 1);
+        assert_eq!(add_experience(99, 7, 5).level, LEVEL_CAP);
+    }
+
+    #[test]
+    fn bigger_drops_give_more_experience() {
+        let xp: Vec<u32> = Rarity::ALL.into_iter().map(duplicate_experience).collect();
+        assert!(xp.windows(2).all(|w| w[0] < w[1]));
+        let quest: Vec<u32> = CATALOG
+            .tiers
+            .iter()
+            .map(|t| CATALOG.chest(t).unwrap().companion_experience)
+            .collect();
+        assert!(quest.windows(2).all(|w| w[0] < w[1]));
     }
 }

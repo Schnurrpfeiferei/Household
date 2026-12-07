@@ -6,8 +6,9 @@ use crate::protocol::UserId;
 use crate::protocol::Uuid;
 use crate::protocol::quest::{
     ChestsResponse, Creature, CreaturesResponse, OpenedChest, QuestKind, QuestsResponse,
+    SetCompanionRequest,
 };
-use crate::quests::{CATALOG, Catalog};
+use crate::quests::{CATALOG, Catalog, experience_to_next};
 use crate::repositories::NewQuest;
 
 use super::{HouseholdService, Result, ServiceError};
@@ -95,10 +96,9 @@ impl HouseholdService {
             .store
             .open_chest(user.id, chest, drop.key, drop.rarity)
             .await?;
-        opened.season = CATALOG
-            .creature(&opened.species)
-            .and_then(|c| c.season)
-            .map(str::to_owned);
+        let def = CATALOG.creature(&opened.species);
+        opened.season = def.and_then(|c| c.season).map(str::to_owned);
+        opened.element = def.map_or("unknown", |c| c.element.as_str()).to_owned();
         Ok(opened)
     }
 
@@ -111,6 +111,21 @@ impl HouseholdService {
             creatures: collection(&CATALOG, &today(), owned),
         })
     }
+
+    /// Picks the creature that gets the experience of daily play. Only the
+    /// species the person owns can be picked; `None` picks none. Returns the
+    /// collection as it is now.
+    pub async fn set_companion(
+        &self,
+        token: &str,
+        request: SetCompanionRequest,
+    ) -> Result<CreaturesResponse> {
+        let user = self.authenticate(token).await?;
+        self.store
+            .set_companion(user.id, request.species.as_deref())
+            .await?;
+        self.creatures(token).await
+    }
 }
 
 fn collection(catalog: &Catalog, day: &str, owned: Vec<Creature>) -> Vec<Creature> {
@@ -119,19 +134,30 @@ fn collection(catalog: &Catalog, day: &str, owned: Vec<Creature>) -> Vec<Creatur
         .collection(day, &keys)
         .map(|def| {
             let mine = owned.iter().find(|c| c.species == def.key);
+            let level = mine.map_or(1, |c| c.level);
             Creature {
                 species: def.key.to_owned(),
                 rarity: def.rarity,
+                element: def.element.as_str().to_owned(),
                 count: mine.map_or(0, |c| c.count),
                 season: def.season.map(str::to_owned),
                 first_at_ms: mine.and_then(|c| c.first_at_ms),
+                level,
+                experience: mine.map_or(0, |c| c.experience),
+                next_level_experience: experience_to_next(level),
+                stats: def.stats_at(level),
+                companion: mine.is_some_and(|c| c.companion),
             }
         })
         .collect();
     // Something owned that the catalog no longer has still belongs to the person.
     for creature in owned {
         if catalog.creature(&creature.species).is_none() {
-            out.push(creature);
+            out.push(Creature {
+                element: "unknown".to_owned(),
+                next_level_experience: experience_to_next(creature.level),
+                ..creature
+            });
         }
     }
     out
