@@ -1,6 +1,7 @@
 //! The REST handlers. Each is a thin wrapper over a [`HouseholdService`] method.
 
 use crate::protocol::ai::{AiJobSettings, AiJobState, AiSettingsResponse};
+use crate::protocol::avatar::{AvatarLook, AvatarResponse, SetWornRequest};
 use crate::protocol::calendar::{
     CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
 };
@@ -1482,4 +1483,29 @@ pub async fn set_companion(
 ) -> Result<Json<CreaturesResponse>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.set_companion(&token, request).await?))
+}
+
+pub async fn avatar(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<AvatarResponse>, ApiFailure> {
+    Ok(Json(chat.avatar(&token).await?))
+}
+
+pub async fn set_avatar_look(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<AvatarLook>, JsonRejection>,
+) -> Result<Json<AvatarResponse>, ApiFailure> {
+    let Json(look) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_avatar_look(&token, look).await?))
+}
+
+pub async fn set_avatar_worn(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<SetWornRequest>, JsonRejection>,
+) -> Result<Json<AvatarResponse>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_avatar_worn(&token, request).await?))
 }

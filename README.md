@@ -323,6 +323,16 @@ The server works out the stats and levels; nothing of it is sent by the app. Bat
 are not built yet: elements and stats are only the data they will use. See
 decisions 161 to 163.
 
+Every person has an avatar: a human figure whose base
+look (skin, hair, face) they choose in an editor, in onboarding and later under Home,
+"Avatar" or in the profile. Equipment (hats, glasses and tops, in nine pieces of the
+four rarities) is found in a new equipment chest, which a daily top-tier quest gives
+on one day in three instead of a creature chest; opening it shows the item on the
+avatar and offers to put it on. The avatar shows beside the creatures that are its
+friends, on Today and in the profile. Equipment is cosmetic only. The server owns the
+catalog, what is owned and what is worn, and checks every value; see decisions 164
+to 168 and `docs/design/AVATAR.md`.
+
 The server decides everything (`apps/server/src/quests.rs` is the catalog; see
 decisions 136 to 139 and 161 to 163). It counts progress itself from the changes it receives (a
 task ticked off, an expense, a note, a shopping item, a recipe, a meal, a bill
@@ -432,11 +442,11 @@ the first sign-in, the space switcher, tasks and routines, calendar, notes,
 contacts and the home inventory (all of which work offline: changes wait in a
 queue on the device and are sent when the server is reachable), profile with
 picture, language and region, password, appearance, households with invite links,
-the server's admin page, and the mascot. Links of the form `household://join#token`
+the server's admin page, and the avatar. Links of the form `household://join#token`
 and `household://invite#token` open the matching screen.
 
 Verified: type check, translation check, and unit tests of the offline logic, the
-sync, the invite links and the mascot. The screens were also tried in a browser
+sync, the invite links and the avatar drawing. The screens were also tried in a browser
 (through its web build) against a stand-in for the server that
 only answers the paths they use: sign-in, onboarding, tasks, routines, calendar,
 notes, contacts, the settings menu and profile. Not verified: a device or emulator,
@@ -501,7 +511,7 @@ cargo xtask mobile
   never committed, so the locking that keeps concurrent registrations and
   invites exact is not exercised there: the tests check the outcome only.
 - `apps/mobile/src`: the offline engine against a fake server, the validators
-  and screens' logic, invite links, region defaults and the mascot.
+  and screens' logic, invite links, region defaults and the avatar drawing.
 
 The server tests need Postgres, and a role that may create databases, because
 every test gets a copy of the database:

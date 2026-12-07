@@ -25,6 +25,10 @@ async fn quests_need_a_session(app: Application) {
         app.get(path).await.assert_status(401);
     }
     app.post("/api/chests/1/open").await.assert_status(401);
+    app.get("/api/avatar").await.assert_status(401);
+    for path in ["/api/avatar/look", "/api/avatar/worn"] {
+        app.put(path).json(json!({})).await.assert_status(401);
+    }
     app.put("/api/companion")
         .json(json!({"species": null}))
         .await

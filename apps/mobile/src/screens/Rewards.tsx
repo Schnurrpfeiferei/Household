@@ -65,6 +65,7 @@ export function RewardsScreen() {
   useEffect(() => {
     void rewards.load().then(() => hub.changed());
     void rewards.loadCreatures().then(() => hub.changed());
+    void hub.avatar.load().then(() => hub.changed());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = queue?.[0] ?? null;
@@ -186,6 +187,11 @@ export function RewardsScreen() {
           waiting={(queue?.length ?? 1) - 1}
           onClose={finish}
           onNext={() => setQueue((q) => (q && q.length > 1 ? q.slice(1) : null))}
+          look={hub.avatar.data?.look}
+          onWear={async (slot, item) => {
+            await hub.avatar.wear(slot, item);
+            hub.changed();
+          }}
         />
       ) : null}
     </View>

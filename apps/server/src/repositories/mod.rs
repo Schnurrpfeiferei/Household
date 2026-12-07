@@ -111,6 +111,9 @@ pub enum StoreError {
     /// A creature the caller does not own, or that does not exist.
     #[error("not found")]
     NoSuchCreature,
+    /// Equipment the caller does not own, or that does not exist.
+    #[error("not found")]
+    NoSuchEquipment,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -187,6 +190,26 @@ pub struct NewQuest {
     pub kind: crate::protocol::quest::QuestKind,
     pub goal: u32,
     pub chest: &'static str,
+}
+
+/// A piece of equipment a person owns, as storage keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnedItem {
+    pub key: String,
+    pub rarity: crate::protocol::quest::Rarity,
+    pub count: u32,
+    pub first_at_ms: u64,
+}
+
+/// What opening an equipment chest gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedItem {
+    pub chest: u64,
+    pub chest_key: String,
+    pub item: String,
+    pub rarity: crate::protocol::quest::Rarity,
+    pub is_new: bool,
+    pub count: u32,
 }
 
 /// A task as it is after a change, with who has to hear of it.

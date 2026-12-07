@@ -52,7 +52,7 @@ describe('quests', () => {
   });
 
   it('groups chests by kind', () => {
-    const chest = (id: number, key: string) => ({ id, key, earned_at_ms: 0, season: null });
+    const chest = (id: number, key: string) => ({ id, key, earned_at_ms: 0, season: null, drops: 'creature' });
     expect(groupChests([chest(1, 'wooden'), chest(2, 'golden'), chest(3, 'wooden')])).toEqual([
       { key: 'wooden', ids: [1, 3] },
       { key: 'golden', ids: [2] },
@@ -125,8 +125,8 @@ describe('opening a chest', () => {
 });
 
 describe('the rewards store', () => {
-  const chest = { id: 5, key: 'wooden', earned_at_ms: 1, season: null };
-  const opened = { chest: 5, chest_key: 'wooden', species: 'mossling', rarity: 'common', element: 'plant', season: null, is_new: true, count: 1, experience_gained: 0, level: 1, leveled_up: false };
+  const chest = { id: 5, key: 'wooden', earned_at_ms: 1, season: null, drops: 'creature' };
+  const opened = { chest: 5, chest_key: 'wooden', kind: 'creature', species: 'mossling', rarity: 'common', element: 'plant', season: null, is_new: true, count: 1, experience_gained: 0, level: 1, leveled_up: false, item: null, slot: null };
 
   it('keeps what it had when the server cannot be reached', async () => {
     let up = true;

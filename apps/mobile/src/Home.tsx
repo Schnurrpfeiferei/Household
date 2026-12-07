@@ -11,6 +11,7 @@ import { ContactsScreen } from './screens/Contacts';
 import { JoinOffer } from './screens/Households';
 import { InventoryScreen } from './screens/Inventory';
 import { DocumentsScreen } from './screens/Documents';
+import { AvatarEditor } from './screens/AvatarEditor';
 import { RewardsScreen } from './screens/Rewards';
 import { useSharedLink } from './features/sharedLink';
 import { RecipesScreen } from './screens/Recipes';
@@ -30,7 +31,7 @@ import { ShoppingScreen } from './screens/Shopping';
 import { Choice, Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
 
 type Area = 'today' | 'kitchen' | 'money' | 'home';
-type Section = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'wishlists' | 'documents' | 'rewards';
+type Section = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'wishlists' | 'documents' | 'rewards' | 'avatar';
 type Place = { area: Area; section: Section | null } | { area: 'settings'; page: SettingsPage | null };
 
 const AREAS: { area: Area; icon: 'today' | 'kitchen' | 'money' | 'home'; label: string }[] = [
@@ -50,6 +51,7 @@ const SECTIONS: { section: Section; label: string }[] = [
   { section: 'wishlists', label: 'home-section-wishlists' },
   { section: 'documents', label: 'home-section-documents' },
   { section: 'rewards', label: 'home-section-rewards' },
+  { section: 'avatar', label: 'home-section-avatar' },
 ];
 
 /** Sections whose content belongs to one space, which the switcher chooses. */
@@ -268,7 +270,11 @@ export function Home({
 
   const body = (
     <>
-      {area === 'today' ? <TodayScreen onAdd={() => setQuick(true)} onRewards={() => setPlace({ area: 'home', section: 'rewards' })} /> : null}
+      {area === 'today' ? <TodayScreen
+          onAdd={() => setQuick(true)}
+          onRewards={() => setPlace({ area: 'home', section: 'rewards' })}
+          onAvatar={() => setPlace({ area: 'home', section: 'avatar' })}
+        /> : null}
       {area === 'kitchen' ? (
         <View style={{ gap: space.s4 }}>
           <Choice
@@ -304,6 +310,7 @@ export function Home({
       {section === 'wishlists' ? <WishlistScreen space={current} /> : null}
       {section === 'documents' ? <DocumentsScreen space={current} /> : null}
       {section === 'rewards' ? <RewardsScreen /> : null}
+      {section === 'avatar' ? <AvatarEditor /> : null}
       {area === 'settings' ? (
         <SettingsScreen
           isAdmin={isAdmin}

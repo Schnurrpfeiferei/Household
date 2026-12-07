@@ -12,6 +12,7 @@ import { Calendar } from '../features/calendar';
 import { Contacts } from '../features/contacts';
 import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
+import { AvatarStore } from '../features/avatar';
 import { Rewards } from '../features/quests';
 import { Tasks } from '../features/tasks';
 import { Recipes } from '../features/recipes';
@@ -48,6 +49,8 @@ export class Hub {
 
   /** Daily quests, chests and creatures. The server owns them, so they need a connection. */
   readonly rewards = new Rewards(request);
+  /** The person's avatar and equipment. The server owns them, so they need a connection. */
+  readonly avatar = new AvatarStore(request);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {

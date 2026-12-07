@@ -5,7 +5,7 @@
 use crate::protocol::UserId;
 use crate::protocol::Uuid;
 use crate::protocol::quest::{
-    ChestsResponse, Creature, CreaturesResponse, OpenedChest, QuestKind, QuestsResponse,
+    ChestsResponse, Creature, CreaturesResponse, DropKind, OpenedChest, QuestKind, QuestsResponse,
     SetCompanionRequest,
 };
 use crate::quests::{CATALOG, Catalog, experience_to_next};
@@ -31,7 +31,7 @@ impl HouseholdService {
                 key: q.key,
                 kind: q.kind,
                 goal: q.goal,
-                chest: q.chest,
+                chest: CATALOG.quest_chest(q, user.0, day),
             })
             .collect();
         Ok(self.store.ensure_quests(user, day, &picked).await?)
@@ -72,6 +72,7 @@ impl HouseholdService {
                 .chest(&chest.key)
                 .and_then(|c| c.season)
                 .map(str::to_owned);
+            chest.drops = drop_kind(&chest.key).as_str().to_owned();
         }
         Ok(ChestsResponse { chests })
     }
@@ -81,6 +82,9 @@ impl HouseholdService {
     pub async fn open_chest(&self, token: &str, chest: u64) -> Result<OpenedChest> {
         let user = self.authenticate(token).await?;
         let key = self.store.chest_key(user.id, chest).await?;
+        if drop_kind(&key) == DropKind::Equipment {
+            return self.open_equipment(user.id, chest, &key).await;
+        }
         // A chest of a kind the catalog dropped still opens, from the first.
         let roll = Uuid::new_v4().as_u128() as u64;
         let drop = CATALOG
@@ -99,7 +103,38 @@ impl HouseholdService {
         let def = CATALOG.creature(&opened.species);
         opened.season = def.and_then(|c| c.season).map(str::to_owned);
         opened.element = def.map_or("unknown", |c| c.element.as_str()).to_owned();
+        opened.kind = DropKind::Creature.as_str().to_owned();
         Ok(opened)
+    }
+
+    /// Opens a chest of equipment. The roll is made here; a chest that was
+    /// opened gives the same item again.
+    async fn open_equipment(&self, user: UserId, chest: u64, key: &str) -> Result<OpenedChest> {
+        let roll = Uuid::new_v4().as_u128() as u64;
+        let drop = CATALOG
+            .open_equipment(key, roll)
+            .ok_or(ServiceError::Internal)?;
+        let opened = self
+            .store
+            .open_equipment_chest(user, chest, drop.key, drop.rarity)
+            .await?;
+        let def = CATALOG.item(&opened.item);
+        Ok(OpenedChest {
+            chest: opened.chest,
+            chest_key: opened.chest_key,
+            kind: DropKind::Equipment.as_str().to_owned(),
+            species: String::new(),
+            rarity: opened.rarity,
+            element: String::new(),
+            season: def.and_then(|d| d.season).map(str::to_owned),
+            is_new: opened.is_new,
+            count: opened.count,
+            experience_gained: 0,
+            level: 1,
+            leveled_up: false,
+            slot: def.map(|d| d.slot.as_str().to_owned()),
+            item: Some(opened.item),
+        })
     }
 
     /// The collection: every creature that can be found now, with how many the
@@ -126,6 +161,12 @@ impl HouseholdService {
             .await?;
         self.creatures(token).await
     }
+}
+
+/// What a chest of `key` drops. A kind the catalog dropped still opens, and gives
+/// a creature.
+fn drop_kind(key: &str) -> DropKind {
+    CATALOG.chest(key).map_or(DropKind::Creature, |c| c.drops)
 }
 
 fn collection(catalog: &Catalog, day: &str, owned: Vec<Creature>) -> Vec<Creature> {

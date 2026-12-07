@@ -108,6 +108,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchMoney
                 | StoreError::NoSuchChest
                 | StoreError::NoSuchCreature
+                | StoreError::NoSuchEquipment
                 | StoreError::NoSuchImport
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry

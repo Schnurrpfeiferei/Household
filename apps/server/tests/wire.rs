@@ -866,9 +866,9 @@ fn quest_shapes() {
     );
     // A newer server may add fields; an older client ignores them.
     let opened: OpenedChest = serde_json::from_value(json!({
-        "chest": 3, "chest_key": "wooden", "species": "mossling", "rarity": "common",
+        "chest": 3, "chest_key": "wooden", "kind": "creature", "species": "mossling", "rarity": "common",
         "element": "water", "season": null, "is_new": false, "count": 2, "experience_gained": 10, "level": 2,
-        "leveled_up": true, "from_the_future": 1
+        "leveled_up": true, "item": null, "slot": null, "from_the_future": 1
     }))
     .unwrap();
     assert_eq!((opened.rarity, opened.is_new), (Rarity::Common, false));
@@ -1111,5 +1111,87 @@ fn import_shapes() {
     assert_eq!(
         serde_json::to_value(app::protocol::error::ErrorCode::UnsupportedVideo).unwrap(),
         json!("unsupported_video")
+    );
+}
+
+#[test]
+fn avatar_shapes() {
+    use app::protocol::avatar::{
+        AVATAR_LOOK_PATH, AVATAR_PATH, AVATAR_WORN_PATH, AvatarLook, AvatarResponse, EquipmentItem,
+        SetWornRequest, Slot, Worn,
+    };
+    use app::protocol::quest::{Chest, DropKind, OpenedChest, Rarity};
+    assert_eq!(AVATAR_PATH, "/api/avatar");
+    assert_eq!(AVATAR_LOOK_PATH, "/api/avatar/look");
+    assert_eq!(AVATAR_WORN_PATH, "/api/avatar/worn");
+    assert_eq!(serde_json::to_value(Slot::Outfit).unwrap(), json!("outfit"));
+    assert_eq!(Slot::parse("face"), Some(Slot::Face));
+    assert_eq!(Slot::parse("feet"), None);
+    assert_eq!(
+        serde_json::to_value(DropKind::Equipment).unwrap(),
+        json!("equipment")
+    );
+    assert_eq!(DropKind::Creature.as_str(), "creature");
+    let look = AvatarLook {
+        skin: "tan".into(),
+        hair_style: "bun".into(),
+        hair_color: "red".into(),
+        face: "calm".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&look).unwrap(),
+        json!({"skin": "tan", "hair_style": "bun", "hair_color": "red", "face": "calm"})
+    );
+    assert_eq!(
+        serde_json::to_value(SetWornRequest {
+            slot: Slot::Head,
+            item: None
+        })
+        .unwrap(),
+        json!({"slot": "head", "item": null})
+    );
+    // A newer server may add fields; an older client ignores them.
+    let answer: AvatarResponse = serde_json::from_value(json!({
+        "look": {"skin": "tan", "hair_style": "bun", "hair_color": "red", "face": "calm", "x": 1},
+        "options": {"skin": ["tan"], "hair_style": ["bun"], "hair_color": ["red"], "face": ["calm"]},
+        "worn": [{"slot": "head", "item": "cap"}],
+        "equipment": [{"key": "cap", "slot": "head", "rarity": "common", "season": null,
+                       "count": 2, "first_at_ms": 5}],
+        "from_the_future": true
+    }))
+    .unwrap();
+    assert_eq!(answer.look, look);
+    assert_eq!(
+        answer.worn,
+        [Worn {
+            slot: Slot::Head,
+            item: "cap".into()
+        }]
+    );
+    assert_eq!(
+        answer.equipment,
+        [EquipmentItem {
+            key: "cap".into(),
+            slot: Slot::Head,
+            rarity: Rarity::Common,
+            season: None,
+            count: 2,
+            first_at_ms: Some(5)
+        }]
+    );
+    let chest: Chest = serde_json::from_value(json!({
+        "id": 1, "key": "equipment", "earned_at_ms": 2, "season": null, "drops": "equipment"
+    }))
+    .unwrap();
+    assert_eq!(chest.drops, "equipment");
+    let opened: OpenedChest = serde_json::from_value(json!({
+        "chest": 1, "chest_key": "equipment", "kind": "equipment", "species": "",
+        "rarity": "epic", "element": "", "season": null, "is_new": true, "count": 1,
+        "experience_gained": 0, "level": 1, "leveled_up": false, "item": "cape", "slot": "outfit"
+    }))
+    .unwrap();
+    assert_eq!(
+        (opened.item.as_deref(), opened.slot.as_deref()),
+        (Some("cape"), Some("outfit"))
     );
 }
