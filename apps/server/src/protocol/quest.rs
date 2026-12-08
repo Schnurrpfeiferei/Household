@@ -44,14 +44,15 @@ impl Rarity {
     }
 }
 
-/// What a chest drops. A chest drops one kind only: creatures or avatar
-/// equipment, never both. A newer server may add kinds; an older app shows a
+/// What a chest drops. A chest drops one kind only: creatures, a piece of
+/// clothing for the 3D avatar or boost items. A newer server may add kinds; an older app shows a
 /// plain chest it cannot open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DropKind {
     Creature,
-    Equipment,
+    /// One clothing item the person does not own yet.
+    Clothing,
     /// One-use items for creatures.
     Boost,
 }
@@ -60,7 +61,7 @@ impl DropKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Creature => "creature",
-            Self::Equipment => "equipment",
+            Self::Clothing => "clothing",
             Self::Boost => "boost",
         }
     }
@@ -241,7 +242,7 @@ pub struct Chest {
     pub earned_at_ms: u64,
     /// The holiday the chest belongs to, if any.
     pub season: Option<String>,
-    /// What it drops ([`DropKind::as_str`]): `creature` or `equipment`.
+    /// What it drops ([`DropKind::as_str`]): `creature`, `clothing` or `boost`.
     pub drops: String,
 }
 
@@ -287,8 +288,8 @@ pub struct CreaturesResponse {
     pub creatures: Vec<Creature>,
 }
 
-/// What opening a chest gave: a creature, a piece of avatar equipment or a
-/// boost item, by `kind`. For equipment, `species` is empty, `item` and `slot` say what
+/// What opening a chest gave: a creature, a piece of avatar clothing or a
+/// boost item, by `kind`. For clothing, `species` is empty, `item` and `slot` say what
 /// dropped, `rarity`, `season`, `is_new` and `count` are those of the item, and
 /// the creature-only fields are neutral (`element` empty, no experience,
 /// level 1). A boost chest is the same: `item` is the boost item, `slot` is
@@ -319,8 +320,8 @@ pub struct OpenedChest {
     /// next level asks for (none at the cap), to show how far a duplicate got it.
     pub experience: u32,
     pub next_level_experience: Option<u32>,
-    /// The equipment or boost item that dropped, for those chests.
+    /// The clothing or boost item that dropped, for those chests.
     pub item: Option<String>,
-    /// The slot of that equipment ([`crate::protocol::avatar::Slot::as_str`]).
+    /// The slot of that clothing ([`crate::protocol::avatar::Slot::as_str`]).
     pub slot: Option<String>,
 }

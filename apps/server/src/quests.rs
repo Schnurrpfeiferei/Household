@@ -166,7 +166,7 @@ pub struct ChestDef {
     pub odds: [u32; 4],
     /// The experience a quest that gives this chest gives the companion.
     pub companion_experience: u32,
-    /// What the chest drops: creatures or equipment, never both.
+    /// What the chest drops: creatures, clothing or boost items, one kind only.
     pub drops: DropKind,
     /// Only creatures of this season drop from it; none, only the others.
     pub season: Option<&'static str>,
@@ -184,13 +184,17 @@ pub struct CreatureDef {
     pub season: Option<&'static str>,
 }
 
-/// A piece of avatar equipment. Like a creature it is data: a holiday set is
-/// more entries with a season.
+/// A piece of the 3D avatar's wardrobe: a hair style, or one colour of a top, a
+/// bottom or shoes (a colour is its own item). The key is the id in
+/// `apps/mobile/assets/avatar3d/export/manifest.json`. Like a creature it is
+/// data: a holiday set is more entries with a season.
 #[derive(Debug, Clone, Copy)]
-pub struct EquipmentDef {
+pub struct ItemDef {
     pub key: &'static str,
     pub slot: Slot,
     pub rarity: Rarity,
+    /// Owned by everyone from the start; never stored, never dropped.
+    pub default_unlocked: bool,
     pub season: Option<&'static str>,
 }
 
@@ -208,14 +212,15 @@ pub struct BoostDef {
     pub season: Option<&'static str>,
 }
 
-/// The values of the base look of an avatar, by key. The app draws them. The
-/// first of each is the default of a new person.
+/// The free colours of an avatar, as hex values from the manifest. Never
+/// locked, so they are not part of the wardrobe. Faces are not here either:
+/// nobody chooses them.
 #[derive(Debug, Clone, Copy)]
 pub struct LookCatalog {
     pub skin: &'static [&'static str],
-    pub hair_style: &'static [&'static str],
     pub hair_color: &'static [&'static str],
-    pub face: &'static [&'static str],
+    pub default_skin: &'static str,
+    pub default_hair_color: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -232,11 +237,11 @@ pub struct Catalog {
     pub seasons: &'static [Season],
     pub chests: &'static [ChestDef],
     pub creatures: &'static [CreatureDef],
-    pub equipment: &'static [EquipmentDef],
+    pub wardrobe: &'static [ItemDef],
     pub boosts: &'static [BoostDef],
     pub looks: LookCatalog,
     /// The chest a top-tier quest gives on some days, instead of its own.
-    pub equipment_chest: Option<&'static str>,
+    pub clothing_chest: Option<&'static str>,
     /// The chest a middle-tier quest gives on some days, instead of its own.
     pub boost_chest: Option<&'static str>,
     pub quests: &'static [QuestDef],
@@ -283,11 +288,12 @@ impl CreatureDef {
     }
 }
 
-const fn item(key: &'static str, slot: Slot, rarity: Rarity) -> EquipmentDef {
-    EquipmentDef {
+const fn item(key: &'static str, slot: Slot, rarity: Rarity, default_unlocked: bool) -> ItemDef {
+    ItemDef {
         key,
         slot,
         rarity,
+        default_unlocked,
         season: None,
     }
 }
@@ -353,12 +359,12 @@ pub const CATALOG: Catalog = Catalog {
             drops: DropKind::Boost,
             season: None,
         },
-        // Avatar equipment only. A top-tier quest gives it on one day in three.
+        // One new piece of clothing. A top-tier quest gives it on one day in three.
         ChestDef {
-            key: "equipment",
+            key: "clothing",
             odds: [5500, 3000, 1300, 200],
             companion_experience: 40,
-            drops: DropKind::Equipment,
+            drops: DropKind::Clothing,
             season: None,
         },
     ],
@@ -513,16 +519,49 @@ pub const CATALOG: Catalog = Catalog {
             [4, 3, 3, 2],
         ),
     ],
-    equipment: &[
-        item("cap", Slot::Head, Rarity::Common),
-        item("chef_hat", Slot::Head, Rarity::Rare),
-        item("crown", Slot::Head, Rarity::Legendary),
-        item("round_glasses", Slot::Face, Rarity::Common),
-        item("sunglasses", Slot::Face, Rarity::Rare),
-        item("star_shades", Slot::Face, Rarity::Epic),
-        item("tshirt", Slot::Outfit, Rarity::Common),
-        item("apron", Slot::Outfit, Rarity::Rare),
-        item("cape", Slot::Outfit, Rarity::Epic),
+    // One source with the 3D avatar: `the_wardrobe_matches_the_manifest` fails
+    // when this list and the manifest differ. Rarity is per piece (a stripes
+    // colour one tier up); the plain T-shirt, jeans, sneakers and every hair
+    // style are owned by everyone.
+    wardrobe: &[
+        item("hair_braids", Slot::Hair, Rarity::Common, true),
+        item("hair_short", Slot::Hair, Rarity::Common, true),
+        item("top_tank", Slot::Top, Rarity::Common, false),
+        item("top_tank_blue", Slot::Top, Rarity::Common, false),
+        item("top_tank_red", Slot::Top, Rarity::Common, false),
+        item("top_tank_black", Slot::Top, Rarity::Common, false),
+        item("top_bunny_tshirt", Slot::Top, Rarity::Rare, false),
+        item("top_bunny_tshirt_mint", Slot::Top, Rarity::Rare, false),
+        item("top_bunny_tshirt_yellow", Slot::Top, Rarity::Rare, false),
+        item("top_bunny_tshirt_stripes", Slot::Top, Rarity::Epic, false),
+        item("top_hoodie", Slot::Top, Rarity::Rare, false),
+        item("top_hoodie_red", Slot::Top, Rarity::Rare, false),
+        item("top_hoodie_green", Slot::Top, Rarity::Rare, false),
+        item("top_hoodie_stripes", Slot::Top, Rarity::Epic, false),
+        item("top_open_hoodie", Slot::Top, Rarity::Epic, false),
+        item("top_open_hoodie_grey", Slot::Top, Rarity::Epic, false),
+        item("top_open_hoodie_orange", Slot::Top, Rarity::Epic, false),
+        item("top_open_hoodie_teal", Slot::Top, Rarity::Epic, false),
+        item("top_plain_tshirt", Slot::Top, Rarity::Common, true),
+        item("top_plain_tshirt_navy", Slot::Top, Rarity::Common, true),
+        item("top_plain_tshirt_yellow", Slot::Top, Rarity::Common, true),
+        item("top_plain_tshirt_green", Slot::Top, Rarity::Common, true),
+        item("bottom_briefs", Slot::Bottom, Rarity::Common, false),
+        item("bottom_briefs_pink", Slot::Bottom, Rarity::Common, false),
+        item("bottom_briefs_blue", Slot::Bottom, Rarity::Common, false),
+        item("bottom_briefs_mint", Slot::Bottom, Rarity::Common, false),
+        item("bottom_jeans", Slot::Bottom, Rarity::Common, true),
+        item("bottom_jeans_black", Slot::Bottom, Rarity::Common, true),
+        item("bottom_jeans_light", Slot::Bottom, Rarity::Common, true),
+        item("bottom_jeans_olive", Slot::Bottom, Rarity::Common, true),
+        item("shoes_baby", Slot::Shoes, Rarity::Rare, false),
+        item("shoes_baby_blue", Slot::Shoes, Rarity::Rare, false),
+        item("shoes_baby_mint", Slot::Shoes, Rarity::Rare, false),
+        item("shoes_baby_lilac", Slot::Shoes, Rarity::Rare, false),
+        item("shoes_sneakers", Slot::Shoes, Rarity::Common, true),
+        item("shoes_sneakers_red", Slot::Shoes, Rarity::Common, true),
+        item("shoes_sneakers_navy", Slot::Shoes, Rarity::Common, true),
+        item("shoes_sneakers_black", Slot::Shoes, Rarity::Common, true),
     ],
     boosts: &[
         boost("berry_snack", BoostKind::Food, Rarity::Common, 10, None),
@@ -572,12 +611,17 @@ pub const CATALOG: Catalog = Catalog {
         ),
     ],
     looks: LookCatalog {
-        skin: &["light", "fair", "tan", "brown", "deep"],
-        hair_style: &["short", "long", "curly", "bun", "bald"],
-        hair_color: &["black", "brown", "blonde", "red", "gray"],
-        face: &["smile", "grin", "calm"],
+        skin: &[
+            "#FBE0CE", "#F4C7A4", "#E0A878", "#C68E5E", "#9C6340", "#6B4230",
+        ],
+        hair_color: &[
+            "#2B2220", "#4E3020", "#7A4E32", "#9A4528", "#C8682E", "#E3BC6E", "#A9A6A3", "#E58AA8",
+            "#4F74B8",
+        ],
+        default_skin: "#F4C7A4",
+        default_hair_color: "#7A4E32",
     },
-    equipment_chest: Some("equipment"),
+    clothing_chest: Some("clothing"),
     boost_chest: Some("boost"),
     quests: &[
         quest("tasks_1", QuestKind::TaskDone, 1, "wooden"),
@@ -722,7 +766,7 @@ impl Catalog {
     /// What a chest gives for `roll`, a number that is uniform over `u64`.
     /// The rarity comes from the chest's odds. A rarity with no creature for
     /// this chest falls back to the next lower, then to any higher. A chest
-    /// that drops equipment gives no creature.
+    /// that drops clothing gives no creature.
     pub fn open(&self, chest: &str, roll: u64) -> Option<&CreatureDef> {
         let chest = self
             .chest(chest)
@@ -737,17 +781,24 @@ impl Catalog {
         pick_by_rarity(rarity, pick, pool)
     }
 
-    /// What an equipment chest gives for `roll`, the same way [`Self::open`]
-    /// does for creatures. A chest that drops creatures gives no equipment.
-    pub fn open_equipment(&self, chest: &str, roll: u64) -> Option<&EquipmentDef> {
+    /// What a clothing chest gives for `roll`, the same way [`Self::open`]
+    /// does for creatures, but only an item the person does not own: the
+    /// default-unlocked items and the keys in `owned` are never rolled. None
+    /// when everything is owned. A chest of another kind gives no clothing.
+    pub fn open_clothing(&self, chest: &str, roll: u64, owned: &[String]) -> Option<&ItemDef> {
         let chest = self
             .chest(chest)
-            .filter(|c| c.drops == DropKind::Equipment)?;
+            .filter(|c| c.drops == DropKind::Clothing)?;
         let (rarity, pick) = roll_rarity(chest, roll);
-        let pool = |r: Rarity| -> Vec<&EquipmentDef> {
-            self.equipment
+        let pool = |r: Rarity| -> Vec<&ItemDef> {
+            self.wardrobe
                 .iter()
-                .filter(|e| e.rarity == r && e.season == chest.season)
+                .filter(|e| {
+                    e.rarity == r
+                        && e.season == chest.season
+                        && !e.default_unlocked
+                        && !owned.iter().any(|o| o == e.key)
+                })
                 .collect()
         };
         pick_by_rarity(rarity, pick, pool)
@@ -771,12 +822,12 @@ impl Catalog {
         self.boosts.iter().find(|b| b.key == key)
     }
 
-    pub fn item(&self, key: &str) -> Option<&EquipmentDef> {
-        self.equipment.iter().find(|e| e.key == key)
+    pub fn item(&self, key: &str) -> Option<&ItemDef> {
+        self.wardrobe.iter().find(|e| e.key == key)
     }
 
     /// The chest a quest gives to `user` on `day`: its own, except that a quest
-    /// of the top tier gives the equipment chest on one day in three, and a
+    /// of the top tier gives the clothing chest on one day in three, and a
     /// quest of the middle tier the boost chest on another one day in three.
     /// The day is a fixed function of the user and the date, so it is the same
     /// on every device and for every request. The easiest tier always gives
@@ -790,21 +841,21 @@ impl Catalog {
         };
         let tier = self.tiers.iter().position(|t| *t == quest.chest);
         let swapped = match tier {
-            Some(2) => swap(self.equipment_chest, 31),
+            Some(2) => swap(self.clothing_chest, 31),
             Some(1) => swap(self.boost_chest, 19),
             _ => None,
         };
         swapped.unwrap_or(quest.chest)
     }
 
-    /// The equipment a collection page lists on `day`: what is not seasonal,
-    /// what is in season, and what is in `owned`.
-    pub fn equipment_collection<'a>(
+    /// The wardrobe a page lists on `day`: what is not seasonal, what is in
+    /// season, and what is in `owned`.
+    pub fn wardrobe_listing<'a>(
         &'a self,
         day: &'a str,
         owned: &'a [String],
-    ) -> impl Iterator<Item = &'a EquipmentDef> + 'a {
-        self.equipment
+    ) -> impl Iterator<Item = &'a ItemDef> + 'a {
+        self.wardrobe
             .iter()
             .filter(move |e| self.is_active(e.season, day) || owned.iter().any(|o| o == e.key))
     }
@@ -905,10 +956,10 @@ mod tests {
                 season: Some("winter"),
             },
         ],
-        equipment: &[],
+        wardrobe: &[],
         boosts: &[],
         looks: CATALOG.looks,
-        equipment_chest: None,
+        clothing_chest: None,
         boost_chest: None,
         creatures: &[
             creature("plain_one", Rarity::Common, Element::Fire, [1; 4], [1; 4]),
@@ -1088,53 +1139,177 @@ mod tests {
     }
 
     #[test]
-    fn equipment_has_three_slots_and_every_rarity() {
+    fn the_wardrobe_has_four_slots_and_every_unlockable_slot_has_items() {
         for slot in Slot::ALL {
             assert!(
-                CATALOG.equipment.iter().any(|e| e.slot == slot),
+                CATALOG.wardrobe.iter().any(|e| e.slot == slot),
                 "{slot:?} has no item"
             );
         }
-        for rarity in Rarity::ALL {
+        for rarity in [Rarity::Common, Rarity::Rare, Rarity::Epic] {
             assert!(
-                CATALOG.equipment.iter().any(|e| e.rarity == rarity),
-                "{rarity:?} has no item"
+                CATALOG
+                    .wardrobe
+                    .iter()
+                    .any(|e| e.rarity == rarity && !e.default_unlocked),
+                "{rarity:?} has no item to find"
             );
         }
-        assert!(CATALOG.equipment.len() >= 6);
-        let mut keys: Vec<_> = CATALOG.equipment.iter().map(|e| e.key).collect();
+        let mut keys: Vec<_> = CATALOG.wardrobe.iter().map(|e| e.key).collect();
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(keys.len(), CATALOG.equipment.len(), "an item twice");
+        assert_eq!(keys.len(), CATALOG.wardrobe.len(), "an item twice");
     }
 
     #[test]
-    fn the_look_options_are_there_and_unique() {
-        let looks = CATALOG.looks;
-        for options in [looks.skin, looks.hair_style, looks.hair_color, looks.face] {
-            assert!(options.len() >= 3);
-            let mut sorted = options.to_vec();
-            sorted.sort_unstable();
-            sorted.dedup();
-            assert_eq!(sorted.len(), options.len());
+    fn exactly_the_plain_basics_and_the_hair_styles_are_unlocked_from_the_start() {
+        let mut free: Vec<_> = CATALOG
+            .wardrobe
+            .iter()
+            .filter(|e| e.default_unlocked)
+            .map(|e| e.key)
+            .collect();
+        free.sort_unstable();
+        let mut want = vec!["hair_braids", "hair_short"];
+        for piece in ["top_plain_tshirt", "bottom_jeans", "shoes_sneakers"] {
+            want.extend(
+                CATALOG
+                    .wardrobe
+                    .iter()
+                    .map(|e| e.key)
+                    .filter(|k| *k == piece || k.starts_with(&format!("{piece}_"))),
+            );
+        }
+        want.sort_unstable();
+        assert_eq!(free, want);
+        assert_eq!(free.len(), 2 + 4 + 4 + 4);
+        // Every other piece is locked, colour by colour.
+        for key in [
+            "top_hoodie",
+            "top_hoodie_red",
+            "top_tank",
+            "bottom_briefs",
+            "shoes_baby",
+        ] {
+            assert!(!CATALOG.item(key).unwrap().default_unlocked, "{key}");
         }
     }
 
     #[test]
-    fn the_equipment_chest_adds_up_and_every_rarity_can_drop() {
-        let chest = CATALOG.chest("equipment").unwrap();
-        assert_eq!(chest.drops, DropKind::Equipment);
+    fn the_wardrobe_matches_the_manifest() {
+        // The 3D avatar's manifest is the source of the ids, the slots and the
+        // free colours; faces are in it but never part of the wardrobe.
+        let manifest: serde_json::Value = serde_json::from_str(include_str!(
+            "../../mobile/assets/avatar3d/export/manifest.json"
+        ))
+        .unwrap();
+        let mut from_manifest: Vec<(String, String)> = manifest["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["slot"] != "face")
+            .map(|i| {
+                (
+                    i["id"].as_str().unwrap().to_owned(),
+                    i["slot"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        let mut ours: Vec<(String, String)> = CATALOG
+            .wardrobe
+            .iter()
+            .map(|e| (e.key.to_owned(), e.slot.as_str().to_owned()))
+            .collect();
+        from_manifest.sort();
+        ours.sort();
+        assert_eq!(ours, from_manifest);
+        let colors = |name: &str| -> Vec<String> {
+            manifest["colors"][name]["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c.as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(CATALOG.looks.skin, colors("skin"));
+        assert_eq!(CATALOG.looks.hair_color, colors("hair"));
+        assert!(CATALOG.looks.skin.contains(&CATALOG.looks.default_skin));
+        assert!(
+            CATALOG
+                .looks
+                .hair_color
+                .contains(&CATALOG.looks.default_hair_color)
+        );
+    }
+
+    #[test]
+    fn the_clothing_chest_adds_up_and_every_rarity_with_items_can_drop() {
+        let chest = CATALOG.chest("clothing").unwrap();
+        assert_eq!(chest.drops, DropKind::Clothing);
         assert_eq!(chest.odds.iter().sum::<u32>(), ODDS_TOTAL);
-        // Rolls 0..10000 meet every outcome of the odds exactly once, so every
-        // rarity with odds drops, in the share of its odds.
-        for (rarity, odds) in Rarity::ALL.into_iter().zip(chest.odds) {
-            assert!(odds > 0, "{rarity:?} never drops");
-            let count = (0..u64::from(ODDS_TOTAL))
-                .filter_map(|roll| CATALOG.open_equipment("equipment", roll))
-                .filter(|e| e.rarity == rarity)
-                .count();
-            assert_eq!(count as u32, odds, "{rarity:?}");
+        // Rolls 0..10000 meet every outcome of the odds exactly once. A rarity
+        // with no item to find (none is legendary) falls back to a lower one.
+        let mut seen = std::collections::BTreeSet::new();
+        // (The roll's low part picks the rarity, the rest picks the item.)
+        for roll in 0..u64::from(ODDS_TOTAL) * 64 {
+            let item = CATALOG.open_clothing("clothing", roll, &[]).unwrap();
+            assert!(!item.default_unlocked);
+            seen.insert(item.key);
         }
+        // Everything that is locked can eventually drop.
+        let locked = CATALOG.wardrobe.iter().filter(|e| !e.default_unlocked);
+        let locked: Vec<_> = locked.map(|e| e.key).collect();
+        for key in &locked {
+            assert!(seen.contains(key), "{key} never drops");
+        }
+        assert_eq!(seen.len(), locked.len());
+    }
+
+    #[test]
+    fn the_clothing_chest_never_gives_an_owned_item_a_face_or_a_free_colour() {
+        let mut owned: Vec<String> = Vec::new();
+        let total = CATALOG
+            .wardrobe
+            .iter()
+            .filter(|e| !e.default_unlocked)
+            .count();
+        for step in 0..total {
+            let item = CATALOG
+                .open_clothing("clothing", step as u64 * 7919, &owned)
+                .unwrap();
+            assert!(!owned.iter().any(|o| o == item.key), "{} twice", item.key);
+            assert!(!item.default_unlocked);
+            assert!(!item.key.starts_with("face_"));
+            owned.push(item.key.to_owned());
+        }
+        // Everything is owned: nothing is left to give.
+        assert!(CATALOG.open_clothing("clothing", 1, &owned).is_none());
+    }
+
+    #[test]
+    fn hair_can_be_locked_and_then_drops_like_any_item() {
+        const SET: Catalog = Catalog {
+            wardrobe: &[
+                item("hair_a", Slot::Hair, Rarity::Common, true),
+                item("hair_b", Slot::Hair, Rarity::Common, false),
+            ],
+            chests: &[ChestDef {
+                key: "clothing",
+                odds: [10_000, 0, 0, 0],
+                companion_experience: 0,
+                drops: DropKind::Clothing,
+                season: None,
+            }],
+            ..WINTER
+        };
+        assert_eq!(
+            SET.open_clothing("clothing", 1, &[]).map(|i| i.key),
+            Some("hair_b")
+        );
+        assert!(
+            SET.open_clothing("clothing", 1, &["hair_b".to_owned()])
+                .is_none()
+        );
     }
 
     #[test]
@@ -1142,18 +1317,18 @@ mod tests {
         for chest in CATALOG.chests {
             for roll in 0..3000 {
                 let creature = CATALOG.open(chest.key, roll).is_some();
-                let equipment = CATALOG.open_equipment(chest.key, roll).is_some();
+                let clothing = CATALOG.open_clothing(chest.key, roll, &[]).is_some();
                 let boost = CATALOG.open_boost(chest.key, roll).is_some();
                 let want = match chest.drops {
                     DropKind::Creature => (true, false, false),
-                    DropKind::Equipment => (false, true, false),
+                    DropKind::Clothing => (false, true, false),
                     DropKind::Boost => (false, false, true),
                 };
-                assert_eq!((creature, equipment, boost), want, "{}", chest.key);
+                assert_eq!((creature, clothing, boost), want, "{}", chest.key);
             }
         }
         for open in [
-            CATALOG.open_equipment("missing", 1).is_some(),
+            CATALOG.open_clothing("missing", 1, &[]).is_some(),
             CATALOG.open_boost("missing", 1).is_some(),
         ] {
             assert!(!open);
@@ -1269,7 +1444,7 @@ mod tests {
     }
 
     #[test]
-    fn the_middle_quest_gives_a_boost_chest_on_some_days_apart_from_equipment() {
+    fn the_middle_quest_gives_a_boost_chest_on_some_days_apart_from_clothing() {
         let tiers = CATALOG.tiers;
         let quest = |tier: &str| {
             CATALOG
@@ -1285,10 +1460,10 @@ mod tests {
                 let middle = CATALOG.quest_chest(quest(tiers[1]), user, &day);
                 let top = CATALOG.quest_chest(quest(tiers[2]), user, &day);
                 assert!(middle == tiers[1] || middle == "boost");
-                assert!(top == tiers[2] || top == "equipment");
+                assert!(top == tiers[2] || top == "clothing");
                 assert_eq!(CATALOG.quest_chest(quest(tiers[0]), user, &day), tiers[0]);
                 boost_days += usize::from(middle == "boost");
-                both += usize::from(middle == "boost" && top == "equipment");
+                both += usize::from(middle == "boost" && top == "clothing");
             }
         }
         assert!((250..480).contains(&boost_days), "{boost_days}");
@@ -1297,7 +1472,7 @@ mod tests {
     }
 
     #[test]
-    fn the_top_quest_gives_equipment_on_some_days_by_a_fixed_rule() {
+    fn the_top_quest_gives_clothing_on_some_days_by_a_fixed_rule() {
         let top = CATALOG.tiers[2];
         let quest = |tier: &str| {
             CATALOG
@@ -1306,13 +1481,13 @@ mod tests {
                 .find(|q| q.chest == tier && q.season.is_none())
                 .unwrap()
         };
-        let mut equipment_days = 0;
+        let mut clothing_days = 0;
         for user in 1..=3 {
             for d in 0..365 {
                 let day = format!("2027-{:02}-{:02}", 1 + d / 28 % 12, 1 + d % 28);
                 let chest = CATALOG.quest_chest(quest(top), user, &day);
                 assert_eq!(chest, CATALOG.quest_chest(quest(top), user, &day));
-                equipment_days += usize::from(chest == "equipment");
+                clothing_days += usize::from(chest == "clothing");
                 // The easiest tier always gives what it says; the middle one
                 // gives its own or the boost chest.
                 assert_eq!(
@@ -1324,8 +1499,8 @@ mod tests {
             }
         }
         // About a third of 1095 quest days.
-        assert!((250..480).contains(&equipment_days), "{equipment_days}");
-        // Without an equipment chest in the catalog nothing changes.
+        assert!((250..480).contains(&clothing_days), "{clothing_days}");
+        // Without a clothing chest in the catalog nothing changes.
         assert_eq!(
             WINTER.quest_chest(&WINTER.quests[0], 1, "2026-07-01"),
             "plain"
@@ -1333,28 +1508,19 @@ mod tests {
     }
 
     #[test]
-    fn equipment_of_a_season_is_listed_while_on_or_when_owned() {
+    fn wardrobe_of_a_season_is_listed_while_on_or_when_owned() {
         const SET: Catalog = Catalog {
-            equipment: &[
-                EquipmentDef {
-                    key: "plain",
-                    slot: Slot::Head,
-                    rarity: Rarity::Common,
-                    season: None,
-                },
-                EquipmentDef {
-                    key: "snow_hat",
-                    slot: Slot::Head,
-                    rarity: Rarity::Rare,
+            wardrobe: &[
+                item("plain", Slot::Top, Rarity::Common, false),
+                ItemDef {
                     season: Some("winter"),
+                    ..item("snow_hat", Slot::Hair, Rarity::Rare, false)
                 },
             ],
             ..WINTER
         };
         let keys = |day: &str, owned: &[String]| -> Vec<&'static str> {
-            SET.equipment_collection(day, owned)
-                .map(|e| e.key)
-                .collect()
+            SET.wardrobe_listing(day, owned).map(|e| e.key).collect()
         };
         assert_eq!(keys("2026-07-01", &[]), ["plain"]);
         assert_eq!(keys("2026-12-25", &[]), ["plain", "snow_hat"]);
