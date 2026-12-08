@@ -11,6 +11,7 @@ import { applyScheme, Choice, ErrorText, fontFiles, Heading, Pressable, Text, co
 import { AvatarScene, type Figure, type Look } from './AvatarScene';
 import { BrushStroke } from './BrushStroke';
 import { ItemTile } from './ItemTile';
+import { AvatarItem } from './items';
 import { manifest } from './models';
 import { createThumbnails, type Item } from './thumbnails';
 
@@ -39,7 +40,19 @@ function Swatches({ label, options, value, onChange }: { label: string; options:
 }
 
 // Only to show how a locked item looks; nothing here is earned or saved.
-const LOCKED = new Set(['top_01_black', 'top_02_stripes', 'top_03_stripes', 'top_04', 'top_04_grey', 'top_04_orange', 'top_04_teal', 'bottom_02_olive', 'shoes_01_lilac', 'shoes_02_navy', 'shoes_02_black']);
+const LOCKED = new Set<string>([
+  AvatarItem.TopTankBlack,
+  AvatarItem.TopBunnyTshirtStripes,
+  AvatarItem.TopHoodieStripes,
+  AvatarItem.TopOpenHoodie,
+  AvatarItem.TopOpenHoodieGrey,
+  AvatarItem.TopOpenHoodieOrange,
+  AvatarItem.TopOpenHoodieTeal,
+  AvatarItem.BottomJeansOlive,
+  AvatarItem.ShoesBabyLilac,
+  AvatarItem.ShoesSneakersNavy,
+  AvatarItem.ShoesSneakersBlack,
+]);
 
 type Slot = 'top' | 'bottom' | 'shoes';
 

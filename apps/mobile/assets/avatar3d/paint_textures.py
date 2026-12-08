@@ -10,42 +10,42 @@ SIZE = 1024
 
 # Tops: main colour, trim colour; optional stripes, pocket, print and print details.
 BUNNY = {
-    "top_02": ("F2A0B5", "DB7F99", {}),
-    "top_02_mint": ("8FD3BC", "6FB7A0", {"face": "3F7A68"}),
-    "top_02_yellow": ("F6CF57", "DBB23C", {"face": "8A6414"}),
-    "top_02_stripes": ("F7F4EC", "D9584F", {"stripe": "D9584F", "face": "A33F38"}),
+    "top_bunny_tshirt": ("F2A0B5", "DB7F99", {}),
+    "top_bunny_tshirt_mint": ("8FD3BC", "6FB7A0", {"face": "3F7A68"}),
+    "top_bunny_tshirt_yellow": ("F6CF57", "DBB23C", {"face": "8A6414"}),
+    "top_bunny_tshirt_stripes": ("F7F4EC", "D9584F", {"stripe": "D9584F", "face": "A33F38"}),
 }
 HOODIE = {
-    "top_03": ("5E93CE", "4676AE", {}),
-    "top_03_red": ("D9574E", "B63F38", {}),
-    "top_03_green": ("6FA66A", "558A51", {}),
-    "top_03_stripes": ("F3EBDD", "2F7F82", {"stripe": "2F7F82"}),
+    "top_hoodie": ("5E93CE", "4676AE", {}),
+    "top_hoodie_red": ("D9574E", "B63F38", {}),
+    "top_hoodie_green": ("6FA66A", "558A51", {}),
+    "top_hoodie_stripes": ("F3EBDD", "2F7F82", {"stripe": "2F7F82"}),
 }
 OPEN_HOODIE = {
-    "top_04": ("9A7BC6", "7C5FA8", {}),
-    "top_04_grey": ("A7ABB2", "83878F", {}),
-    "top_04_orange": ("E8883F", "C66B28", {}),
-    "top_04_teal": ("2F8C8F", "216D70", {}),
+    "top_open_hoodie": ("9A7BC6", "7C5FA8", {}),
+    "top_open_hoodie_grey": ("A7ABB2", "83878F", {}),
+    "top_open_hoodie_orange": ("E8883F", "C66B28", {}),
+    "top_open_hoodie_teal": ("2F8C8F", "216D70", {}),
 }
 # Jeans: fabric, cuffs, stitching.
 JEANS = {
-    "bottom_02": ("4A6FA5", "8DAAD0", "E0A15A"),
-    "bottom_02_black": ("34363D", "5A5E69", "B9BEC6"),
-    "bottom_02_light": ("85ABD6", "C3D8EE", "F4F1EA"),
-    "bottom_02_olive": ("7B8250", "A3A972", "E7D9A8"),
+    "bottom_jeans": ("4A6FA5", "8DAAD0", "E0A15A"),
+    "bottom_jeans_black": ("34363D", "5A5E69", "B9BEC6"),
+    "bottom_jeans_light": ("85ABD6", "C3D8EE", "F4F1EA"),
+    "bottom_jeans_olive": ("7B8250", "A3A972", "E7D9A8"),
 }
 # Shoes: main colour, second shade (sneaker collar), third shade (sneaker tongue).
 BABY_SHOES = {
-    "shoes_01": "E9806E",
-    "shoes_01_blue": "6FA8DC",
-    "shoes_01_mint": "74C3A4",
-    "shoes_01_lilac": "A98BD0",
+    "shoes_baby": "E9806E",
+    "shoes_baby_blue": "6FA8DC",
+    "shoes_baby_mint": "74C3A4",
+    "shoes_baby_lilac": "A98BD0",
 }
 SNEAKERS = {
-    "shoes_02": ("E3A63A", "B97F22", "F0BE5C"),
-    "shoes_02_red": ("CF4F47", "A33730", "E57A72"),
-    "shoes_02_navy": ("3C5584", "2A3D63", "5C78AC"),
-    "shoes_02_black": ("37373C", "222226", "56565E"),
+    "shoes_sneakers": ("E3A63A", "B97F22", "F0BE5C"),
+    "shoes_sneakers_red": ("CF4F47", "A33730", "E57A72"),
+    "shoes_sneakers_navy": ("3C5584", "2A3D63", "5C78AC"),
+    "shoes_sneakers_black": ("37373C", "222226", "56565E"),
 }
 
 
@@ -223,21 +223,21 @@ def run():
     O = bpy.data.objects
     for name, (base, trim, extra) in BUNNY.items():
         parts = [([2], "FFFFFF"), ([1], extra.get("face", "A84A66"))]
-        top(name, O["top_02"], base, trim, extra, 0.025, 0.018, False, parts)
+        top(name, O["top_bunny_tshirt"], base, trim, extra, 0.025, 0.018, False, parts)
     for name, (base, trim, extra) in HOODIE.items():
         parts = [([6, 7], "F7F7F4"), ([4, 5, 8, 9], "C3C8CF")]
         if "stripe" not in extra:
             extra = {"pocket": "%02X%02X%02X" % tuple(int(v * 255 * 0.93) for v in rgb(base))}
-        top(name, O["top_03"], base, trim, extra, 0.04, 0.03, True, parts)
+        top(name, O["top_hoodie"], base, trim, extra, 0.04, 0.03, True, parts)
     for name, (base, trim, extra) in OPEN_HOODIE.items():
         parts = [([5, 6], "F7F7F4"), ([1, 2, 7, 8, 9, 10, 11, 14], "C3C8CF")]
-        top(name, O["top_04"], base, trim, extra, 0.035, 0.03, True, parts)
+        top(name, O["top_open_hoodie"], base, trim, extra, 0.035, 0.03, True, parts)
     for name, colours in JEANS.items():
-        jeans(name, O["bottom_02"], *colours)
+        jeans(name, O["bottom_jeans"], *colours)
     for name, main in BABY_SHOES.items():
-        baby_shoes(name, O["shoes_01"], main)
+        baby_shoes(name, O["shoes_baby"], main)
     for name, colours in SNEAKERS.items():
-        sneakers(name, O["shoes_02"], *colours)
+        sneakers(name, O["shoes_sneakers"], *colours)
 
 
 run()
