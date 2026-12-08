@@ -27,6 +27,7 @@ impl IntoResponse for ApiFailure {
                 StatusCode::UNAUTHORIZED
             }
             ServiceError::BadRequest
+            | ServiceError::Store(StoreError::AdminProtected)
             | ServiceError::InvalidEmail
             | ServiceError::WeakPassword
             | ServiceError::InvalidHandle

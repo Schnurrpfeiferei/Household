@@ -9,8 +9,8 @@ except the REST API.
 to-do list, [contact list](#contacts), [home inventory](#home-inventory), [notes](#notes) and [calendar](#shared-calendar) that work [offline](#to-do-tasks),
 in the [mobile app](#mobile-app-react-native). It has sign-in, a light or dark
 appearance, and English, German, Spanish, French and Italian
-([translations](docs/TRANSLATIONS.md)), and shows the server's
-[admin page](#admin-page) to its admin. The server is a
+([translations](docs/TRANSLATIONS.md)). The server has an
+[admin dashboard](#admin-dashboard) for its admin. The server is a
 [Laravel for Rust](https://laravel.com/rust) application with a REST API only;
 the app asks it for what changed instead of holding a connection open. The
 server still contains the template's chat, which no app shows.
@@ -496,14 +496,29 @@ it in the server's environment (the compose file passes it on) and keep it out o
 database backups. Without it the server runs but saves no secret; a wrong key
 stops the server at start; changing it makes stored secrets unreadable until the
 server obtains them again. The admin can replace or remove the secrets listed in
-`ADMIN_SECRET_NAMES` on the app's Admin screen, but no client can read one back.
+`ADMIN_SECRET_NAMES` on the admin dashboard, but no client can read one back.
 See decisions 140 to 142.
+
+## Admin dashboard
+
+The server's own page at `/admin` (through the compose file, `https://<your server>/admin`)
+manages the application. The admin signs in with the normal account password. It
+holds: an overview with figures and charts (new and active accounts, new households,
+imports, entries by kind, household sizes) for the last 7, 30 or 90 days; the
+settings (registration mode, invites, the AI for imports, stored secrets, which are
+write-only); a table of all accounts, which can be banned, unbanned or deleted; and a
+table of all households with their members, which can be deleted. Households are only
+counted, never read. The app no longer has admin settings. See decision 179.
+
+Verified: the server tests (`apps/server/tests/admin.rs`) and the dashboard's type and
+lint checks. The dashboard was built, not yet looked at in a browser on a phone-sized
+window in this pull request.
 
 ## AI for imports (admin only)
 
 By default the server uses no AI and sends nothing to one. The admin chooses a
 provider per job (reading recipe text, reading photos, transcribing speech) on the
-app's Admin screen, in the "AI for imports" section: no AI, OpenRouter (fills in its
+admin dashboard (Settings, "AI for imports"): no AI, OpenRouter (fills in its
 address and a model) or a custom OpenAI compatible server such as LiteLLM or Ollama.
 The address, model and API key stay editable; the key is stored encrypted like any
 secret setting and never shown again, so `SECRETS_KEY` must be set to save one. Only

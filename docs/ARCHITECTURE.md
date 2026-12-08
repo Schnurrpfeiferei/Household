@@ -31,7 +31,7 @@ Goals
 Non-goals
 
 - Desktop and web clients (they were removed in #76; the server keeps its own
-  Inertia pages for the admin and invite links).
+  Inertia pages: the admin dashboard, #134).
 - Pixel-identical screens on both platforms.
 - Push notifications, end-to-end encryption.
 

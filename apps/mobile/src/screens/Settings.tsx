@@ -8,18 +8,16 @@ import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import { MAX_PICTURE_BYTES, initials, pictureMime } from '../region';
 import { Button, Card, Choice, ErrorText, Field, Text, colors, space, styles, type Scheme } from '../ui/kit';
-import { AdminPage } from './Admin';
 import { AvatarEditor, AvatarWithFriends, useAvatarData } from './AvatarEditor';
 import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 
 export type Appearance = 'system' | Scheme;
 
-export type SettingsPage = 'profile' | 'appearance' | 'households' | 'server' | 'about';
+export type SettingsPage = 'profile' | 'appearance' | 'households' | 'about';
 
 /** The settings: a menu of categories, and the page of the chosen one (the shell draws the title and back button). */
 export function SettingsScreen({
-  isAdmin,
   page,
   onPage,
   appearance,
@@ -27,7 +25,6 @@ export function SettingsScreen({
   onLanguage,
   onSignOut,
 }: {
-  isAdmin: boolean;
   page: SettingsPage | null;
   onPage: (page: SettingsPage) => void;
   appearance: Appearance;
@@ -42,7 +39,6 @@ export function SettingsScreen({
       { page: 'profile', title: t('screen-profile'), note: t('settings-profile-note') },
       { page: 'households', title: t('screen-household'), note: t('settings-households-note') },
       { page: 'appearance', title: t('screen-appearance'), note: t('settings-appearance-note') },
-      ...(isAdmin ? [{ page: 'server' as const, title: t('screen-admin'), note: t('settings-server-note') }] : []),
       { page: 'about', title: t('screen-about'), note: t('settings-about-note') },
     ];
     return (
@@ -58,7 +54,6 @@ export function SettingsScreen({
     <View style={{ gap: space.s4 }}>
       {page === 'profile' ? <ProfilePage onLanguage={onLanguage} onSignOut={onSignOut} /> : null}
       {page === 'households' ? <HouseholdsPage /> : null}
-      {page === 'server' ? <AdminPage /> : null}
       {page === 'appearance' ? (
         <Card>
           <Text style={styles.label}>{t('settings-appearance')}</Text>

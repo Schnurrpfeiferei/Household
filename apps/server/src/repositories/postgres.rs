@@ -18,6 +18,7 @@ use super::{
     NoteChange, Offer, Result, StoreError, TaskChange,
 };
 
+mod admin;
 mod avatar;
 mod bills;
 mod boosts;
@@ -842,7 +843,7 @@ impl Repository {
         let row = conn()?
             .query(
                 "SELECT id, public_name AS name, is_admin, password_hash FROM users
-             WHERE email = $1 AND password_hash IS NOT NULL",
+             WHERE email = $1 AND password_hash IS NOT NULL AND banned_at IS NULL",
             )
             .bind(email)
             .fetch_optional()
@@ -920,7 +921,8 @@ impl Repository {
     ) -> Result<Option<Account>> {
         let row = conn()?.query(
             "SELECT u.id, u.public_name AS name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_hash = $1 AND s.expires_at > to_timestamp($2::double precision / 1000)",
+             WHERE s.token_hash = $1 AND s.expires_at > to_timestamp($2::double precision / 1000)
+               AND u.banned_at IS NULL",
         )
         .bind(token_hash)
         .bind(now_ms as f64)

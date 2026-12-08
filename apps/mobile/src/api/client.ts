@@ -77,54 +77,6 @@ export interface Profile {
 
 export type ProfileUpdate = Omit<Profile, 'picture'>;
 
-export interface ServerSettings {
-  registration: 'open' | 'invite';
-}
-
-export type SecretStatus = 'not_set' | 'set' | 'unreadable';
-
-/** What the server says about a secret setting. It never holds the value. */
-export interface SecretState {
-  name: string;
-  status: SecretStatus;
-}
-
-export interface SecretsResponse {
-  key_configured: boolean;
-  secrets: SecretState[];
-}
-
-export type AiJob = 'parsing' | 'vision' | 'transcription';
-/** Where an AI job's requests go. The server's list can grow; unknown values are shown as they are. */
-export type AiProvider = 'none' | 'openrouter' | 'custom';
-
-export interface AiJobSettings {
-  provider: AiProvider;
-  base_url?: string | null;
-  model?: string | null;
-}
-
-export interface AiJobState {
-  job: AiJob;
-  settings: AiJobSettings;
-  /** Whether the job's key is stored. The key itself is never sent. */
-  key: SecretStatus;
-  ready: boolean;
-}
-
-export interface AiPreset {
-  provider: AiProvider;
-  base_url?: string | null;
-  model?: string | null;
-  needs_key: boolean;
-}
-
-export interface AiSettingsResponse {
-  key_configured: boolean;
-  presets: AiPreset[];
-  jobs: AiJobState[];
-}
-
 export type ImportStatus = 'queued' | 'running' | 'done' | 'failed';
 export type ImportStep = 'queued' | 'fetching' | 'reading' | 'downloading' | 'transcribing' | 'asking_ai' | 'done';
 export type ImportFailure =
@@ -275,15 +227,6 @@ export const api = {
   acceptHouseholdInvite: (inviteToken: string) =>
     request<Household>('POST', '/api/household-invite/accept', { token: inviteToken }),
 
-  settings: () => request<ServerSettings>('GET', '/api/admin/settings'),
-  updateSettings: (settings: ServerSettings) =>
-    request<ServerSettings>('PUT', '/api/admin/settings', settings),
-  secrets: () => request<SecretsResponse>('GET', '/api/admin/secrets'),
-  replaceSecret: (name: string, value: string) =>
-    request<SecretState>('PUT', `/api/admin/secrets/${name}`, { action: 'replace', value }),
-  clearSecret: (name: string) => request<SecretState>('PUT', `/api/admin/secrets/${name}`, { action: 'clear' }),
-  aiSettings: () => request<AiSettingsResponse>('GET', '/api/admin/ai'),
-  updateAi: (job: AiJob, settings: AiJobSettings) => request<AiJobState>('PUT', `/api/admin/ai/${job}`, settings),
   startImport: (url: string, language: string) =>
     request<ImportJob>('POST', '/api/imports', { kind: 'recipe_url', url, language }),
   /** Saves the receipt of a photo (a document) and has an AI read it; the receipt arrives with the next sync. */
@@ -298,8 +241,4 @@ export const api = {
   startPhotoImport: (photo: Blob, contentType: string, language: string) =>
     upload<ImportJob>(`/api/imports/photo?language=${encodeURIComponent(language)}`, photo, contentType),
   importJob: (id: number) => request<ImportJob>('GET', `/api/imports/${id}`),
-  invites: () => request<{ invites: Invite[] }>('GET', '/api/admin/invites'),
-  createInvite: (valid_days?: number) =>
-    request<{ token: string; invite: Invite }>('POST', '/api/admin/invites', { valid_days }),
-  cancelInvite: (id: number) => request<unknown>('DELETE', `/api/admin/invites/${id}`),
 };

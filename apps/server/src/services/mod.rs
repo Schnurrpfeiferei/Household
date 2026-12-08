@@ -339,7 +339,7 @@ impl ServiceError {
             Self::InvalidSetting => ErrorCode::InvalidSetting,
             Self::PictureTooLarge => ErrorCode::PictureTooLarge,
             Self::NotAnImage => ErrorCode::NotAnImage,
-            Self::BadRequest => ErrorCode::BadRequest,
+            Self::BadRequest | Self::Store(StoreError::AdminProtected) => ErrorCode::BadRequest,
             Self::EmptyMessage => ErrorCode::EmptyMessage,
             Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
@@ -363,6 +363,7 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
 
+mod admin;
 mod ai_settings;
 mod avatar;
 mod boosts;
@@ -647,10 +648,16 @@ impl HouseholdService {
 
     /// The account behind a session token that exists and has not expired.
     pub async fn authenticate_account(&self, token: &str) -> Result<Account> {
-        self.store
+        let account = self
+            .store
             .account_for_token(&token_hash(token), now_ms())
             .await?
-            .ok_or(ServiceError::Unauthorized)
+            .ok_or(ServiceError::Unauthorized)?;
+        // Only for the dashboard's charts: a failure here is no reason to refuse.
+        if let Err(error) = self.store.touch_activity(account.user.id).await {
+            tracing::debug!(%error, "could not note the activity");
+        }
+        Ok(account)
     }
 
     /// The profile of the account behind the token. There is no way to ask for

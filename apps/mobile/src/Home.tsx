@@ -58,7 +58,6 @@ const SECTIONS: { section: Section; label: string }[] = [
 const SPACED: Section[] = ['tasks', 'routines', 'notes', 'contacts', 'inventory', 'wishlists', 'documents'];
 
 export function Home({
-  isAdmin,
   joinToken,
   onJoinDone,
   appearance,
@@ -66,7 +65,6 @@ export function Home({
   onSignOut,
   onLanguage,
 }: {
-  isAdmin: boolean;
   joinToken: string | null;
   onJoinDone: () => void;
   appearance: Appearance;
@@ -148,7 +146,6 @@ export function Home({
     profile: 'screen-profile',
     households: 'screen-household',
     appearance: 'screen-appearance',
-    server: 'screen-admin',
     about: 'screen-about',
   };
   const title =
@@ -313,7 +310,6 @@ export function Home({
       {section === 'avatar' ? <AvatarEditor /> : null}
       {area === 'settings' ? (
         <SettingsScreen
-          isAdmin={isAdmin}
           page={page}
           onPage={(next) => setPlace({ area: 'settings', page: next })}
           appearance={appearance}

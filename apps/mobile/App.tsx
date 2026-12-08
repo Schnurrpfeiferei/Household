@@ -22,7 +22,7 @@ const TOKEN_KEY = 'session-token';
 const APPEARANCE_KEY = 'appearance';
 const LANGUAGE_KEY = 'language';
 
-type Signed = { user: User; isAdmin: boolean };
+type Signed = { user: User };
 
 export default function App() {
   const [fontsReady] = useFonts(fontFiles);
@@ -52,7 +52,7 @@ export default function App() {
         if (token) {
           setToken(token);
           const session = await api.session();
-          setSigned({ user: session.user, isAdmin: session.is_admin });
+          setSigned({ user: session.user });
         }
       } catch (error) {
         // An expired token is dropped; an unreachable server keeps it for later.
@@ -89,7 +89,7 @@ export default function App() {
       // Without it the person signs in again next time.
     }
     setInvite(null);
-    setSigned({ user: done.user, isAdmin: done.is_admin });
+    setSigned({ user: done.user });
   }, []);
 
   const signOut = useCallback(async () => {
@@ -121,7 +121,6 @@ export default function App() {
       ) : signed ? (
         <HubProvider user={signed.user}>
           <Home
-            isAdmin={signed.isAdmin}
             joinToken={join}
             onJoinDone={() => setJoin(null)}
             appearance={appearance}
