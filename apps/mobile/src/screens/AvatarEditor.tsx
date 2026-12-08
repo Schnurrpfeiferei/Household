@@ -12,7 +12,8 @@ import { describe } from '../api/errors';
 import { AvatarPicture, HairPicture, ItemPicture } from '../avatar3d/pictures';
 import { sortLightToDark } from '../avatar3d/colorOrder';
 import { BrushStroke } from '../avatar3d/BrushStroke';
-import { AVATAR_ITEMS, itemTexts, pieceOf } from '../avatar3d/items';
+import { AVATAR_ITEMS, itemTexts } from '../avatar3d/items';
+import { piecesOf } from '../avatar3d/pieces';
 import { ItemTile } from '../avatar3d/ItemTile';
 import { AvatarStage } from '../avatar3d/stage';
 import { useHub } from '../data/hub';
@@ -110,20 +111,6 @@ function Swatches({ label, name, options, value, busy, onChange }: { label: stri
 
 type ClothingSlot = Exclude<Slot, 'hair'>;
 const CLOTHING: ClothingSlot[] = ['top', 'bottom', 'shoes'];
-
-/** The items of a slot in rows by piece, the colours of each piece from light to dark. */
-export function piecesOf(items: WardrobeItem[]): { piece: string; items: WardrobeItem[] }[] {
-  const swatch = (item: WardrobeItem) => (AVATAR_ITEMS as Record<string, { swatch?: string }>)[item.key]?.swatch ?? '#808080';
-  const pieces: { piece: string; items: WardrobeItem[] }[] = [];
-  for (const item of items) {
-    if (!(item.key in AVATAR_ITEMS)) continue;
-    const piece = pieceOf(item.key);
-    const row = pieces.find((p) => p.piece === piece);
-    if (row) row.items.push(item);
-    else pieces.push({ piece, items: [item] });
-  }
-  return pieces.map((p) => ({ piece: p.piece, items: sortLightToDark(p.items, swatch, (i) => i.key) }));
-}
 
 const grid = { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 } as const;
 

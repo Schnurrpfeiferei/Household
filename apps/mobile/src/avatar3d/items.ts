@@ -60,13 +60,15 @@ export type AvatarEntry = {
   file: string;
   /** The translation key of the piece's name. Faces have none: nobody picks them. */
   name?: string;
+  /** The colour of the item, as in a picker. Hair and faces have none: their colour is free or not chosen. */
+  swatch?: string;
 };
 
 /** Slot, file and name of every item. */
 export const AVATAR_ITEMS = Object.fromEntries(
   manifest.items.map((item) => [
     item.id,
-    { slot: item.slot, file: item.file, name: item.slot === 'face' ? undefined : `avatar3d-${item.slot}-${item.variantOf ?? item.id}` },
+    { slot: item.slot, file: item.file, swatch: item.swatch, name: item.slot === 'face' ? undefined : `avatar3d-${item.slot}-${item.variantOf ?? item.id}` },
   ]),
 ) as Record<AvatarItem, AvatarEntry>;
 

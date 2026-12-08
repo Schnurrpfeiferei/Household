@@ -2,6 +2,8 @@
 // phone composes (see src/avatar3d/pictures.native.tsx) from the same models and
 // the same code as the web's live figure.
 
+import type { Material, Mesh } from 'three';
+
 import { dress, loadFigure, manifest, type Figure, type Look } from '../../src/avatar3d/figure';
 import { createThumbnails } from '../../src/avatar3d/thumbnails';
 
@@ -20,8 +22,13 @@ type Window2 = { start: () => Promise<void>; layer: (spec: Layer) => string; til
 
 (window as unknown as Window2).layer = ({ look, body, bare, width, height }) =>
   studio.figure({ ...NOTHING, ...look }, width, height, (figure: Figure) => {
-    // A layer is the items alone: the body is drawn by its own layer. (Each call starts from a visible body.)
-    for (const name of BASE_MESHES) figure.root.getObjectByName(name)!.visible = body;
+    // A layer is the items alone, but the body still hides what is behind it (the hair fills the
+    // face, and the head is in front of that), so it is drawn without colour. (Each call starts afresh.)
+    for (const name of BASE_MESHES) {
+      const mesh = figure.root.getObjectByName(name) as Mesh;
+      mesh.visible = true;
+      (mesh.material as Material).colorWrite = body;
+    }
     if (bare) for (const model of figure.models) for (const mesh of model.meshes) mesh.visible = false;
   });
 
