@@ -114,6 +114,9 @@ pub enum StoreError {
     /// Equipment the caller does not own, or that does not exist.
     #[error("not found")]
     NoSuchEquipment,
+    /// A boost item the caller does not have, or that does not exist.
+    #[error("not found")]
+    NoSuchBoost,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]

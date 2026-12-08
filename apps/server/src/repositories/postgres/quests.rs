@@ -263,13 +263,14 @@ impl Repository {
                 (progress.gained, progress.level - before, progress.level),
             )
         };
-        let count: i32 = tx
-            .query("SELECT count FROM creatures WHERE user_id = $1 AND species = $2")
+        let now = tx
+            .query("SELECT count, experience FROM creatures WHERE user_id = $1 AND species = $2")
             .bind(me)
             .bind(&species)
             .fetch_one()
-            .await?
-            .try_get("count")?;
+            .await?;
+        let count: i32 = now.try_get("count")?;
+        let experience: i32 = now.try_get("experience")?;
         tx.commit().await?;
         Ok(OpenedChest {
             chest,
@@ -284,6 +285,8 @@ impl Repository {
             experience_gained: gained,
             level,
             leveled_up: levels > 0,
+            experience: u32::try_from(experience).unwrap_or_default(),
+            next_level_experience: None,
             item: None,
             slot: None,
         })
@@ -295,6 +298,7 @@ impl Repository {
         let rows = tx
             .query(
                 "SELECT c.species, c.rarity, c.count, c.level, c.experience,
+                        c.bonus_health, c.bonus_attack, c.bonus_defense, c.bonus_speed,
                         (extract(epoch FROM c.first_at) * 1000)::bigint AS first_ms,
                         (p.species IS NOT NULL) AS companion
                  FROM creatures c LEFT JOIN companions p
@@ -320,6 +324,12 @@ impl Repository {
                 experience: u32::try_from(experience).unwrap_or_default(),
                 next_level_experience: None,
                 stats: Default::default(),
+                bonus: crate::protocol::quest::Stats {
+                    health: bonus(row, "bonus_health")?,
+                    attack: bonus(row, "bonus_attack")?,
+                    defense: bonus(row, "bonus_defense")?,
+                    speed: bonus(row, "bonus_speed")?,
+                },
                 companion: row.try_get("companion")?,
             });
         }
@@ -361,6 +371,11 @@ impl Repository {
         tx.commit().await?;
         Ok(())
     }
+}
+
+fn bonus(row: &PgRow, column: &str) -> core::result::Result<u32, laravel::db::sqlx::Error> {
+    let value: i32 = row.try_get(column)?;
+    Ok(u32::try_from(value).unwrap_or_default())
 }
 
 fn to_i32(value: u32) -> i32 {

@@ -1386,3 +1386,52 @@ wasm for the web.
     it stays in the view. Equipment the app has no drawing for (a newer server) shows a
     "?" tile in the editor and is not drawn. The avatar does not move, so "reduce motion"
     has nothing to switch off; the chest opening keeps its own handling of it.
+
+## Boost chests and boost items (#121)
+
+169. **Duplicates become experience, and boost items are the second way to level.** The
+    rule of decision 163 stands: a duplicate creature from a chest never adds a second
+    creature to the level, it gives experience to its species, and the opened chest says
+    so (what it gave, the level and how far the creature is to the next one; the reveal
+    shows it as "turned into experience"). The count of a species still goes up, as
+    before. A boost chest drops a boost item of one of three kinds: food (a little
+    experience, Common and Rare), an experience potion (more: 60, 150 or 400, Rare to
+    Legendary) and a stat booster (a small gain to one stat, for good). The three
+    elements of this are all data in the catalog (`BoostDef`: key, kind, rarity, value,
+    stat, season), none in the screens. Nine items at launch: berry snack (10 experience),
+    hearty stew (30), experience potion (60), great experience potion (150), grand
+    experience elixir (400), and health (+2), attack (+1), defense (+1) and speed (+1)
+    tonics. Items that run for a time or need a timer are out of scope, so a stat gain is
+    permanent, never temporary.
+170. **Stat boosters are capped per creature and stat.** A creature can have at most +10
+    from boosters in each of its four stats (`STAT_BONUS_CAP`). The gains are kept per
+    creature and stat (`creatures.bonus_*`), are part of the stats the server sends (and
+    also sent apart as `bonus`, so the app can show "+2 from boosters"), and do not enter
+    the rarity check of decision 162, which looks at the base and the growth. A
+    booster that would go past the cap adds only what is left; at the cap, and for
+    experience at the level cap, the use does nothing: the creature and the item count
+    are unchanged and the answer says why (`max_level` or `stat_cap`).
+171. **Boost chests are earned from a middle-tier quest, one day in three.** A silver
+    quest gives the boost chest instead of a silver creature chest on one day in three,
+    by a hash of the person and the day (`quest_chest`), like the equipment chest of
+    decision 167 but with its own hash, so the two do not move together (a test checks
+    that some days have both and some only one). The easiest tier always gives its own
+    chest. The boost chest has its own odds (45% Common, 30% Rare, 18% Epic, 7%
+    Legendary; a test checks that they add up to 100% and that every boost rarity can
+    drop). A chest drops one kind: creature, equipment or boost chests never drop the
+    others (tests over all of them). The opened chest keeps what it gave, so opening it
+    again shows the same item and adds it once. Protocol version 5; `MIN_PROTOCOL_VERSION`
+    stays 2.
+172. **Using an item is one step on the server, safe to repeat, and previewed.** `POST
+    /api/boosts/use` takes the item, the species and a request id the client chose for
+    this attempt. In one transaction the server locks the creature, looks for that id,
+    takes one item off the count and applies the effect, or does nothing when the effect
+    is blocked. The id is stored with the result, so a repeat gets the same answer and uses
+    one item only; the app keeps the id until it has an answer, so a retry after a lost
+    answer is a repeat. A client names no effect; the server rejects an item it does not
+    have or does not know (404), a creature it does not own (404) and a missing or too
+    long request id (400). `POST /api/boosts/preview` computes the same effect from the
+    same function (`apply_boost`) without changing anything, and the app shows its answer
+    before the person confirms, so the numbers are never worked out in a screen. An item
+    the app has no words for, or of a kind it does not know, is shown as a mystery item and
+    cannot be used.

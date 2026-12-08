@@ -147,6 +147,7 @@ export function ChestArt({ kind, lid = 0, size = 160 }: { kind: string; lid?: nu
       </G>
       <Rect x={44} y={52} width={12} height={14} rx={2.5} fill={trim} />
       <Circle cx={50} cy={59} r={2.2} fill="#ffe9a6" />
+      {kind === 'boost' ? <Path d="M50 67 L52.5 73 L59 73.5 L54 78 L55.5 84 L50 80.8 L44.5 84 L46 78 L41 73.5 L47.5 73 Z" fill="#ffe9a6" stroke={trim} strokeWidth={1} strokeLinejoin="round" /> : null}
       {kind === 'equipment' ? <Path d="M40 72 L45 70 Q50 74 55 70 L60 72 L58 77 L55 76 L55 83 L45 83 L45 76 L42 77 Z" fill="#ffe9a6" stroke={trim} strokeWidth={1} strokeLinejoin="round" /> : null}
     </Svg>
   );

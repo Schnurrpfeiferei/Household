@@ -19,12 +19,14 @@ import { CreatureArt } from '../ui/CreatureArt';
 import { ElementBadge } from '../ui/ElementIcon';
 import { Button, Text, colors, radius, space, styles } from '../ui/kit';
 import { Chip, Dialog, ProgressBar } from '../ui/parts';
+import { BoostDialog } from './BoostDialog';
 
 export function CreatureDetail({ creature, onClose }: { creature: Creature; onClose: () => void }) {
   const { t } = useTranslation();
   const hub = useHub();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [boosting, setBoosting] = useState(false);
   const name = t(creatureTextKey(creature.species));
   const maxed = isMaxed(creature);
 
@@ -62,9 +64,12 @@ export function CreatureDetail({ creature, onClose }: { creature: Creature; onCl
       <View style={{ gap: space.s2 }}>
         <Text style={styles.label}>{t('creature-stats')}</Text>
         {STAT_KEYS.map((key) => (
-          <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between' }} accessible accessibilityLabel={`${t(`stat-${key}`)}: ${creature.stats[key]}`}>
+          <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between' }} accessible accessibilityLabel={`${t(`stat-${key}`)}: ${creature.stats[key]}${creature.bonus[key] > 0 ? `, ${t('creature-bonus', { count: creature.bonus[key] })}` : ''}`}>
             <Text>{t(`stat-${key}`)}</Text>
-            <Text style={styles.label}>{creature.stats[key]}</Text>
+            <Text style={styles.label}>
+              {creature.stats[key]}
+              {creature.bonus[key] > 0 ? ` (${t('creature-bonus', { count: creature.bonus[key] })})` : ''}
+            </Text>
           </View>
         ))}
       </View>
@@ -95,6 +100,8 @@ export function CreatureDetail({ creature, onClose }: { creature: Creature; onCl
           <Text style={styles.note}>{t('companion-hint')}</Text>
         </View>
       </Pressable>
+      <Button label={t('creature-use-boost')} onPress={() => setBoosting(true)} />
+      {boosting ? <BoostDialog creature={creature.species} onClose={() => setBoosting(false)} /> : null}
       <Button label={t('action-dismiss')} onPress={onClose} />
     </Dialog>
   );

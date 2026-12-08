@@ -4707,6 +4707,314 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
     assert!(!o.species.is_empty());
 }
 
+#[laravel::test]
+async fn boost_chests_and_using_boost_items(app: Application) {
+    use app::protocol::boost::UseBoostRequest;
+    use app::protocol::quest::{QuestKind, Rarity};
+    use app::quests::{CATALOG, LEVEL_CAP, STAT_BONUS_CAP, add_experience};
+    use app::repositories::NewQuest;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let join = async |name: &str| {
+        let email = format!("boost-{name}@example.org");
+        chat.register(&email, "correct horse", None).await.unwrap()
+    };
+    let ada = join("ada").await;
+    let open = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(&ada.token, open).await.unwrap();
+    let bob = join("bob").await;
+    let (ad, bo) = (ada.token.as_str(), bob.token.as_str());
+    let me = chat.authenticate(ad).await.unwrap().id;
+    let day = "2026-12-07";
+
+    // 23 boost chests and one creature chest, from quests of one kind.
+    let keys: Vec<&'static str> = (0..24)
+        .map(|i| &*Box::leak(format!("b{i}").into_boxed_str()))
+        .collect();
+    let quests: Vec<NewQuest> = keys
+        .iter()
+        .enumerate()
+        .map(|(i, key)| NewQuest {
+            key,
+            kind: QuestKind::NoteWritten,
+            goal: 1,
+            chest: if i == 0 { "wooden" } else { "boost" },
+        })
+        .collect();
+    store.ensure_quests(me, day, &quests).await.unwrap();
+    assert_eq!(
+        store
+            .record_quest_event(me, day, QuestKind::NoteWritten, 1)
+            .await
+            .unwrap(),
+        24
+    );
+    let waiting = chat.chests(ad).await.unwrap().chests;
+    let creature_chest = waiting.iter().find(|c| c.key == "wooden").unwrap().id;
+    let mut boost_chests: Vec<u64> = waiting
+        .iter()
+        .filter(|c| c.key == "boost")
+        .map(|c| {
+            assert_eq!(c.drops, "boost");
+            c.id
+        })
+        .collect();
+    assert_eq!(boost_chests.len(), 23);
+    store
+        .open_chest(me, creature_chest, "kettlefox", Rarity::Rare)
+        .await
+        .unwrap();
+    let count = async |token: &str, item: &str| {
+        let items = chat.boosts(token).await.unwrap().items;
+        items.iter().find(|i| i.key == item).map_or(0, |i| i.count)
+    };
+
+    // Opening through the service gives a boost item and no creature or
+    // equipment; opening again shows the same item and adds it once.
+    let first = boost_chests.pop().unwrap();
+    let opened = chat.open_chest(ad, first).await.unwrap();
+    let def = CATALOG.boost(opened.item.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        (opened.kind.as_str(), opened.species.as_str()),
+        ("boost", "")
+    );
+    assert_eq!(
+        (
+            opened.rarity,
+            opened.is_new,
+            opened.count,
+            opened.slot.as_deref()
+        ),
+        (def.rarity, true, 1, None)
+    );
+    assert_eq!(chat.open_chest(ad, first).await.unwrap(), opened);
+    assert_eq!(count(ad, def.key).await, 1);
+    assert!(chat.boosts(bo).await.unwrap().items.is_empty());
+    assert!(matches!(
+        chat.open_chest(bo, boost_chests[0]).await,
+        Err(ServiceError::Store(StoreError::NoSuchChest))
+    ));
+    assert!(
+        chat.creatures(ad)
+            .await
+            .unwrap()
+            .creatures
+            .iter()
+            .all(|c| c.species == "kettlefox" || c.count == 0)
+    );
+
+    // Known items to use, because the drops above are random. They stack, and
+    // a chest that is opened again adds nothing.
+    let base = count(ad, "xp_potion").await;
+    let mut granted = Vec::new();
+    for (item, rarity, times) in [
+        ("xp_potion", Rarity::Rare, 2),
+        ("health_tonic", Rarity::Rare, 12),
+        ("grand_xp_elixir", Rarity::Legendary, 8),
+    ] {
+        for _ in 0..times {
+            let chest = boost_chests.pop().unwrap();
+            let o = store
+                .open_boost_chest(me, chest, item, rarity)
+                .await
+                .unwrap();
+            let again = store
+                .open_boost_chest(me, chest, "berry_snack", Rarity::Common)
+                .await
+                .unwrap();
+            assert_eq!(again, o);
+            granted.push(o);
+        }
+    }
+    assert_eq!(count(ad, "xp_potion").await, base + 2);
+    assert_eq!(count(ad, "health_tonic").await, 12);
+    assert_eq!(count(ad, "grand_xp_elixir").await, 8);
+    assert!(granted.iter().filter(|o| o.is_new).count() >= 3);
+
+    let request = |item: &str, species: &str, id: &str| UseBoostRequest {
+        item: item.into(),
+        species: species.into(),
+        request_id: id.into(),
+    };
+    let kettlefox = CATALOG.creature("kettlefox").unwrap();
+    let creature = async |token: &str, species: &str| {
+        let dex = chat.creatures(token).await.unwrap().creatures;
+        dex.into_iter().find(|c| c.species == species).unwrap()
+    };
+
+    // What a client may not do: use what it does not have, on what it does not
+    // own, or without a usable request id.
+    for (token, item, species) in [
+        (bo, "xp_potion", "kettlefox"),
+        (ad, "xp_potion", "mossling"),
+        (ad, "xp_potion", "no_such_species"),
+    ] {
+        assert!(matches!(
+            chat.use_boost(token, request(item, species, "x")).await,
+            Err(ServiceError::Store(StoreError::NoSuchCreature))
+        ));
+        assert!(matches!(
+            chat.preview_boost(token, request(item, species, "x")).await,
+            Err(ServiceError::Store(StoreError::NoSuchCreature))
+        ));
+    }
+    for item in ["speed_tonic", "no_such_item"] {
+        assert!(matches!(
+            chat.use_boost(ad, request(item, "kettlefox", "x")).await,
+            Err(ServiceError::Store(StoreError::NoSuchBoost))
+        ));
+    }
+    for id in [String::new(), "x".repeat(65)] {
+        assert!(matches!(
+            chat.use_boost(ad, request("xp_potion", "kettlefox", &id))
+                .await,
+            Err(ServiceError::BadRequest)
+        ));
+    }
+    assert_eq!(
+        ServiceError::Store(StoreError::NoSuchBoost).code(),
+        ErrorCode::NotFound
+    );
+    assert_eq!(count(ad, "xp_potion").await, base + 2);
+    assert_eq!(creature(ad, "kettlefox").await.level, 1);
+
+    // A preview shows what a use would do and changes nothing.
+    let preview = chat
+        .preview_boost(ad, request("xp_potion", "kettlefox", "p"))
+        .await
+        .unwrap();
+    let want = add_experience(1, 0, 60);
+    assert_eq!(
+        (
+            preview.used,
+            preview.level_before,
+            preview.level,
+            preview.experience_gained
+        ),
+        (false, 1, want.level, 60)
+    );
+    assert!(preview.leveled_up && preview.blocked.is_none());
+    assert_eq!(preview.creature.level, want.level);
+    assert_eq!(preview.creature.experience, want.experience);
+    assert_eq!(preview.creature.stats, kettlefox.stats_at(want.level));
+    assert_eq!(
+        (preview.count, creature(ad, "kettlefox").await.level),
+        (base + 2, 1)
+    );
+
+    // Using one removes one item and applies the effect once, however often the
+    // request is repeated.
+    let used = chat
+        .use_boost(ad, request("xp_potion", "kettlefox", "r1"))
+        .await
+        .unwrap();
+    assert!(used.used && used.leveled_up);
+    assert_eq!((used.level, used.count), (want.level, base + 1));
+    assert_eq!(used.creature.experience, want.experience);
+    for _ in 0..3 {
+        assert_eq!(
+            chat.use_boost(ad, request("xp_potion", "kettlefox", "r1"))
+                .await
+                .unwrap(),
+            used
+        );
+    }
+    assert_eq!(count(ad, "xp_potion").await, base + 1);
+    assert_eq!(creature(ad, "kettlefox").await.level, want.level);
+    // Another request id is another use.
+    chat.use_boost(ad, request("xp_potion", "kettlefox", "r2"))
+        .await
+        .unwrap();
+    assert_eq!(count(ad, "xp_potion").await, base);
+
+    // A stat booster adds to one stat for good: 2 a use, up to the cap, and
+    // after that the item is kept and the app is told why.
+    let before = creature(ad, "kettlefox").await;
+    let mut gained = 0;
+    for n in 0..5 {
+        let r = chat
+            .use_boost(ad, request("health_tonic", "kettlefox", &format!("t{n}")))
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.used, r.stat.as_deref(), r.stat_gained),
+            (true, Some("health"), 2)
+        );
+        assert_eq!((r.level, r.experience_gained), (before.level, 0));
+        gained += r.stat_gained;
+    }
+    assert_eq!(gained, STAT_BONUS_CAP);
+    let now = creature(ad, "kettlefox").await;
+    assert_eq!(now.bonus.health, STAT_BONUS_CAP);
+    assert_eq!(now.stats.health, before.stats.health + STAT_BONUS_CAP);
+    assert_eq!(
+        (now.stats.attack, now.level),
+        (before.stats.attack, before.level)
+    );
+    assert_eq!(count(ad, "health_tonic").await, 12 - 5);
+    for id in ["t5", "t5"] {
+        let r = chat
+            .use_boost(ad, request("health_tonic", "kettlefox", id))
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.used, r.blocked.as_deref(), r.stat_gained),
+            (false, Some("stat_cap"), 0)
+        );
+        assert_eq!(r.count, 7);
+    }
+    assert_eq!(count(ad, "health_tonic").await, 7);
+    assert_eq!(creature(ad, "kettlefox").await.bonus.health, STAT_BONUS_CAP);
+    let blocked = chat
+        .preview_boost(ad, request("health_tonic", "kettlefox", "p2"))
+        .await
+        .unwrap();
+    assert_eq!(blocked.blocked.as_deref(), Some("stat_cap"));
+
+    // Experience stops at the level cap: the last elixirs are kept.
+    let mut used_up = 0;
+    let mut stopped = None;
+    for n in 0..8 {
+        let r = chat
+            .use_boost(
+                ad,
+                request("grand_xp_elixir", "kettlefox", &format!("e{n}")),
+            )
+            .await
+            .unwrap();
+        if r.used {
+            used_up += 1;
+        } else {
+            stopped = Some(r);
+            break;
+        }
+    }
+    let stopped = stopped.expect("2610 experience takes fewer than 8 elixirs of 400");
+    assert_eq!(stopped.blocked.as_deref(), Some("max_level"));
+    assert_eq!((stopped.level, stopped.experience_gained), (LEVEL_CAP, 0));
+    assert_eq!(count(ad, "grand_xp_elixir").await, 8 - used_up);
+    assert!(8 - used_up >= 1);
+    let capped = creature(ad, "kettlefox").await;
+    assert_eq!(
+        (capped.level, capped.next_level_experience),
+        (LEVEL_CAP, None)
+    );
+    // Food does nothing at the cap either, and a booster still works.
+    assert_eq!(
+        chat.preview_boost(ad, request("grand_xp_elixir", "kettlefox", "p3"))
+            .await
+            .unwrap()
+            .blocked
+            .as_deref(),
+        Some("max_level")
+    );
+    // Nothing of ada's changed for bob.
+    assert!(chat.boosts(bo).await.unwrap().items.is_empty());
+}
+
 const SECRET: &str = "sk-live-0123456789-secret";
 const KEY_A: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const KEY_B: &str = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4=";

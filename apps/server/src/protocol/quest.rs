@@ -52,6 +52,8 @@ impl Rarity {
 pub enum DropKind {
     Creature,
     Equipment,
+    /// One-use items for creatures.
+    Boost,
 }
 
 impl DropKind {
@@ -59,6 +61,7 @@ impl DropKind {
         match self {
             Self::Creature => "creature",
             Self::Equipment => "equipment",
+            Self::Boost => "boost",
         }
     }
 }
@@ -88,7 +91,8 @@ impl Element {
 }
 
 /// What a creature is worth in a fight, at one level. Computed by the server
-/// from the species and the level, so it is the same on every device.
+/// from the species, the level and the permanent gains of stat boosters, so it
+/// is the same on every device.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stats {
     pub health: u32,
@@ -100,6 +104,79 @@ pub struct Stats {
 impl Stats {
     pub fn total(self) -> u32 {
         self.health + self.attack + self.defense + self.speed
+    }
+
+    pub fn get(self, stat: StatKey) -> u32 {
+        match stat {
+            StatKey::Health => self.health,
+            StatKey::Attack => self.attack,
+            StatKey::Defense => self.defense,
+            StatKey::Speed => self.speed,
+        }
+    }
+
+    pub fn with(mut self, stat: StatKey, value: u32) -> Self {
+        match stat {
+            StatKey::Health => self.health = value,
+            StatKey::Attack => self.attack = value,
+            StatKey::Defense => self.defense = value,
+            StatKey::Speed => self.speed = value,
+        }
+        self
+    }
+
+    pub fn plus(self, other: Self) -> Self {
+        Self {
+            health: self.health + other.health,
+            attack: self.attack + other.attack,
+            defense: self.defense + other.defense,
+            speed: self.speed + other.speed,
+        }
+    }
+}
+
+/// One of the four stats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatKey {
+    Health,
+    Attack,
+    Defense,
+    Speed,
+}
+
+impl StatKey {
+    pub const ALL: [Self; 4] = [Self::Health, Self::Attack, Self::Defense, Self::Speed];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Health => "health",
+            Self::Attack => "attack",
+            Self::Defense => "defense",
+            Self::Speed => "speed",
+        }
+    }
+}
+
+/// What a boost item does to a creature: food and experience potions give
+/// experience, a stat booster adds to one stat for good, up to a cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoostKind {
+    Food,
+    Potion,
+    Booster,
+}
+
+impl BoostKind {
+    pub const ALL: [Self; 3] = [Self::Food, Self::Potion, Self::Booster];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Food => "food",
+            Self::Potion => "potion",
+            Self::Booster => "booster",
+        }
     }
 }
 
@@ -190,7 +267,10 @@ pub struct Creature {
     pub experience: u32,
     /// The experience the next level asks for; none at the level cap.
     pub next_level_experience: Option<u32>,
+    /// The stats now, with the permanent gains of stat boosters in them.
     pub stats: Stats,
+    /// The permanent gains of stat boosters, which are in `stats` already.
+    pub bonus: Stats,
     /// The person's companion, which gets the experience of daily play.
     pub companion: bool,
 }
@@ -207,11 +287,12 @@ pub struct CreaturesResponse {
     pub creatures: Vec<Creature>,
 }
 
-/// What opening a chest gave: a creature or a piece of avatar equipment,
-/// by `kind`. For equipment, `species` is empty, `item` and `slot` say what
+/// What opening a chest gave: a creature, a piece of avatar equipment or a
+/// boost item, by `kind`. For equipment, `species` is empty, `item` and `slot` say what
 /// dropped, `rarity`, `season`, `is_new` and `count` are those of the item, and
 /// the creature-only fields are neutral (`element` empty, no experience,
-/// level 1).
+/// level 1). A boost chest is the same: `item` is the boost item, `slot` is
+/// none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenedChest {
     pub chest: u64,
@@ -234,7 +315,11 @@ pub struct OpenedChest {
     pub level: u32,
     /// Whether this chest raised the level.
     pub leveled_up: bool,
-    /// The equipment that dropped, for an equipment chest.
+    /// The experience of the species towards its next level now, and what the
+    /// next level asks for (none at the cap), to show how far a duplicate got it.
+    pub experience: u32,
+    pub next_level_experience: Option<u32>,
+    /// The equipment or boost item that dropped, for those chests.
     pub item: Option<String>,
     /// The slot of that equipment ([`crate::protocol::avatar::Slot::as_str`]).
     pub slot: Option<String>,

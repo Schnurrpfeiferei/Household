@@ -2,6 +2,7 @@
 
 use crate::protocol::ai::{AiJobSettings, AiJobState, AiSettingsResponse};
 use crate::protocol::avatar::{AvatarLook, AvatarResponse, SetWornRequest};
+use crate::protocol::boost::{BoostResult, BoostsResponse, UseBoostRequest};
 use crate::protocol::calendar::{
     CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
 };
@@ -1508,4 +1509,29 @@ pub async fn set_avatar_worn(
 ) -> Result<Json<AvatarResponse>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.set_avatar_worn(&token, request).await?))
+}
+
+pub async fn boosts(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<BoostsResponse>, ApiFailure> {
+    Ok(Json(chat.boosts(&token).await?))
+}
+
+pub async fn preview_boost(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<UseBoostRequest>, JsonRejection>,
+) -> Result<Json<BoostResult>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.preview_boost(&token, request).await?))
+}
+
+pub async fn use_boost(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<UseBoostRequest>, JsonRejection>,
+) -> Result<Json<BoostResult>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.use_boost(&token, request).await?))
 }

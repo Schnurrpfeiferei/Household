@@ -333,6 +333,15 @@ friends, on Today and in the profile. Equipment is cosmetic only. The server own
 catalog, what is owned and what is worn, and checks every value; see decisions 164
 to 168 and `docs/design/AVATAR.md`.
 
+A third chest, the boost chest, drops one-use items for creatures: food and
+experience potions (experience) and stat boosters (a small permanent gain to one
+stat, up to +10 per stat of a creature). A daily middle-tier quest gives it on one day
+in three. Items are listed under Home, "Quests & creatures", "Items", and used from
+there or from a creature's detail screen: the app shows what the server says the use
+would do and the person confirms. A creature at the level cap or at the stat cap does
+not use up the item, and the app says why. A duplicate creature from a chest turns
+into experience and the reveal shows the progress. See decisions 169 to 172.
+
 The server decides everything (`apps/server/src/quests.rs` is the catalog; see
 decisions 136 to 139 and 161 to 163). It counts progress itself from the changes it receives (a
 task ticked off, an expense, a note, a shopping item, a recipe, a meal, a bill

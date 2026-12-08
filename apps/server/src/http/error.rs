@@ -109,6 +109,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchChest
                 | StoreError::NoSuchCreature
                 | StoreError::NoSuchEquipment
+                | StoreError::NoSuchBoost
                 | StoreError::NoSuchImport
                 | StoreError::NoSuchNote
                 | StoreError::NoSuchEntry

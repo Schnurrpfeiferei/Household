@@ -284,7 +284,8 @@ impl ServiceError {
                 StoreError::NoSuchMoney
                 | StoreError::NoSuchChest
                 | StoreError::NoSuchCreature
-                | StoreError::NoSuchEquipment,
+                | StoreError::NoSuchEquipment
+                | StoreError::NoSuchBoost,
             ) => ErrorCode::NotFound,
             Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
                 ErrorCode::InvalidExpense
@@ -364,6 +365,7 @@ type Result<T> = std::result::Result<T, ServiceError>;
 
 mod ai_settings;
 mod avatar;
+mod boosts;
 mod calendar;
 mod contact;
 mod document;

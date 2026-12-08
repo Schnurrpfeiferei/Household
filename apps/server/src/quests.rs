@@ -3,7 +3,7 @@
 //! `Season`), not new code. The tables of the database hold keys only.
 
 use crate::protocol::avatar::Slot;
-use crate::protocol::quest::{DropKind, Element, QuestKind, Rarity, Stats};
+use crate::protocol::quest::{BoostKind, DropKind, Element, QuestKind, Rarity, StatKey, Stats};
 
 /// Basis points: the odds of one chest add up to this.
 pub const ODDS_TOTAL: u32 = 10_000;
@@ -27,6 +27,9 @@ pub fn duplicate_experience(rarity: Rarity) -> u32 {
         Rarity::Legendary => 80,
     }
 }
+
+/// The most that stat boosters can add to one stat of one creature, for good.
+pub const STAT_BONUS_CAP: u32 = 10;
 
 /// What adding experience did to a creature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +69,73 @@ pub fn add_experience(level: u32, experience: u32, gain: u32) -> Progress {
         level,
         experience: 0,
         gained,
+    }
+}
+
+/// What using a boost item on a creature does, or why it does nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BoostEffect {
+    pub blocked: Option<crate::protocol::boost::Blocked>,
+    pub level: u32,
+    pub experience: u32,
+    pub experience_gained: u32,
+    /// The permanent gains after the use.
+    pub bonus: Stats,
+    pub stat_gained: u32,
+}
+
+/// What `boost` does to a creature at `level` with `experience` towards the
+/// next level and `bonus` from boosters so far. Food and potions give
+/// experience and do nothing at the level cap; a booster adds to its stat up to
+/// [`STAT_BONUS_CAP`] and does nothing at the cap. When nothing happens the
+/// creature is left as it is, so the item is kept.
+pub fn apply_boost(boost: &BoostDef, level: u32, experience: u32, bonus: Stats) -> BoostEffect {
+    use crate::protocol::boost::Blocked;
+    let rest = BoostEffect {
+        blocked: None,
+        level,
+        experience,
+        experience_gained: 0,
+        bonus,
+        stat_gained: 0,
+    };
+    match boost.kind {
+        BoostKind::Food | BoostKind::Potion => {
+            if level >= LEVEL_CAP {
+                return BoostEffect {
+                    blocked: Some(Blocked::MaxLevel),
+                    ..rest
+                };
+            }
+            let p = add_experience(level, experience, boost.value);
+            BoostEffect {
+                level: p.level,
+                experience: p.experience,
+                experience_gained: p.gained,
+                ..rest
+            }
+        }
+        BoostKind::Booster => {
+            let Some(stat) = boost.stat else {
+                return BoostEffect {
+                    blocked: Some(Blocked::StatCap),
+                    ..rest
+                };
+            };
+            let have = bonus.get(stat);
+            let gained = boost.value.min(STAT_BONUS_CAP.saturating_sub(have));
+            if gained == 0 {
+                return BoostEffect {
+                    blocked: Some(Blocked::StatCap),
+                    ..rest
+                };
+            }
+            BoostEffect {
+                bonus: bonus.with(stat, have + gained),
+                stat_gained: gained,
+                ..rest
+            }
+        }
     }
 }
 
@@ -124,6 +194,20 @@ pub struct EquipmentDef {
     pub season: Option<&'static str>,
 }
 
+/// A one-use item for creatures. Like creatures it is data: a holiday set is
+/// more entries with a season.
+#[derive(Debug, Clone, Copy)]
+pub struct BoostDef {
+    pub key: &'static str,
+    pub kind: BoostKind,
+    pub rarity: Rarity,
+    /// Experience for food and potions, the gain for a booster.
+    pub value: u32,
+    /// The stat a booster raises.
+    pub stat: Option<StatKey>,
+    pub season: Option<&'static str>,
+}
+
 /// The values of the base look of an avatar, by key. The app draws them. The
 /// first of each is the default of a new person.
 #[derive(Debug, Clone, Copy)]
@@ -149,9 +233,12 @@ pub struct Catalog {
     pub chests: &'static [ChestDef],
     pub creatures: &'static [CreatureDef],
     pub equipment: &'static [EquipmentDef],
+    pub boosts: &'static [BoostDef],
     pub looks: LookCatalog,
     /// The chest a top-tier quest gives on some days, instead of its own.
     pub equipment_chest: Option<&'static str>,
+    /// The chest a middle-tier quest gives on some days, instead of its own.
+    pub boost_chest: Option<&'static str>,
     pub quests: &'static [QuestDef],
     /// The chests of the three daily quests, easiest first.
     pub tiers: [&'static str; 3],
@@ -205,6 +292,23 @@ const fn item(key: &'static str, slot: Slot, rarity: Rarity) -> EquipmentDef {
     }
 }
 
+const fn boost(
+    key: &'static str,
+    kind: BoostKind,
+    rarity: Rarity,
+    value: u32,
+    stat: Option<StatKey>,
+) -> BoostDef {
+    BoostDef {
+        key,
+        kind,
+        rarity,
+        value,
+        stat,
+        season: None,
+    }
+}
+
 const fn quest(key: &'static str, kind: QuestKind, goal: u32, chest: &'static str) -> QuestDef {
     QuestDef {
         key,
@@ -239,6 +343,14 @@ pub const CATALOG: Catalog = Catalog {
             odds: [1500, 4000, 3900, 600],
             companion_experience: 40,
             drops: DropKind::Creature,
+            season: None,
+        },
+        // Boost items only. A middle-tier quest gives it on one day in three.
+        ChestDef {
+            key: "boost",
+            odds: [4500, 3000, 1800, 700],
+            companion_experience: 20,
+            drops: DropKind::Boost,
             season: None,
         },
         // Avatar equipment only. A top-tier quest gives it on one day in three.
@@ -412,6 +524,53 @@ pub const CATALOG: Catalog = Catalog {
         item("apron", Slot::Outfit, Rarity::Rare),
         item("cape", Slot::Outfit, Rarity::Epic),
     ],
+    boosts: &[
+        boost("berry_snack", BoostKind::Food, Rarity::Common, 10, None),
+        boost("hearty_stew", BoostKind::Food, Rarity::Rare, 30, None),
+        boost("xp_potion", BoostKind::Potion, Rarity::Rare, 60, None),
+        boost(
+            "great_xp_potion",
+            BoostKind::Potion,
+            Rarity::Epic,
+            150,
+            None,
+        ),
+        boost(
+            "grand_xp_elixir",
+            BoostKind::Potion,
+            Rarity::Legendary,
+            400,
+            None,
+        ),
+        boost(
+            "health_tonic",
+            BoostKind::Booster,
+            Rarity::Rare,
+            2,
+            Some(StatKey::Health),
+        ),
+        boost(
+            "attack_tonic",
+            BoostKind::Booster,
+            Rarity::Epic,
+            1,
+            Some(StatKey::Attack),
+        ),
+        boost(
+            "defense_tonic",
+            BoostKind::Booster,
+            Rarity::Epic,
+            1,
+            Some(StatKey::Defense),
+        ),
+        boost(
+            "speed_tonic",
+            BoostKind::Booster,
+            Rarity::Epic,
+            1,
+            Some(StatKey::Speed),
+        ),
+    ],
     looks: LookCatalog {
         skin: &["light", "fair", "tan", "brown", "deep"],
         hair_style: &["short", "long", "curly", "bun", "bald"],
@@ -419,6 +578,7 @@ pub const CATALOG: Catalog = Catalog {
         face: &["smile", "grin", "calm"],
     },
     equipment_chest: Some("equipment"),
+    boost_chest: Some("boost"),
     quests: &[
         quest("tasks_1", QuestKind::TaskDone, 1, "wooden"),
         quest("shopping_2", QuestKind::ShoppingAdded, 2, "wooden"),
@@ -459,11 +619,12 @@ fn seed(user: u64, day: &str) -> u64 {
     hash
 }
 
-/// Whether the quest of the top tier gives equipment to `user` on `day`: one
-/// day in three, by a hash that does not depend on which quest was picked.
-fn equipment_day(user: u64, day: &str) -> bool {
+/// Whether `user` has a swapped chest on `day`: one day in three, by a hash
+/// that does not depend on which quest was picked. `salt` makes two uses of it
+/// independent.
+fn day_in_three(user: u64, day: &str, salt: u32) -> bool {
     let mixed = seed(user, day)
-        .rotate_left(31)
+        .rotate_left(salt)
         .wrapping_mul(0x9e37_79b9_7f4a_7c15);
     (mixed >> 33).is_multiple_of(3)
 }
@@ -592,27 +753,48 @@ impl Catalog {
         pick_by_rarity(rarity, pick, pool)
     }
 
+    /// What a boost chest gives for `roll`, the same way [`Self::open`] does
+    /// for creatures. Any other chest gives no boost item.
+    pub fn open_boost(&self, chest: &str, roll: u64) -> Option<&BoostDef> {
+        let chest = self.chest(chest).filter(|c| c.drops == DropKind::Boost)?;
+        let (rarity, pick) = roll_rarity(chest, roll);
+        let pool = |r: Rarity| -> Vec<&BoostDef> {
+            self.boosts
+                .iter()
+                .filter(|b| b.rarity == r && b.season == chest.season)
+                .collect()
+        };
+        pick_by_rarity(rarity, pick, pool)
+    }
+
+    pub fn boost(&self, key: &str) -> Option<&BoostDef> {
+        self.boosts.iter().find(|b| b.key == key)
+    }
+
     pub fn item(&self, key: &str) -> Option<&EquipmentDef> {
         self.equipment.iter().find(|e| e.key == key)
     }
 
     /// The chest a quest gives to `user` on `day`: its own, except that a quest
-    /// of the top tier gives the equipment chest on one day in three. The day
-    /// is a fixed function of the user and the date, so it is the same on every
-    /// device and for every request.
+    /// of the top tier gives the equipment chest on one day in three, and a
+    /// quest of the middle tier the boost chest on another one day in three.
+    /// The day is a fixed function of the user and the date, so it is the same
+    /// on every device and for every request. The easiest tier always gives
+    /// its own.
     pub fn quest_chest(&self, quest: &QuestDef, user: u64, day: &str) -> &'static str {
-        let top = self.tiers[self.tiers.len() - 1];
-        match self.equipment_chest {
-            Some(equipment)
-                if quest.chest == top
-                    && quest.season.is_none()
-                    && self.chest(equipment).is_some()
-                    && equipment_day(user, day) =>
-            {
-                equipment
-            }
-            _ => quest.chest,
+        if quest.season.is_some() {
+            return quest.chest;
         }
+        let swap = |chest: Option<&'static str>, salt: u32| {
+            chest.filter(|c| self.chest(c).is_some() && day_in_three(user, day, salt))
+        };
+        let tier = self.tiers.iter().position(|t| *t == quest.chest);
+        let swapped = match tier {
+            Some(2) => swap(self.equipment_chest, 31),
+            Some(1) => swap(self.boost_chest, 19),
+            _ => None,
+        };
+        swapped.unwrap_or(quest.chest)
     }
 
     /// The equipment a collection page lists on `day`: what is not seasonal,
@@ -643,6 +825,7 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::boost::Blocked;
 
     #[test]
     fn odds_add_up_and_the_basic_chest_gives_one_legendary_in_a_hundred() {
@@ -723,8 +906,10 @@ mod tests {
             },
         ],
         equipment: &[],
+        boosts: &[],
         looks: CATALOG.looks,
         equipment_chest: None,
+        boost_chest: None,
         creatures: &[
             creature("plain_one", Rarity::Common, Element::Fire, [1; 4], [1; 4]),
             CreatureDef {
@@ -953,22 +1138,162 @@ mod tests {
     }
 
     #[test]
-    fn creature_chests_never_drop_equipment_and_the_other_way_round() {
+    fn a_chest_drops_one_kind_and_never_another() {
         for chest in CATALOG.chests {
             for roll in 0..3000 {
-                match chest.drops {
-                    DropKind::Creature => {
-                        assert!(CATALOG.open(chest.key, roll).is_some());
-                        assert!(CATALOG.open_equipment(chest.key, roll).is_none());
-                    }
-                    DropKind::Equipment => {
-                        assert!(CATALOG.open(chest.key, roll).is_none());
-                        assert!(CATALOG.open_equipment(chest.key, roll).is_some());
-                    }
-                }
+                let creature = CATALOG.open(chest.key, roll).is_some();
+                let equipment = CATALOG.open_equipment(chest.key, roll).is_some();
+                let boost = CATALOG.open_boost(chest.key, roll).is_some();
+                let want = match chest.drops {
+                    DropKind::Creature => (true, false, false),
+                    DropKind::Equipment => (false, true, false),
+                    DropKind::Boost => (false, false, true),
+                };
+                assert_eq!((creature, equipment, boost), want, "{}", chest.key);
             }
         }
-        assert!(CATALOG.open_equipment("missing", 1).is_none());
+        for open in [
+            CATALOG.open_equipment("missing", 1).is_some(),
+            CATALOG.open_boost("missing", 1).is_some(),
+        ] {
+            assert!(!open);
+        }
+    }
+
+    #[test]
+    fn boost_items_cover_the_kinds_and_more_than_one_rarity() {
+        assert!(CATALOG.boosts.len() >= 6);
+        for kind in BoostKind::ALL {
+            assert!(CATALOG.boosts.iter().any(|b| b.kind == kind), "{kind:?}");
+        }
+        for rarity in Rarity::ALL {
+            assert!(
+                CATALOG.boosts.iter().any(|b| b.rarity == rarity),
+                "{rarity:?}"
+            );
+        }
+        let mut keys: Vec<_> = CATALOG.boosts.iter().map(|b| b.key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), CATALOG.boosts.len(), "an item twice");
+        for b in CATALOG.boosts {
+            assert!(b.value > 0, "{}", b.key);
+            // Only boosters name a stat, and every booster does.
+            assert_eq!(b.stat.is_some(), b.kind == BoostKind::Booster, "{}", b.key);
+            if b.kind == BoostKind::Booster {
+                assert!(b.value <= STAT_BONUS_CAP);
+            }
+        }
+        // The better the potion, the more experience.
+        let potions: Vec<u32> = CATALOG
+            .boosts
+            .iter()
+            .filter(|b| b.kind == BoostKind::Potion)
+            .map(|b| b.value)
+            .collect();
+        assert!(potions.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn the_boost_chest_adds_up_and_every_rarity_can_drop() {
+        let chest = CATALOG.chest("boost").unwrap();
+        assert_eq!(chest.drops, DropKind::Boost);
+        assert_eq!(chest.odds.iter().sum::<u32>(), ODDS_TOTAL);
+        for (rarity, odds) in Rarity::ALL.into_iter().zip(chest.odds) {
+            assert!(odds > 0, "{rarity:?} never drops");
+            let count = (0..u64::from(ODDS_TOTAL))
+                .filter_map(|roll| CATALOG.open_boost("boost", roll))
+                .filter(|b| b.rarity == rarity)
+                .count();
+            assert_eq!(count as u32, odds, "{rarity:?}");
+        }
+    }
+
+    #[test]
+    fn food_and_potions_give_experience_and_stop_at_the_cap() {
+        let stew = CATALOG.boost("hearty_stew").unwrap();
+        let none = Stats::default();
+        let e = apply_boost(stew, 1, 0, none);
+        assert_eq!(
+            (e.blocked, e.level, e.experience, e.experience_gained),
+            (None, 2, 10, 30)
+        );
+        assert_eq!(e.bonus, none);
+        // A potion can carry a creature over several levels.
+        let elixir = CATALOG.boost("grand_xp_elixir").unwrap();
+        let e = apply_boost(elixir, 1, 0, none);
+        assert!(e.level > 4 && e.experience_gained == 400);
+        // At the level cap nothing happens and nothing is changed.
+        let e = apply_boost(elixir, LEVEL_CAP, 0, none);
+        assert_eq!(e.blocked, Some(Blocked::MaxLevel));
+        assert_eq!(
+            (e.level, e.experience, e.experience_gained),
+            (LEVEL_CAP, 0, 0)
+        );
+        // One level short of the cap: only what fits counts.
+        let e = apply_boost(elixir, LEVEL_CAP - 1, 0, none);
+        assert_eq!((e.blocked, e.level), (None, LEVEL_CAP));
+        assert_eq!(
+            e.experience_gained,
+            experience_to_next(LEVEL_CAP - 1).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_booster_adds_to_one_stat_up_to_the_cap() {
+        let tonic = CATALOG.boost("attack_tonic").unwrap();
+        let mut bonus = Stats::default();
+        for n in 1..=STAT_BONUS_CAP {
+            let e = apply_boost(tonic, 5, 3, bonus);
+            assert_eq!((e.blocked, e.stat_gained), (None, 1));
+            assert_eq!(e.bonus.attack, n);
+            assert_eq!((e.bonus.health, e.bonus.defense, e.bonus.speed), (0, 0, 0));
+            // The level and experience are not touched.
+            assert_eq!((e.level, e.experience, e.experience_gained), (5, 3, 0));
+            bonus = e.bonus;
+        }
+        let e = apply_boost(tonic, 5, 3, bonus);
+        assert_eq!(e.blocked, Some(Blocked::StatCap));
+        assert_eq!((e.bonus, e.stat_gained), (bonus, 0));
+        // A gain bigger than the room left is cut to it.
+        let health = CATALOG.boost("health_tonic").unwrap();
+        let near = Stats::default().with(StatKey::Health, STAT_BONUS_CAP - 1);
+        let e = apply_boost(health, 1, 0, near);
+        assert_eq!(
+            (e.blocked, e.stat_gained, e.bonus.health),
+            (None, 1, STAT_BONUS_CAP)
+        );
+        // Another stat is not in the way.
+        let speed = CATALOG.boost("speed_tonic").unwrap();
+        assert_eq!(apply_boost(speed, 1, 0, near).stat_gained, 1);
+    }
+
+    #[test]
+    fn the_middle_quest_gives_a_boost_chest_on_some_days_apart_from_equipment() {
+        let tiers = CATALOG.tiers;
+        let quest = |tier: &str| {
+            CATALOG
+                .quests
+                .iter()
+                .find(|q| q.chest == tier && q.season.is_none())
+                .unwrap()
+        };
+        let (mut boost_days, mut both) = (0, 0);
+        for user in 1..=3 {
+            for d in 0..365 {
+                let day = format!("2027-{:02}-{:02}", 1 + d / 28 % 12, 1 + d % 28);
+                let middle = CATALOG.quest_chest(quest(tiers[1]), user, &day);
+                let top = CATALOG.quest_chest(quest(tiers[2]), user, &day);
+                assert!(middle == tiers[1] || middle == "boost");
+                assert!(top == tiers[2] || top == "equipment");
+                assert_eq!(CATALOG.quest_chest(quest(tiers[0]), user, &day), tiers[0]);
+                boost_days += usize::from(middle == "boost");
+                both += usize::from(middle == "boost" && top == "equipment");
+            }
+        }
+        assert!((250..480).contains(&boost_days), "{boost_days}");
+        // The two rules do not move together: some days have both, some only one.
+        assert!(both > 0 && both < boost_days, "{both}");
     }
 
     #[test]
@@ -988,10 +1313,14 @@ mod tests {
                 let chest = CATALOG.quest_chest(quest(top), user, &day);
                 assert_eq!(chest, CATALOG.quest_chest(quest(top), user, &day));
                 equipment_days += usize::from(chest == "equipment");
-                // The lower tiers always give what they say.
-                for tier in &CATALOG.tiers[..2] {
-                    assert_eq!(CATALOG.quest_chest(quest(tier), user, &day), *tier);
-                }
+                // The easiest tier always gives what it says; the middle one
+                // gives its own or the boost chest.
+                assert_eq!(
+                    CATALOG.quest_chest(quest(CATALOG.tiers[0]), user, &day),
+                    CATALOG.tiers[0]
+                );
+                let middle = CATALOG.quest_chest(quest(CATALOG.tiers[1]), user, &day);
+                assert!(middle == CATALOG.tiers[1] || middle == "boost");
             }
         }
         // About a third of 1095 quest days.
