@@ -21,7 +21,7 @@ export interface Chest {
   key: string;
   earned_at_ms: number;
   season: string | null;
-  /** What it drops: `creature` or `equipment`; a newer server may add more. */
+  /** What it drops: `creature`, `clothing` or `boost`; a newer server may add more. */
   drops: string;
 }
 
@@ -73,9 +73,9 @@ export const filterByElement = (list: Creature[], element: Element | 'unknown' |
 export interface OpenedChest {
   chest: number;
   chest_key: string;
-  /** `creature` or `equipment`. */
+  /** `creature`, `clothing` or `boost`. */
   kind: string;
-  /** The creature species; empty for equipment. */
+  /** The creature species; empty for clothing and boost items. */
   species: string;
   rarity: Rarity;
   element: string;
@@ -90,7 +90,7 @@ export interface OpenedChest {
   /** Experience towards the next level now, and what it asks for (null at the cap). */
   experience: number;
   next_level_experience: number | null;
-  /** The equipment or boost item that dropped, for those chests. */
+  /** The clothing or boost item that dropped, for those chests. */
   item: string | null;
   slot: string | null;
 }
@@ -107,7 +107,7 @@ export const CHEST_COLORS: Record<string, { body: string; trim: string }> = {
   wooden: { body: '#9a6b3f', trim: '#5e3d1e' },
   silver: { body: '#b9c2cc', trim: '#6f7a86' },
   golden: { body: '#f2c14e', trim: '#a8741a' },
-  equipment: { body: '#2f9e8f', trim: '#17655b' },
+  clothing: { body: '#2f9e8f', trim: '#17655b' },
   boost: { body: '#c0568a', trim: '#7a2c58' },
 };
 const FALLBACK_CHEST = CHEST_COLORS.wooden;
@@ -133,7 +133,7 @@ export const KNOWN_SPECIES = [
   'ember_wyrm', 'aurora_stag', 'hearthkeeper',
 ];
 export const creatureTextKey = (species: string) => (KNOWN_SPECIES.includes(species) ? `creature-${species}` : 'creature-unknown');
-export const KNOWN_CHESTS = ['wooden', 'silver', 'golden', 'equipment', 'boost'];
+export const KNOWN_CHESTS = ['wooden', 'silver', 'golden', 'clothing', 'boost'];
 export const chestTextKey = (key: string) => (KNOWN_CHESTS.includes(key) ? `chest-${key}` : 'chest-unknown');
 
 /** 0 to 1: how far a quest is. */
