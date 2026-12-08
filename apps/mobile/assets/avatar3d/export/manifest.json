@@ -4,7 +4,8 @@
     "file": "body_base.glb",
     "zones": {
       "torso": "body_torso",
-      "hips": "body_hips"
+      "hips": "body_hips",
+      "feet": "body_feet"
     },
     "alwaysVisible": [
       "body_base",
@@ -28,12 +29,266 @@
       "id": "top_01",
       "slot": "top",
       "file": "top_01.glb",
+      "swatch": "#F0F0EC",
+      "hides": []
+    },
+    {
+      "id": "top_01_blue",
+      "slot": "top",
+      "file": "top_01.glb",
+      "variantOf": "top_01",
+      "swatch": "#6FA8DC",
+      "hides": []
+    },
+    {
+      "id": "top_01_red",
+      "slot": "top",
+      "file": "top_01.glb",
+      "variantOf": "top_01",
+      "swatch": "#D9574E",
+      "hides": []
+    },
+    {
+      "id": "top_01_black",
+      "slot": "top",
+      "file": "top_01.glb",
+      "variantOf": "top_01",
+      "swatch": "#3A3A40",
+      "hides": []
+    },
+    {
+      "id": "top_02",
+      "slot": "top",
+      "file": "top_02.glb",
+      "swatch": "#F2A0B5",
+      "hides": []
+    },
+    {
+      "id": "top_02_mint",
+      "slot": "top",
+      "file": "top_02.glb",
+      "variantOf": "top_02",
+      "swatch": "#8FD3BC",
+      "texture": "top_02_mint.png",
+      "hides": []
+    },
+    {
+      "id": "top_02_yellow",
+      "slot": "top",
+      "file": "top_02.glb",
+      "variantOf": "top_02",
+      "swatch": "#F6CF57",
+      "texture": "top_02_yellow.png",
+      "hides": []
+    },
+    {
+      "id": "top_02_stripes",
+      "slot": "top",
+      "file": "top_02.glb",
+      "variantOf": "top_02",
+      "swatch": "#D9584F",
+      "texture": "top_02_stripes.png",
+      "hides": []
+    },
+    {
+      "id": "top_03",
+      "slot": "top",
+      "file": "top_03.glb",
+      "swatch": "#5E93CE",
+      "hides": []
+    },
+    {
+      "id": "top_03_red",
+      "slot": "top",
+      "file": "top_03.glb",
+      "variantOf": "top_03",
+      "swatch": "#D9574E",
+      "texture": "top_03_red.png",
+      "hides": []
+    },
+    {
+      "id": "top_03_green",
+      "slot": "top",
+      "file": "top_03.glb",
+      "variantOf": "top_03",
+      "swatch": "#6FA66A",
+      "texture": "top_03_green.png",
+      "hides": []
+    },
+    {
+      "id": "top_03_stripes",
+      "slot": "top",
+      "file": "top_03.glb",
+      "variantOf": "top_03",
+      "swatch": "#2F7F82",
+      "texture": "top_03_stripes.png",
+      "hides": []
+    },
+    {
+      "id": "top_04",
+      "slot": "top",
+      "file": "top_04.glb",
+      "swatch": "#9A7BC6",
+      "hides": []
+    },
+    {
+      "id": "top_04_grey",
+      "slot": "top",
+      "file": "top_04.glb",
+      "variantOf": "top_04",
+      "swatch": "#A7ABB2",
+      "texture": "top_04_grey.png",
+      "hides": []
+    },
+    {
+      "id": "top_04_orange",
+      "slot": "top",
+      "file": "top_04.glb",
+      "variantOf": "top_04",
+      "swatch": "#E8883F",
+      "texture": "top_04_orange.png",
+      "hides": []
+    },
+    {
+      "id": "top_04_teal",
+      "slot": "top",
+      "file": "top_04.glb",
+      "variantOf": "top_04",
+      "swatch": "#2F8C8F",
+      "texture": "top_04_teal.png",
       "hides": []
     },
     {
       "id": "bottom_01",
       "slot": "bottom",
       "file": "bottom_01.glb",
+      "swatch": "#F0F0EC",
+      "hides": []
+    },
+    {
+      "id": "bottom_01_pink",
+      "slot": "bottom",
+      "file": "bottom_01.glb",
+      "variantOf": "bottom_01",
+      "swatch": "#F2A0B5",
+      "hides": []
+    },
+    {
+      "id": "bottom_01_blue",
+      "slot": "bottom",
+      "file": "bottom_01.glb",
+      "variantOf": "bottom_01",
+      "swatch": "#6FA8DC",
+      "hides": []
+    },
+    {
+      "id": "bottom_01_mint",
+      "slot": "bottom",
+      "file": "bottom_01.glb",
+      "variantOf": "bottom_01",
+      "swatch": "#8FD3BC",
+      "hides": []
+    },
+    {
+      "id": "bottom_02",
+      "slot": "bottom",
+      "file": "bottom_02.glb",
+      "swatch": "#4A6FA5",
+      "hides": []
+    },
+    {
+      "id": "bottom_02_black",
+      "slot": "bottom",
+      "file": "bottom_02.glb",
+      "variantOf": "bottom_02",
+      "swatch": "#34363D",
+      "texture": "bottom_02_black.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_02_light",
+      "slot": "bottom",
+      "file": "bottom_02.glb",
+      "variantOf": "bottom_02",
+      "swatch": "#85ABD6",
+      "texture": "bottom_02_light.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_02_olive",
+      "slot": "bottom",
+      "file": "bottom_02.glb",
+      "variantOf": "bottom_02",
+      "swatch": "#7B8250",
+      "texture": "bottom_02_olive.png",
+      "hides": []
+    },
+    {
+      "id": "shoes_01",
+      "slot": "shoes",
+      "file": "shoes_01.glb",
+      "swatch": "#E9806E",
+      "hides": ["feet"]
+    },
+    {
+      "id": "shoes_01_blue",
+      "slot": "shoes",
+      "file": "shoes_01.glb",
+      "variantOf": "shoes_01",
+      "swatch": "#6FA8DC",
+      "texture": "shoes_01_blue.png",
+      "hides": ["feet"]
+    },
+    {
+      "id": "shoes_01_mint",
+      "slot": "shoes",
+      "file": "shoes_01.glb",
+      "variantOf": "shoes_01",
+      "swatch": "#74C3A4",
+      "texture": "shoes_01_mint.png",
+      "hides": ["feet"]
+    },
+    {
+      "id": "shoes_01_lilac",
+      "slot": "shoes",
+      "file": "shoes_01.glb",
+      "variantOf": "shoes_01",
+      "swatch": "#A98BD0",
+      "texture": "shoes_01_lilac.png",
+      "hides": ["feet"]
+    },
+    {
+      "id": "shoes_02",
+      "slot": "shoes",
+      "file": "shoes_02.glb",
+      "swatch": "#E3A63A",
+      "hides": []
+    },
+    {
+      "id": "shoes_02_red",
+      "slot": "shoes",
+      "file": "shoes_02.glb",
+      "variantOf": "shoes_02",
+      "swatch": "#CF4F47",
+      "texture": "shoes_02_red.png",
+      "hides": []
+    },
+    {
+      "id": "shoes_02_navy",
+      "slot": "shoes",
+      "file": "shoes_02.glb",
+      "variantOf": "shoes_02",
+      "swatch": "#3C5584",
+      "texture": "shoes_02_navy.png",
+      "hides": []
+    },
+    {
+      "id": "shoes_02_black",
+      "slot": "shoes",
+      "file": "shoes_02.glb",
+      "variantOf": "shoes_02",
+      "swatch": "#37373C",
+      "texture": "shoes_02_black.png",
       "hides": []
     },
     {

@@ -2,39 +2,63 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
-import { AnimationMixer, type AnimationAction, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import {
+  AnimationMixer,
+  SRGBColorSpace,
+  TextureLoader,
+  type Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+  type SkinnedMesh,
+  type Texture,
+} from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { manifest, urlOf } from './models';
 import { bindToRig } from './rig';
 
-export type Look = { hair: string; face: string; hairColor: string; skin: string };
+/** One item id per slot (`shoes` is empty for bare feet), and two colours. */
+export type Look = { hair: string; face: string; top: string; bottom: string; shoes: string; hairColor: string; skin: string };
 
-type Figure = {
+export type Figure = {
   root: Object3D;
-  items: { id: string; slot: string; meshes: SkinnedMesh[] }[];
+  /** One per model file: the colours of an item share it. */
+  models: { file: string; meshes: SkinnedMesh[]; maps: (Texture | null)[] }[];
+  textures: Map<string, Texture>;
   mixer: AnimationMixer;
-  wave: AnimationAction;
 };
 
 async function loadFigure(): Promise<Figure> {
   const loader = new GLTFLoader();
   const load = (file: string) => loader.loadAsync(urlOf(file));
-  const [body, wave, ...parts] = await Promise.all([
+  const files = [...new Set(manifest.items.map((item) => item.file))];
+  const names = manifest.items.flatMap((item) => item.texture ?? []);
+  const [body, wave, parts, images] = await Promise.all([
     load(manifest.base.file),
     load(manifest.animations[0].file),
-    ...manifest.items.map((item) => load(item.file)),
+    Promise.all(files.map(load)),
+    Promise.all(names.map((name) => new TextureLoader().loadAsync(urlOf(name)))),
   ]);
   const root = body.scene;
-  const items = manifest.items.map((item, i) => ({ id: item.id, slot: item.slot, meshes: bindToRig(parts[i].scene, root) }));
+  const models = files.map((file, i) => {
+    const meshes = bindToRig(parts[i].scene, root);
+    return { file, meshes, maps: meshes.map((mesh) => (mesh.material as MeshStandardMaterial).map) };
+  });
+  for (const texture of images) {
+    // As glTF stores its own textures.
+    texture.flipY = false;
+    texture.colorSpace = SRGBColorSpace;
+  }
+  const textures = new Map(names.map((name, i) => [name, images[i]]));
   // Culling uses the rest pose's bounds, which a waving arm leaves.
   root.traverse((o) => {
     o.frustumCulled = false;
   });
   const mixer = new AnimationMixer(root);
-  const action = mixer.clipAction(wave.animations[0]);
-  return { root, items, mixer, wave: action };
+  // The clip starts and ends in the rest pose, so it loops without a jump.
+  mixer.clipAction(wave.animations[0]).play();
+  return { root, models, textures, mixer };
 }
 
 function paint(root: Object3D, name: string, color: string) {
@@ -44,7 +68,9 @@ function paint(root: Object3D, name: string, color: string) {
   });
 }
 
-function Model({ look, waving, onReady, onError }: { look: Look; waving: boolean; onReady: () => void; onError: () => void }) {
+type Props = { look: Look; onReady: (figure: Figure) => void; onError: () => void };
+
+function Model({ look, onReady, onError }: Props) {
   const [figure, setFigure] = useState<Figure | null>(null);
 
   useEffect(() => {
@@ -53,7 +79,7 @@ function Model({ look, waving, onReady, onError }: { look: Look; waving: boolean
       (loaded) => {
         if (gone) return;
         setFigure(loaded);
-        onReady();
+        onReady(loaded);
       },
       (error) => {
         console.error(error);
@@ -67,22 +93,28 @@ function Model({ look, waving, onReady, onError }: { look: Look; waving: boolean
 
   useEffect(() => {
     if (!figure) return;
-    for (const item of figure.items) {
-      // One hair and one face at a time; the only top and bottom stay on.
-      const shown = item.slot === 'hair' ? item.id === look.hair : item.slot === 'face' ? item.id === look.face : true;
-      for (const mesh of item.meshes) mesh.visible = shown;
+    // One item per slot.
+    const worn = manifest.items.filter((item) => look[item.slot as keyof Look] === item.id);
+    for (const model of figure.models) {
+      const item = worn.find((one) => one.file === model.file);
+      model.meshes.forEach((mesh, i) => {
+        mesh.visible = !!item;
+        if (!item) return;
+        const material = mesh.material as MeshStandardMaterial;
+        material.map = item.texture ? (figure.textures.get(item.texture) ?? null) : model.maps[i];
+        // An item without a texture takes its colour directly.
+        if (material.name === manifest.colors.cloth.material) material.color.set(item.swatch ?? manifest.colors.cloth.default);
+      });
+    }
+    // A worn item can hide the skin it covers, such as the feet inside a shoe.
+    const hidden = new Set(worn.flatMap((item) => item.hides as string[]));
+    for (const [zone, name] of Object.entries(manifest.base.zones)) {
+      const skin = figure.root.getObjectByName(name);
+      if (skin) skin.visible = !hidden.has(zone);
     }
     paint(figure.root, manifest.colors.skin.material, look.skin);
     paint(figure.root, manifest.colors.hair.material, look.hairColor);
-    paint(figure.root, manifest.colors.cloth.material, manifest.colors.cloth.default);
   }, [figure, look]);
-
-  useEffect(() => {
-    if (!figure) return;
-    // The clip starts and ends in the rest pose, so it loops without a jump.
-    if (waving) figure.wave.reset().play();
-    else figure.wave.stop();
-  }, [figure, waving]);
 
   useFrame((_, delta) => figure?.mixer.update(delta));
 
@@ -105,7 +137,7 @@ function Orbit() {
   return null;
 }
 
-export function AvatarScene(props: { look: Look; waving: boolean; onReady: () => void; onError: () => void }) {
+export function AvatarScene(props: Props) {
   return (
     // `flat` turns tone mapping off, so the colours match the swatches.
     <Canvas flat camera={{ position: [0, 1.1, 3.6], fov: 35 }}>
