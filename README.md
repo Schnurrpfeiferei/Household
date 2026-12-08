@@ -508,7 +508,7 @@ imports, entries by kind, household sizes) for the last 7, 30 or 90 days; the
 settings (registration mode, invites, the AI for imports, stored secrets, which are
 write-only); a table of all accounts, which can be banned, unbanned or deleted; and a
 table of all households with their members, which can be deleted. Households are only
-counted, never read. The app no longer has admin settings. See decision 179.
+counted, never read. The app no longer has admin settings. See decision 180.
 
 Verified: the server tests (`apps/server/tests/admin.rs`) and the dashboard's type and
 lint checks. The dashboard was built, not yet looked at in a browser on a phone-sized

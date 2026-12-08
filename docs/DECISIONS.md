@@ -1522,15 +1522,23 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     `@react-three/fiber/native` with `expo-gl` on a device, and measure; if it works the
     stage can use the live figure and the pictures stay for lists.
 
+179. **The phone's bottom bar holds only the four area tabs, in a fixed size** (#133).
+    It supersedes the part of decision 111 that put search, kind filters and add in a
+    second island: that island is no longer drawn, so pages have no search or add button
+    on phones until a later ticket gives them a place. `useDock` and the screens' offers
+    stay so that ticket can reuse them. The tabs are 52 px with 24 px icons
+    (`nav-tab`, `nav-icon` in `tokens.json`). One black circle slides behind the tabs in
+    240 ms; with "reduce motion" on it jumps.
+
 ## Admin dashboard (#134)
 
-179. **The admin settings moved from the app to the server's own pages.** `/admin`
+180. **The admin settings moved from the app to the server's own pages.** `/admin`
     is an Inertia page of the server (`resources/js/pages/Admin`), with a sign-in, an
     overview with charts, settings, users and households. It supersedes the app's Admin
     screen of decisions 55, 62 to 65 and 140. The charts are drawn as plain SVG in the
     repository (`resources/js/admin/charts.tsx`), so there is no chart library to keep.
     Each chart has a table behind a toggle.
-180. **Sign-in is the normal account password, kept in the cookie session.** `POST
+181. **Sign-in is the normal account password, kept in the cookie session.** `POST
     /admin/login` runs the usual sign-in and its rate limits, refuses everyone who is not
     the admin with the answer for a wrong password, and stores the account's session
     token in the encrypted cookie session (`APP_KEY`), which is renewed at sign-in and
@@ -1538,19 +1546,19 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     that ends (a ban, a deletion, a password change) closes the dashboard at once. A
     stranger on a page is sent to the sign-in page; on an action they get the 404 of a
     missing path. A second factor is left for later.
-181. **Actions are Inertia requests, not JSON calls.** The dashboard does not call the
+182. **Actions are Inertia requests, not JSON calls.** The dashboard does not call the
     `/api/admin/*` routes; its handlers use the same service methods. Those routes stay
     for now because tests and decision 55 rely on them; they can go in a follow-up
     once nothing else uses them. Secrets stay write-only: no prop, flash or log holds a
     value, and an invite token is flashed once.
-182. **Ban and delete.** `users.banned_at` blocks sign-in (the answer is the one for a
+183. **Ban and delete.** `users.banned_at` blocks sign-in (the answer is the one for a
     wrong password) and ends sessions at once. Deleting an account removes what it
     created, in households too (`owner_id` cascades), and its chat messages. In each
     household it leaves, the member who joined first becomes owner if no owner is left,
     and a household with no member is deleted. Uploaded files of deleted documents are
     not removed from the disk yet. The admin account can be neither banned nor deleted,
     checked in the repository. Deleting asks for the typed name; the server checks it too.
-183. **What the dashboard counts.** `users.created_at`, `users.last_seen_at` (written at
+184. **What the dashboard counts.** `users.created_at`, `users.last_seen_at` (written at
     most every ten minutes) and `user_activity` (one row per account and day) feed the
     charts; accounts that existed before migration 35 count as made on that day. Lists
     show an account's name as its handle, or the part of the email before the `@` (the
