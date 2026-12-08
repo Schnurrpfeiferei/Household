@@ -1444,5 +1444,7 @@ wasm for the web.
     three.js, loaded as a separate bundle only on that path. Native is left out on
     purpose: React Three Fiber's native renderer needs `expo-gl` and a native build
     with it, and loading the faces' embedded textures there is untried. The models in
-    `apps/mobile/assets/avatar3d` are copies of the Blender export; `metro.config.js`
+    `apps/mobile/assets/avatar3d/export` are the Blender export itself: the working file
+    and the face drawings sit beside them, so an export reaches the app without a copy
+    step. `metro.config.js`
     exists to bundle `.glb` files. Every item is bound to the body's skeleton by bone name.

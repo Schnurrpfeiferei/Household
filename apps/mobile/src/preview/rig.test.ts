@@ -8,7 +8,7 @@ import { bindToRig } from './rig';
 
 // The faces are left out: their textures need a browser to decode.
 async function load(file: string) {
-  const data = readFileSync(new URL(`../../assets/avatar3d/${file}`, import.meta.url));
+  const data = readFileSync(new URL(`../../assets/avatar3d/export/${file}`, import.meta.url));
   return new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), '');
 }
 

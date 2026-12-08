@@ -26,3 +26,5 @@ graft-out/
 /apps/server/.vite/
 /apps/mobile/dist
 /apps/mobile/.expo
+# Blender's backup copies
+*.blend[0-9]
