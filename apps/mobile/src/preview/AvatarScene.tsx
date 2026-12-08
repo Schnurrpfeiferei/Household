@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
-import { AnimationMixer, LoopOnce, type AnimationAction, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import { AnimationMixer, type AnimationAction, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -34,7 +34,6 @@ async function loadFigure(): Promise<Figure> {
   });
   const mixer = new AnimationMixer(root);
   const action = mixer.clipAction(wave.animations[0]);
-  action.setLoop(LoopOnce, 1);
   return { root, items, mixer, wave: action };
 }
 
@@ -45,7 +44,7 @@ function paint(root: Object3D, name: string, color: string) {
   });
 }
 
-function Model({ look, waves, onReady, onError }: { look: Look; waves: number; onReady: () => void; onError: () => void }) {
+function Model({ look, waving, onReady, onError }: { look: Look; waving: boolean; onReady: () => void; onError: () => void }) {
   const [figure, setFigure] = useState<Figure | null>(null);
 
   useEffect(() => {
@@ -79,8 +78,11 @@ function Model({ look, waves, onReady, onError }: { look: Look; waves: number; o
   }, [figure, look]);
 
   useEffect(() => {
-    if (figure && waves > 0) figure.wave.reset().play();
-  }, [figure, waves]);
+    if (!figure) return;
+    // The clip starts and ends in the rest pose, so it loops without a jump.
+    if (waving) figure.wave.reset().play();
+    else figure.wave.stop();
+  }, [figure, waving]);
 
   useFrame((_, delta) => figure?.mixer.update(delta));
 
@@ -103,7 +105,7 @@ function Orbit() {
   return null;
 }
 
-export function AvatarScene(props: { look: Look; waves: number; onReady: () => void; onError: () => void }) {
+export function AvatarScene(props: { look: Look; waving: boolean; onReady: () => void; onError: () => void }) {
   return (
     // `flat` turns tone mapping off, so the colours match the swatches.
     <Canvas flat camera={{ position: [0, 1.1, 3.6], fov: 35 }}>

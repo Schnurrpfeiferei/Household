@@ -59,7 +59,7 @@ export default function AvatarPreview() {
     skin: manifest.colors.skin.default,
   });
   const set = (part: keyof Look) => (value: string) => setLook((old) => ({ ...old, [part]: value }));
-  const [waves, setWaves] = useState(0);
+  const [waving, setWaving] = useState(true);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const ready = useCallback(() => setState('ready'), []);
   const failed = useCallback(() => setState('error'), []);
@@ -69,7 +69,7 @@ export default function AvatarPreview() {
   return (
     <View style={{ flex: 1, height, flexDirection: wide ? 'row' : 'column', backgroundColor: colors.background }}>
       <View style={wide ? { flex: 1 } : { height: height * 0.5 }}>
-        <AvatarScene look={look} waves={waves} onReady={ready} onError={failed} />
+        <AvatarScene look={look} waving={waving} onReady={ready} onError={failed} />
       </View>
       <View style={wide ? { width: 360 } : { flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: space.s5, gap: space.s4 }}>
@@ -91,7 +91,7 @@ export default function AvatarPreview() {
           options={itemsOf('face').map((item) => ({ value: item.id, label: t(`avatar3d-face-${item.label}`) }))}
           onChange={set('face')}
         />
-        <Button primary={state === 'ready'} label={t('avatar3d-wave')} disabled={state !== 'ready'} onPress={() => setWaves((n) => n + 1)} />
+        <Button primary={state === 'ready'} label={waving ? t('avatar3d-stop') : t('avatar3d-wave')} disabled={state !== 'ready'} onPress={() => setWaving((on) => !on)} />
         </ScrollView>
       </View>
     </View>

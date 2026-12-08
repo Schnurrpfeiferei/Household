@@ -467,7 +467,7 @@ and Postgres.
 
 In the web build, `/avatar-preview` (with the development server:
 <http://localhost:8081/avatar-preview>) shows the 3D chibi figure with a small editor:
-hair, hair colour, skin tone, face, a wave and an orbiting camera. It needs no
+hair, hair colour, skin tone, face, a looping wave and an orbiting camera. It needs no
 sign-in and no server, and saves nothing. It is not part of the app yet, and it is
 web only: nothing was tried on iOS or Android.
 
