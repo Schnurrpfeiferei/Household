@@ -463,6 +463,14 @@ picture upload from a device, the admin page with real data, and deep links. The
 switcher with member avatars (#88) was also seen in a browser against the real server
 and Postgres.
 
+### 3D avatar preview
+
+In the web build, `/avatar-preview` (with the development server:
+<http://localhost:8081/avatar-preview>) shows the 3D chibi figure with a small editor:
+hair, hair colour, skin tone, face, a wave and an orbiting camera. It needs no
+sign-in and no server, and saves nothing. It is not part of the app yet, and it is
+web only: nothing was tried on iOS or Android.
+
 ## Languages
 
 The app starts in the device's language if it is one of English, German,

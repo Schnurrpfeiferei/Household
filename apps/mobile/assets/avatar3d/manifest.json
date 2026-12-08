@@ -1,0 +1,124 @@
+{
+  "rig": "chibi_rig",
+  "base": {
+    "file": "body_base.glb",
+    "zones": {
+      "torso": "body_torso",
+      "hips": "body_hips"
+    },
+    "alwaysVisible": [
+      "body_base",
+      "head_base"
+    ]
+  },
+  "items": [
+    {
+      "id": "hair_01",
+      "slot": "hair",
+      "file": "hair_01.glb",
+      "hides": []
+    },
+    {
+      "id": "hair_02",
+      "slot": "hair",
+      "file": "hair_02.glb",
+      "hides": []
+    },
+    {
+      "id": "top_01",
+      "slot": "top",
+      "file": "top_01.glb",
+      "hides": []
+    },
+    {
+      "id": "bottom_01",
+      "slot": "bottom",
+      "file": "bottom_01.glb",
+      "hides": []
+    },
+    {
+      "id": "face_01",
+      "slot": "face",
+      "file": "face_01.glb",
+      "label": "friendly",
+      "hides": []
+    },
+    {
+      "id": "face_02",
+      "slot": "face",
+      "file": "face_02.glb",
+      "label": "laughing",
+      "hides": []
+    },
+    {
+      "id": "face_03",
+      "slot": "face",
+      "file": "face_03.glb",
+      "label": "curious",
+      "hides": []
+    },
+    {
+      "id": "face_04",
+      "slot": "face",
+      "file": "face_04.glb",
+      "label": "sleepy",
+      "hides": []
+    },
+    {
+      "id": "face_05",
+      "slot": "face",
+      "file": "face_05.glb",
+      "label": "cheeky",
+      "hides": []
+    },
+    {
+      "id": "face_06",
+      "slot": "face",
+      "file": "face_06.glb",
+      "label": "determined",
+      "hides": []
+    }
+  ],
+  "animations": [
+    {
+      "id": "wave",
+      "file": "anim_wave.glb"
+    }
+  ],
+  "colors": {
+    "skin": {
+      "material": "skin",
+      "default": "#F4C7A4",
+      "options": [
+        "#FBE0CE",
+        "#F4C7A4",
+        "#E0A878",
+        "#C68E5E",
+        "#9C6340",
+        "#6B4230"
+      ]
+    },
+    "hair": {
+      "material": "hair",
+      "default": "#7A4E32",
+      "options": [
+        "#2B2220",
+        "#4E3020",
+        "#7A4E32",
+        "#9A4528",
+        "#C8682E",
+        "#E3BC6E",
+        "#A9A6A3",
+        "#E58AA8",
+        "#4F74B8"
+      ]
+    },
+    "cloth": {
+      "material": "cloth",
+      "default": "#F0F0EC",
+      "options": [
+        "#F0F0EC"
+      ]
+    }
+  }
+}
