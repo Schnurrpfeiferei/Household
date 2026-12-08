@@ -117,6 +117,8 @@ pub enum StoreError {
     /// A boost item the caller does not have, or that does not exist.
     #[error("not found")]
     NoSuchBoost,
+    #[error("the admin account cannot be banned or deleted")]
+    AdminProtected,
     #[error("the assignee is not a member of the household")]
     InvalidAssignee,
     #[error("storage backend: {0}")]
@@ -275,6 +277,7 @@ pub struct EntryChange {
     pub changed: bool,
 }
 
+pub mod admin;
 mod postgres;
 
 pub use postgres::{ClaimedImport, ReceiptToRead, Repository};

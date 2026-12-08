@@ -28,6 +28,13 @@ server {
         # A 5 MB profile picture in base64, with room to spare.
         client_max_body_size 8m;
     }
+    # The admin dashboard is a page of the server itself, with its own assets.
+    location /admin {
+        proxy_pass http://server:8080;
+    }
+    location /build/ {
+        proxy_pass http://server:8080;
+    }
     location = /health {
         proxy_pass http://server:8080;
     }
