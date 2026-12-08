@@ -111,7 +111,7 @@ pub enum StoreError {
     /// A creature the caller does not own, or that does not exist.
     #[error("not found")]
     NoSuchCreature,
-    /// Equipment the caller does not own, or that does not exist.
+    /// A wardrobe item the caller has not unlocked, or that does not exist.
     #[error("not found")]
     NoSuchEquipment,
     /// A boost item the caller does not have, or that does not exist.
@@ -195,7 +195,7 @@ pub struct NewQuest {
     pub chest: &'static str,
 }
 
-/// A piece of equipment a person owns, as storage keeps it.
+/// A boost item a person owns, as storage keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnedItem {
     pub key: String,
@@ -204,7 +204,14 @@ pub struct OwnedItem {
     pub first_at_ms: u64,
 }
 
-/// What opening an equipment chest gave.
+/// A wardrobe item a person unlocked, as storage keeps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnlockedItem {
+    pub key: String,
+    pub first_at_ms: u64,
+}
+
+/// What opening a chest of items gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenedItem {
     pub chest: u64,

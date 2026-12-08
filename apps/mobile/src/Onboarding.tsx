@@ -13,7 +13,7 @@ import { MAX_PICTURE_BYTES, normalizeHandle } from './region';
 import { AvatarEditor } from './screens/AvatarEditor';
 import { RegionForm } from './screens/RegionForm';
 import { Button, ErrorText, Field, Heading, Text, colors, space, styles } from './ui/kit';
-import { AvatarFigure } from './ui/AvatarFigure';
+import { AvatarPicture } from './avatar3d/pictures';
 
 type Step = 'welcome' | 'handle' | 'name' | 'avatar' | 'region' | 'picture' | 'birthday' | 'done';
 
@@ -37,7 +37,7 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
   useEffect(() => {
     void hub.avatar.load().then(() => hub.changed());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const avatar = <AvatarFigure look={hub.avatar.data?.look} worn={hub.avatar.data?.worn} size={140} />;
+  const avatar = <AvatarPicture look={hub.avatar.data?.look} worn={hub.avatar.data?.worn} size={120} />;
 
   const go = (to: Step) => {
     setError(null);

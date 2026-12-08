@@ -323,15 +323,16 @@ The server works out the stats and levels; nothing of it is sent by the app. Bat
 are not built yet: elements and stats are only the data they will use. See
 decisions 161 to 163.
 
-Every person has an avatar: a human figure whose base
-look (skin, hair, face) they choose in an editor, in onboarding and later under Home,
-"Avatar" or in the profile. Equipment (hats, glasses and tops, in nine pieces of the
-four rarities) is found in a new equipment chest, which a daily top-tier quest gives
-on one day in three instead of a creature chest; opening it shows the item on the
-avatar and offers to put it on. The avatar shows beside the creatures that are its
-friends, on Today and in the profile. Equipment is cosmetic only. The server owns the
-catalog, what is owned and what is worn, and checks every value; see decisions 164
-to 168 and `docs/design/AVATAR.md`.
+Every person has a 3D avatar (decisions 174 to 178 and `docs/design/AVATAR.md`). They
+choose skin and hair colour, a hair style and clothes in an editor, in onboarding and
+later under Home, "Avatar" or in the profile. The plain T-shirt, jeans and sneakers in
+every colour and every hair style are free; every other piece, and every colour of it,
+is unlocked one at a time by a clothing chest, which a daily top-tier quest gives on one
+day in three instead of a creature chest. Opening it shows the new piece on the avatar and
+offers to put it on. The server owns the catalog, what is unlocked and what is worn, and
+checks every value. The avatar shows beside the creatures that are its friends, on Today
+and in the profile. On the web the editor shows the live figure; on a phone, pictures
+rendered ahead of time.
 
 A third chest, the boost chest, drops one-use items for creatures: food and
 experience potions (experience) and stat boosters (a small permanent gain to one
@@ -463,14 +464,17 @@ picture upload from a device, the admin page with real data, and deep links. The
 switcher with member avatars (#88) was also seen in a browser against the real server
 and Postgres.
 
-### 3D avatar preview
+### 3D avatar
 
-In the web build, `/avatar-preview` (with the development server:
-<http://localhost:8081/avatar-preview>) shows the 3D chibi figure with a small editor:
-hair, hair colour, skin tone, clothes as picture tiles (some shown locked), a
-figure that keeps waving and an orbiting camera. It needs no
-sign-in and no server, and saves nothing. It is not part of the app yet, and it is
-web only: nothing was tried on iOS or Android.
+The editor (Home, "Avatar") shows the 3D chibi figure: on the web live, waving, turning
+when dragged; on iOS and Android as pictures stacked from `assets/avatar3d/sprites`
+(`node apps/mobile/scripts/render-avatar-sprites.mjs` renders them again after an item or
+a colour is added; it needs Chromium with WebGL and Playwright). Locked items are shown
+dimmed; colours are sorted from light to dark. Verified: the web build against the real
+server and Postgres (onboarding, the Today card, the editor with locked items, wearing an
+item, opening a clothing chest), and that the Android bundle builds. Not verified: a
+device or an emulator, so the phone pictures were only checked as images (stacked in a
+test script) and not on a screen, and live 3D on a phone was not tried (decision 178).
 
 ## Languages
 

@@ -4456,8 +4456,8 @@ async fn creatures_level_up_and_the_companion_plays(app: Application) {
 }
 
 #[laravel::test]
-async fn avatars_equipment_and_the_equipment_chest(app: Application) {
-    use app::protocol::avatar::{AvatarLook, SetWornRequest, Slot};
+async fn avatars_wardrobe_and_the_clothing_chest(app: Application) {
+    use app::protocol::avatar::{AvatarLook, AvatarResponse, SetWornRequest, Slot};
     use app::protocol::quest::{DropKind, QuestKind};
     use app::quests::CATALOG;
     use app::repositories::NewQuest;
@@ -4477,33 +4477,68 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
     let (ad, bo) = (ada.token.as_str(), bob.token.as_str());
     let me = chat.authenticate(ad).await.unwrap().id;
     let day = "2026-12-07";
+    let owned_keys = |a: &AvatarResponse| -> Vec<String> {
+        a.items
+            .iter()
+            .filter(|i| i.owned)
+            .map(|i| i.key.clone())
+            .collect()
+    };
 
-    // A new person gets the default avatar: the first option of each part, no
-    // equipment on, nothing found. The options come with it.
+    // A new person owns exactly the default items (plain T-shirt, jeans and
+    // sneakers in every colour, every hair style), has no database rows for
+    // them, and wears the starter outfit. Everything else is locked.
     let first = chat.avatar(ad).await.unwrap();
     let looks = CATALOG.looks;
     assert_eq!(
-        (first.look.skin.as_str(), first.look.hair_style.as_str()),
-        (looks.skin[0], looks.hair_style[0])
+        (first.look.skin.as_str(), first.look.hair_color.as_str()),
+        (looks.default_skin, looks.default_hair_color)
     );
-    assert_eq!(first.options.face.len(), looks.face.len());
-    assert!(first.worn.is_empty());
-    assert_eq!(first.equipment.len(), CATALOG.equipment.len());
-    assert!(
-        first
-            .equipment
+    assert_eq!(first.options.skin.len(), looks.skin.len());
+    assert_eq!(first.options.hair_color.len(), looks.hair_color.len());
+    assert_eq!(first.items.len(), CATALOG.wardrobe.len());
+    let mut owned = owned_keys(&first);
+    owned.sort();
+    let mut free: Vec<String> = CATALOG
+        .wardrobe
+        .iter()
+        .filter(|e| {
+            [
+                "hair_",
+                "top_plain_tshirt",
+                "bottom_jeans",
+                "shoes_sneakers",
+            ]
             .iter()
-            .all(|e| e.count == 0 && e.first_at_ms.is_none())
+            .any(|p| e.key.starts_with(p))
+        })
+        .map(|e| e.key.to_owned())
+        .collect();
+    free.sort();
+    assert_eq!(owned, free);
+    assert!(first.items.iter().all(|i| i.first_at_ms.is_none()));
+    assert!(store.unlocked_items(me).await.unwrap().is_empty());
+    let outfit: Vec<_> = first
+        .worn
+        .iter()
+        .map(|w| (w.slot, w.item.as_str()))
+        .collect();
+    assert_eq!(
+        outfit,
+        [
+            (Slot::Hair, "hair_short"),
+            (Slot::Top, "top_plain_tshirt"),
+            (Slot::Bottom, "bottom_jeans"),
+            (Slot::Shoes, "shoes_sneakers"),
+        ]
     );
     assert_eq!(chat.avatar(ad).await.unwrap(), first);
 
-    // The base look is free to change and the same on every read. A value that
-    // is not in the catalog is refused, and nothing changes.
+    // Skin and hair colour are free and never locked; a colour that is not an
+    // option of the manifest is refused and nothing changes.
     let look = AvatarLook {
         skin: looks.skin[2].into(),
-        hair_style: looks.hair_style[3].into(),
-        hair_color: looks.hair_color[1].into(),
-        face: looks.face[1].into(),
+        hair_color: looks.hair_color[8].into(),
     };
     assert_eq!(
         chat.set_avatar_look(ad, look.clone()).await.unwrap().look,
@@ -4517,15 +4552,11 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
             ..look.clone()
         },
         AvatarLook {
-            hair_style: String::new(),
+            skin: "#f4c7a4".into(),
             ..look.clone()
         },
         AvatarLook {
-            hair_color: "Brown".into(),
-            ..look.clone()
-        },
-        AvatarLook {
-            face: "cap".into(),
+            hair_color: String::new(),
             ..look.clone()
         },
     ] {
@@ -4536,24 +4567,83 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
     }
     assert_eq!(chat.avatar(ad).await.unwrap().look, look);
 
-    // Nothing is owned yet, so nothing can be put on, whatever it is.
+    // Wearing: a locked item is refused (404), so is one that does not exist
+    // or a face; the wrong slot is a 400; owned items work and stay.
     let wear = |slot, item: Option<&str>| SetWornRequest {
         slot,
         item: item.map(str::to_owned),
     };
-    for (slot, item) in [(Slot::Head, "cap"), (Slot::Face, "nothing_like_this")] {
-        assert!(matches!(
-            chat.set_avatar_worn(ad, wear(slot, Some(item))).await,
-            Err(ServiceError::Store(StoreError::NoSuchEquipment))
-        ));
+    for (slot, item) in [
+        (Slot::Top, "top_hoodie"),
+        (Slot::Top, "top_plain_tshirt_red"),
+        (Slot::Shoes, "shoes_baby"),
+        (Slot::Top, "face_friendly"),
+        (Slot::Top, "nothing_like_this"),
+    ] {
+        assert!(
+            matches!(
+                chat.set_avatar_worn(ad, wear(slot, Some(item))).await,
+                Err(ServiceError::Store(StoreError::NoSuchEquipment))
+            ),
+            "{item}"
+        );
     }
     assert_eq!(
         ServiceError::Store(StoreError::NoSuchEquipment).code(),
         ErrorCode::NotFound
     );
+    assert!(matches!(
+        chat.set_avatar_worn(ad, wear(Slot::Bottom, Some("top_plain_tshirt")))
+            .await,
+        Err(ServiceError::BadRequest)
+    ));
+    let on = chat
+        .set_avatar_worn(ad, wear(Slot::Top, Some("top_plain_tshirt_navy")))
+        .await
+        .unwrap();
+    assert!(
+        on.worn
+            .iter()
+            .any(|w| w.slot == Slot::Top && w.item == "top_plain_tshirt_navy")
+    );
+    assert_eq!(on.worn.len(), 4);
+    let on = chat
+        .set_avatar_worn(ad, wear(Slot::Hair, Some("hair_braids")))
+        .await
+        .unwrap();
+    assert_eq!(on.worn.len(), 4);
+    assert_eq!(chat.avatar(ad).await.unwrap(), on);
+    // Top, bottom and hair are always worn; shoes may come off.
+    for slot in [Slot::Hair, Slot::Top, Slot::Bottom] {
+        assert!(matches!(
+            chat.set_avatar_worn(ad, wear(slot, None)).await,
+            Err(ServiceError::BadRequest)
+        ));
+    }
+    let bare = chat
+        .set_avatar_worn(ad, wear(Slot::Shoes, None))
+        .await
+        .unwrap();
+    assert!(bare.worn.iter().all(|w| w.slot != Slot::Shoes));
+    assert!(
+        chat.avatar(ad)
+            .await
+            .unwrap()
+            .worn
+            .iter()
+            .all(|w| w.slot != Slot::Shoes)
+    );
+    // The other person is untouched.
+    assert_eq!(chat.avatar(bo).await.unwrap().worn, first.worn);
 
-    // Equipment chests: a quest can give one, and it shows what it drops.
-    let keys: Vec<&'static str> = (0..14)
+    // Clothing chests: a quest can give one, and it shows what it drops.
+    let locked_total = CATALOG
+        .wardrobe
+        .iter()
+        .filter(|e| !e.default_unlocked)
+        .count();
+    let chests = locked_total + 2;
+    let keys: Vec<&'static str> = (0..chests)
         .map(|i| &*Box::leak(format!("gear{i}").into_boxed_str()))
         .collect();
     let quests: Vec<NewQuest> = keys
@@ -4562,7 +4652,7 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
             key,
             kind: QuestKind::NoteWritten,
             goal: 1,
-            chest: "equipment",
+            chest: "clothing",
         })
         .collect();
     store.ensure_quests(me, day, &quests).await.unwrap();
@@ -4570,24 +4660,25 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
         store
             .record_quest_event(me, day, QuestKind::NoteWritten, 1)
             .await
-            .unwrap(),
-        14
+            .unwrap() as usize,
+        chests
     );
     let waiting = chat.chests(ad).await.unwrap().chests;
-    assert_eq!(waiting.len(), 14);
+    assert_eq!(waiting.len(), chests);
     assert!(
         waiting
             .iter()
-            .all(|c| c.key == "equipment" && c.drops == "equipment")
+            .all(|c| c.key == "clothing" && c.drops == "clothing")
     );
 
-    // Opening gives an item of the catalog, never a creature; opening again
-    // shows the same item and adds it once.
+    // Opening unlocks one item that was not owned, never a creature; opening
+    // again shows the same item and adds it once.
     let id = waiting[0].id;
     let opened = chat.open_chest(ad, id).await.unwrap();
     let item = opened.item.clone().unwrap();
     let def = CATALOG.item(&item).unwrap();
-    assert_eq!(opened.kind, "equipment");
+    assert!(!def.default_unlocked && !free.contains(&item));
+    assert_eq!(opened.kind, "clothing");
     assert_eq!(opened.species, "");
     assert_eq!(opened.slot.as_deref(), Some(def.slot.as_str()));
     assert_eq!(
@@ -4595,10 +4686,18 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
         (def.rarity, true, 1)
     );
     assert_eq!(chat.open_chest(ad, id).await.unwrap(), opened);
-    let owned = |a: &app::protocol::avatar::AvatarResponse| -> u32 {
-        a.equipment.iter().map(|e| e.count).sum()
-    };
-    assert_eq!(owned(&chat.avatar(ad).await.unwrap()), 1);
+    let after = chat.avatar(ad).await.unwrap();
+    assert_eq!(owned_keys(&after).len(), free.len() + 1);
+    assert!(owned_keys(&after).contains(&item));
+    assert!(
+        after
+            .items
+            .iter()
+            .find(|i| i.key == item)
+            .unwrap()
+            .first_at_ms
+            .is_some()
+    );
     assert!(
         chat.creatures(ad)
             .await
@@ -4607,82 +4706,69 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
             .iter()
             .all(|c| c.count == 0)
     );
+    // Colours unlock one by one: the other colours of that piece stay locked.
+    let piece = item.rsplit_once('_').map_or(item.as_str(), |(p, _)| p);
+    assert!(
+        after
+            .items
+            .iter()
+            .filter(|i| i.key != item && i.key.starts_with(piece) && !i.default_unlocked)
+            .count()
+            == 0
+            || after
+                .items
+                .iter()
+                .any(|i| i.key != item && i.key.starts_with(piece) && !i.owned)
+    );
+    // The new item can be worn.
+    chat.set_avatar_worn(ad, wear(def.slot, Some(&item)))
+        .await
+        .unwrap();
     for chest in [id, waiting[1].id] {
         assert!(matches!(
             chat.open_chest(bo, chest).await,
             Err(ServiceError::Store(StoreError::NoSuchChest))
         ));
     }
-    for chest in &waiting[1..] {
+
+    // Opening one after the other never gives the same item twice, and every
+    // locked item drops once: the chests after the last item turn into
+    // creatures.
+    let mut seen = std::collections::BTreeSet::from([item.clone()]);
+    for chest in &waiting[1..locked_total] {
         let o = chat.open_chest(ad, chest.id).await.unwrap();
-        let def = CATALOG.item(o.item.as_deref().unwrap()).unwrap();
-        assert_eq!((o.kind.as_str(), o.rarity), ("equipment", def.rarity));
+        assert_eq!(o.kind, "clothing");
+        let key = o.item.clone().unwrap();
+        assert!(seen.insert(key.clone()), "{key} dropped twice");
+        let def = CATALOG.item(&key).unwrap();
+        assert!(!def.default_unlocked && !key.starts_with("face_"));
+        assert_eq!(o.rarity, def.rarity);
     }
-    let avatar = chat.avatar(ad).await.unwrap();
-    assert_eq!(owned(&avatar), 14);
-    assert!(chat.chests(ad).await.unwrap().chests.is_empty());
+    assert_eq!(seen.len(), locked_total);
+    let all = chat.avatar(ad).await.unwrap();
+    assert!(all.items.iter().all(|i| i.owned));
     assert!(
         chat.avatar(bo)
             .await
             .unwrap()
-            .equipment
+            .items
             .iter()
-            .all(|e| e.count == 0)
+            .any(|i| !i.owned)
     );
-
-    // Putting on: only what is owned, only in the slot it fits, one item per
-    // slot, and taking it off empties the slot.
-    let mine: Vec<_> = avatar.equipment.iter().filter(|e| e.count > 0).collect();
-    let first = mine[0];
-    let wrong = Slot::ALL.into_iter().find(|s| *s != first.slot).unwrap();
-    assert!(matches!(
-        chat.set_avatar_worn(ad, wear(wrong, Some(&first.key)))
-            .await,
-        Err(ServiceError::BadRequest)
-    ));
-    assert!(matches!(
-        chat.set_avatar_worn(bo, wear(first.slot, Some(&first.key)))
-            .await,
-        Err(ServiceError::Store(StoreError::NoSuchEquipment))
-    ));
-    let on = chat
-        .set_avatar_worn(ad, wear(first.slot, Some(&first.key)))
-        .await
-        .unwrap();
-    assert_eq!(on.worn.len(), 1);
+    // Everything is owned: the chest gives a creature, the same on a retry.
+    let spare = chat.open_chest(ad, waiting[locked_total].id).await.unwrap();
+    assert_eq!(spare.kind, "creature");
+    assert!(spare.item.is_none() && !spare.species.is_empty());
     assert_eq!(
-        (on.worn[0].slot, on.worn[0].item.as_str()),
-        (first.slot, first.key.as_str())
+        chat.open_chest(ad, waiting[locked_total].id).await.unwrap(),
+        spare
     );
-    // Another item of the same slot takes its place.
-    if let Some(other) = mine
-        .iter()
-        .find(|e| e.slot == first.slot && e.key != first.key)
-    {
-        let on = chat
-            .set_avatar_worn(ad, wear(first.slot, Some(&other.key)))
-            .await
-            .unwrap();
-        assert_eq!(on.worn.len(), 1);
-        assert_eq!(on.worn[0].item, other.key);
-    }
-    // Wearing does not use the item up, and the other person is untouched.
-    assert_eq!(owned(&chat.avatar(ad).await.unwrap()), 14);
-    assert!(chat.avatar(bo).await.unwrap().worn.is_empty());
-    let off = chat
-        .set_avatar_worn(ad, wear(first.slot, None))
-        .await
-        .unwrap();
-    assert!(off.worn.is_empty());
-    assert!(
-        chat.set_avatar_worn(ad, wear(first.slot, None))
-            .await
-            .unwrap()
-            .worn
-            .is_empty()
+    assert_eq!(
+        owned_keys(&chat.avatar(ad).await.unwrap()).len(),
+        CATALOG.wardrobe.len()
     );
 
-    // Creature chests never drop equipment.
+    // Creature chests never drop clothing.
     store
         .ensure_quests(
             me,
@@ -4701,8 +4787,9 @@ async fn avatars_equipment_and_the_equipment_chest(app: Application) {
         .await
         .unwrap();
     let chest = chat.chests(ad).await.unwrap().chests;
-    assert_eq!(chest[0].drops, DropKind::Creature.as_str());
-    let o = chat.open_chest(ad, chest[0].id).await.unwrap();
+    let wooden = chest.iter().find(|c| c.key == "wooden").unwrap();
+    assert_eq!(wooden.drops, DropKind::Creature.as_str());
+    let o = chat.open_chest(ad, wooden.id).await.unwrap();
     assert_eq!((o.kind.as_str(), o.item, o.slot), ("creature", None, None));
     assert!(!o.species.is_empty());
 }
@@ -4773,7 +4860,7 @@ async fn boost_chests_and_using_boost_items(app: Application) {
     };
 
     // Opening through the service gives a boost item and no creature or
-    // equipment; opening again shows the same item and adds it once.
+    // clothing; opening again shows the same item and adds it once.
     let first = boost_chests.pop().unwrap();
     let opened = chat.open_chest(ad, first).await.unwrap();
     let def = CATALOG.boost(opened.item.as_deref().unwrap()).unwrap();

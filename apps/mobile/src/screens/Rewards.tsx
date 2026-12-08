@@ -213,6 +213,7 @@ export function RewardsScreen() {
             setBoostUse(item);
           }}
           look={hub.avatar.data?.look}
+          worn={hub.avatar.data?.worn}
           onWear={async (slot, item) => {
             await hub.avatar.wear(slot, item);
             hub.changed();

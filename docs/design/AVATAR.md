@@ -1,9 +1,11 @@
 # The avatar
 
-Status: a preview only. A modular 3D chibi figure made in Blender for a character editor
-(#120). The web app shows it at `/avatar-preview` without a login (see the
-[README](../../README.md)). **The signed-in app does not use it yet**: it still draws the
-flat figure described in decisions 164 to 168 of [DECISIONS.md](../DECISIONS.md).
+Status: in the app. A modular 3D chibi figure made in Blender (#120) is the avatar of
+every person (#127 to #131): the server owns what is unlocked and worn, the editor under
+Home, "Avatar" changes it, and every place that shows a person's avatar draws it. On the
+web the figure is live; on iOS and Android it is pictures rendered from the same models
+(decisions 174 to 178 in [DECISIONS.md](../DECISIONS.md)). The flat figure of decisions 164
+to 168 is gone.
 
 ## Where the files are
 
@@ -16,6 +18,7 @@ flat figure described in decisions 164 to 168 of [DECISIONS.md](../DECISIONS.md)
 | `apps/mobile/assets/avatar3d/reference/*.png` | Generated pictures of the body, hair and clothes, kept as visual reference. |
 | `apps/mobile/assets/avatar3d/faces/*.png` | The face drawings (512 by 512, transparent). |
 | `apps/mobile/assets/avatar3d/textures/*.png` | The clothing textures (1024 by 1024). The first colour of each item is also embedded in its GLB. |
+| `apps/mobile/assets/avatar3d/sprites/*.png` | The pictures a phone stacks (made by `apps/mobile/scripts/render-avatar-sprites.mjs`, do not edit by hand). |
 | `apps/mobile/assets/avatar3d/paint_textures.py` | Paints those textures; run it inside Blender. |
 
 ## How it is put together
@@ -84,25 +87,38 @@ shared skeleton.
 1. In `avatar3d.blend`, fit the mesh to the body in the rest pose.
 2. Name it by slot and what it is, such as `top_hoodie`; a further colour adds the
    colour, such as `top_hoodie_red`. Add each id to the `AvatarItem` enum in
-   `apps/mobile/src/preview/items.ts`.
+   `apps/mobile/src/avatar3d/items.ts` and in the server's `wardrobe` in `apps/server/src/quests.rs` (a test fails when the manifest and the server differ), with its rarity and whether it is unlocked from the start.
 3. Bind it to `chibi_rig`: hair and faces fully to `head`, clothes with weights
    transferred from the body.
 4. Give it the material of its kind (`skin`, `hair` or `cloth`), or its own textured
    material named after the item.
 5. Export the item with the skeleton, without animations, to `export/<id>.glb`.
-6. Add it to `manifest.json`, and name its file in `apps/mobile/src/preview/models.ts`.
+6. Add it to `manifest.json`, and name its file in `apps/mobile/src/avatar3d/models.ts`, add its names to the five locale files (`avatar3d-<slot>-<piece>`, a new colour word `avatar3d-colour-<name>`), and render the phone pictures again (`node apps/mobile/scripts/render-avatar-sprites.mjs`).
+
+## Wardrobe and unlock rules
+
+- Slots: `hair`, `top`, `bottom`, `shoes`. Faces are in the models for later animations
+  and situations, but nobody chooses, unlocks or finds one.
+- Every colour of a piece is its own item. Free from the start: every colour of the plain
+  T-shirt (`top_plain_tshirt*`), the jeans (`bottom_jeans*`) and the sneakers
+  (`shoes_sneakers*`), and every hair style. Everything else is unlocked one item at a time
+  by a clothing chest.
+- Skin and hair colour are always free: any colour of the manifest's options.
+- Hair, top and bottom are always worn; shoes may come off.
+- A new person wears the white plain T-shirt, jeans, sneakers and short hair, skin
+  `#F4C7A4` and hair `#7A4E32`.
+- Colour rows and swatch rows are sorted from light to dark by `sortLightToDark`.
 
 ## Open
 
-- Only tried in Blender and in the web preview (`/avatar-preview`), not on a phone.
+- Live 3D on a phone (`@react-three/fiber/native` with `expo-gl`) is untried; phones show
+  stacked pictures (decision 178). Nothing was run on a device.
 - The parts came without textures. The ones in `textures/` were painted by script from
   the mesh, with colours taken from the source file names where they named one.
 - The part named "denim shorts" is modelled down to the ankle, so it is listed as jeans.
-- The options differ from the server's catalog for the flat avatar (5 skin tones,
-  5 hair styles, 5 hair colours, 3 faces; decision 165 in
-  [DECISIONS.md](../DECISIONS.md)). Whether this figure replaces the flat one is not
-  decided.
-- The equipment slots of the flat avatar (head, face, outfit) have no 3D counterpart
-  except the top. Here "face" means the drawn expression, not glasses.
+- No hats or glasses: the flat avatar's head and face slots have no 3D counterpart.
 - Small roughness in the meshes: a crease at the back of the tank top and at the front
   of the briefs, and a visible edge where the hair was filled in.
+- Pictures for phones are stacked from the front only; a layer that reaches in front of
+  another one (a braid over a top) always follows the same order: body, shoes, bottoms,
+  top, hair, face.

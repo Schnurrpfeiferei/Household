@@ -9,9 +9,10 @@ import Svg, { Circle, Defs, G, RadialGradient, Rect, Stop } from 'react-native-s
 
 import { openingFrame, particleAt, particles, confettiPalette, totalMs } from '../features/chestOpening';
 import { boostKindOf, boostTextKey } from '../features/boosts';
-import { DEFAULT_LOOK, equipmentTextKey, type AvatarLook, type Slot } from '../features/avatar';
+import { AvatarPicture, ItemPicture } from '../avatar3d/pictures';
+import { DEFAULT_LOOK, type AvatarLook, type Slot, type Worn } from '../features/avatar';
+import { useItemName } from '../screens/AvatarEditor';
 import { RARITY_COLOR, chestTextKey, creatureTextKey, elementTextKey, type OpenedChest } from '../features/quests';
-import { AvatarFigure } from './AvatarFigure';
 import { BoostArt } from './BoostArt';
 import { ErrorText, Text, radius, space } from './kit';
 import { ChestArt, CreatureArt } from './CreatureArt';
@@ -24,6 +25,7 @@ export function ChestOpening({
   onClose,
   onNext,
   look = DEFAULT_LOOK,
+  worn,
   onWear,
   onUse,
 }: {
@@ -34,14 +36,16 @@ export function ChestOpening({
   waiting: number;
   onClose: () => void;
   onNext: () => void;
-  /** The person's base look, to show a new piece of equipment on. */
+  /** The person's colours and what they wear, to show a new piece of clothing on. */
   look?: AvatarLook;
-  /** Puts a piece of equipment on; the reveal of an equipment chest offers it. */
+  worn?: Worn[];
+  /** Puts a piece of clothing on; the reveal of a clothing chest offers it. */
   onWear?: (slot: Slot, item: string) => Promise<void>;
   /** Uses the boost item that dropped; the parent closes this and opens the choice of a creature. */
   onUse?: (item: string) => void;
 }) {
   const { t } = useTranslation();
+  const itemName = useItemName();
   const { width, height } = useWindowDimensions();
   const [result, setResult] = useState<OpenedChest | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,10 +104,10 @@ export function ChestOpening({
     if (result && !finished) skipped.current += totalMs(rarity);
   };
 
-  const equipment = result?.kind === 'equipment' && result.item ? { key: result.item, slot: (result.slot ?? 'head') as Slot } : null;
+  const clothing = result?.kind === 'clothing' && result.item ? { key: result.item, slot: (result.slot ?? 'top') as Slot } : null;
   const boost = result?.kind === 'boost' && result.item ? result.item : null;
-  const duplicate = !!result && !equipment && !boost && !result.is_new;
-  const name = result ? (equipment ? t(equipmentTextKey(equipment.key)) : boost ? t(boostTextKey(boost)) : t(creatureTextKey(result.species))) : '';
+  const duplicate = !!result && !clothing && !boost && !result.is_new;
+  const name = result ? (clothing ? itemName(clothing.key) : boost ? t(boostTextKey(boost)) : t(creatureTextKey(result.species))) : '';
   const rarityName = result ? t(`rarity-${result.rarity}`) : '';
 
   return (
@@ -177,8 +181,12 @@ export function ChestOpening({
               accessibilityRole="image"
               accessibilityLabel={t('creature-a11y', { name, rarity: rarityName })}
             >
-              {equipment ? (
-                <AvatarFigure look={look} worn={[{ slot: equipment.slot, item: equipment.key }]} size={view * 0.62} />
+              {clothing ? (
+                // The new piece on its own, and the person wearing it.
+                <View style={{ alignItems: 'center', gap: space.s2 }}>
+                  <ItemPicture item={clothing.key} size={view * 0.4} />
+                  <AvatarPicture look={look} worn={[...(worn ?? []).filter((w) => w.slot !== clothing.slot), { slot: clothing.slot, item: clothing.key }]} size={view * 0.3} />
+                </View>
               ) : boost ? (
                 <BoostArt kind={boostKindOf(boost)} rarity={result.rarity} size={view * 0.6} />
               ) : (
@@ -204,13 +212,13 @@ export function ChestOpening({
                 {result.is_new ? `  ·  ${t('creature-new')}` : ''}
               </Text>
               <Text style={{ color: '#fff', fontSize: 30, fontWeight: '700', textAlign: 'center' }}>{name}</Text>
-              {equipment || boost ? null : (
+              {clothing || boost ? null : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
                 <ElementIcon element={result.element} size={18} />
                 <Text style={{ color: '#c9c4d6', fontWeight: '600' }}>{t(elementTextKey(result.element))}</Text>
               </View>
               )}
-              <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t(equipment ? 'opening-first-item' : boost ? 'opening-first-boost' : 'opening-first') : t('creature-count', { count: result.count })}</Text>
+              <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t(clothing ? 'opening-first-item' : boost ? 'opening-first-boost' : 'opening-first') : t('creature-count', { count: result.count })}</Text>
               {duplicate ? (
                 <View style={{ alignItems: 'center', gap: space.s1 }} accessibilityLiveRegion="polite">
                   <Text style={{ color: '#fff', fontWeight: '700' }}>{t('opening-duplicate')}</Text>
@@ -235,14 +243,14 @@ export function ChestOpening({
                 </View>
               ) : null}
               {finished && boost && onUse ? <OverlayButton solid label={t('opening-use-now')} onPress={() => onUse(boost)} /> : null}
-              {finished && equipment && onWear ? (
+              {finished && clothing && onWear ? (
                 <OverlayButton
                   solid
                   label={wearing === 'done' ? t('opening-wearing') : t('opening-wear')}
                   onPress={() => {
                     if (wearing === 'busy' || wearing === 'done') return;
                     setWearing('busy');
-                    onWear(equipment.slot, equipment.key).then(
+                    onWear(clothing.slot, clothing.key).then(
                       () => setWearing('done'),
                       () => setWearing('failed'),
                     );

@@ -1344,6 +1344,8 @@ wasm for the web.
 
 ## The avatar replaces the mascot (#120)
 
+_Decisions 164 to 168 describe the flat avatar. The 3D avatar of decisions 174 to 178 replaced it; 164 (companion and friends beside the avatar) still holds, the rest is history._
+
 164. **A human avatar stands for the person; the mascot is gone.** The app had a
     mascot that greeted people in onboarding. It is replaced by a figure the person
     makes: skin, hair style, hair colour and face (the base look, free to change at any
@@ -1438,6 +1440,8 @@ wasm for the web.
 
 ## 3D avatar preview (web only)
 
+_The preview page is gone: the editor of decision 177 replaced it, and decision 175 says how phones draw the figure._
+
 173. **The 3D figure is tried out on a page of its own, on the web only.**
     `/avatar-preview` starts instead of the app (`index.ts`), so it needs no sign-in and
     touches neither the flat avatar nor the server. It uses React Three Fiber and
@@ -1448,3 +1452,73 @@ wasm for the web.
     and the face drawings sit beside them, so an export reaches the app without a copy
     step. `metro.config.js`
     exists to bundle `.glb` files. Every item is bound to the body's skeleton by bone name.
+
+## The 3D avatar replaces the flat one (#127 to #131)
+
+174. **The flat avatar's data is dropped, not migrated.** Nothing is deployed, and the
+    flat items (cap, crown, glasses, apron, ...) and look keys (hair style, face) have
+    no 3D counterpart. Migration `avatar_3d` drops `avatar_worn`, `equipment` and
+    `avatars`, deletes the chests of the old `equipment` kind (opened or not: they
+    gave flat items) and creates the 3D tables. A deployed install would have needed a
+    mapping; this one did not.
+175. **The 3D wardrobe: every colour is an item, and most of it is free.** The server's
+    catalog (`wardrobe` in `quests.rs`) lists the ids of `export/manifest.json` except
+    faces: slot (`hair`, `top`, `bottom`, `shoes`), rarity, `default_unlocked` and an
+    optional season. A test reads the manifest and fails when the two differ, so there is
+    one source of truth. Unlocked from the start for everybody: every colour of the plain
+    T-shirt, the jeans and the sneakers, and every hair style; they have no database row,
+    the server adds them to what it returns (`owned: true`). Everything else is locked
+    until a chest unlocks it, colour by colour (owning the red hoodie does not unlock the
+    green one), in the `wardrobe` table. A hair style can be marked locked and then drops
+    like any item (a test does it); none is locked today. Skin and hair colour are free
+    hex values from the manifest, never locked and never in the wardrobe; the server
+    accepts exactly the manifest's options. Faces are never chosen, unlocked or dropped:
+    there is no slot for them, so a request for one does not even parse. A new person
+    wears the plain white T-shirt, jeans, sneakers and short hair, skin `#F4C7A4`,
+    written when the avatar is first read. Wearing checks that the item exists (404
+    otherwise, which is also what a face or a locked item gets), fits the slot (400) and
+    is owned (404). Hair, top and bottom are always worn; only shoes may be taken off
+    (bare feet, 400 for the others). Rarity is per piece (tank top and briefs common;
+    bunny T-shirt, hoodie and baby shoes rare; open hoodie epic), a stripes colour one
+    tier up, so no item is legendary today. Protocol version 6; `MIN_PROTOCOL_VERSION`
+    stays 2, because only the avatar paths changed shape.
+176. **A clothing chest unlocks one item the person does not own.** It replaces the
+    equipment chest and supersedes decisions 165 to 167. The key is `clothing`, the
+    odds stay (55% Common, 30% Rare, 13% Epic, 2% Legendary) with the fallback to
+    another rarity when none is left, and the top-tier quest still gives it on one day in
+    three. The roll only sees items that are not default-unlocked and not owned, in the
+    same transaction that writes the new row (a lock per person queues two chests opened
+    together), so two chests never give the same item, and a colour can drop before its
+    piece (it is simply an item). The opened chest keeps what it gave: opening it again
+    shows the same item and adds it once. Once everything is owned, a clothing chest opens
+    as a golden creature chest instead, so a reward is never empty; that retry is
+    stable too. The reveal names the item and its colour ("Red hoodie", with the colour
+    in each language's order; a stripes colour has its own sentence) and shows the piece
+    with the person wearing it.
+177. **The editor is the signed-in app's screen, ordered by lightness.** `AvatarEditor`
+    shows the live figure (web), hair styles, hair and skin colour, and the clothes by
+    piece. Locked items stay visible, dimmed with a padlock and `avatar3d-locked-a11y`,
+    and cannot be chosen; a line says a chest unlocks them. Every colour row and
+    swatch row is sorted by one function (`sortLightToDark`: relative luminance of the
+    sRGB value, ties by hue, then id), never by manifest order, so a colour added later
+    finds its place. There is no face picker. Onboarding (`lookOnly`) offers only what is
+    free to everybody. Entry points are as before: the Home section, the Today card,
+    Settings and onboarding. The preview page at `/avatar-preview` was removed.
+178. **Phones show pictures rendered ahead of time, not a live canvas.** Decision 173
+    left native 3D untried, and the spike on a device or simulator could not be run
+    where this was built (no device, no emulator, no GPU), so there are no frame-rate
+    or memory measurements. Instead of shipping unverified `expo-gl` code, a phone
+    stacks pictures that `scripts/render-avatar-sprites.mjs` renders from the same
+    models and the same `dress` code as the web (headless Chromium): the body in each
+    skin tone (and without the foot for shoes that hide it), shoes, bottoms, a top,
+    hair in each colour and a face in front of it, 360 by 504 pixels, plus a tile for
+    every piece of clothing. 108 pictures, 2.8 MB. The body is drawn without colour in
+    the item layers so that it still hides what is behind it (the hair fills the face
+    area). The web uses the live figure in the editor and a cached snapshot of the
+    same figure everywhere else, so a screen with five avatars holds five images and no
+    canvas. Costs: no turning or waving on a phone, and a new item or colour needs the
+    script run again (a test fails when a look has a missing picture). "Reduce motion"
+    stops the wave on the web; the pictures do not move. Still open: try
+    `@react-three/fiber/native` with `expo-gl` on a device, and measure; if it works the
+    stage can use the live figure and the pictures stay for lists.
+

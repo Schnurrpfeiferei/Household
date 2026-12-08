@@ -1,36 +1,26 @@
-// The avatar: a preview, the base look, and the equipment the person found,
-// by slot. Everything is chosen on the server, which checks it; this screen
-// only asks. The same editor serves onboarding (the look only) and the avatar
-// section of Home.
+// The avatar: the 3D figure, its two free colours, the hair style and the
+// clothes. What the person has unlocked comes from the server, which checks
+// everything; this screen only asks. A locked item is shown, dimmed, so that the
+// person sees what there is to find. The same editor serves onboarding (only
+// what is free to everybody) and the avatar section of Home.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
 import { describe } from '../api/errors';
+import { AvatarPicture, HairPicture, ItemPicture } from '../avatar3d/pictures';
+import { sortLightToDark } from '../avatar3d/colorOrder';
+import { BrushStroke } from '../avatar3d/BrushStroke';
+import { AVATAR_ITEMS, itemTexts } from '../avatar3d/items';
+import { piecesOf } from '../avatar3d/pieces';
+import { ItemTile } from '../avatar3d/ItemTile';
+import { AvatarStage } from '../avatar3d/stage';
 import { useHub } from '../data/hub';
-import {
-  DEFAULT_LOOK,
-  HAIR_COLORS,
-  LOOK_PARTS,
-  SKIN_COLORS,
-  SLOTS,
-  avatarFriends,
-  equipmentTextKey,
-  hasArt,
-  lookTextKey,
-  slotTextKey,
-  sortEquipment,
-  wornIn,
-  type AvatarLook,
-  type EquipmentItem,
-  type LookPart,
-  type Slot,
-} from '../features/avatar';
-import { RARITY_COLOR, creatureTextKey } from '../features/quests';
-import { AvatarFigure } from '../ui/AvatarFigure';
+import { DEFAULT_LOOK, STARTER_WORN, avatarFriends, isOwned, itemsOf, wornIn, type Slot, type WardrobeItem } from '../features/avatar';
+import { creatureTextKey } from '../features/quests';
 import { CreatureArt } from '../ui/CreatureArt';
-import { Button, Card, Choice, ErrorText, Text, colors, radius, space, styles } from '../ui/kit';
+import { Card, Choice, ErrorText, Text, colors, space, styles } from '../ui/kit';
 import { EmptyCard } from '../ui/parts';
 
 /** Loads the avatar and the collection once, and again when asked. */
@@ -51,7 +41,7 @@ export function AvatarWithFriends({ size = 120 }: { size?: number }) {
   const friends = avatarFriends(hub.rewards.creatures);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: space.s2 }}>
-      <AvatarFigure look={data?.look ?? DEFAULT_LOOK} worn={data?.worn ?? []} size={size} label={t('avatar-a11y')} />
+      <AvatarPicture look={data?.look ?? DEFAULT_LOOK} worn={data?.worn ?? STARTER_WORN} size={size} label={t('avatar-a11y')} />
       {friends.length > 0 ? (
         <View style={{ gap: space.s1 }} accessible accessibilityLabel={t('avatar-friends-a11y', { names: friends.map((f) => t(creatureTextKey(f.species))).join(', ') })}>
           {friends.map((f) => (
@@ -70,7 +60,7 @@ export function AvatarCard({ onOpen }: { onOpen: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={t('avatar-edit')} onPress={onOpen} style={styles.sheet}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
-        <AvatarWithFriends size={96} />
+        <AvatarWithFriends size={84} />
         <View style={{ flex: 1, gap: space.s1 }}>
           <Text style={styles.label}>{t('avatar-title')}</Text>
           <Text style={styles.note}>{t('avatar-card-note')}</Text>
@@ -81,70 +71,48 @@ export function AvatarCard({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function Swatch({ color, name, selected, onPress }: { color: string; name: string; selected: boolean; onPress: () => void }) {
+/** The name of an item for a screen reader and the reveal of a chest: "Red hoodie". */
+export function useItemName() {
+  const { t } = useTranslation();
+  return (id: string): string => {
+    const texts = itemTexts(id);
+    if (!texts) return t('avatar3d-unknown');
+    const piece = t(texts.piece);
+    if (!texts.colour) return piece;
+    return t(id.endsWith('_stripes') ? 'avatar3d-item-name-striped' : 'avatar3d-item-name', { piece, colour: t(texts.colour) });
+  };
+}
+
+function Swatches({ label, name, options, value, busy, onChange }: { label: string; name: string; options: string[]; value: string; busy: boolean; onChange: (color: string) => void }) {
+  const { t } = useTranslation();
+  // Light to dark, worked out from the colours, so a colour added later finds its place.
+  const sorted = useMemo(() => sortLightToDark(options, (c) => c, (c) => c), [options]);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <View
-        style={{
-          width: 32,
-          height: 32,
-          borderRadius: 16,
-          backgroundColor: color,
-          borderWidth: selected ? 3 : 1,
-          borderColor: selected ? colors.ink : colors.line,
-        }}
-      />
-    </Pressable>
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {sorted.map((color, i) => (
+          <Pressable
+            key={color}
+            accessibilityRole="button"
+            accessibilityLabel={t('avatar3d-color-a11y', { part: name, number: i + 1 })}
+            accessibilityState={{ selected: color === value, disabled: busy }}
+            disabled={busy}
+            onPress={() => color !== value && onChange(color)}
+            style={{ width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <BrushStroke color={color} edge={colors.line} ink={colors.ink} seed={i} selected={color === value} />
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
 
-function ItemTile({ item, worn, look, busy, onPress }: { item: EquipmentItem; worn: boolean; look: AvatarLook; busy: boolean; onPress: () => void }) {
-  const { t } = useTranslation();
-  const found = item.count > 0;
-  const drawable = hasArt(item.key);
-  const name = found ? t(equipmentTextKey(item.key)) : t('equipment-hidden');
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${t(`rarity-${item.rarity}`)}${found ? `, ${worn ? t('equipment-worn') : t('equipment-not-worn')}` : ''}`}
-      accessibilityState={{ selected: worn, disabled: !found || busy }}
-      disabled={!found || busy}
-      onPress={onPress}
-      style={[
-        styles.sheet,
-        {
-          width: 104,
-          alignItems: 'center',
-          gap: space.s1,
-          padding: space.s2,
-          borderTopWidth: 3,
-          borderTopColor: found ? RARITY_COLOR[item.rarity] : colors.line,
-          borderWidth: worn ? 2 : 0,
-          borderColor: colors.ink,
-        },
-      ]}
-    >
-      {drawable ? (
-        // A silhouette is the same drawing, dimmed, with the look of nobody in particular.
-        <View style={{ opacity: found ? 1 : 0.25 }}>
-          <AvatarFigure look={found ? look : DEFAULT_LOOK} worn={[{ slot: item.slot, item: item.key }]} size={64} />
-        </View>
-      ) : (
-        <View style={{ width: 64, height: 77, alignItems: 'center', justifyContent: 'center', borderRadius: radius.large, backgroundColor: colors.sunken }}>
-          <Text style={styles.label}>?</Text>
-        </View>
-      )}
-      <Text style={[styles.note, { textAlign: 'center' }]}>{name}</Text>
-      {found ? <Text style={styles.note}>{worn ? t('equipment-worn') : t('creature-count', { count: item.count })}</Text> : null}
-    </Pressable>
-  );
-}
+type ClothingSlot = Exclude<Slot, 'hair'>;
+const CLOTHING: ClothingSlot[] = ['top', 'bottom', 'shoes'];
+
+const grid = { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 } as const;
 
 export function AvatarEditor({ lookOnly }: { lookOnly?: boolean }) {
   const { t } = useTranslation();
@@ -152,6 +120,8 @@ export function AvatarEditor({ lookOnly }: { lookOnly?: boolean }) {
   const data = useAvatarData();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [slot, setSlot] = useState<ClothingSlot>('top');
+  const itemName = useItemName();
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -170,67 +140,84 @@ export function AvatarEditor({ lookOnly }: { lookOnly?: boolean }) {
     return <EmptyCard title={t('avatar-offline-title')} note={t('avatar-offline-note')} />;
   }
 
-  const setPart = (part: LookPart, value: string) => void run(() => hub.avatar.setLook({ ...data.look, [part]: value }));
-  const wear = (slot: Slot, item: string | null) => void run(() => hub.avatar.wear(slot, item));
+  const wear = (which: Slot, item: string | null) => void run(() => hub.avatar.wear(which, item));
+  // In onboarding only what is free to everybody is offered.
+  const shown = (items: WardrobeItem[]) => (lookOnly ? items.filter((i) => i.default_unlocked) : items);
+  const tile = (item: WardrobeItem, picture: React.ReactNode) => {
+    const name = itemName(item.key);
+    const owned = isOwned(data, item.key);
+    return (
+      <ItemTile key={item.key} label={owned ? name : t('avatar3d-locked-a11y', { name })} selected={wornIn(data.worn, item.slot) === item.key} locked={!owned} onPress={() => wear(item.slot, item.key)}>
+        {picture}
+      </ItemTile>
+    );
+  };
 
-  const colorOf = (part: LookPart, key: string) => (part === 'skin' ? SKIN_COLORS[key] : HAIR_COLORS[key]);
+  const hair = shown(itemsOf(data, 'hair')).filter((i) => i.key in AVATAR_ITEMS);
+  const clothes = piecesOf(shown(itemsOf(data, slot)));
+  const hasLocked = !lookOnly && data.items.some((i) => !i.owned);
 
   return (
     <View style={{ gap: space.s4 }}>
       <Card>
-        <AvatarWithFriends size={160} />
+        <AvatarStage look={data.look} worn={data.worn} />
+        <AvatarFriendsRow />
+      </Card>
+
+      <Card>
+        <View style={styles.field}>
+          <Text accessibilityRole="header" style={styles.label}>
+            {t('avatar3d-hair')}
+          </Text>
+          <View style={grid}>
+            {hair.map((item) =>
+              tile(item, <HairPicture item={item.key} hairColor={data.look.hair_color} skin={data.look.skin} size={60} />),
+            )}
+          </View>
+        </View>
+        <Swatches label={t('avatar3d-hair-color')} name={t('avatar3d-hair-color')} options={data.options.hair_color} value={data.look.hair_color} busy={busy} onChange={(c) => void run(() => hub.avatar.setLook({ ...data.look, hair_color: c }))} />
+        <Swatches label={t('avatar3d-skin')} name={t('avatar3d-skin')} options={data.options.skin} value={data.look.skin} busy={busy} onChange={(c) => void run(() => hub.avatar.setLook({ ...data.look, skin: c }))} />
       </Card>
 
       <Card>
         <Text accessibilityRole="header" style={styles.label}>
-          {t('avatar-look')}
+          {t('avatar3d-clothes')}
         </Text>
-        {LOOK_PARTS.map((part) => {
-          const options = data.options[part];
-          const swatches = part === 'skin' || part === 'hair_color';
-          return (
-            <View key={part} style={{ gap: space.s1 }}>
-              <Text style={styles.note}>{t(`avatar-part-${part}`)}</Text>
-              {swatches ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                  {options.map((key) => (
-                    <Swatch key={key} color={colorOf(part, key) ?? colors.sunken} name={t(lookTextKey(part, key))} selected={data.look[part] === key} onPress={() => setPart(part, key)} />
-                  ))}
-                </View>
-              ) : (
-                <Choice value={data.look[part]} options={options.map((key) => ({ value: key, label: t(lookTextKey(part, key)) }))} onChange={(value) => setPart(part, value)} />
-              )}
-            </View>
-          );
-        })}
+        <Choice value={slot} options={CLOTHING.map((value) => ({ value, label: t(`avatar3d-${value}`) }))} onChange={setSlot} />
+        {slot === 'shoes' ? (
+          <View style={grid}>
+            <ItemTile label={t('avatar3d-shoes-none')} caption={t('avatar3d-shoes-none')} selected={wornIn(data.worn, 'shoes') === null} onPress={() => wear('shoes', null)} />
+          </View>
+        ) : null}
+        {clothes.map(({ piece, items }) => (
+          <View key={piece} style={{ gap: space.s1 }}>
+            <Text style={styles.note}>{t(`avatar3d-${slot}-${piece}`)}</Text>
+            <View style={grid}>{items.map((item) => tile(item, <ItemPicture item={item.key} size={60} />))}</View>
+          </View>
+        ))}
+        {hasLocked ? <Text style={styles.note}>{t('avatar3d-locked-hint')}</Text> : null}
       </Card>
-
-      {lookOnly
-        ? null
-        : SLOTS.map((slot) => {
-            const items = sortEquipment(data.equipment, slot);
-            const current = wornIn(data.worn, slot);
-            return (
-              <Card key={slot}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s3 }}>
-                  <Text accessibilityRole="header" style={styles.label}>
-                    {t(slotTextKey(slot))}
-                  </Text>
-                  {current ? <Button small label={t('equipment-take-off')} a11y={t('equipment-take-off-a11y', { slot: t(slotTextKey(slot)) })} onPress={() => wear(slot, null)} /> : null}
-                </View>
-                {items.length === 0 ? (
-                  <Text style={styles.note}>{t('equipment-none')}</Text>
-                ) : (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 }}>
-                    {items.map((item) => (
-                      <ItemTile key={item.key} item={item} look={data.look} busy={busy} worn={current === item.key} onPress={() => wear(slot, current === item.key ? null : item.key)} />
-                    ))}
-                  </View>
-                )}
-              </Card>
-            );
-          })}
       {error ? <ErrorText>{error}</ErrorText> : null}
     </View>
   );
 }
+
+/** The creatures beside the avatar, under the stage. */
+function AvatarFriendsRow() {
+  const { t } = useTranslation();
+  const hub = useHub();
+  const friends = avatarFriends(hub.rewards.creatures);
+  if (friends.length === 0) return null;
+  return (
+    <View
+      style={{ flexDirection: 'row', justifyContent: 'center', gap: space.s2 }}
+      accessible
+      accessibilityLabel={t('avatar-friends-a11y', { names: friends.map((f) => t(creatureTextKey(f.species))).join(', ') })}
+    >
+      {friends.map((f) => (
+        <CreatureArt key={f.species} species={f.species} rarity={f.rarity} size={44} />
+      ))}
+    </View>
+  );
+}
+

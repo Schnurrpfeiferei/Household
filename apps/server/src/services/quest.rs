@@ -83,49 +83,27 @@ impl HouseholdService {
         let user = self.authenticate(token).await?;
         let key = self.store.chest_key(user.id, chest).await?;
         match drop_kind(&key) {
-            DropKind::Equipment => return self.open_equipment(user.id, chest, &key).await,
+            DropKind::Clothing => return self.open_clothing(user.id, chest).await,
             DropKind::Boost => return self.open_boost(user.id, chest, &key).await,
             DropKind::Creature => {}
         }
-        // A chest of a kind the catalog dropped still opens, from the first.
-        let roll = Uuid::new_v4().as_u128() as u64;
-        let drop = CATALOG
-            .open(&key, roll)
-            .or_else(|| {
-                CATALOG
-                    .chests
-                    .first()
-                    .and_then(|c| CATALOG.open(c.key, roll))
-            })
-            .ok_or(ServiceError::Internal)?;
-        let mut opened = self
-            .store
-            .open_chest(user.id, chest, drop.key, drop.rarity)
-            .await?;
-        opened.next_level_experience = experience_to_next(opened.level);
-        let def = CATALOG.creature(&opened.species);
-        opened.season = def.and_then(|c| c.season).map(str::to_owned);
-        opened.element = def.map_or("unknown", |c| c.element.as_str()).to_owned();
-        opened.kind = DropKind::Creature.as_str().to_owned();
-        Ok(opened)
+        self.open_creature(user.id, chest, &key).await
     }
 
-    /// Opens a chest of equipment. The roll is made here; a chest that was
-    /// opened gives the same item again.
-    async fn open_equipment(&self, user: UserId, chest: u64, key: &str) -> Result<OpenedChest> {
+    /// Opens a clothing chest: it unlocks one item the person does not own.
+    /// The roll is made here; a chest that was opened gives the same item
+    /// again. A person who owns everything gets a creature instead, from the
+    /// top tier's chest, so that the chest is never empty.
+    async fn open_clothing(&self, user: UserId, chest: u64) -> Result<OpenedChest> {
         let roll = Uuid::new_v4().as_u128() as u64;
-        let drop = CATALOG
-            .open_equipment(key, roll)
-            .ok_or(ServiceError::Internal)?;
-        let opened = self
-            .store
-            .open_equipment_chest(user, chest, drop.key, drop.rarity)
-            .await?;
+        let Some(opened) = self.store.open_clothing_chest(user, chest, roll).await? else {
+            return self.open_creature(user, chest, CATALOG.tiers[2]).await;
+        };
         let def = CATALOG.item(&opened.item);
         Ok(OpenedChest {
             chest: opened.chest,
             chest_key: opened.chest_key,
-            kind: DropKind::Equipment.as_str().to_owned(),
+            kind: DropKind::Clothing.as_str().to_owned(),
             species: String::new(),
             rarity: opened.rarity,
             element: String::new(),
@@ -140,6 +118,31 @@ impl HouseholdService {
             slot: def.map(|d| d.slot.as_str().to_owned()),
             item: Some(opened.item),
         })
+    }
+
+    /// Opens a chest as a creature chest of kind `key`.
+    async fn open_creature(&self, user: UserId, chest: u64, key: &str) -> Result<OpenedChest> {
+        // A chest of a kind the catalog dropped still opens, from the first.
+        let roll = Uuid::new_v4().as_u128() as u64;
+        let drop = CATALOG
+            .open(key, roll)
+            .or_else(|| {
+                CATALOG
+                    .chests
+                    .first()
+                    .and_then(|c| CATALOG.open(c.key, roll))
+            })
+            .ok_or(ServiceError::Internal)?;
+        let mut opened = self
+            .store
+            .open_chest(user, chest, drop.key, drop.rarity)
+            .await?;
+        opened.next_level_experience = experience_to_next(opened.level);
+        let def = CATALOG.creature(&opened.species);
+        opened.season = def.and_then(|c| c.season).map(str::to_owned);
+        opened.element = def.map_or("unknown", |c| c.element.as_str()).to_owned();
+        opened.kind = DropKind::Creature.as_str().to_owned();
+        Ok(opened)
     }
 
     /// Opens a chest of boost items. The roll is made here; a chest that was
