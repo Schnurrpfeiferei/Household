@@ -28,9 +28,11 @@ import { ChestOpening } from '../ui/ChestOpening';
 import { Button, Card, Choice, Text, colors, radius, space, styles } from '../ui/kit';
 import { ElementBadge, ElementIcon } from '../ui/ElementIcon';
 import { Chip, EmptyCard, ProgressBar } from '../ui/parts';
+import { BoostDialog, BoostRow } from './BoostDialog';
 import { CreatureDetail } from './CreatureDetail';
+import { sortBoosts } from '../features/boosts';
 
-type Tab = 'quests' | 'chests' | 'creatures';
+type Tab = 'quests' | 'chests' | 'items' | 'creatures';
 
 /** One quest: what to do, how far, and the chest it gives. */
 export function QuestRow({ quest }: { quest: Quest }) {
@@ -61,11 +63,14 @@ export function RewardsScreen() {
   const [queue, setQueue] = useState<number[] | null>(null);
   const [element, setElement] = useState<Element | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
+  // The boost item being used, from the list or from a chest that just gave one.
+  const [boostUse, setBoostUse] = useState<string | null>(null);
 
   useEffect(() => {
     void rewards.load().then(() => hub.changed());
     void rewards.loadCreatures().then(() => hub.changed());
     void hub.avatar.load().then(() => hub.changed());
+    void hub.boosts.load().then(() => hub.changed());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = queue?.[0] ?? null;
@@ -73,6 +78,7 @@ export function RewardsScreen() {
   const finish = () => {
     setQueue(null);
     void rewards.load().then(() => hub.changed());
+    void hub.boosts.load().then(() => hub.changed());
   };
 
   const quests = (
@@ -109,6 +115,19 @@ export function RewardsScreen() {
               <Button small label={t('chests-open')} a11y={t('chests-open-a11y', { name: t(chestTextKey(g.key)) })} onPress={() => setQueue([g.ids[0]])} />
             </View>
           </Card>
+        ))}
+      </View>
+    );
+
+  const boosts = sortBoosts(hub.boosts.items);
+  const items =
+    boosts.length === 0 ? (
+      <EmptyCard title={t('boosts-empty-title')} note={t(hub.boosts.loaded ? 'boosts-empty-note' : 'quests-offline-note')} />
+    ) : (
+      <View style={{ gap: space.s3 }}>
+        <Text style={styles.note}>{t('boosts-hint')}</Text>
+        {boosts.map((i) => (
+          <BoostRow key={i.key} item={i} onPress={() => setBoostUse(i.key)} />
         ))}
       </View>
     );
@@ -173,11 +192,13 @@ export function RewardsScreen() {
         options={[
           { value: 'quests' as const, label: t('rewards-tab-quests') },
           { value: 'chests' as const, label: `${t('rewards-tab-chests')}${rewards.chests.length ? ` (${rewards.chests.length})` : ''}` },
+          { value: 'items' as const, label: t('rewards-tab-items') },
           { value: 'creatures' as const, label: t('rewards-tab-creatures') },
         ]}
         onChange={setTab}
       />
-      {tab === 'quests' ? quests : tab === 'chests' ? chests : creatures}
+      {tab === 'quests' ? quests : tab === 'chests' ? chests : tab === 'items' ? items : creatures}
+      {boostUse !== null ? <BoostDialog item={boostUse} onClose={() => setBoostUse(null)} /> : null}
       {shown ? <CreatureDetail creature={shown} onClose={() => setDetail(null)} /> : null}
       {current !== null && chest ? (
         <ChestOpening
@@ -187,6 +208,10 @@ export function RewardsScreen() {
           waiting={(queue?.length ?? 1) - 1}
           onClose={finish}
           onNext={() => setQueue((q) => (q && q.length > 1 ? q.slice(1) : null))}
+          onUse={(item) => {
+            finish();
+            setBoostUse(item);
+          }}
           look={hub.avatar.data?.look}
           onWear={async (slot, item) => {
             await hub.avatar.wear(slot, item);

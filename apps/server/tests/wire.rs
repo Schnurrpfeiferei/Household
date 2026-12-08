@@ -868,7 +868,8 @@ fn quest_shapes() {
     let opened: OpenedChest = serde_json::from_value(json!({
         "chest": 3, "chest_key": "wooden", "kind": "creature", "species": "mossling", "rarity": "common",
         "element": "water", "season": null, "is_new": false, "count": 2, "experience_gained": 10, "level": 2,
-        "leveled_up": true, "item": null, "slot": null, "from_the_future": 1
+        "leveled_up": true, "experience": 5, "next_level_experience": 25,
+        "item": null, "slot": null, "from_the_future": 1
     }))
     .unwrap();
     assert_eq!((opened.rarity, opened.is_new), (Rarity::Common, false));
@@ -878,7 +879,8 @@ fn quest_shapes() {
     let creature: Creature = serde_json::from_value(json!({
         "species": "x", "rarity": "epic", "element": "fire", "count": 0, "season": "winter",
         "first_at_ms": null, "level": 1, "experience": 0, "next_level_experience": 20,
-        "stats": {"health": 1, "attack": 2, "defense": 3, "speed": 4}, "companion": false
+        "stats": {"health": 1, "attack": 2, "defense": 3, "speed": 4},
+        "bonus": {"health": 0, "attack": 0, "defense": 0, "speed": 0}, "companion": false
     }))
     .unwrap();
     assert_eq!(creature.season.as_deref(), Some("winter"));
@@ -1187,11 +1189,86 @@ fn avatar_shapes() {
     let opened: OpenedChest = serde_json::from_value(json!({
         "chest": 1, "chest_key": "equipment", "kind": "equipment", "species": "",
         "rarity": "epic", "element": "", "season": null, "is_new": true, "count": 1,
-        "experience_gained": 0, "level": 1, "leveled_up": false, "item": "cape", "slot": "outfit"
+        "experience_gained": 0, "level": 1, "leveled_up": false, "experience": 0,
+        "next_level_experience": 20, "item": "cape", "slot": "outfit"
     }))
     .unwrap();
     assert_eq!(
         (opened.item.as_deref(), opened.slot.as_deref()),
         (Some("cape"), Some("outfit"))
+    );
+}
+
+#[test]
+fn boost_shapes() {
+    use app::protocol::boost::{
+        BOOST_PREVIEW_PATH, BOOST_USE_PATH, BOOSTS_PATH, Blocked, BoostResult, BoostsResponse,
+        MAX_REQUEST_ID, UseBoostRequest,
+    };
+    use app::protocol::quest::{BoostKind, DropKind, StatKey, Stats};
+    assert_eq!(BOOSTS_PATH, "/api/boosts");
+    assert_eq!(BOOST_PREVIEW_PATH, "/api/boosts/preview");
+    assert_eq!(BOOST_USE_PATH, "/api/boosts/use");
+    assert_eq!(MAX_REQUEST_ID, 64);
+    assert_eq!(
+        serde_json::to_value(DropKind::Boost).unwrap(),
+        json!("boost")
+    );
+    assert_eq!(
+        serde_json::to_value(BoostKind::Booster).unwrap(),
+        json!("booster")
+    );
+    assert_eq!(BoostKind::Potion.as_str(), "potion");
+    assert_eq!(
+        serde_json::to_value(StatKey::Defense).unwrap(),
+        json!("defense")
+    );
+    assert_eq!(
+        serde_json::to_value(Blocked::StatCap).unwrap(),
+        json!("stat_cap")
+    );
+    assert_eq!(Blocked::MaxLevel.as_str(), "max_level");
+    let stats = Stats {
+        health: 1,
+        attack: 2,
+        defense: 3,
+        speed: 4,
+    };
+    assert_eq!(stats.get(StatKey::Speed), 4);
+    assert_eq!(stats.with(StatKey::Health, 9).health, 9);
+    assert_eq!(stats.plus(stats).total(), 20);
+    assert_eq!(
+        serde_json::to_value(UseBoostRequest {
+            item: "xp_potion".into(),
+            species: "kettlefox".into(),
+            request_id: "r1".into()
+        })
+        .unwrap(),
+        json!({"item": "xp_potion", "species": "kettlefox", "request_id": "r1"})
+    );
+    // A newer server may add fields; an older client ignores them.
+    let answer: BoostsResponse = serde_json::from_value(json!({
+        "items": [{"key": "health_tonic", "kind": "booster", "rarity": "rare", "season": null,
+                   "count": 2, "value": 2, "stat": "health", "from_the_future": 1}],
+        "stat_bonus_cap": 10
+    }))
+    .unwrap();
+    assert_eq!((answer.items[0].count, answer.stat_bonus_cap), (2, 10));
+    assert_eq!(answer.items[0].stat.as_deref(), Some("health"));
+    let result: BoostResult = serde_json::from_value(json!({
+        "item": "xp_potion", "species": "kettlefox", "used": true, "blocked": null,
+        "experience_gained": 60, "level_before": 1, "level": 3, "leveled_up": true,
+        "stat": null, "stat_gained": 0, "count": 1,
+        "creature": {"species": "kettlefox", "rarity": "rare", "element": "fire", "count": 1,
+                     "season": null, "first_at_ms": 1, "level": 3, "experience": 15,
+                     "next_level_experience": 30,
+                     "stats": {"health": 20, "attack": 22, "defense": 12, "speed": 20},
+                     "bonus": {"health": 0, "attack": 0, "defense": 0, "speed": 0},
+                     "companion": false}
+    }))
+    .unwrap();
+    assert_eq!(
+        (result.level, result.creature.level, result.blocked),
+        (3, 3, None)
     );
 }

@@ -8,9 +8,11 @@ import { AccessibilityInfo, Modal, Pressable, View, useWindowDimensions } from '
 import Svg, { Circle, Defs, G, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { openingFrame, particleAt, particles, confettiPalette, totalMs } from '../features/chestOpening';
+import { boostKindOf, boostTextKey } from '../features/boosts';
 import { DEFAULT_LOOK, equipmentTextKey, type AvatarLook, type Slot } from '../features/avatar';
 import { RARITY_COLOR, chestTextKey, creatureTextKey, elementTextKey, type OpenedChest } from '../features/quests';
 import { AvatarFigure } from './AvatarFigure';
+import { BoostArt } from './BoostArt';
 import { ErrorText, Text, radius, space } from './kit';
 import { ChestArt, CreatureArt } from './CreatureArt';
 import { ElementIcon } from './ElementIcon';
@@ -23,6 +25,7 @@ export function ChestOpening({
   onNext,
   look = DEFAULT_LOOK,
   onWear,
+  onUse,
 }: {
   chestKey: string;
   /** Asks the server to open the chest. */
@@ -35,6 +38,8 @@ export function ChestOpening({
   look?: AvatarLook;
   /** Puts a piece of equipment on; the reveal of an equipment chest offers it. */
   onWear?: (slot: Slot, item: string) => Promise<void>;
+  /** Uses the boost item that dropped; the parent closes this and opens the choice of a creature. */
+  onUse?: (item: string) => void;
 }) {
   const { t } = useTranslation();
   const { width, height } = useWindowDimensions();
@@ -96,7 +101,9 @@ export function ChestOpening({
   };
 
   const equipment = result?.kind === 'equipment' && result.item ? { key: result.item, slot: (result.slot ?? 'head') as Slot } : null;
-  const name = result ? (equipment ? t(equipmentTextKey(equipment.key)) : t(creatureTextKey(result.species))) : '';
+  const boost = result?.kind === 'boost' && result.item ? result.item : null;
+  const duplicate = !!result && !equipment && !boost && !result.is_new;
+  const name = result ? (equipment ? t(equipmentTextKey(equipment.key)) : boost ? t(boostTextKey(boost)) : t(creatureTextKey(result.species))) : '';
   const rarityName = result ? t(`rarity-${result.rarity}`) : '';
 
   return (
@@ -172,6 +179,8 @@ export function ChestOpening({
             >
               {equipment ? (
                 <AvatarFigure look={look} worn={[{ slot: equipment.slot, item: equipment.key }]} size={view * 0.62} />
+              ) : boost ? (
+                <BoostArt kind={boostKindOf(boost)} rarity={result.rarity} size={view * 0.6} />
               ) : (
                 <CreatureArt species={result.species} rarity={result.rarity} size={view * 0.8} />
               )}
@@ -195,21 +204,37 @@ export function ChestOpening({
                 {result.is_new ? `  ·  ${t('creature-new')}` : ''}
               </Text>
               <Text style={{ color: '#fff', fontSize: 30, fontWeight: '700', textAlign: 'center' }}>{name}</Text>
-              {equipment ? null : (
+              {equipment || boost ? null : (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1 }}>
                 <ElementIcon element={result.element} size={18} />
                 <Text style={{ color: '#c9c4d6', fontWeight: '600' }}>{t(elementTextKey(result.element))}</Text>
               </View>
               )}
-              <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t(equipment ? 'opening-first-item' : 'opening-first') : t('creature-count', { count: result.count })}</Text>
-              {!result.is_new && !equipment ? (
-                <Text style={{ color: '#fff', fontWeight: '700' }} accessibilityLiveRegion="polite">
-                  {result.experience_gained > 0
-                    ? t('opening-experience', { count: result.experience_gained })
-                    : t('opening-maxed')}
-                  {result.leveled_up ? `  ·  ${t('opening-level-up', { level: result.level })}` : ''}
-                </Text>
+              <Text style={{ color: '#c9c4d6' }}>{result.is_new ? t(equipment ? 'opening-first-item' : boost ? 'opening-first-boost' : 'opening-first') : t('creature-count', { count: result.count })}</Text>
+              {duplicate ? (
+                <View style={{ alignItems: 'center', gap: space.s1 }} accessibilityLiveRegion="polite">
+                  <Text style={{ color: '#fff', fontWeight: '700' }}>{t('opening-duplicate')}</Text>
+                  <Text style={{ color: '#fff', fontWeight: '700' }}>
+                    {result.experience_gained > 0 ? t('opening-experience', { count: result.experience_gained }) : t('opening-maxed')}
+                    {result.leveled_up ? `  ·  ${t('opening-level-up', { level: result.level })}` : ''}
+                  </Text>
+                  <Text style={{ color: '#c9c4d6' }}>
+                    {result.next_level_experience === null
+                      ? t('opening-progress-max', { level: result.level })
+                      : t('opening-progress', { level: result.level, current: result.experience, next: result.next_level_experience })}
+                  </Text>
+                  <View style={{ width: 180, height: 8, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.25)', overflow: 'hidden' }}>
+                    <View
+                      style={{
+                        height: 8,
+                        backgroundColor: '#fff',
+                        width: `${Math.round((result.next_level_experience ? Math.min(1, result.experience / result.next_level_experience) : 1) * 100)}%`,
+                      }}
+                    />
+                  </View>
+                </View>
               ) : null}
+              {finished && boost && onUse ? <OverlayButton solid label={t('opening-use-now')} onPress={() => onUse(boost)} /> : null}
               {finished && equipment && onWear ? (
                 <OverlayButton
                   solid

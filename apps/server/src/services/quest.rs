@@ -82,8 +82,10 @@ impl HouseholdService {
     pub async fn open_chest(&self, token: &str, chest: u64) -> Result<OpenedChest> {
         let user = self.authenticate(token).await?;
         let key = self.store.chest_key(user.id, chest).await?;
-        if drop_kind(&key) == DropKind::Equipment {
-            return self.open_equipment(user.id, chest, &key).await;
+        match drop_kind(&key) {
+            DropKind::Equipment => return self.open_equipment(user.id, chest, &key).await,
+            DropKind::Boost => return self.open_boost(user.id, chest, &key).await,
+            DropKind::Creature => {}
         }
         // A chest of a kind the catalog dropped still opens, from the first.
         let roll = Uuid::new_v4().as_u128() as u64;
@@ -100,6 +102,7 @@ impl HouseholdService {
             .store
             .open_chest(user.id, chest, drop.key, drop.rarity)
             .await?;
+        opened.next_level_experience = experience_to_next(opened.level);
         let def = CATALOG.creature(&opened.species);
         opened.season = def.and_then(|c| c.season).map(str::to_owned);
         opened.element = def.map_or("unknown", |c| c.element.as_str()).to_owned();
@@ -132,7 +135,41 @@ impl HouseholdService {
             experience_gained: 0,
             level: 1,
             leveled_up: false,
+            experience: 0,
+            next_level_experience: experience_to_next(1),
             slot: def.map(|d| d.slot.as_str().to_owned()),
+            item: Some(opened.item),
+        })
+    }
+
+    /// Opens a chest of boost items. The roll is made here; a chest that was
+    /// opened gives the same item again.
+    async fn open_boost(&self, user: UserId, chest: u64, key: &str) -> Result<OpenedChest> {
+        let roll = Uuid::new_v4().as_u128() as u64;
+        let drop = CATALOG
+            .open_boost(key, roll)
+            .ok_or(ServiceError::Internal)?;
+        let opened = self
+            .store
+            .open_boost_chest(user, chest, drop.key, drop.rarity)
+            .await?;
+        let def = CATALOG.boost(&opened.item);
+        Ok(OpenedChest {
+            chest: opened.chest,
+            chest_key: opened.chest_key,
+            kind: DropKind::Boost.as_str().to_owned(),
+            species: String::new(),
+            rarity: opened.rarity,
+            element: String::new(),
+            season: def.and_then(|d| d.season).map(str::to_owned),
+            is_new: opened.is_new,
+            count: opened.count,
+            experience_gained: 0,
+            level: 1,
+            leveled_up: false,
+            experience: 0,
+            next_level_experience: experience_to_next(1),
+            slot: None,
             item: Some(opened.item),
         })
     }
@@ -141,10 +178,15 @@ impl HouseholdService {
     /// person has (0 when none), and the owned ones that cannot be found now.
     pub async fn creatures(&self, token: &str) -> Result<CreaturesResponse> {
         let user = self.authenticate(token).await?;
-        let owned = self.store.owned_creatures(user.id).await?;
         Ok(CreaturesResponse {
-            creatures: collection(&CATALOG, &today(), owned),
+            creatures: self.creatures_of(user.id).await?,
         })
+    }
+
+    /// The collection of `user`.
+    pub(super) async fn creatures_of(&self, user: UserId) -> Result<Vec<Creature>> {
+        let owned = self.store.owned_creatures(user).await?;
+        Ok(collection(&CATALOG, &today(), owned))
     }
 
     /// Picks the creature that gets the experience of daily play. Only the
@@ -176,6 +218,7 @@ fn collection(catalog: &Catalog, day: &str, owned: Vec<Creature>) -> Vec<Creatur
         .map(|def| {
             let mine = owned.iter().find(|c| c.species == def.key);
             let level = mine.map_or(1, |c| c.level);
+            let bonus = mine.map(|c| c.bonus).unwrap_or_default();
             Creature {
                 species: def.key.to_owned(),
                 rarity: def.rarity,
@@ -186,7 +229,8 @@ fn collection(catalog: &Catalog, day: &str, owned: Vec<Creature>) -> Vec<Creatur
                 level,
                 experience: mine.map_or(0, |c| c.experience),
                 next_level_experience: experience_to_next(level),
-                stats: def.stats_at(level),
+                stats: def.stats_at(level).plus(bonus),
+                bonus,
                 companion: mine.is_some_and(|c| c.companion),
             }
         })

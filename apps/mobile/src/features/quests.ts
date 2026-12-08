@@ -54,6 +54,8 @@ export interface Creature {
   /** What the next level asks for; null at the level cap. */
   next_level_experience: number | null;
   stats: Stats;
+  /** The permanent gains of stat boosters; they are in `stats` already. */
+  bonus: Stats;
   companion: boolean;
 }
 
@@ -85,7 +87,10 @@ export interface OpenedChest {
   /** The level of the species after this chest. */
   level: number;
   leveled_up: boolean;
-  /** The equipment that dropped, for an equipment chest. */
+  /** Experience towards the next level now, and what it asks for (null at the cap). */
+  experience: number;
+  next_level_experience: number | null;
+  /** The equipment or boost item that dropped, for those chests. */
   item: string | null;
   slot: string | null;
 }
@@ -103,6 +108,7 @@ export const CHEST_COLORS: Record<string, { body: string; trim: string }> = {
   silver: { body: '#b9c2cc', trim: '#6f7a86' },
   golden: { body: '#f2c14e', trim: '#a8741a' },
   equipment: { body: '#2f9e8f', trim: '#17655b' },
+  boost: { body: '#c0568a', trim: '#7a2c58' },
 };
 const FALLBACK_CHEST = CHEST_COLORS.wooden;
 export const chestColors = (key: string) => CHEST_COLORS[key] ?? FALLBACK_CHEST;
@@ -127,7 +133,7 @@ export const KNOWN_SPECIES = [
   'ember_wyrm', 'aurora_stag', 'hearthkeeper',
 ];
 export const creatureTextKey = (species: string) => (KNOWN_SPECIES.includes(species) ? `creature-${species}` : 'creature-unknown');
-export const KNOWN_CHESTS = ['wooden', 'silver', 'golden', 'equipment'];
+export const KNOWN_CHESTS = ['wooden', 'silver', 'golden', 'equipment', 'boost'];
 export const chestTextKey = (key: string) => (KNOWN_CHESTS.includes(key) ? `chest-${key}` : 'chest-unknown');
 
 /** 0 to 1: how far a quest is. */

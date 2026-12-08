@@ -130,6 +130,7 @@ const creature = (species: string, count: number, first: number | null, companio
   experience: 0,
   next_level_experience: 20,
   stats: { health: 1, attack: 1, defense: 1, speed: 1 },
+  bonus: { health: 0, attack: 0, defense: 0, speed: 0 },
   companion,
 });
 

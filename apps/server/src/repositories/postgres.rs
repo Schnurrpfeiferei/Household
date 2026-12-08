@@ -20,6 +20,7 @@ use super::{
 
 mod avatar;
 mod bills;
+mod boosts;
 mod documents;
 mod imports;
 mod meals;
