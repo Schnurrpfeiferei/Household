@@ -1,64 +1,106 @@
 # The avatar
 
-Status: first version (#120). A human figure that stands for the person in the
-app: it greets in onboarding and shows where the person is shown (Today, profile).
+Status: a preview only. A modular 3D chibi figure made in Blender for a character editor
+(#120). The web app shows it at `/avatar-preview` without a login (see the
+[README](../../README.md)). **The signed-in app does not use it yet**: it still draws the
+flat figure described in decisions 164 to 168 of [DECISIONS.md](../DECISIONS.md).
 
-## Art style
+## Where the files are
 
-- Flat shapes with no outline on the body, drawn as SVG paths in a view of 100 by
-  120. Rounded, friendly and a little simple, in the spirit of the creatures, so that
-  the creatures that stand beside it look like they belong to it.
-- The skin and hair use fixed colours, in light and dark mode alike, so a person looks
-  the same on every screen. Clothes and equipment use their own colours with a thin
-  darker line. The figure stands on nothing: screens give it a card or a round
-  background of `colors.sunken`.
-- It does not move. There is no idle animation, so "reduce motion" has nothing to
-  switch off. The chest opening animation has its own handling.
-- Screen readers get one label ("Your avatar"); the creatures beside it are one
-  group with their names.
-
-## What a person chooses
-
-At the start, the base look has four parts, each a short list of options:
-
-| Part | Options |
+| Path | What |
 | --- | --- |
-| Skin | light, fair, tan, brown, deep |
-| Hair style | short, long, curly, bun, bald |
-| Hair colour | black, brown, blonde, red, gray |
-| Face | smile, grin, calm |
+| `apps/mobile/assets/avatar3d/avatar3d.blend` | Working file (made with Blender 5.3). The `source_imports` collection keeps the untouched imported parts. |
+| `apps/mobile/assets/avatar3d/export/*.glb` | One file per item, plus the base body and the animations. |
+| `apps/mobile/assets/avatar3d/export/manifest.json` | Items, slots, colours and animations. The editor reads this. |
+| `apps/mobile/assets/avatar3d/parts/*.fbx` | The raw clothing models, as delivered. |
+| `apps/mobile/assets/avatar3d/reference/*.png` | Generated pictures of the body, hair and clothes, kept as visual reference. |
+| `apps/mobile/assets/avatar3d/faces/*.png` | The face drawings (512 by 512, transparent). |
+| `apps/mobile/assets/avatar3d/textures/*.png` | The clothing textures (1024 by 1024). The first colour of each item is also embedded in its GLB. |
+| `apps/mobile/assets/avatar3d/paint_textures.py` | Paints those textures; run it inside Blender. |
 
-Skin and hair colour are swatches (their names are the accessibility labels); the
-other two are segmented choices. Changing the base look is free and needs no chest.
+## How it is put together
 
-## Equipment and slots
+One base body and one item per slot, all bound to the same skeleton.
 
-| Slot | Where | First items |
-| --- | --- | --- |
-| Head | hats, on top of the head | cap, chef hat, crown |
-| Face | glasses, on the eyes | round glasses, sunglasses, star shades |
-| Outfit | tops, on the torso (a cape is drawn behind it) | T-shirt, apron, cape |
+| Slot | Items |
+| --- | --- |
+| Base | `body_base.glb` (body and blank head) |
+| Face | `face_01` friendly, `face_02` laughing, `face_03` curious, `face_04` sleepy, `face_05` cheeky, `face_06` determined |
+| Hair | `hair_01` braids, `hair_02` short |
+| Top | `top_01` tank top, `top_02` bunny T-shirt, `top_03` hoodie, `top_04` open hoodie |
+| Bottom | `bottom_01` briefs, `bottom_02` jeans |
+| Shoes | `shoes_01` baby shoes, `shoes_02` sneakers (optional: the figure can be barefoot) |
 
-One item per slot. More slots (and more options) can follow as catalog data. The
-items have the four rarities of the creatures, and rarer items are more elaborate.
+Each clothing item also has three further colours (see Colours). There are no hats or
+glasses yet.
 
-## How everything fits every look
+- Every GLB carries its own copy of the skeleton (`chibi_rig`, 20 bones). To combine
+  items, bind them all to one skeleton by bone name.
+- Bones: `root`, `hips`, `spine`, `chest`, `neck`, `head`, and for `.L` and `.R`:
+  `shoulder`, `upper_arm`, `forearm`, `hand`, `thigh`, `shin`, `foot`.
+- The figure is about 1.7 units tall and stands on the origin. In the GLBs Y is up
+  and the figure looks along +Z.
+- Faces and hair move rigidly with the `head` bone, each shoe with its `foot` bone.
+  Other clothes take their weights from the body.
+- On a top with sleeves, the weights fade smoothly from the sleeve into the body of the
+  garment along the cloth itself. Taking them from the nearest skin instead pulls a flap
+  out under a raised arm. A thin cloth layer under each shoulder moves like the skin.
 
-Equipment is positioned from fixed anchors on the body (the head ellipse, the eyes,
-the torso top), never from the base look, and the layers are always drawn in the same
-order: a cape, hair behind the head, the torso and outfit, the neck, the head, the
-face, hair in front, glasses, the hat. A test draws every item on every combination of
-the base look and checks that nothing leaves the view.
+## Colours
 
-## In the editor
+Skin and hair are plain materials with no image textures. The editor sets the base
+colour of the material by its name: `skin`, `hair` or `cloth`. The options and
+defaults are in `manifest.json` under `colors` (6 skin tones, 9 hair colours).
 
-A preview with the creatures beside it, the base look, and one card per slot with the
-items the person found, rarer first. Items not found yet are dimmed silhouettes with
-no name. Tapping a found item puts it on (or takes it off when it is worn). The
-reveal of an equipment chest shows the new item on the person's avatar and offers
-"Put it on".
+Every piece of clothing comes in four colours, 32 items from 8 models. In the manifest
+the further colours name their first one in `variantOf` and share its GLB, and `swatch`
+is the colour to show in a picker.
+
+- The tank top and the briefs use the plain `cloth` material: the editor sets its
+  colour to the item's `swatch`.
+- Every other piece has a material named after the item. Its first colour is inside the
+  GLB; a further colour names a `texture` that replaces it.
+
+A face is a thin mesh just above the front of the head with a transparent texture, so
+it works on every skin tone. Its GLB uses alpha blending.
+
+## Body zones
+
+`body_base.glb` holds five meshes: `body_base`, `head_base`, `body_torso`,
+`body_hips` and `body_feet`. The last three are the skin under the top, the briefs and
+the shoes, split off so that an item can hide them through `hides` in the manifest.
+Only `shoes_01` hides a zone (`feet`): the foot is bigger than that shoe, and the leg
+ends inside its sock. The torso and hips stay visible under clothes: with them hidden,
+you could see into the figure through the arm and leg openings.
+
+## Animations
+
+`anim_wave.glb` holds only the skeleton and the clip `wave`: 2 seconds (48 frames at
+24 per second), a right-hand wave with a shoulder lift and a slight lean of the upper body (so the top moves), starting and ending in the rest pose. Play it on the
+shared skeleton.
+
+## Adding an item
+
+1. In `avatar3d.blend`, fit the mesh to the body in the rest pose.
+2. Name it by slot and number, such as `top_02`.
+3. Bind it to `chibi_rig`: hair and faces fully to `head`, clothes with weights
+   transferred from the body.
+4. Give it the material of its kind (`skin`, `hair` or `cloth`), or its own textured
+   material named after the item.
+5. Export the item with the skeleton, without animations, to `export/<id>.glb`.
+6. Add it to `manifest.json`, and name its file in `apps/mobile/src/preview/models.ts`.
 
 ## Open
 
-- No check on very small sizes of the figure in lists.
-- Other people's avatars are not shown yet (out of scope for #120).
+- Only tried in Blender and in the web preview (`/avatar-preview`), not on a phone.
+- The parts came without textures. The ones in `textures/` were painted by script from
+  the mesh, with colours taken from the source file names where they named one.
+- The part named "denim shorts" is modelled down to the ankle, so it is listed as jeans.
+- The options differ from the server's catalog for the flat avatar (5 skin tones,
+  5 hair styles, 5 hair colours, 3 faces; decision 165 in
+  [DECISIONS.md](../DECISIONS.md)). Whether this figure replaces the flat one is not
+  decided.
+- The equipment slots of the flat avatar (head, face, outfit) have no 3D counterpart
+  except the top. Here "face" means the drawn expression, not glasses.
+- Small roughness in the meshes: a crease at the back of the tank top and at the front
+  of the briefs, and a visible edge where the hair was filled in.

@@ -1435,3 +1435,16 @@ wasm for the web.
     before the person confirms, so the numbers are never worked out in a screen. An item
     the app has no words for, or of a kind it does not know, is shown as a mystery item and
     cannot be used.
+
+## 3D avatar preview (web only)
+
+173. **The 3D figure is tried out on a page of its own, on the web only.**
+    `/avatar-preview` starts instead of the app (`index.ts`), so it needs no sign-in and
+    touches neither the flat avatar nor the server. It uses React Three Fiber and
+    three.js, loaded as a separate bundle only on that path. Native is left out on
+    purpose: React Three Fiber's native renderer needs `expo-gl` and a native build
+    with it, and loading the faces' embedded textures there is untried. The models in
+    `apps/mobile/assets/avatar3d/export` are the Blender export itself: the working file
+    and the face drawings sit beside them, so an export reaches the app without a copy
+    step. `metro.config.js`
+    exists to bundle `.glb` files. Every item is bound to the body's skeleton by bone name.

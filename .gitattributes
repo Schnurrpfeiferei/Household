@@ -2,3 +2,6 @@
 *.bat text eol=crlf
 *.jar binary
 *.ttf binary
+*.blend binary
+*.glb binary
+*.fbx binary
