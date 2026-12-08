@@ -25,11 +25,11 @@ One base body and one item per slot, all bound to the same skeleton.
 | Slot | Items |
 | --- | --- |
 | Base | `body_base.glb` (body and blank head) |
-| Face | `face_01` friendly, `face_02` laughing, `face_03` curious, `face_04` sleepy, `face_05` cheeky, `face_06` determined |
-| Hair | `hair_01` braids, `hair_02` short |
-| Top | `top_01` tank top, `top_02` bunny T-shirt, `top_03` hoodie, `top_04` open hoodie |
-| Bottom | `bottom_01` briefs, `bottom_02` jeans |
-| Shoes | `shoes_01` baby shoes, `shoes_02` sneakers (optional: the figure can be barefoot) |
+| Face | `face_friendly` friendly, `face_laughing` laughing, `face_curious` curious, `face_sleepy` sleepy, `face_cheeky` cheeky, `face_determined` determined |
+| Hair | `hair_braids` braids, `hair_short` short |
+| Top | `top_tank` tank top, `top_bunny_tshirt` bunny T-shirt, `top_hoodie` hoodie, `top_open_hoodie` open hoodie, `top_plain_tshirt` plain T-shirt |
+| Bottom | `bottom_briefs` briefs, `bottom_jeans` jeans |
+| Shoes | `shoes_baby` baby shoes, `shoes_sneakers` sneakers (optional: the figure can be barefoot) |
 
 Each clothing item also has three further colours (see Colours). There are no hats or
 glasses yet.
@@ -52,11 +52,11 @@ Skin and hair are plain materials with no image textures. The editor sets the ba
 colour of the material by its name: `skin`, `hair` or `cloth`. The options and
 defaults are in `manifest.json` under `colors` (6 skin tones, 9 hair colours).
 
-Every piece of clothing comes in four colours, 32 items from 8 models. In the manifest
+Every piece of clothing comes in four colours, 36 items from 9 models. In the manifest
 the further colours name their first one in `variantOf` and share its GLB, and `swatch`
 is the colour to show in a picker.
 
-- The tank top and the briefs use the plain `cloth` material: the editor sets its
+- The tank top, the plain T-shirt and the briefs use the plain `cloth` material: the editor sets its
   colour to the item's `swatch`.
 - Every other piece has a material named after the item. Its first colour is inside the
   GLB; a further colour names a `texture` that replaces it.
@@ -69,7 +69,7 @@ it works on every skin tone. Its GLB uses alpha blending.
 `body_base.glb` holds five meshes: `body_base`, `head_base`, `body_torso`,
 `body_hips` and `body_feet`. The last three are the skin under the top, the briefs and
 the shoes, split off so that an item can hide them through `hides` in the manifest.
-Only `shoes_01` hides a zone (`feet`): the foot is bigger than that shoe, and the leg
+Only `shoes_baby` hides a zone (`feet`): the foot is bigger than that shoe, and the leg
 ends inside its sock. The torso and hips stay visible under clothes: with them hidden,
 you could see into the figure through the arm and leg openings.
 
@@ -82,7 +82,9 @@ shared skeleton.
 ## Adding an item
 
 1. In `avatar3d.blend`, fit the mesh to the body in the rest pose.
-2. Name it by slot and number, such as `top_02`.
+2. Name it by slot and what it is, such as `top_hoodie`; a further colour adds the
+   colour, such as `top_hoodie_red`. Add each id to the `AvatarItem` enum in
+   `apps/mobile/src/preview/items.ts`.
 3. Bind it to `chibi_rig`: hair and faces fully to `head`, clothes with weights
    transferred from the body.
 4. Give it the material of its kind (`skin`, `hair` or `cloth`), or its own textured
