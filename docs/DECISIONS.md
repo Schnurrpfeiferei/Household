@@ -1522,3 +1522,10 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     `@react-three/fiber/native` with `expo-gl` on a device, and measure; if it works the
     stage can use the live figure and the pictures stay for lists.
 
+179. **The phone's bottom bar holds only the four area tabs, in a fixed size** (#133).
+    It supersedes the part of decision 111 that put search, kind filters and add in a
+    second island: that island is no longer drawn, so pages have no search or add button
+    on phones until a later ticket gives them a place. `useDock` and the screens' offers
+    stay so that ticket can reuse them. The tabs are 52 px with 24 px icons
+    (`nav-tab`, `nav-icon` in `tokens.json`). One black circle slides behind the tabs in
+    240 ms; with "reduce motion" on it jumps.

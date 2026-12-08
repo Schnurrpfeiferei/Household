@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { useHub } from './data/hub';
 import { Onboarding } from './Onboarding';
@@ -28,7 +28,7 @@ import { PlannerScreen } from './screens/Planner';
 import { MoneyScreen } from './screens/Money';
 import { PantryScreen } from './screens/Pantry';
 import { ShoppingScreen } from './screens/Shopping';
-import { Choice, Icon, IconButton, Pressable, Text, TextInput, colors, radius, size, space, styles } from './ui/kit';
+import { Choice, Icon, IconButton, Pressable, Text, colors, radius, size, space, styles } from './ui/kit';
 
 type Area = 'today' | 'kitchen' | 'money' | 'home';
 type Section = 'tasks' | 'routines' | 'calendar' | 'notes' | 'contacts' | 'inventory' | 'wishlists' | 'documents' | 'rewards' | 'avatar';
@@ -89,7 +89,6 @@ export function Home({
     setPlace({ area: 'kitchen', section: null });
     setKitchen('recipes');
   }, [sharedLink]);
-  const [searching, setSearching] = useState(false);
   const [quick, setQuick] = useState(false);
   const dock = useDockState();
 
@@ -159,7 +158,6 @@ export function Home({
         : t(AREAS.find((a) => a.area === area)!.label);
   const reset = () => {
     setMenu(false);
-    setSearching(false);
   };
   const goArea = (a: Area) => {
     reset();
@@ -366,16 +364,15 @@ export function Home({
                 boxShadow: selected ? colors.shadow : 'none',
               }
             : {
-                width: size.control,
-                height: size.control,
+                width: size['nav-tab'],
+                height: size['nav-tab'],
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderRadius: radius.pill,
-                backgroundColor: selected ? colors.inverse : 'transparent',
               }
         }
       >
-        <Icon name={meta.icon} color={!vertical && selected ? colors['on-inverse'] : selected ? colors.ink : colors['ink-soft']} />
+        <Icon name={meta.icon} size={vertical ? undefined : size['nav-icon']} color={!vertical && selected ? colors['on-inverse'] : selected ? colors.ink : colors['ink-soft']} />
         {vertical ? (
           <Text style={{ fontSize: 15, fontWeight: '600', color: selected ? colors.ink : colors['ink-soft'] }}>{t(meta.label)}</Text>
         ) : null}
@@ -383,26 +380,23 @@ export function Home({
     );
   };
 
-  const { offer } = dock;
-  const toggleLabel = offer.searchLabel ?? (offer.filters ? offer.filterLabel : undefined);
-  const hasContext = offer.onAdd !== undefined || toggleLabel !== undefined;
-  const island = {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: space.s1,
-    padding: space.s1,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    boxShadow: colors.shadow,
-  };
-  const round = (active: boolean, strong?: boolean) => ({
-    width: size.control,
-    height: size.control,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    borderRadius: radius.pill,
-    backgroundColor: strong || active ? colors.inverse : 'transparent',
-  });
+  // The black circle is one shared element that glides to the selected tab.
+  const tabIndex = Math.max(0, AREAS.findIndex((x) => x.area === area));
+  const slide = useRef(new Animated.Value(tabIndex)).current;
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduced).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (reduced) {
+      slide.setValue(tabIndex);
+      return;
+    }
+    Animated.timing(slide, { toValue: tabIndex, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [tabIndex, reduced, slide]);
+  const step = size['nav-tab'] + space.s1;
 
   const dockView = (
     <View
@@ -413,75 +407,41 @@ export function Home({
         right: 0,
         bottom: space.s4,
         alignItems: 'center',
-        gap: space.s2,
         paddingHorizontal: size.gutter,
       }}
     >
-      {searching && toggleLabel ? (
-        <View style={[styles.sheet, { width: '100%', maxWidth: 420, gap: space.s3, padding: space.s3 }]}>
-          {offer.searchLabel ? (
-            <TextInput
-              autoFocus
-              accessibilityLabel={offer.searchLabel}
-              placeholder={offer.searchLabel}
-              value={dock.search}
-              onChangeText={dock.setSearch}
-              style={styles.input}
+      {!wide ? (
+        <View
+          accessibilityRole="tablist"
+          accessibilityLabel={t('nav-areas')}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.s1,
+            padding: space.s1,
+            borderRadius: radius.pill,
+            backgroundColor: colors.surface,
+            boxShadow: colors.shadow,
+          }}
+        >
+          {area !== 'settings' ? (
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: space.s1,
+                top: space.s1,
+                width: size['nav-tab'],
+                height: size['nav-tab'],
+                borderRadius: radius.pill,
+                backgroundColor: colors.inverse,
+                transform: [{ translateX: Animated.multiply(slide, step) }],
+              }}
             />
           ) : null}
-          {offer.filters ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 }}>
-              {offer.filters.map((f) => {
-                const on = (dock.filter ?? offer.filters![0].value) === f.value;
-                return (
-                  <Pressable
-                    key={f.value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() => dock.setFilter(f.value)}
-                    style={{
-                      minHeight: size['control-small'],
-                      justifyContent: 'center',
-                      paddingHorizontal: space.s3,
-                      borderRadius: radius.pill,
-                      backgroundColor: on ? colors.inverse : colors.sunken,
-                    }}
-                  >
-                    <Text style={{ fontWeight: '600', color: on ? colors['on-inverse'] : colors.ink }}>{f.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
+          {AREAS.map((a) => entry(a.area, false))}
         </View>
       ) : null}
-      <View pointerEvents="box-none" style={{ flexDirection: 'row', gap: space.s3 }}>
-        {!wide ? (
-          <View accessibilityRole="tablist" accessibilityLabel={t('nav-areas')} style={island}>
-            {AREAS.map((a) => entry(a.area, false))}
-          </View>
-        ) : null}
-        {hasContext ? (
-          <View style={island}>
-            {toggleLabel ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={toggleLabel}
-                accessibilityState={{ expanded: searching }}
-                onPress={() => setSearching(!searching)}
-                style={round(searching)}
-              >
-                <Icon name="search" color={searching ? colors['on-inverse'] : colors.ink} />
-              </Pressable>
-            ) : null}
-            {offer.onAdd ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={offer.addLabel} onPress={offer.onAdd} style={round(false, true)}>
-                <Icon name="plus" color={colors['on-inverse']} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
     </View>
   );
 
