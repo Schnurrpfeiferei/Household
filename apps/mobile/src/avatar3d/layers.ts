@@ -1,5 +1,5 @@
 // What a phone stacks to show the avatar: pictures rendered ahead of time from the
-// same models (scripts/render-avatar-sprites.mjs), back to front: the body, shoes,
+// same models (scripts/render-avatar-sprites.mjs), back to front: the body, its underwear, shoes,
 // bottoms, a top, hair, and a face in front of the hair. This file only picks the
 // names; pictures.native.tsx draws them.
 
@@ -31,6 +31,7 @@ const itemOf = (id: string) => manifest.items.find((item) => item.id === id);
 export function layersOf(look: Look): string[] {
   const skin = slug(nearestColor(look.skin, manifest.colors.skin.options));
   const hairColor = slug(nearestColor(look.hairColor, manifest.colors.hair.options));
+  const underwear = slug(nearestColor(look.underwearColor, manifest.colors.underwear.options));
   const worn = (id: string, slot: string) => {
     const item = itemOf(id);
     return item?.slot === slot ? item : undefined;
@@ -40,7 +41,7 @@ export function layersOf(look: Look): string[] {
   const top = worn(look.top, 'top');
   const hair = worn(look.hair, 'hair');
   const face = worn(look.face, 'face');
-  const names = [(shoes?.hides as string[] | undefined)?.includes('feet') ? `body:${skin}:nofeet` : `body:${skin}`];
+  const names = [(shoes?.hides as string[] | undefined)?.includes('feet') ? `body:${skin}:nofeet` : `body:${skin}`, `underwear:${underwear}`];
   if (shoes) names.push(`item:${shoes.id}`);
   if (bottom) names.push(`item:${bottom.id}`);
   if (top) names.push(`item:${top.id}`);

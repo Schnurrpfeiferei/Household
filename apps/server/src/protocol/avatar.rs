@@ -52,11 +52,14 @@ impl Slot {
     }
 }
 
-/// The free colours: skin and hair, as hex values from [`LookOptions`].
+/// The free colours: skin, hair and underwear, as hex values from [`LookOptions`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AvatarLook {
     pub skin: String,
     pub hair_color: String,
+    /// Missing from an older client's request: the server then keeps the colour the person has.
+    #[serde(default)]
+    pub underwear_color: String,
 }
 
 /// The colours the server accepts.
@@ -64,6 +67,7 @@ pub struct AvatarLook {
 pub struct LookOptions {
     pub skin: Vec<String>,
     pub hair_color: Vec<String>,
+    pub underwear_color: Vec<String>,
 }
 
 /// What a slot holds.

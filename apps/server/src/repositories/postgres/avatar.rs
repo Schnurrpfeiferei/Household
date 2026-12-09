@@ -22,12 +22,14 @@ impl Repository {
         let me = to_db(user.0);
         let made = tx
             .query(
-                "INSERT INTO avatars (user_id, skin, hair_color) VALUES ($1, $2, $3)
+                "INSERT INTO avatars (user_id, skin, hair_color, underwear_color)
+                 VALUES ($1, $2, $3, $4)
                  ON CONFLICT (user_id) DO NOTHING RETURNING user_id",
             )
             .bind(me)
             .bind(&default.skin)
             .bind(&default.hair_color)
+            .bind(&default.underwear_color)
             .fetch_optional()
             .await?;
         if made.is_some() {
@@ -41,13 +43,14 @@ impl Repository {
             }
         }
         let row = tx
-            .query("SELECT skin, hair_color FROM avatars WHERE user_id = $1")
+            .query("SELECT skin, hair_color, underwear_color FROM avatars WHERE user_id = $1")
             .bind(me)
             .fetch_one()
             .await?;
         let look = AvatarLook {
             skin: row.try_get("skin")?,
             hair_color: row.try_get("hair_color")?,
+            underwear_color: row.try_get("underwear_color")?,
         };
         let rows = tx
             .query("SELECT slot, item FROM avatar_worn WHERE user_id = $1 ORDER BY slot")
@@ -73,13 +76,16 @@ impl Repository {
     pub async fn set_look(&self, user: UserId, look: &AvatarLook) -> Result<()> {
         let mut tx = conn()?.begin().await?;
         tx.query(
-            "INSERT INTO avatars (user_id, skin, hair_color) VALUES ($1, $2, $3)
+            "INSERT INTO avatars (user_id, skin, hair_color, underwear_color)
+             VALUES ($1, $2, $3, $4)
              ON CONFLICT (user_id) DO UPDATE SET skin = EXCLUDED.skin,
-                 hair_color = EXCLUDED.hair_color, updated_at = now()",
+                 hair_color = EXCLUDED.hair_color,
+                 underwear_color = EXCLUDED.underwear_color, updated_at = now()",
         )
         .bind(to_db(user.0))
         .bind(&look.skin)
         .bind(&look.hair_color)
+        .bind(&look.underwear_color)
         .execute()
         .await?;
         tx.commit().await?;

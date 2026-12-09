@@ -10,8 +10,8 @@ import { bindToRig } from './rig';
 
 export { manifest };
 
-/** One item id per slot (`shoes` is empty for bare feet), and two colours. */
-export type Look = { hair: string; face: string; top: string; bottom: string; shoes: string; hairColor: string; skin: string };
+/** One item id per slot (`shoes` is empty for bare feet), and three colours. */
+export type Look = { hair: string; face: string; top: string; bottom: string; shoes: string; hairColor: string; skin: string; underwearColor: string };
 
 export type Figure = {
   root: Object3D;
@@ -85,4 +85,5 @@ export function dress(figure: Figure, look: Look) {
   }
   paint(figure.root, manifest.colors.skin.material, look.skin);
   paint(figure.root, manifest.colors.hair.material, look.hairColor);
+  paint(figure.root, manifest.colors.underwear.material, look.underwearColor);
 }

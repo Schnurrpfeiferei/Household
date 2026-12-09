@@ -11,15 +11,18 @@ export const SLOTS: Slot[] = ['hair', 'top', 'bottom', 'shoes'];
 /** The slots that may be empty: bare feet. */
 export const OPTIONAL_SLOTS: Slot[] = ['shoes'];
 
-/** The two free colours, hex values from the manifest. Never locked. */
+/** The three free colours, hex values from the manifest. Never locked. */
 export interface AvatarLook {
   skin: string;
   hair_color: string;
+  underwear_color: string;
 }
 
 export interface LookOptions {
   skin: string[];
   hair_color: string[];
+  /** Missing from a server that does not know the underwear yet. */
+  underwear_color?: string[];
 }
 
 export interface Worn {
@@ -46,7 +49,7 @@ export interface AvatarState {
 }
 
 /** What a person looks like before the server answers: the first colours of the manifest. */
-export const DEFAULT_LOOK: AvatarLook = { skin: '#F4C7A4', hair_color: '#7A4E32' };
+export const DEFAULT_LOOK: AvatarLook = { skin: '#F4C7A4', hair_color: '#7A4E32', underwear_color: '#F2F2EE' };
 
 /** What a new person wears, as on the server; shown until the server answers. */
 export const STARTER_WORN: Worn[] = [

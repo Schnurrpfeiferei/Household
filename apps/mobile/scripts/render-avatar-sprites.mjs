@@ -7,7 +7,7 @@
 //   node scripts/render-avatar-sprites.mjs
 //
 // It writes assets/avatar3d/sprites/*.png and src/avatar3d/sprites.generated.ts, whose
-// names (`body:f4c7a4`, `item:top_hoodie_red`, `hair:hair_short:7a4e32`, `face:face_friendly`,
+// names (`body:f4c7a4`, `underwear:f2f2ee`, `item:top_hoodie_red`, `hair:hair_short:7a4e32`, `face:face_friendly`,
 // `tile:top_hoodie_red`) src/avatar3d/layers.ts builds from a look.
 // Needs Chromium with WebGL (software rendering is fine) and playwright.
 
@@ -72,6 +72,8 @@ for (const skin of manifest.colors.skin.options) {
   await save(`body-${slug(skin)}.png`, await layer({ look: { skin }, body: true }), `body:${slug(skin)}`);
   if (hidesFeet) await save(`body-${slug(skin)}-nofeet.png`, await layer({ look: { skin, shoes: items.find((item) => item.hides.includes('feet')).id }, body: true, bare: items.find((item) => item.hides.includes('feet')).file }), `body:${slug(skin)}:nofeet`);
 }
+// The underwear in every colour, over the body.
+for (const color of manifest.colors.underwear.options) await save(`underwear-${slug(color)}.png`, await layer({ look: { underwearColor: color }, body: false, underwear: true }), `underwear:${slug(color)}`);
 for (const item of items) {
   if (item.slot === 'hair') {
     for (const color of manifest.colors.hair.options) await save(`hair-${item.id}-${slug(color)}.png`, await layer({ look: { hair: item.id, hairColor: color }, body: false }), `hair:${item.id}:${slug(color)}`);

@@ -219,8 +219,10 @@ pub struct BoostDef {
 pub struct LookCatalog {
     pub skin: &'static [&'static str],
     pub hair_color: &'static [&'static str],
+    pub underwear_color: &'static [&'static str],
     pub default_skin: &'static str,
     pub default_hair_color: &'static str,
+    pub default_underwear_color: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -526,6 +528,8 @@ pub const CATALOG: Catalog = Catalog {
     wardrobe: &[
         item("hair_braids", Slot::Hair, Rarity::Common, true),
         item("hair_short", Slot::Hair, Rarity::Common, true),
+        item("hair_buns", Slot::Hair, Rarity::Common, true),
+        item("hair_spiky", Slot::Hair, Rarity::Common, true),
         item("top_tank", Slot::Top, Rarity::Common, false),
         item("top_tank_blue", Slot::Top, Rarity::Common, false),
         item("top_tank_red", Slot::Top, Rarity::Common, false),
@@ -546,6 +550,14 @@ pub const CATALOG: Catalog = Catalog {
         item("top_plain_tshirt_navy", Slot::Top, Rarity::Common, true),
         item("top_plain_tshirt_yellow", Slot::Top, Rarity::Common, true),
         item("top_plain_tshirt_green", Slot::Top, Rarity::Common, true),
+        item("top_striped_tshirt", Slot::Top, Rarity::Rare, false),
+        item("top_striped_tshirt_blue", Slot::Top, Rarity::Rare, false),
+        item("top_striped_tshirt_red", Slot::Top, Rarity::Rare, false),
+        item("top_striped_tshirt_green", Slot::Top, Rarity::Rare, false),
+        item("top_varsity_jacket", Slot::Top, Rarity::Epic, false),
+        item("top_varsity_jacket_red", Slot::Top, Rarity::Epic, false),
+        item("top_varsity_jacket_blue", Slot::Top, Rarity::Epic, false),
+        item("top_varsity_jacket_black", Slot::Top, Rarity::Epic, false),
         item("bottom_briefs", Slot::Bottom, Rarity::Common, false),
         item("bottom_briefs_pink", Slot::Bottom, Rarity::Common, false),
         item("bottom_briefs_blue", Slot::Bottom, Rarity::Common, false),
@@ -554,6 +566,18 @@ pub const CATALOG: Catalog = Catalog {
         item("bottom_jeans_black", Slot::Bottom, Rarity::Common, true),
         item("bottom_jeans_light", Slot::Bottom, Rarity::Common, true),
         item("bottom_jeans_olive", Slot::Bottom, Rarity::Common, true),
+        item("bottom_cargo", Slot::Bottom, Rarity::Common, false),
+        item("bottom_cargo_olive", Slot::Bottom, Rarity::Common, false),
+        item("bottom_cargo_black", Slot::Bottom, Rarity::Common, false),
+        item("bottom_cargo_navy", Slot::Bottom, Rarity::Common, false),
+        item("bottom_overalls", Slot::Bottom, Rarity::Rare, false),
+        item("bottom_overalls_light", Slot::Bottom, Rarity::Rare, false),
+        item("bottom_overalls_black", Slot::Bottom, Rarity::Rare, false),
+        item("bottom_overalls_olive", Slot::Bottom, Rarity::Rare, false),
+        item("bottom_skirt", Slot::Bottom, Rarity::Common, false),
+        item("bottom_skirt_red", Slot::Bottom, Rarity::Common, false),
+        item("bottom_skirt_black", Slot::Bottom, Rarity::Common, false),
+        item("bottom_skirt_green", Slot::Bottom, Rarity::Common, false),
         item("shoes_baby", Slot::Shoes, Rarity::Rare, false),
         item("shoes_baby_blue", Slot::Shoes, Rarity::Rare, false),
         item("shoes_baby_mint", Slot::Shoes, Rarity::Rare, false),
@@ -618,8 +642,13 @@ pub const CATALOG: Catalog = Catalog {
             "#2B2220", "#4E3020", "#7A4E32", "#9A4528", "#C8682E", "#E3BC6E", "#A9A6A3", "#E58AA8",
             "#4F74B8",
         ],
+        underwear_color: &[
+            "#F2F2EE", "#2E2F34", "#F2A0B5", "#6FA8DC", "#D9574E", "#8FD3BC", "#F6CF57", "#A98BD0",
+            "#A7ABB2", "#3C5584",
+        ],
         default_skin: "#F4C7A4",
         default_hair_color: "#7A4E32",
+        default_underwear_color: "#F2F2EE",
     },
     clothing_chest: Some("clothing"),
     boost_chest: Some("boost"),
@@ -1170,7 +1199,7 @@ mod tests {
             .map(|e| e.key)
             .collect();
         free.sort_unstable();
-        let mut want = vec!["hair_braids", "hair_short"];
+        let mut want = vec!["hair_braids", "hair_buns", "hair_short", "hair_spiky"];
         for piece in ["top_plain_tshirt", "bottom_jeans", "shoes_sneakers"] {
             want.extend(
                 CATALOG
@@ -1182,7 +1211,7 @@ mod tests {
         }
         want.sort_unstable();
         assert_eq!(free, want);
-        assert_eq!(free.len(), 2 + 4 + 4 + 4);
+        assert_eq!(free.len(), 4 + 4 + 4 + 4);
         // Every other piece is locked, colour by colour.
         for key in [
             "top_hoodie",
@@ -1233,6 +1262,7 @@ mod tests {
         };
         assert_eq!(CATALOG.looks.skin, colors("skin"));
         assert_eq!(CATALOG.looks.hair_color, colors("hair"));
+        assert_eq!(CATALOG.looks.underwear_color, colors("underwear"));
         assert!(CATALOG.looks.skin.contains(&CATALOG.looks.default_skin));
         assert!(
             CATALOG

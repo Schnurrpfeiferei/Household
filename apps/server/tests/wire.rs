@@ -1143,11 +1143,16 @@ fn avatar_shapes() {
     let look = AvatarLook {
         skin: "#F4C7A4".into(),
         hair_color: "#7A4E32".into(),
+        underwear_color: "#F2F2EE".into(),
     };
     assert_eq!(
         serde_json::to_value(&look).unwrap(),
-        json!({"skin": "#F4C7A4", "hair_color": "#7A4E32"})
+        json!({"skin": "#F4C7A4", "hair_color": "#7A4E32", "underwear_color": "#F2F2EE"})
     );
+    // An older client does not know the underwear colour: it reads as none.
+    let older: AvatarLook =
+        serde_json::from_value(json!({"skin": "#F4C7A4", "hair_color": "#7A4E32"})).unwrap();
+    assert_eq!(older.underwear_color, "");
     assert_eq!(
         serde_json::to_value(SetWornRequest {
             slot: Slot::Shoes,
@@ -1158,8 +1163,8 @@ fn avatar_shapes() {
     );
     // A newer server may add fields; an older client ignores them.
     let answer: AvatarResponse = serde_json::from_value(json!({
-        "look": {"skin": "#F4C7A4", "hair_color": "#7A4E32", "x": 1},
-        "options": {"skin": ["#F4C7A4"], "hair_color": ["#7A4E32"]},
+        "look": {"skin": "#F4C7A4", "hair_color": "#7A4E32", "underwear_color": "#F2F2EE", "x": 1},
+        "options": {"skin": ["#F4C7A4"], "hair_color": ["#7A4E32"], "underwear_color": ["#F2F2EE"]},
         "worn": [{"slot": "top", "item": "top_plain_tshirt"}],
         "items": [{"key": "top_hoodie_red", "slot": "top", "rarity": "rare", "season": null,
                    "default_unlocked": false, "owned": true, "first_at_ms": 5}],

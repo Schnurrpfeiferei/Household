@@ -1,5 +1,7 @@
+import { Image } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { CHEST_SPRITES } from '../avatar3d/chests.generated';
 import { RARITY_COLOR, chestColors, creatureLook, hsl, type Look, type Rarity } from '../features/quests';
 
 const SHAPES = {
@@ -132,8 +134,13 @@ function Sparkle({ x, y }: { x: number; y: number }) {
   return <Path d={`M${x} ${y - 7} l 2 5 l 5 2 l -5 2 l -2 5 l -2 -5 l -5 -2 l 5 -2 z`} fill="#fff" opacity={0.95} />;
 }
 
-/** A chest, shut or open (`lid` from 0 to 1). */
+/** A chest, shut or open (`lid` from 0 to 1): the 3D model's picture, or a drawn one for a kind it has none for. */
 export function ChestArt({ kind, lid = 0, size = 160 }: { kind: string; lid?: number; size?: number }) {
+  const frames = CHEST_SPRITES[kind];
+  if (frames) {
+    const frame = Math.min(frames.length - 1, Math.max(0, Math.round(lid * (frames.length - 1))));
+    return <Image source={frames[frame]} style={{ width: size, height: size }} resizeMode="contain" />;
+  }
   const { body, trim } = chestColors(kind);
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">

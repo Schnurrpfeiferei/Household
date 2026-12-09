@@ -4491,11 +4491,24 @@ async fn avatars_wardrobe_and_the_clothing_chest(app: Application) {
     let first = chat.avatar(ad).await.unwrap();
     let looks = CATALOG.looks;
     assert_eq!(
-        (first.look.skin.as_str(), first.look.hair_color.as_str()),
-        (looks.default_skin, looks.default_hair_color)
+        (
+            first.look.skin.as_str(),
+            first.look.hair_color.as_str(),
+            first.look.underwear_color.as_str()
+        ),
+        (
+            looks.default_skin,
+            looks.default_hair_color,
+            looks.default_underwear_color
+        )
     );
     assert_eq!(first.options.skin.len(), looks.skin.len());
     assert_eq!(first.options.hair_color.len(), looks.hair_color.len());
+    assert_eq!(first.options.underwear_color.len(), 10);
+    assert_eq!(
+        first.options.underwear_color.len(),
+        looks.underwear_color.len()
+    );
     assert_eq!(first.items.len(), CATALOG.wardrobe.len());
     let mut owned = owned_keys(&first);
     owned.sort();
@@ -4539,6 +4552,7 @@ async fn avatars_wardrobe_and_the_clothing_chest(app: Application) {
     let look = AvatarLook {
         skin: looks.skin[2].into(),
         hair_color: looks.hair_color[8].into(),
+        underwear_color: looks.underwear_color[3].into(),
     };
     assert_eq!(
         chat.set_avatar_look(ad, look.clone()).await.unwrap().look,
@@ -4559,12 +4573,27 @@ async fn avatars_wardrobe_and_the_clothing_chest(app: Application) {
             hair_color: String::new(),
             ..look.clone()
         },
+        AvatarLook {
+            underwear_color: "#ffffff".into(),
+            ..look.clone()
+        },
     ] {
         assert!(matches!(
             chat.set_avatar_look(ad, bad).await,
             Err(ServiceError::BadRequest)
         ));
     }
+    assert_eq!(chat.avatar(ad).await.unwrap().look, look);
+    // A client that does not know the underwear sends none: its colour stays.
+    let older = AvatarLook {
+        skin: looks.skin[0].into(),
+        underwear_color: String::new(),
+        ..look.clone()
+    };
+    let kept = chat.set_avatar_look(ad, older).await.unwrap().look;
+    assert_eq!(kept.skin, looks.skin[0]);
+    assert_eq!(kept.underwear_color, look.underwear_color);
+    chat.set_avatar_look(ad, look.clone()).await.unwrap();
     assert_eq!(chat.avatar(ad).await.unwrap().look, look);
 
     // Wearing: a locked item is refused (404), so is one that does not exist
