@@ -13,7 +13,7 @@ describe('the rows of the clothes picker', () => {
     const tops = all.filter((i) => i.slot === 'top');
     for (const list of [tops, [...tops].reverse()]) {
       const rows = piecesOf(list);
-      expect(rows.map((r) => r.piece).sort()).toEqual(['top_bunny_tshirt', 'top_hoodie', 'top_open_hoodie', 'top_plain_tshirt', 'top_tank']);
+      expect(rows.map((r) => r.piece).sort()).toEqual(['top_bunny_tshirt', 'top_hoodie', 'top_open_hoodie', 'top_plain_tshirt', 'top_striped_tshirt', 'top_tank', 'top_varsity_jacket']);
       for (const row of rows) {
         expect(row.items.length).toBe(4);
         const light = row.items.map((i) => lightness(manifest.items.find((m) => m.id === i.key)!.swatch!));
@@ -25,7 +25,7 @@ describe('the rows of the clothes picker', () => {
   });
 
   it('puts a colour a later server adds where its lightness says, and skips what the app cannot draw', () => {
-    const rows = piecesOf([...all.filter((i) => i.key.startsWith('bottom_jeans')), item('bottom_cargo', 'bottom')]);
+    const rows = piecesOf([...all.filter((i) => i.key.startsWith('bottom_jeans')), item('bottom_future_thing', 'bottom')]);
     expect(rows.map((r) => r.piece)).toEqual(['bottom_jeans']);
     expect(rows[0].items.map((i) => i.key)).toEqual(['bottom_jeans_light', 'bottom_jeans_olive', 'bottom_jeans', 'bottom_jeans_black']);
   });

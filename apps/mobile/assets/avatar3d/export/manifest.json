@@ -9,7 +9,8 @@
     },
     "alwaysVisible": [
       "body_base",
-      "head_base"
+      "head_base",
+      "body_underwear"
     ]
   },
   "items": [
@@ -23,6 +24,18 @@
       "id": "hair_short",
       "slot": "hair",
       "file": "hair_short.glb",
+      "hides": []
+    },
+    {
+      "id": "hair_buns",
+      "slot": "hair",
+      "file": "hair_buns.glb",
+      "hides": []
+    },
+    {
+      "id": "hair_spiky",
+      "slot": "hair",
+      "file": "hair_spiky.glb",
       "hides": []
     },
     {
@@ -190,6 +203,74 @@
       "hides": []
     },
     {
+      "id": "top_striped_tshirt",
+      "slot": "top",
+      "file": "top_striped_tshirt.glb",
+      "swatch": "#F6CF57",
+      "hides": []
+    },
+    {
+      "id": "top_striped_tshirt_blue",
+      "slot": "top",
+      "file": "top_striped_tshirt.glb",
+      "variantOf": "top_striped_tshirt",
+      "swatch": "#5E93CE",
+      "texture": "top_striped_tshirt_blue.png",
+      "hides": []
+    },
+    {
+      "id": "top_striped_tshirt_red",
+      "slot": "top",
+      "file": "top_striped_tshirt.glb",
+      "variantOf": "top_striped_tshirt",
+      "swatch": "#D9574E",
+      "texture": "top_striped_tshirt_red.png",
+      "hides": []
+    },
+    {
+      "id": "top_striped_tshirt_green",
+      "slot": "top",
+      "file": "top_striped_tshirt.glb",
+      "variantOf": "top_striped_tshirt",
+      "swatch": "#6FA66A",
+      "texture": "top_striped_tshirt_green.png",
+      "hides": []
+    },
+    {
+      "id": "top_varsity_jacket",
+      "slot": "top",
+      "file": "top_varsity_jacket.glb",
+      "swatch": "#2E7D4F",
+      "hides": []
+    },
+    {
+      "id": "top_varsity_jacket_red",
+      "slot": "top",
+      "file": "top_varsity_jacket.glb",
+      "variantOf": "top_varsity_jacket",
+      "swatch": "#B8423C",
+      "texture": "top_varsity_jacket_red.png",
+      "hides": []
+    },
+    {
+      "id": "top_varsity_jacket_blue",
+      "slot": "top",
+      "file": "top_varsity_jacket.glb",
+      "variantOf": "top_varsity_jacket",
+      "swatch": "#3E6FB0",
+      "texture": "top_varsity_jacket_blue.png",
+      "hides": []
+    },
+    {
+      "id": "top_varsity_jacket_black",
+      "slot": "top",
+      "file": "top_varsity_jacket.glb",
+      "variantOf": "top_varsity_jacket",
+      "swatch": "#2E2F34",
+      "texture": "top_varsity_jacket_black.png",
+      "hides": []
+    },
+    {
       "id": "bottom_briefs",
       "slot": "bottom",
       "file": "bottom_briefs.glb",
@@ -255,11 +336,115 @@
       "hides": []
     },
     {
+      "id": "bottom_cargo",
+      "slot": "bottom",
+      "file": "bottom_cargo.glb",
+      "swatch": "#D6C49A",
+      "hides": []
+    },
+    {
+      "id": "bottom_cargo_olive",
+      "slot": "bottom",
+      "file": "bottom_cargo.glb",
+      "variantOf": "bottom_cargo",
+      "swatch": "#6F7A4A",
+      "texture": "bottom_cargo_olive.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_cargo_black",
+      "slot": "bottom",
+      "file": "bottom_cargo.glb",
+      "variantOf": "bottom_cargo",
+      "swatch": "#3A3B3F",
+      "texture": "bottom_cargo_black.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_cargo_navy",
+      "slot": "bottom",
+      "file": "bottom_cargo.glb",
+      "variantOf": "bottom_cargo",
+      "swatch": "#34476B",
+      "texture": "bottom_cargo_navy.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_overalls",
+      "slot": "bottom",
+      "file": "bottom_overalls.glb",
+      "swatch": "#4F7DB3",
+      "hides": []
+    },
+    {
+      "id": "bottom_overalls_light",
+      "slot": "bottom",
+      "file": "bottom_overalls.glb",
+      "variantOf": "bottom_overalls",
+      "swatch": "#86AAD2",
+      "texture": "bottom_overalls_light.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_overalls_black",
+      "slot": "bottom",
+      "file": "bottom_overalls.glb",
+      "variantOf": "bottom_overalls",
+      "swatch": "#383A40",
+      "texture": "bottom_overalls_black.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_overalls_olive",
+      "slot": "bottom",
+      "file": "bottom_overalls.glb",
+      "variantOf": "bottom_overalls",
+      "swatch": "#6F7A4A",
+      "texture": "bottom_overalls_olive.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_skirt",
+      "slot": "bottom",
+      "file": "bottom_skirt.glb",
+      "swatch": "#3F5FA6",
+      "hides": []
+    },
+    {
+      "id": "bottom_skirt_red",
+      "slot": "bottom",
+      "file": "bottom_skirt.glb",
+      "variantOf": "bottom_skirt",
+      "swatch": "#C0463F",
+      "texture": "bottom_skirt_red.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_skirt_black",
+      "slot": "bottom",
+      "file": "bottom_skirt.glb",
+      "variantOf": "bottom_skirt",
+      "swatch": "#34353B",
+      "texture": "bottom_skirt_black.png",
+      "hides": []
+    },
+    {
+      "id": "bottom_skirt_green",
+      "slot": "bottom",
+      "file": "bottom_skirt.glb",
+      "variantOf": "bottom_skirt",
+      "swatch": "#4E8F5C",
+      "texture": "bottom_skirt_green.png",
+      "hides": []
+    },
+    {
       "id": "shoes_baby",
       "slot": "shoes",
       "file": "shoes_baby.glb",
       "swatch": "#E9806E",
-      "hides": ["feet"]
+      "hides": [
+        "feet"
+      ]
     },
     {
       "id": "shoes_baby_blue",
@@ -268,7 +453,9 @@
       "variantOf": "shoes_baby",
       "swatch": "#6FA8DC",
       "texture": "shoes_baby_blue.png",
-      "hides": ["feet"]
+      "hides": [
+        "feet"
+      ]
     },
     {
       "id": "shoes_baby_mint",
@@ -277,7 +464,9 @@
       "variantOf": "shoes_baby",
       "swatch": "#74C3A4",
       "texture": "shoes_baby_mint.png",
-      "hides": ["feet"]
+      "hides": [
+        "feet"
+      ]
     },
     {
       "id": "shoes_baby_lilac",
@@ -286,7 +475,9 @@
       "variantOf": "shoes_baby",
       "swatch": "#A98BD0",
       "texture": "shoes_baby_lilac.png",
-      "hides": ["feet"]
+      "hides": [
+        "feet"
+      ]
     },
     {
       "id": "shoes_sneakers",
@@ -404,6 +595,22 @@
       "default": "#F0F0EC",
       "options": [
         "#F0F0EC"
+      ]
+    },
+    "underwear": {
+      "material": "underwear",
+      "default": "#F2F2EE",
+      "options": [
+        "#F2F2EE",
+        "#2E2F34",
+        "#F2A0B5",
+        "#6FA8DC",
+        "#D9574E",
+        "#8FD3BC",
+        "#F6CF57",
+        "#A98BD0",
+        "#A7ABB2",
+        "#3C5584"
       ]
     }
   }

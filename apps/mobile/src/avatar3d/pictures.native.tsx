@@ -46,7 +46,7 @@ const HEAD = { left: 70, top: 30, side: 220 } as const;
 export function HairPicture({ item, hairColor, skin, size = 60 }: { item: string; hairColor: string; skin: string; size?: number }) {
   const scale = size / HEAD.side;
   const whole = { width: SPRITE_SIZE.width * scale, height: SPRITE_SIZE.height * scale };
-  const names = layersOf({ ...lookOf({ skin, hair_color: hairColor }, []), hair: item }).filter((name) => !name.startsWith('item:'));
+  const names = layersOf({ ...lookOf({ ...DEFAULT_LOOK, skin, hair_color: hairColor }, []), hair: item }).filter((name) => !name.startsWith('item:'));
   return (
     <View style={{ width: size, height: size, overflow: 'hidden' }}>
       <View style={{ position: 'absolute', left: -HEAD.left * scale, top: -HEAD.top * scale, ...whole }}>

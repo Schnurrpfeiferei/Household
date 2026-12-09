@@ -25,6 +25,7 @@ fn options(looks: &LookCatalog) -> LookOptions {
     LookOptions {
         skin: own(looks.skin),
         hair_color: own(looks.hair_color),
+        underwear_color: own(looks.underwear_color),
     }
 }
 
@@ -33,6 +34,7 @@ fn default_look(looks: &LookCatalog) -> AvatarLook {
     AvatarLook {
         skin: looks.default_skin.to_owned(),
         hair_color: looks.default_hair_color.to_owned(),
+        underwear_color: looks.default_underwear_color.to_owned(),
     }
 }
 
@@ -46,10 +48,14 @@ fn starter_outfit() -> Vec<Worn> {
         .collect()
 }
 
-/// Whether both colours are options of the catalog. Colours are always free:
+/// Whether all three colours are options of the catalog. Colours are always free:
 /// there is no ownership to check.
 fn valid_look(looks: &LookCatalog, look: &AvatarLook) -> bool {
-    looks.skin.contains(&look.skin.as_str()) && looks.hair_color.contains(&look.hair_color.as_str())
+    looks.skin.contains(&look.skin.as_str())
+        && looks.hair_color.contains(&look.hair_color.as_str())
+        && looks
+            .underwear_color
+            .contains(&look.underwear_color.as_str())
 }
 
 /// The wardrobe a page lists on `day`: every item that can be found now or
@@ -103,9 +109,15 @@ impl HouseholdService {
         self.avatar_of(user.id).await
     }
 
-    /// Sets the free colours. Both must be options of the catalog.
+    /// Sets the free colours. Each must be an option of the catalog. A client
+    /// that does not know the underwear sends none: that keeps the colour the
+    /// person has.
     pub async fn set_avatar_look(&self, token: &str, look: AvatarLook) -> Result<AvatarResponse> {
         let user = self.authenticate(token).await?;
+        let mut look = look;
+        if look.underwear_color.is_empty() {
+            look.underwear_color = self.avatar_of(user.id).await?.look.underwear_color;
+        }
         if !valid_look(&CATALOG.looks, &look) {
             return Err(ServiceError::BadRequest);
         }

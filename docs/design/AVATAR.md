@@ -19,6 +19,7 @@ to 168 is gone.
 | `apps/mobile/assets/avatar3d/faces/*.png` | The face drawings (512 by 512, transparent). |
 | `apps/mobile/assets/avatar3d/textures/*.png` | The clothing textures (1024 by 1024). The first colour of each item is also embedded in its GLB. |
 | `apps/mobile/assets/avatar3d/sprites/*.png` | The pictures a phone stacks (made by `apps/mobile/scripts/render-avatar-sprites.mjs`, do not edit by hand). |
+| `apps/mobile/assets/chest/*.glb`, `sprites/*.png` | The three chest models (creature, cloth, utility) with their `Open` clip; `scripts/render-chest-sprites.mjs` draws each chest, silver and golden being the creature chest with a recoloured rail, at 8 points of the opening, and `ChestArt` shows the frame its `lid` asks for. Run the script again after a chest model changes. |
 | `apps/mobile/assets/avatar3d/paint_textures.py` | Paints those textures; run it inside Blender. |
 
 ## How it is put together
@@ -29,9 +30,9 @@ One base body and one item per slot, all bound to the same skeleton.
 | --- | --- |
 | Base | `body_base.glb` (body and blank head) |
 | Face | `face_friendly` friendly, `face_laughing` laughing, `face_curious` curious, `face_sleepy` sleepy, `face_cheeky` cheeky, `face_determined` determined |
-| Hair | `hair_braids` braids, `hair_short` short |
-| Top | `top_tank` tank top, `top_bunny_tshirt` bunny T-shirt, `top_hoodie` hoodie, `top_open_hoodie` open hoodie, `top_plain_tshirt` plain T-shirt |
-| Bottom | `bottom_briefs` briefs, `bottom_jeans` jeans |
+| Hair | `hair_braids` braids, `hair_short` short, `hair_buns` space buns, `hair_spiky` spiky |
+| Top | `top_tank` tank top, `top_bunny_tshirt` bunny T-shirt, `top_hoodie` hoodie, `top_open_hoodie` open hoodie, `top_plain_tshirt` plain T-shirt, `top_striped_tshirt` striped T-shirt, `top_varsity_jacket` varsity jacket |
+| Bottom | `bottom_briefs` briefs, `bottom_jeans` jeans, `bottom_cargo` cargo trousers, `bottom_overalls` overalls, `bottom_skirt` pleated skirt |
 | Shoes | `shoes_baby` baby shoes, `shoes_sneakers` sneakers (optional: the figure can be barefoot) |
 
 Each clothing item also has three further colours (see Colours). There are no hats or
@@ -51,9 +52,11 @@ glasses yet.
 
 ## Colours
 
-Skin and hair are plain materials with no image textures. The editor sets the base
-colour of the material by its name: `skin`, `hair` or `cloth`. The options and
-defaults are in `manifest.json` under `colors` (6 skin tones, 9 hair colours).
+Skin, hair and underwear are plain materials with no image textures. The editor sets the
+base colour of the material by its name: `skin`, `hair`, `underwear` or `cloth`. The options
+and defaults are in `manifest.json` under `colors` (6 skin tones, 9 hair colours, 10 underwear
+colours). The three are free and stored per person on the server (`avatars.skin`, `hair_color`,
+`underwear_color`).
 
 Every piece of clothing comes in four colours, 36 items from 9 models. In the manifest
 the further colours name their first one in `variantOf` and share its GLB, and `swatch`
@@ -69,12 +72,19 @@ it works on every skin tone. Its GLB uses alpha blending.
 
 ## Body zones
 
-`body_base.glb` holds five meshes: `body_base`, `head_base`, `body_torso`,
+`body_base.glb` holds six meshes: `body_base`, `head_base`, `body_underwear`, `body_torso`,
 `body_hips` and `body_feet`. The last three are the skin under the top, the briefs and
 the shoes, split off so that an item can hide them through `hides` in the manifest.
 Only `shoes_baby` hides a zone (`feet`): the foot is bigger than that shoe, and the leg
 ends inside its sock. The torso and hips stay visible under clothes: with them hidden,
 you could see into the figure through the arm and leg openings.
+
+`body_underwear` is a plain white vest and briefs (the shapes of the tank top and the briefs, pulled
+to 2.5 mm over the skin) with its own `underwear` material. It is always drawn, whatever the
+figure wears, so an open jacket or a skirt never shows bare skin. It is under every garment, which
+lies 8 mm out. It is listed under `alwaysVisible` in the manifest and no item can hide it. Its colour is
+chosen in the editor like the hair's, so a phone draws it as a layer of its own
+(`underwear:<hex>`, over the body and under the clothes).
 
 ## Animations
 
@@ -103,7 +113,7 @@ shared skeleton.
   T-shirt (`top_plain_tshirt*`), the jeans (`bottom_jeans*`) and the sneakers
   (`shoes_sneakers*`), and every hair style. Everything else is unlocked one item at a time
   by a clothing chest.
-- Skin and hair colour are always free: any colour of the manifest's options.
+- Skin, hair and underwear colour are always free: any colour of the manifest's options.
 - Hair, top and bottom are always worn; shoes may come off.
 - A new person wears the white plain T-shirt, jeans, sneakers and short hair, skin
   `#F4C7A4` and hair `#7A4E32`.

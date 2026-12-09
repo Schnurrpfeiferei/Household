@@ -177,6 +177,9 @@ export function AvatarEditor({ lookOnly }: { lookOnly?: boolean }) {
         </View>
         <Swatches label={t('avatar3d-hair-color')} name={t('avatar3d-hair-color')} options={data.options.hair_color} value={data.look.hair_color} busy={busy} onChange={(c) => void run(() => hub.avatar.setLook({ ...data.look, hair_color: c }))} />
         <Swatches label={t('avatar3d-skin')} name={t('avatar3d-skin')} options={data.options.skin} value={data.look.skin} busy={busy} onChange={(c) => void run(() => hub.avatar.setLook({ ...data.look, skin: c }))} />
+        {data.options.underwear_color?.length ? (
+          <Swatches label={t('avatar3d-underwear')} name={t('avatar3d-underwear')} options={data.options.underwear_color} value={data.look.underwear_color ?? DEFAULT_LOOK.underwear_color} busy={busy} onChange={(c) => void run(() => hub.avatar.setLook({ ...data.look, underwear_color: c }))} />
+        ) : null}
       </Card>
 
       <Card>
