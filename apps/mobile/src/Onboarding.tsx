@@ -1,7 +1,7 @@
-// The questions after the first sign-in: handle, name, avatar, region, picture
-// and birthday. Only the handle and the first name are needed.
+// The start after the first sign-in (#158): language, a name and handle, the avatar with a look at the world, and a
+// household to make or join. Only the name and handle are needed; everything else can be skipped and changed later
+// in Settings. Four screens, one question each, buttons at the bottom; Today follows straight after.
 
-import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -9,27 +9,26 @@ import { View } from 'react-native';
 import { api } from './api/client';
 import { describe } from './api/errors';
 import { useHub } from './data/hub';
-import { MAX_PICTURE_BYTES, normalizeHandle } from './region';
+import { inviteOf, suggestHandle } from './features/onboarding';
+import { LANGUAGES, normalizeHandle } from './region';
 import { AvatarEditor } from './screens/AvatarEditor';
-import { RegionForm } from './screens/RegionForm';
-import { Button, ErrorText, Field, Heading, Text, colors, space, styles } from './ui/kit';
 import { AvatarPicture } from './avatar3d/pictures';
+import { ChipFilter } from './ui/design';
+import { Button, ErrorText, Field, Heading, Text, colors, space, styles } from './ui/kit';
+import { CreatureArt } from './ui/CreatureArt';
 
-type Step = 'welcome' | 'handle' | 'name' | 'avatar' | 'region' | 'picture' | 'birthday' | 'done';
+export const STEPS = ['welcome', 'you', 'avatar', 'household'] as const;
+type Step = (typeof STEPS)[number];
 
-const COUNTED: Step[] = ['handle', 'name', 'avatar', 'region', 'picture', 'birthday'];
-const ORDER: Step[] = ['welcome', ...COUNTED, 'done'];
-const SKIPPABLE: Step[] = ['avatar', 'region', 'picture', 'birthday'];
-
-export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) => void }) {
-  const { t } = useTranslation();
+export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: string | null) => void; joinToken?: string | null }) {
+  const { t, i18n } = useTranslation();
   const hub = useHub();
   const [step, setStep] = useState<Step>('welcome');
-  const [handle, setHandle] = useState(hub.profile.handle ?? '');
+  const [language, setLanguage] = useState(hub.profile.language || i18n.language.slice(0, 2));
   const [first, setFirst] = useState(hub.profile.first_name ?? '');
-  const [middle, setMiddle] = useState(hub.profile.middle_name ?? '');
-  const [surname, setSurname] = useState(hub.profile.surname ?? '');
-  const [birthday, setBirthday] = useState(hub.profile.birthday ?? '');
+  const [handle, setHandle] = useState(hub.profile.handle ?? '');
+  const [handleTouched, setHandleTouched] = useState(!!hub.profile.handle);
+  const [household, setHousehold] = useState<{ mode: 'make' | 'join'; name: string; code: string }>({ mode: 'make', name: '', code: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,15 +42,20 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
     setError(null);
     setStep(to);
   };
-  const next = () => go(ORDER[ORDER.indexOf(step) + 1]);
-  const back = () => go(ORDER[ORDER.indexOf(step) - 1]);
+  // Someone who came with an invite link joins that household right after, so the household step is left out.
+  const last: Step = joinToken ? 'avatar' : 'household';
+  const finish = () => {
+    hub.onboarding = false;
+    hub.changed();
+  };
+  const next = () => (step === last ? finish() : go(STEPS[STEPS.indexOf(step) + 1]));
+  const back = () => go(STEPS[Math.max(0, STEPS.indexOf(step) - 1)]);
 
-  /** Saves what a step asked for, then goes on. */
-  const save = async (update: Parameters<typeof api.updateProfile>[0]) => {
+  const run = async (work: () => Promise<void>) => {
     setBusy(true);
+    setError(null);
     try {
-      hub.profile = await api.updateProfile(update);
-      hub.changed();
+      await work();
       next();
     } catch (e) {
       setError(describe(e, t, 'error-save-profile'));
@@ -60,64 +64,97 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
     }
   };
 
-  const pick = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.8 });
-    const asset = result.assets?.[0];
-    if (result.canceled || !asset) return;
-    if (!asset.base64) return setError(t('error-file-unreadable'));
-    if ((asset.base64.length * 3) / 4 > MAX_PICTURE_BYTES) return setError(t('error-picture-too-large'));
-    try {
-      hub.profile = await api.setPicture(asset.base64);
-      hub.changed();
-      next();
-    } catch (e) {
-      setError(describe(e, t, 'error-save-profile'));
-    }
+  const chooseLanguage = (code: string) => {
+    setLanguage(code);
+    onLanguage(code);
   };
 
-  const number = COUNTED.indexOf(step) + 1;
+  const onContinue = () => {
+    if (step === 'welcome')
+      return void run(async () => {
+        if (language !== hub.profile.language) {
+          hub.profile = await api.updateProfile({ language });
+          hub.changed();
+        }
+      });
+    if (step === 'you') {
+      if (!first.trim()) return setError(t('error-first-name-missing'));
+      const normalized = normalizeHandle(handle);
+      if (!normalized) return setError(t('error-handle-rules'));
+      return void run(async () => {
+        hub.profile = await api.updateProfile({ handle: normalized, first_name: first });
+        hub.changed();
+      });
+    }
+    if (step === 'household') {
+      if (household.mode === 'make') {
+        if (!household.name.trim()) return next();
+        return void run(async () => {
+          await api.createHousehold(household.name.trim());
+          await hub.refresh();
+        });
+      }
+      const token = inviteOf(household.code);
+      if (!token) return setError(t('onboarding-household-code-bad'));
+      return void run(async () => {
+        await api.acceptHouseholdInvite(token);
+        await hub.refresh();
+      });
+    }
+    next();
+  };
+
+  const number = STEPS.indexOf(step) + 1;
+  const total = STEPS.indexOf(last) + 1;
+  const skippable = step === 'avatar' || step === 'household';
 
   return (
-    <View style={{ gap: 12 }}>
-      {number > 0 ? (
-        <View style={{ gap: space.s1 }}>
-          <Text style={styles.meta}>{t('onboarding-progress', { number, total: COUNTED.length })}</Text>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: COUNTED.length, now: number }}
-            style={{ height: 10, borderRadius: 999, backgroundColor: colors.sunken, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}
-          >
-            <View style={{ height: '100%', width: `${(number / COUNTED.length) * 100}%`, backgroundColor: colors.inverse }} />
-          </View>
+    <View style={{ gap: space.s4 }}>
+      <View style={{ gap: space.s1 }}>
+        <Text style={styles.meta}>{t('onboarding-progress', { number, total })}</Text>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: total, now: number }}
+          style={{ height: 10, borderRadius: 999, backgroundColor: colors.sunken, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}
+        >
+          <View style={{ height: '100%', width: `${(number / total) * 100}%`, backgroundColor: colors.inverse }} />
         </View>
-      ) : null}
+      </View>
 
       {step === 'welcome' ? (
         <>
           <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}>{avatar}</View>
-          <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>{t('onboarding-welcome-title')}</Text>
-          <Text style={[styles.note, { textAlign: 'center' }]}>{t('onboarding-welcome-note')}</Text>
-          <View style={[styles.row, { justifyContent: 'center' }]}>
-            <Button primary label={t('onboarding-start')} onPress={next} />
-          </View>
+          <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>
+            {t('onboarding-welcome-title')}
+          </Text>
+          <Text style={[styles.note, { textAlign: 'center' }]}>{t('onboarding-welcome-short')}</Text>
+          <ChipFilter label={t('region-language')} value={language} options={LANGUAGES.map((l) => ({ value: l.code as string, label: l.name }))} onChange={chooseLanguage} />
         </>
       ) : null}
 
-      {step === 'handle' ? (
+      {step === 'you' ? (
         <>
-          <Heading>{t('onboarding-handle-title')}</Heading>
-          <Text style={styles.note}>{t('onboarding-handle-note')}</Text>
-          <Field label={t('profile-handle')} hint={t('profile-handle-hint')} autoCapitalize="none" value={handle} onChangeText={setHandle} />
-        </>
-      ) : null}
-
-      {step === 'name' ? (
-        <>
-          <Heading>{t('onboarding-name-title')}</Heading>
+          <Heading>{t('onboarding-you-title')}</Heading>
+          <Field
+            label={t('profile-first-name')}
+            value={first}
+            autoFocus
+            onChangeText={(v) => {
+              setFirst(v);
+              if (!handleTouched) setHandle(suggestHandle(v));
+            }}
+          />
           <Text style={styles.note}>{t('onboarding-private-note')}</Text>
-          <Field label={t('profile-first-name')} value={first} onChangeText={setFirst} />
-          <Field label={t('profile-optional', { label: t('profile-middle-name') })} value={middle} onChangeText={setMiddle} />
-          <Field label={t('profile-optional', { label: t('profile-surname') })} value={surname} onChangeText={setSurname} />
+          <Field
+            label={t('profile-handle')}
+            hint={t('onboarding-handle-note')}
+            autoCapitalize="none"
+            value={handle}
+            onChangeText={(v) => {
+              setHandle(v);
+              setHandleTouched(true);
+            }}
+          />
         </>
       ) : null}
 
@@ -125,78 +162,47 @@ export function Onboarding({ onLanguage }: { onLanguage: (code: string | null) =
         <>
           <Heading>{t('onboarding-avatar-title')}</Heading>
           <Text style={styles.note}>{t('onboarding-avatar-note')}</Text>
+          <View style={[styles.row, { alignItems: 'center', padding: space.s3, borderRadius: 24, backgroundColor: colors['world-wash'] }]}>
+            <CreatureArt species="sprout" rarity="common" size={72} />
+            <Text style={[styles.note, { flex: 1 }]}>{t('onboarding-world-note')}</Text>
+          </View>
           <AvatarEditor lookOnly />
         </>
       ) : null}
 
-      {step === 'region' ? (
+      {step === 'household' ? (
         <>
-          <Text style={styles.note}>{t('onboarding-region-note')}</Text>
-          <RegionForm onLanguage={onLanguage} onError={setError} />
-        </>
-      ) : null}
-
-      {step === 'picture' ? (
-        <>
-          <Heading>{t('onboarding-picture-title')}</Heading>
-          <Text style={styles.note}>{t('onboarding-picture-note')}</Text>
-          <View style={styles.row}>
-            <Button label={t('profile-upload')} onPress={() => void pick()} />
-          </View>
-          <Text style={styles.note}>{t('profile-picture-hint')}</Text>
-        </>
-      ) : null}
-
-      {step === 'birthday' ? (
-        <>
-          <Heading>{t('onboarding-birthday-title')}</Heading>
-          <Text style={styles.note}>{t('onboarding-private-note')}</Text>
-          <Field
-            label={t('profile-birthday')}
-            hint={t('profile-birthday-hint', { example: '1990-04-23' })}
-            autoCapitalize="none"
-            value={birthday}
-            onChangeText={setBirthday}
+          <Heading>{t('onboarding-household-title')}</Heading>
+          <Text style={styles.note}>{t('onboarding-household-note')}</Text>
+          <ChipFilter
+            label={t('onboarding-household-title')}
+            value={household.mode}
+            options={[
+              { value: 'make', label: t('onboarding-household-make') },
+              { value: 'join', label: t('onboarding-household-join') },
+            ]}
+            onChange={(mode) => setHousehold({ ...household, mode })}
           />
-        </>
-      ) : null}
-
-      {step === 'done' ? (
-        <>
-          <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}>{avatar}</View>
-          <Text accessibilityRole="header" style={[styles.display, { textAlign: 'center' }]}>{t('onboarding-done-title')}</Text>
-          <Text>{t('onboarding-done-note', { handle: hub.profile.handle ?? '' })}</Text>
-          <View style={[styles.row, { justifyContent: 'center' }]}>
-            <Button primary label={t('onboarding-enter')} onPress={() => { hub.onboarding = false; hub.changed(); }} />
-          </View>
+          {household.mode === 'make' ? (
+            <Field label={t('onboarding-household-name')} value={household.name} onChangeText={(name) => setHousehold({ ...household, name })} />
+          ) : (
+            <Field label={t('onboarding-household-code')} autoCapitalize="none" autoCorrect={false} value={household.code} onChangeText={(code) => setHousehold({ ...household, code })} />
+          )}
         </>
       ) : null}
 
       {error ? <ErrorText>{error}</ErrorText> : null}
 
-      {step !== 'welcome' && step !== 'done' ? (
-        <View style={styles.row}>
-          <Button
-            primary
-            disabled={busy}
-            label={t('onboarding-continue')}
-            onPress={() => {
-              if (step === 'handle') {
-                const normalized = normalizeHandle(handle);
-                if (!normalized) return setError(t('error-handle-rules'));
-                void save({ handle: normalized });
-              } else if (step === 'name') {
-                if (!first.trim()) return setError(t('error-first-name-missing'));
-                void save({ first_name: first, middle_name: middle, surname });
-              } else if (step === 'birthday') {
-                void save({ birthday });
-              } else next();
-            }}
-          />
-          <Button label={t('onboarding-back')} onPress={back} />
-          {SKIPPABLE.includes(step) ? <Button outline label={t('onboarding-skip')} onPress={next} /> : null}
-        </View>
-      ) : null}
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        <Button
+          primary
+          disabled={busy}
+          label={step === 'welcome' ? t('onboarding-start') : step === last ? t('onboarding-finish') : t('onboarding-continue')}
+          onPress={onContinue}
+        />
+        {step !== 'welcome' ? <Button label={t('onboarding-back')} onPress={back} /> : null}
+        {skippable ? <Button outline label={t('onboarding-skip')} onPress={next} /> : null}
+      </View>
     </View>
   );
 }

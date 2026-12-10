@@ -74,7 +74,7 @@ export function Home({ joinToken, onJoinDone, ...props }: ShellProps & { joinTok
     return (
       <ScrollView contentContainerStyle={{ padding: size.gutter, flexGrow: 1, justifyContent: 'center' }}>
         <View style={wide ? [styles.sheet, { width: '100%', maxWidth: 480, alignSelf: 'center' }] : undefined}>
-          <Onboarding onLanguage={onLanguage} />
+          <Onboarding onLanguage={onLanguage} joinToken={joinToken} />
         </View>
       </ScrollView>
     );
