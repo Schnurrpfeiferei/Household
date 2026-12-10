@@ -1617,3 +1617,13 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     recurring tasks have no steps, so "start a routine" ticks it; a meal's row starts
     cooking mode. The avatar, quest and companion cards moved to the World tab; the
     shopping summary moved to Kitchen.
+196. **The Add sheet saves by kind, with a guess** (#153). The line is typed (or spoken
+    with the platform's recogniser) first; tapping Task, Shopping, Expense, Recipe or
+    Note saves it at once, so adding takes two taps from any tab. The guess
+    (`features/addGuess.ts`) reads "12.50 pizza" as an expense, "2 milk" as a shopping
+    item, a web address as a recipe to import and a long text as a note; otherwise the
+    tab's kind (Today: task, Kitchen: shopping, Money: expense). A shopping item goes on
+    the space's first list, and a list named "Shopping" is made when there is none.
+    The old Quick add form stays for the other kinds (recurring task, calendar entry,
+    meal, receipt, document) and opens from "More kinds" or a kind with an empty line.
+    A link shared from another app opens the sheet with the link filled in.

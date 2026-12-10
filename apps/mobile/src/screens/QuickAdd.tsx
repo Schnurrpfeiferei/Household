@@ -20,7 +20,7 @@ import { Dialog } from '../ui/parts';
 const SLOTS = ['breakfast', 'midday', 'afternoon'] as const;
 const docRefusals = { name: 'error-doc-name', 'too-large': 'error-doc-too-large-server', type: 'error-doc-type', empty: 'error-doc-empty' } as const;
 
-export function QuickAdd({ space, label, visible, onClose }: { space: Space; label: string; visible: boolean; onClose: () => void }) {
+export function QuickAdd({ space, label, visible, onClose, initialKind, initialText }: { space: Space; label: string; visible: boolean; onClose: () => void; initialKind?: Kind | null; initialText?: string }) {
   const { t } = useTranslation();
   const hub = useHub();
   const [kind, setKind] = useState<Kind>('task');
@@ -36,10 +36,11 @@ export function QuickAdd({ space, label, visible, onClose }: { space: Space; lab
   // Each time it opens it starts empty, on today.
   useEffect(() => {
     if (visible) {
-      setF(emptyFields(today()));
+      setF({ ...emptyFields(today()), text: initialText ?? '' });
+      if (initialKind) setKind(initialKind);
       setError(null);
     }
-  }, [visible]);
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (next: Kind) => {
     setKind(next);
