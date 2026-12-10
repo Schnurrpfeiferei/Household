@@ -25,7 +25,14 @@ export type RouteName =
   | 'pantry'
   | 'recipes'
   | 'recipe'
-  | 'recipe-edit';
+  | 'recipe-edit'
+  | 'expenses'
+  | 'budgets'
+  | 'owes'
+  | 'categories'
+  | 'bills'
+  | 'receipts'
+  | 'savings';
 
 export interface Route {
   /** Unique within the state; React's key for the screen. */

@@ -27,6 +27,13 @@ import { PlannerScreen } from './screens/Planner';
 import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
+import { BillsView } from './screens/Bills';
+import { ReceiptsView } from './screens/Receipts';
+import { SavingsView } from './screens/Savings';
+import { BudgetsScreen } from './screens/money/Budgets';
+import { CategoriesScreen } from './screens/money/Categories';
+import { ExpensesScreen } from './screens/money/Expenses';
+import { OwesScreen } from './screens/money/Owes';
 import { RecipeDetail } from './screens/recipes/RecipeDetail';
 import { RecipeEditor } from './screens/recipes/RecipeEditor';
 import { RewardsScreen } from './screens/Rewards';
@@ -111,6 +118,13 @@ const TITLES: Record<RouteName, string> = {
   recipes: 'kitchen-recipes',
   recipe: 'kitchen-recipes',
   'recipe-edit': 'recipes-edit-heading',
+  expenses: 'money-screen-expenses',
+  budgets: 'money-budgets',
+  owes: 'money-owes',
+  categories: 'money-categories',
+  bills: 'money-card-bills',
+  receipts: 'money-view-receipts',
+  savings: 'money-card-savings',
 };
 
 const PAGE_TITLES: Record<SettingsPage, string> = {
@@ -210,7 +224,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
     const titled = (body: ReactNode, title?: string) => ({ title: title ?? t(TITLES[route.name]), body });
     switch (route.name) {
       case 'today':
-        return titled(<TodayScreen onAdd={() => setQuick(true)} onBills={() => setNav((s) => openIn(s, 'money'))} onTasks={() => go('tasks')} onCalendar={() => go('calendar')} />);
+        return titled(<TodayScreen onAdd={() => setQuick(true)} onBills={() => setNav((s) => openIn(s, 'money', 'bills'))} onTasks={() => go('tasks')} onCalendar={() => go('calendar')} />);
       case 'kitchen':
         return titled(<KitchenScreen space={current} onOpen={(place, params) => go(place, params)} />);
       case 'plan':
@@ -251,7 +265,21 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
         );
       }
       case 'money':
-        return titled(<MoneyScreen space={current} />);
+        return titled(<MoneyScreen space={current} onOpen={go} />);
+      case 'expenses':
+        return titled(<ExpensesScreen space={current} />);
+      case 'budgets':
+        return titled(<BudgetsScreen space={current} />);
+      case 'owes':
+        return titled(<OwesScreen space={current} />);
+      case 'categories':
+        return titled(<CategoriesScreen space={current} />);
+      case 'bills':
+        return titled(<BillsView space={current} start={route.params?.start} />);
+      case 'receipts':
+        return titled(<ReceiptsView space={current} start={route.params?.start} />);
+      case 'savings':
+        return titled(<SavingsView space={current} />);
       case 'world':
         return titled(
           <View style={{ gap: space.s4 }}>
@@ -358,7 +386,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
           onRecipeLink={importRecipe}
           onScan={(s) => {
             setChosen(s);
-            setNav((n) => openIn(n, 'money'));
+            setNav((n) => openIn(n, 'money', 'receipts', { start: 'scan' }));
           }}
           onMore={(kind, text, s) => {
             setQuick(false);
