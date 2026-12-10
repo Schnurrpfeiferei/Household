@@ -3,12 +3,13 @@
 // avatar at the top left opens the menu with the space switch, Library,
 // Calendar, Routines, All tasks, Avatar and Settings. See docs/DESIGN.md.
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { useHub } from './data/hub';
-import { useSharedLink } from './features/sharedLink';
+import { clearLink, offerLink, useSharedLink } from './features/sharedLink';
+import type { Kind } from './features/quickadd';
 import { TABS, back as goBack, depth, initialNav, openIn, push, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
 import { Onboarding } from './Onboarding';
 import { personal, type Space } from './offline/collection';
@@ -22,6 +23,7 @@ import { MoneyScreen } from './screens/Money';
 import { NotesScreen } from './screens/Notes';
 import { PantryScreen } from './screens/Pantry';
 import { PlannerScreen } from './screens/Planner';
+import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
 import { RewardsScreen } from './screens/Rewards';
@@ -125,6 +127,9 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   const [chosen, setChosen] = useState<Space>(personal);
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
+  const [shared, setShared] = useState<string | null>(null);
+  const [more, setMore] = useState<{ kind: Kind | null; text: string; space: Space } | null>(null);
+  const handed = useRef<string | null>(null);
   const [kitchen, setKitchen] = useState<'recipes' | 'plan' | 'shopping' | 'pantry'>('recipes');
   const { spaces, current, currentLabel, me, peopleOf } = useSpaces(hub, chosen);
 
@@ -134,13 +139,23 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
     else setNav((s) => goBack(s) ?? s);
   }, []);
 
-  // A link shared from another app opens the recipe import.
+  // A link shared from another app opens the Add sheet with the link filled in.
   const sharedLink = useSharedLink();
   useEffect(() => {
-    if (!sharedLink) return;
-    setNav((s) => openIn(s, 'kitchen'));
-    setKitchen('recipes');
+    if (!sharedLink || sharedLink === handed.current) return;
+    setShared(sharedLink);
+    clearLink();
+    setQuick(true);
   }, [sharedLink]);
+
+  /** Hands a recipe link to the recipe import in Kitchen. */
+  const importRecipe = (url: string, s: Space) => {
+    setChosen(s);
+    setKitchen('recipes');
+    setNav((n) => openIn(n, 'kitchen'));
+    handed.current = url;
+    offerLink(url);
+  };
 
   // Android's back button goes back in the tab; at a tab's root the system decides.
   useEffect(() => {
@@ -255,7 +270,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   const avatar = <Avatar person={me} size={36} label={t('menu-open')} />;
 
   return (
-    <ToastProvider>
+    <ToastProvider bottom={size['tab-bar'] + 88}>
       <View style={{ flex: 1, backgroundColor: colors.paper }}>
         <View style={{ flex: 1 }}>
           {nav.opened.map((tab) =>
@@ -301,7 +316,34 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
             go('settings-page', { page: 'households' });
           }}
         />
-        <QuickAdd space={current} label={currentLabel} visible={quick} onClose={() => setQuick(false)} />
+        <AddSheet
+          visible={quick}
+          onClose={() => {
+            setQuick(false);
+            setShared(null);
+          }}
+          tab={nav.tab}
+          spaces={spaces}
+          space={current}
+          initialText={shared}
+          onRecipeLink={importRecipe}
+          onScan={(s) => {
+            setChosen(s);
+            setNav((n) => openIn(n, 'money'));
+          }}
+          onMore={(kind, text, s) => {
+            setQuick(false);
+            setMore({ kind, text, space: s });
+          }}
+        />
+        <QuickAdd
+          space={more?.space ?? current}
+          label={spaces.find((x) => more && x.space === more.space)?.label ?? currentLabel}
+          visible={more !== null}
+          initialKind={more?.kind}
+          initialText={more?.text}
+          onClose={() => setMore(null)}
+        />
       </View>
     </ToastProvider>
   );
