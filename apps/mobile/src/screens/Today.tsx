@@ -8,7 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { useHub, type Hub } from '../data/hub';
 import { routineOf } from '../features/tasks';
@@ -281,11 +281,7 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
         ) : null}
       </BottomSheet>
 
-      <Modal visible={recipe !== null} animationType="slide" onRequestClose={() => setCooking(null)}>
-        <ScrollView style={{ flex: 1, backgroundColor: colors.paper }} contentContainerStyle={{ padding: size.gutter, gap: space.s4 }}>
-          {recipe ? <Cooking recipe={recipe} onClose={() => setCooking(null)} /> : null}
-        </ScrollView>
-      </Modal>
+      {recipe ? <Cooking recipe={recipe} onClose={() => setCooking(null)} /> : null}
     </View>
   );
 }

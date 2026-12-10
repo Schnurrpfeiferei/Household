@@ -27,7 +27,7 @@ interface Draft {
   skips: Skips;
 }
 
-export function AutoPlanDialog({ space, planRow, start, onClose }: { space: Space; planRow: string; start: string; onClose: (done: string | null) => void }) {
+export function AutoPlanDialog({ space, planRow, start, onClose }: { space: Space; planRow: string; start: string; onClose: (done: string | null, shop?: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const [draft, setDraft] = useState<Draft>({ step: 1, calories: '', diet: '', minutes: '', weeks: '1', servings: '2', mode: 'keep', skips: { days: [], meals: [], servings: {} } });
@@ -70,10 +70,21 @@ export function AutoPlanDialog({ space, planRow, start, onClose }: { space: Spac
     onClose(t('autoplan-done', { count: placed, left: result.unfilled.length }));
   };
 
+  /** One tap: fill the week with the goals as they are, then put it on the shopping list. */
+  const fillAndShop = () => {
+    if (!g) return setError(t('autoplan-error-goals'));
+    const quick = autoPlan(candidates, rows, start, g, draft.skips);
+    if (quick.place.length === 0 && quick.clear.length === 0) return setError(t('autoplan-nothing'));
+    const placed = hub.meals.applyAuto(space, planRow, quick, randomUUID);
+    hub.save();
+    onClose(t('autoplan-done', { count: placed, left: quick.unfilled.length }), true);
+  };
+
   return (
     <Dialog visible title={t('autoplan-title', { step: draft.step })} error={error} onClose={() => onClose(null)}>
       {draft.step === 1 ? (
         <>
+          <Button primary label={t('autoplan-fill-and-shop')} onPress={fillAndShop} />
           <Text style={styles.note}>{t('autoplan-goals-note')}</Text>
           <Field label={t('autoplan-calories')} value={draft.calories} keyboardType="number-pad" onChangeText={(calories) => setDraft({ ...draft, calories })} />
           <Choice label={t('autoplan-diet')} value={draft.diet} options={[{ value: '', label: t('autoplan-any') }, ...DIETS.map((d) => ({ value: d, label: t(`tag-${d}`) }))]} onChange={(diet) => setDraft({ ...draft, diet })} />
@@ -125,7 +136,7 @@ export function AutoPlanDialog({ space, planRow, start, onClose }: { space: Spac
         </>
       ) : null}
       <View style={styles.row}>
-        {draft.step < 3 ? <Button primary label={t('autoplan-next')} onPress={next} /> : <Button primary disabled={!result || (result.place.length === 0 && result.clear.length === 0)} label={t('autoplan-apply')} onPress={apply} />}
+        {draft.step < 3 ? <Button outline={draft.step === 1} primary={draft.step !== 1} label={t('autoplan-next')} onPress={next} /> : <Button primary disabled={!result || (result.place.length === 0 && result.clear.length === 0)} label={t('autoplan-apply')} onPress={apply} />}
         {draft.step > 1 ? <Button outline label={t('autoplan-back')} onPress={() => setDraft({ ...draft, step: (draft.step - 1) as 1 | 2 })} /> : null}
         <Button outline label={t('plan-cancel')} onPress={() => onClose(null)} />
       </View>

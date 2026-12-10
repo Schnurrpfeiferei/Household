@@ -1627,3 +1627,17 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     The old Quick add form stays for the other kinds (recurring task, calendar entry,
     meal, receipt, document) and opens from "More kinds" or a kind with an empty line.
     A link shared from another app opens the sheet with the link filled in.
+197. **Kitchen is a start view with three actions** (#155). The four-way switch is gone:
+    the Kitchen tab shows this week's meals, what is left to buy, the pantry and the
+    recipes as cards, each opening its own screen, with Plan, Shop and Cook at the
+    bottom (a screen offers its bottom actions with `useDock({ actions })`). Cook
+    opens cooking mode for today's first meal, or the recipes when nothing is planned.
+198. **One tap from an empty week to a shopping list** (#155). The auto planner's first
+    step has "Fill the week and add it to the shopping list": it fills the week with
+    the goals as they stand, sends the new meals, then puts the week on the space's
+    first list (made if missing), leaving out pantry staples as before. Adding to a
+    list needs a connection, as it did. A space without a meal plan gets one called
+    "Meals" when Plan is opened.
+199. **The pantry has no warnings.** Pantry items are staples kept off lists, without
+    stock levels, so the Kitchen card describes them rather than warning; stock levels
+    would be a new feature.

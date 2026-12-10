@@ -19,6 +19,7 @@ import { ContactsScreen } from './screens/Contacts';
 import { DocumentsScreen } from './screens/Documents';
 import { JoinOffer } from './screens/Households';
 import { InventoryScreen } from './screens/Inventory';
+import { KitchenScreen } from './screens/Kitchen';
 import { MoneyScreen } from './screens/Money';
 import { NotesScreen } from './screens/Notes';
 import { PantryScreen } from './screens/Pantry';
@@ -38,7 +39,7 @@ import { RouteHost } from './shell/RouteHost';
 import { useSpaces } from './shell/spaces';
 import { Avatar } from './ui/Avatar';
 import { ListRow, TabBar, ToastProvider, type Tab } from './ui/design';
-import { Card, Choice, colors, size, space, styles } from './ui/kit';
+import { Card, colors, size, space, styles } from './ui/kit';
 
 interface ShellProps {
   appearance: Appearance;
@@ -102,6 +103,10 @@ const TITLES: Record<RouteName, string> = {
   avatar: 'home-section-avatar',
   settings: 'screen-settings',
   'settings-page': 'screen-settings',
+  plan: 'kitchen-plan',
+  shopping: 'kitchen-shopping',
+  pantry: 'kitchen-pantry',
+  recipes: 'kitchen-recipes',
 };
 
 const PAGE_TITLES: Record<SettingsPage, string> = {
@@ -130,7 +135,6 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   const [shared, setShared] = useState<string | null>(null);
   const [more, setMore] = useState<{ kind: Kind | null; text: string; space: Space } | null>(null);
   const handed = useRef<string | null>(null);
-  const [kitchen, setKitchen] = useState<'recipes' | 'plan' | 'shopping' | 'pantry'>('recipes');
   const { spaces, current, currentLabel, me, peopleOf } = useSpaces(hub, chosen);
 
   const go = useCallback((name: RouteName, params?: Record<string, string>) => setNav((s) => push(s, name, params)), []);
@@ -151,8 +155,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   /** Hands a recipe link to the recipe import in Kitchen. */
   const importRecipe = (url: string, s: Space) => {
     setChosen(s);
-    setKitchen('recipes');
-    setNav((n) => openIn(n, 'kitchen'));
+    setNav((n) => openIn(n, 'kitchen', 'recipes'));
     handed.current = url;
     offerLink(url);
   };
@@ -205,22 +208,15 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'today':
         return titled(<TodayScreen onAdd={() => setQuick(true)} onBills={() => setNav((s) => openIn(s, 'money'))} onTasks={() => go('tasks')} onCalendar={() => go('calendar')} />);
       case 'kitchen':
-        return titled(
-          <View style={{ gap: space.s4 }}>
-            <Choice
-              label={t('kitchen-view')}
-              value={kitchen}
-              options={[
-                { value: 'recipes' as const, label: t('kitchen-recipes') },
-                { value: 'plan' as const, label: t('kitchen-plan') },
-                { value: 'shopping' as const, label: t('kitchen-shopping') },
-                { value: 'pantry' as const, label: t('kitchen-pantry') },
-              ]}
-              onChange={setKitchen}
-            />
-            {kitchen === 'recipes' ? <RecipesScreen space={current} /> : kitchen === 'plan' ? <PlannerScreen space={current} /> : kitchen === 'shopping' ? <ShoppingScreen space={current} /> : <PantryScreen space={current} />}
-          </View>,
-        );
+        return titled(<KitchenScreen space={current} onOpen={(place, params) => go(place, params)} />);
+      case 'plan':
+        return titled(<PlannerScreen space={current} />);
+      case 'shopping':
+        return titled(<ShoppingScreen space={current} initialList={route.params?.list} />);
+      case 'pantry':
+        return titled(<PantryScreen space={current} />);
+      case 'recipes':
+        return titled(<RecipesScreen space={current} />);
       case 'money':
         return titled(<MoneyScreen space={current} />);
       case 'world':

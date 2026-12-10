@@ -2,7 +2,7 @@
 // that can go on a shopping list.
 
 import { randomUUID } from 'expo-crypto';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -58,10 +58,55 @@ export function PlannerScreen({ space }: { space: Space }) {
   const recipes = meals.recipesFor(space);
   const rows = current ? meals.rows(current.id, hub.offline) : [];
 
+  // A space always has a plan to put meals in; the first one is made here.
+  useEffect(() => {
+    if (all.length === 0 && plans.add(space, t('plan-default-name'), randomUUID()) === null) hub.save();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all.length, space.kind === 'household' ? space.id : 0]);
+
+  const lists = hub.shoppingLists.inSpace(space);
+  const openShopping = () => {
+    setReport(null);
+    setError(null);
+    setShopping({ kind: 'week', from: today(), to: plusDays(today(), 2), list: lists[0]?.id ?? '' });
+  };
+
   useDock({
     onAdd: () => (current ? openMeal(today(), 'midday') : setPlan({ row: null, name: '' })),
     addLabel: current ? t('plan-add-meal') : t('plan-add-plan'),
+    actions: current
+      ? [
+          { key: 'auto', label: t('plan-auto'), icon: 'idea', primary: true, onPress: () => { setReport(null); setAuto(true); } },
+          { key: 'shop', label: t('plan-to-shopping'), icon: 'cart', onPress: openShopping },
+        ]
+      : undefined,
   });
+
+  /** Puts this week on the shopping list after an auto plan: a list is made if there is none, and the new meals are sent first. */
+  const shopWeek = async (done: string) => {
+    setReport(done);
+    if (!current) return;
+    if (lists.length === 0) hub.shoppingLists.add(space, t('add-default-list'), randomUUID());
+    await hub.syncAll();
+    const list = hub.shoppingLists.inSpace(space)[0];
+    const planTarget = plans.target(current.id);
+    const listTarget = list ? hub.shoppingLists.target(list.id) : null;
+    const weekRange = { from: week, to: plusDays(week, 6) };
+    const result = await addRange(
+      {
+        plan: planTarget && 'server' in planTarget ? planTarget.server : null,
+        list: listTarget && 'server' in listTarget ? listTarget.server : null,
+        range: weekRange,
+        meals: inRange(meals.rows(current.id, hub.offline), weekRange).length,
+        offline: hub.offline,
+        language: i18n.language,
+      },
+      (path, body) => request<{ added: number; merged: number; skipped?: string[] }>('POST', path, body),
+    );
+    if (typeof result === 'string') return setReport(`${done} ${t(`plan-shopping-${result}`)}`);
+    setReport(`${done} ${t('shopping-recipe-done', { added: result.added, merged: result.merged })}`);
+    hub.save();
+  };
 
   function openMeal(day: string, slot: string) {
     if (recipes.length === 0) return setReport(t('plan-no-recipes'));
@@ -105,7 +150,6 @@ export function PlannerScreen({ space }: { space: Space }) {
 
   const range = shopping && current ? rangeOf(shopping.kind, today(), week, rows, { from: shopping.from, to: shopping.to }) : null;
   const planned = range ? inRange(rows, range) : []; // leftovers are bought with their cooking meal
-  const lists = hub.shoppingLists.inSpace(space);
 
   const send = async () => {
     if (!shopping || !current) return;
@@ -207,9 +251,10 @@ export function PlannerScreen({ space }: { space: Space }) {
           space={space}
           planRow={current.id}
           start={week}
-          onClose={(done) => {
+          onClose={(done, shop) => {
             setAuto(false);
-            if (done) setReport(done);
+            if (done && shop) void shopWeek(done);
+            else if (done) setReport(done);
           }}
         />
       ) : null}
@@ -301,8 +346,6 @@ export function PlannerScreen({ space }: { space: Space }) {
               </View>
             );
           })}
-          <Button outline label={t('autoplan-open')} onPress={() => { setReport(null); setAuto(true); }} />
-          <Button outline label={t('plan-shopping-open')} onPress={() => { setReport(null); setError(null); setShopping({ kind: 'next3', from: today(), to: plusDays(today(), 2), list: lists[0]?.id ?? '' }); }} />
         </>
       )}
     </View>

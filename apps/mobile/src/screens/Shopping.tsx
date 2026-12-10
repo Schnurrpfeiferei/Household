@@ -31,11 +31,11 @@ interface LineDraft {
   unit: string;
 }
 
-export function ShoppingScreen({ space }: { space: Space }) {
+export function ShoppingScreen({ space, initialList }: { space: Space; initialList?: string }) {
   const { t } = useTranslation();
   const hub = useHub();
   const { shoppingLists: lists, shoppingItems: items } = hub;
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialList ?? null);
   const [line, setLine] = useState<LineDraft | null>(null);
   const [list, setList] = useState<{ row: string | null; name: string } | null>(null);
   const [asking, setAsking] = useState<{ row: string; name: string } | null>(null);

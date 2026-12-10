@@ -19,6 +19,16 @@ export interface DockOffer {
   filterLabel?: string;
   /** What the add button is called for a screen reader. */
   addLabel?: string;
+  /** The screen's main actions, in a row at the bottom (#155). */
+  actions?: DockAction[];
+}
+
+export interface DockAction {
+  key: string;
+  label: string;
+  icon?: string;
+  primary?: boolean;
+  onPress: () => void;
 }
 
 interface DockState {
@@ -59,7 +69,9 @@ export function useDock(offer: DockOffer): { search: string; filter: string | nu
   const dock = useContext(Dock);
   const add = useRef(offer.onAdd);
   add.current = offer.onAdd;
-  const key = JSON.stringify([offer.searchLabel, offer.filters, offer.filterLabel, offer.addLabel, !!offer.onAdd]);
+  const acts = useRef(offer.actions);
+  acts.current = offer.actions;
+  const key = JSON.stringify([offer.searchLabel, offer.filters, offer.filterLabel, offer.addLabel, !!offer.onAdd, offer.actions?.map((a) => [a.key, a.label, a.icon, a.primary])]);
   const register = dock?.register;
   const clear = dock?.clear;
   useEffect(() => {
@@ -69,6 +81,7 @@ export function useDock(offer: DockOffer): { search: string; filter: string | nu
       filters: offer.filters,
       filterLabel: offer.filterLabel,
       addLabel: offer.addLabel,
+      actions: offer.actions?.map((a) => ({ ...a, onPress: () => acts.current?.find((b) => b.key === a.key)?.onPress() })),
     });
     return () => clear?.();
     // The key stands for every field that is data.

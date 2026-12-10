@@ -19,7 +19,11 @@ export type RouteName =
   | 'documents'
   | 'avatar'
   | 'settings'
-  | 'settings-page';
+  | 'settings-page'
+  | 'plan'
+  | 'shopping'
+  | 'pantry'
+  | 'recipes';
 
 export interface Route {
   /** Unique within the state; React's key for the screen. */
