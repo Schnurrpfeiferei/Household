@@ -447,8 +447,13 @@ which asks the server on its own origin: `compose.yaml` serves it with nginx and
 forwards `/api` and `/health`, and `/join` and `/invite` links open the app. On
 the web the session token is kept in local storage, not a secure store.
 
-Done: sign-in and registration (also through an invite link), the questions after
-the first sign-in, the space switcher, tasks and routines, calendar, notes,
+The layout follows the redesign (#142, `docs/DESIGN.md`): four tabs (Today as one
+timeline, Kitchen, Money, World with a walkable village) around an Add button, and an
+avatar menu for spaces, Library, Calendar, Routines, All tasks, Avatar and Settings.
+Recipes and Money each have one screen per job; adding goes through bottom sheets.
+
+Done: sign-in and registration (also through an invite link), a four-screen first
+start, the space switcher, tasks and routines, calendar, notes,
 contacts and the home inventory (all of which work offline: changes wait in a
 queue on the device and are sent when the server is reachable), profile with
 picture, language and region, password, appearance, households with invite links,
@@ -462,7 +467,9 @@ only answers the paths they use: sign-in, onboarding, tasks, routines, calendar,
 notes, contacts, the settings menu and profile. Not verified: a device or emulator,
 picture upload from a device, the admin page with real data, and deep links. The header
 switcher with member avatars (#88) was also seen in a browser against the real server
-and Postgres.
+and Postgres. The redesigned screens (#150 to #160) were clicked through in a browser
+at phone size against the real server and Postgres; the world's frame rate on phones is
+not measured (no device), see `docs/design/WORLD.md`.
 
 ### 3D avatar
 

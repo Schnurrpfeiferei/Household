@@ -11,7 +11,7 @@ import { progress, type Refusal } from '../features/bills';
 import { DEFAULT_CURRENCY, cachedCurrency, centsToInput, formatMoney } from '../features/money';
 import { formatDay, today } from '../features/text';
 import { rowId, sameSpace, type Space } from '../offline/collection';
-import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
+import { Button, Field, Text, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';

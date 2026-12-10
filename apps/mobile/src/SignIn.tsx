@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 
 import { api, request, type LoginResponse } from './api/client';
 import { describe } from './api/errors';
-import { Button, ErrorText, Field, Heading, Pressable, Text, colors, space, styles } from './ui/kit';
+import { Button, ErrorText, Field, Heading, Pressable, Text, space, styles } from './ui/kit';
 
 /** Signing in, and creating an account (open to anyone, or through an invite link). */
 export function SignIn({
