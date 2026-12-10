@@ -1,0 +1,117 @@
+# The world: how it is drawn and moved in (#159)
+
+This is the decision for the walkable world of the World tab, with the prototype that backs it. It builds on the
+desk research in [`docs/research/world-apps.md`](../research/world-apps.md) (Finch and Animal Crossing, #147):
+a small, cosy place the person returns to daily, with buildings that mean something, a creature that keeps them
+company, and no pressure.
+
+## Decisions at a glance
+
+| Question | Decision |
+| --- | --- |
+| Drawing | Real-time 3D, low-poly, soft toon shading (`MeshToonMaterial`), flat colours, no textures beyond the avatar's |
+| Camera | Fixed angle that follows the avatar, tilted about 48° down, never turning (as in Animal Crossing). A turning camera behind the avatar was rejected: the stick would change meaning as the camera turns, and buildings would hide the avatar more often |
+| Stack | `@react-three/fiber` with `three`, already in the app, on the web now; on phones through `expo-gl` once measured on a device (see "Phones" below) |
+| Controls | Stick bottom left, action button bottom right (shown only next to a door), both 48 pt or larger; arrow keys and WASD on a computer |
+| Avatar | The existing GLB figure from `src/avatar3d`, dressed by the same `dress` code; walk and idle clips are made in code on its skeleton (`src/world/walk.ts`) |
+| Creatures | Low-poly shapes coloured from the creature's look; a creature follows the avatar at a short distance |
+| Chests | The 3D chest models (Idle, Open, OpenIdle) replace the sprites in the world and in the opening screen; see "Chests" |
+| Map | A versioned JSON shape (`WorldMap` in `src/world/map.ts`): island radius, places, trees, fences, start; the first village ships with the app |
+| Household members | Not live in the first version; see "Household" |
+| Size budget | The world may add at most **5 MB** to the app download. Today it adds 0.45 MB of building models and about 40 KB of code; three.js and the avatar models are already in the app |
+
+## The stack, compared
+
+| | `@react-three/fiber` + `three` (via `expo-gl` on phones) | Filament (`react-native-filament`) | Embedded engine (Unity as a library, Godot) |
+| --- | --- | --- | --- |
+| Speed on a mid-range phone | Unmeasured. WebGL through `expo-gl` runs on the JS thread's GL context; scenes of this size (under 50k triangles, a handful of draw calls) are expected to reach 30 fps, but this must be measured | Native renderer (Google's Filament), the fastest of the three for physically based scenes | Fast, but a second runtime and its own threads |
+| App size | Nothing new: `three` (about 0.7 MB minified) and `@react-three/fiber` are already bundled for the avatar on the web; `expo-gl` adds about 1 MB native | About 4 to 6 MB native per platform | 15 to 40 MB per platform |
+| Effort | Lowest: the avatar, `dress`, the GLB loader and these scenes already run; the same scene code serves web and phone | New renderer and scene API; GLB models load, but `dress`, the rig binding and the scene would be rewritten | Highest: a second project, a bridge to React Native, two build systems, and the web would need its own version |
+| Reuse of `src/avatar3d` | Full | Models yes, code no | Models yes, code no |
+| Web | Yes, the same code | No | Only with a separate WebGL export |
+
+**Choice:** `@react-three/fiber` with `three`. It is the only option that reuses the avatar code and serves the web,
+and it adds nothing to the download. If the device measurement below misses 30 fps on a mid-range Android, the
+fallback is Filament for the phone, keeping the map format and the models.
+
+## Phones: what was not measured
+
+The ticket asks for frame rate and battery on one Android and one iPhone. This work was done in a cloud container
+with no device, no emulator and no GPU, so **there are no device measurements**, as with the avatar spike
+(decision 178). What was measured:
+
+- The prototype runs in headless Chromium with SwiftShader (software rendering, no GPU) at about 14 to 18 fps at a
+  390 by 844 window and 2× pixel ratio. Software rendering is many times slower than any phone GPU, so this only
+  shows the scene works, not how fast it is.
+
+So that the phone still has the world's purpose (shortcuts and a look at the avatar), `WorldView.native.tsx` shows
+the avatar picture with the buildings as buttons until native 3D is measured. The next step, which needs a person
+with devices:
+
+1. Build a development client (`expo run:android`, `expo run:ios`), add `expo-gl`, and switch `WorldView.native.tsx`
+   to the same `WorldScene` through `@react-three/fiber/native`.
+2. On a mid-range Android (for example a Pixel 6a or Galaxy A54) and a recent iPhone, open Settings > About >
+   World prototype, walk for 60 seconds and read the fps counter; note battery percentage before and after 10
+   minutes of walking.
+3. Pass: 30 fps or better on both. Otherwise lower the pixel ratio to 1, then try Filament.
+
+## Chests
+
+The opening screen (`ui/ChestOpening.tsx`) shows pre-rendered sprites (`chests.generated.ts`). With the 3D models:
+
+- In the world, a chest that was earned stands next to the avatar's house playing **Idle**; walking to it shows the
+  action button "Open".
+- Opening plays **Open** once and then loops **OpenIdle**, in the same `WorldScene` canvas with the camera moving
+  closer; what was inside appears above it as today.
+- The opening screen outside the world uses a small canvas with the same model and clips on the web; phones keep the
+  sprites until native 3D is measured.
+
+## Animations
+
+The skeleton only had a wave. `src/world/walk.ts` adds a **walk** (thighs, shins and arms swing in opposite pairs,
+the figure bobs twice a stride) and an **idle** (a slow breath), built from the bone names in `body_base.glb` and
+turned from each bone's rest pose. They cross-fade on the figure's mixer. Hand-made clips in Blender
+(`assets/avatar3d/avatar3d.blend`) can replace them later without touching the scene. Creatures are simple shapes
+for now and hop while they catch up; they get the same idle and walk once they are rigged models.
+
+## Map data
+
+`WorldMap` (version 1): `radius`, `places` (key, model, position, turn), `trees`, `fences`, `start`. The first village
+ships with the app (`VILLAGE`). Later maps and a person's own decorations are stored on the server per space as the
+same JSON (a `world_maps` table with the space and a JSON column), so a household shares one village. Positions are
+metres on the ground plane; the island is round so that keeping the avatar on it is one distance check.
+
+## Household
+
+Not live in the first version: live positions need a realtime channel, presence and conflict rules that the app does
+not have. Instead, members of the current household stand in front of the houses as still figures with their own
+avatar, refreshed when the world opens; tapping one shows their name and what they did today.
+
+## Sketches
+
+```mermaid
+flowchart TB
+  subgraph Island["First village (round island)"]
+    K["Kitchen house<br/>→ Kitchen"] --- P((Plaza<br/>avatar starts))
+    M["Farm house<br/>→ Money"] --- P
+    L["Library house<br/>→ Library"] --- P
+    C[["Chest by the house<br/>Idle → Open"]] -.- P
+  end
+  P --- B[Beach and water]
+```
+
+- **First village:** three buildings around a plaza, trees and a short fence on the beach side. Walking to a door
+  shows its button; going in opens that part of the app, as a shortcut.
+- **Buildings as shortcuts:** Kitchen house → Kitchen, farm house → Money, library house → Library. More (a post
+  office for Today's messages, a garden for routines) come as the village grows.
+- **Day and night:** the light follows the device's clock: warm light in the morning, blue dusk after sunset, lamps on
+  at night. "Reduce motion" keeps the camera from gliding.
+- **Creature interaction:** the creature follows; standing still near it shows "Pet", which plays a happy hop and
+  counts toward the daily quest. Creatures from chests appear around the village.
+
+## The prototype
+
+- `src/world/map.ts` (the village and door reach), `motion.ts` (stick, step, follow, ease), `walk.ts` (clips), all
+  tested; `WorldScene.tsx` (the live scene), `WorldView.tsx` (stick, action button, fps), `WorldView.native.tsx`
+  (the phone's still version), `Prototype.tsx` (Settings > About > World prototype, development builds only).
+- Controls are thumb-sized: the stick is 112 pt wide at the bottom left, the action button 72 pt at the bottom right.

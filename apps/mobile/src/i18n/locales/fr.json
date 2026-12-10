@@ -1538,5 +1538,15 @@
   "onboarding-household-name": "Nom du foyer",
   "onboarding-household-code": "Lien ou code d’invitation",
   "onboarding-household-code-bad": "Cela ne ressemble pas à un lien ou un code d’invitation.",
-  "onboarding-finish": "Aller à Aujourd’hui"
+  "onboarding-finish": "Aller à Aujourd’hui",
+  "settings-world": "Prototype du monde",
+  "world-prototype-note": "Marchez avec le joystick ou les flèches. Près d’une porte, le bouton en bas à droite fait entrer.",
+  "world-stick": "Marcher : faites glisser dans une direction",
+  "world-enter": "Entrer dans {{place}}",
+  "world-entered": "Entré dans {{place}}",
+  "world-place-kitchen": "Cuisine",
+  "world-place-money": "Argent",
+  "world-place-library": "Bibliothèque",
+  "world-place-today": "Aujourd’hui",
+  "world-fps": "{{fps}} i/s"
 }

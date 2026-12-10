@@ -134,6 +134,7 @@ const PAGE_TITLES: Record<SettingsPage, string> = {
   appearance: 'screen-appearance',
   about: 'screen-about',
   gallery: 'screen-gallery',
+  world: 'settings-world',
 };
 
 

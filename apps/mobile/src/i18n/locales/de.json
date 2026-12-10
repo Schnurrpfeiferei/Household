@@ -1538,5 +1538,15 @@
   "onboarding-household-name": "Name des Haushalts",
   "onboarding-household-code": "Einladungslink oder Code",
   "onboarding-household-code-bad": "Das sieht nicht nach einem Einladungslink oder Code aus.",
-  "onboarding-finish": "Zu Heute"
+  "onboarding-finish": "Zu Heute",
+  "settings-world": "Welt-Prototyp",
+  "world-prototype-note": "Lauf mit dem Stick oder den Pfeiltasten. An einer Tür führt der Knopf unten rechts hinein.",
+  "world-stick": "Laufen: in eine Richtung ziehen",
+  "world-enter": "{{place}} betreten",
+  "world-entered": "{{place}} betreten",
+  "world-place-kitchen": "Küche",
+  "world-place-money": "Geld",
+  "world-place-library": "Bibliothek",
+  "world-place-today": "Heute",
+  "world-fps": "{{fps}} fps"
 }

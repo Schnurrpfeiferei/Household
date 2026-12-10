@@ -1677,3 +1677,11 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     gets the join offer right after. There is no way to choose a first creature yet:
     creatures come from chests the server hands out, so the avatar screen shows a creature
     as a look at the world instead; a choice would need the server to grant one.
+204. **The world is three.js through `@react-three/fiber`, with a fixed follow camera**
+    (#159, `docs/design/WORLD.md`). It reuses the avatar's models and `dress` code, works
+    on the web today and adds nothing to the download; Filament and an embedded engine
+    were compared and rejected for now. The walk and idle are clips made in code on the
+    avatar's skeleton. As with decision 178, no device or GPU was available, so the
+    30 fps target is unmeasured (software rendering in headless Chromium gives 14 to 18
+    fps); phones show a still version with the buildings as buttons until someone runs
+    the prototype on a device. Size budget: 5 MB for the world.
