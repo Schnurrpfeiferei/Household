@@ -1,0 +1,84 @@
+// The avatar menu (#151, #157): a bottom sheet with the space switch and the
+// places that are not tabs (Library, Calendar, Routines, All tasks, Avatar,
+// Settings). It opens from the avatar at the top left of every screen.
+
+import { useTranslation } from 'react-i18next';
+import { Pressable, View } from 'react-native';
+
+import { avatarSplit } from '../region';
+import { sameSpace, type Space } from '../offline/collection';
+import type { RouteName } from '../nav';
+import { AvatarStack, type Person } from '../ui/Avatar';
+import { BottomSheet, ListRow, SpaceChip } from '../ui/design';
+import { Icon, colors, radius, size, space, styles, Text } from '../ui/kit';
+import type tokens from '../ui/tokens.json';
+import type { SpaceOption } from './spaces';
+
+const PLACES: { route: RouteName; icon: keyof typeof tokens.icons; label: string }[] = [
+  { route: 'library', icon: 'library', label: 'screen-library' },
+  { route: 'calendar', icon: 'calendar', label: 'home-section-calendar' },
+  { route: 'routines', icon: 'routine', label: 'home-section-routines' },
+  { route: 'tasks', icon: 'tasks', label: 'screen-all-tasks' },
+  { route: 'avatar', icon: 'profile', label: 'home-section-avatar' },
+  { route: 'settings', icon: 'settings', label: 'screen-settings' },
+];
+
+export function AvatarMenu({
+  visible,
+  onClose,
+  spaces,
+  current,
+  peopleOf,
+  onSpace,
+  onOpen,
+  onNewHousehold,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  spaces: SpaceOption[];
+  current: Space;
+  peopleOf: (s: Space) => Person[];
+  onSpace: (s: Space) => void;
+  onOpen: (route: RouteName) => void;
+  onNewHousehold: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <BottomSheet visible={visible} title={t('menu-title')} closeLabel={t('action-close')} onClose={onClose}>
+      <Text style={styles.label}>{t('space-switch')}</Text>
+      <View style={{ gap: space.s1 }}>
+        {spaces.map(({ space: s, label }) => {
+          const selected = sameSpace(s, current);
+          const people = peopleOf(s);
+          const { shown, extra } = avatarSplit(people.length);
+          return (
+            <Pressable
+              key={s.kind === 'personal' ? 'personal' : s.id}
+              accessibilityRole="button"
+              accessibilityLabel={t('space-current', { name: label })}
+              accessibilityState={{ selected }}
+              onPress={() => onSpace(s)}
+              style={{ minHeight: size.touch + space.s2, flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingHorizontal: space.s3, borderRadius: radius.medium, backgroundColor: selected ? colors.sunken : 'transparent' }}
+            >
+              <AvatarStack people={people.slice(0, shown)} extra={extra} size={28} />
+              <View style={{ flex: 1 }}>
+                <SpaceChip name={label} space={s} />
+              </View>
+              {selected ? <Icon name="tick" size={18} /> : null}
+            </Pressable>
+          );
+        })}
+        <Pressable accessibilityRole="button" onPress={onNewHousehold} style={{ minHeight: size.touch, flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingHorizontal: space.s3 }}>
+          <Icon name="plus" size={18} color={colors['ink-soft']} />
+          <Text style={styles.muted}>{t('space-new')}</Text>
+        </Pressable>
+      </View>
+      <View style={{ height: 1, backgroundColor: colors.line, marginVertical: space.s1 }} />
+      <View>
+        {PLACES.map((p) => (
+          <ListRow key={p.route} icon={p.icon} title={t(p.label)} onPress={() => onOpen(p.route)} />
+        ))}
+      </View>
+    </BottomSheet>
+  );
+}

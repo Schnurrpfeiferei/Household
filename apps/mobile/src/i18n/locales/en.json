@@ -1441,5 +1441,10 @@
   "gallery-empty-title": "Nothing here yet",
   "gallery-empty-note": "Add the first one with the button below.",
   "gallery-toast": "Show a toast",
-  "gallery-sheet-note": "The save button stays above the keyboard."
+  "gallery-sheet-note": "The save button stays above the keyboard.",
+  "screen-library": "Library",
+  "screen-all-tasks": "All tasks",
+  "menu-title": "Menu",
+  "menu-open": "Open the menu: spaces, Library and settings",
+  "action-back": "Back"
 }

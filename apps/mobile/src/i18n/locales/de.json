@@ -1441,5 +1441,10 @@
   "gallery-empty-title": "Noch nichts hier",
   "gallery-empty-note": "Füge das Erste mit dem Knopf unten hinzu.",
   "gallery-toast": "Hinweis zeigen",
-  "gallery-sheet-note": "Der Speichern-Knopf bleibt über der Tastatur."
+  "gallery-sheet-note": "Der Speichern-Knopf bleibt über der Tastatur.",
+  "screen-library": "Bibliothek",
+  "screen-all-tasks": "Alle Aufgaben",
+  "menu-title": "Menü",
+  "menu-open": "Menü öffnen: Bereiche, Bibliothek und Einstellungen",
+  "action-back": "Zurück"
 }
