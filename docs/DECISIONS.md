@@ -1564,3 +1564,27 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     show an account's name as its handle, or the part of the email before the `@` (the
     same as other members see), never the email. Households show counts of recipes,
     tasks, notes and expenses, never their content.
+
+## Redesign (#142)
+
+185. **Departure: the app is organised by jobs, not by areas.** The four areas
+    (Today, Kitchen, Money, Home) and the Home menu of ten cards give way to five
+    tabs: Today, Kitchen, a centre Add button, Money and World, plus an avatar menu
+    for spaces, Library, Calendar, Routines, All tasks, Avatar and Settings. See
+    `docs/DESIGN.md` (#149), which maps every feature to its new place.
+186. **Departure: one screen, one purpose.** Screens that stacked forms, summaries and
+    lists (Money, Recipes, Today) are split into an overview and screens of their own;
+    creating and editing happens in a bottom sheet or its own screen. The rule and the
+    audit are in `docs/research/screen-audit.md` (#148).
+187. **Departure: Today is a timeline.** Tasks, routines, meals, bills and calendar
+    entries share one day line in Morning, Afternoon and Evening sections, with a
+    week strip. The avatar, quest and companion cards leave Today for the World tab.
+188. **The Add sheet saves by kind.** The text is typed first and tapping a kind
+    (Task, Shopping, Expense, Note, Recipe) saves it as that kind, so the most common
+    adds take two taps from any tab. With an empty field a kind opens its full form.
+189. **Spaces are always visible.** Every header shows the current space as a colour
+    chip next to the avatar; household rows on Today carry their space's chip.
+190. **The research was desk research.** The app analyses in `docs/research/` were
+    written without installing the apps (the agent that wrote them could not); tap
+    counts there are estimates to be checked on a phone. The decisions above do not
+    depend on the exact counts.
