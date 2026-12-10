@@ -1441,5 +1441,10 @@
   "gallery-empty-title": "Aún no hay nada",
   "gallery-empty-note": "Añade el primero con el botón de abajo.",
   "gallery-toast": "Mostrar un aviso",
-  "gallery-sheet-note": "El botón de guardar queda sobre el teclado."
+  "gallery-sheet-note": "El botón de guardar queda sobre el teclado.",
+  "screen-library": "Biblioteca",
+  "screen-all-tasks": "Todas las tareas",
+  "menu-title": "Menú",
+  "menu-open": "Abrir el menú: espacios, Biblioteca y ajustes",
+  "action-back": "Atrás"
 }

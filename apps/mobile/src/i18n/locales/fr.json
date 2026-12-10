@@ -1441,5 +1441,10 @@
   "gallery-empty-title": "Rien pour l’instant",
   "gallery-empty-note": "Ajoute le premier avec le bouton ci-dessous.",
   "gallery-toast": "Afficher une notification",
-  "gallery-sheet-note": "Le bouton Enregistrer reste au-dessus du clavier."
+  "gallery-sheet-note": "Le bouton Enregistrer reste au-dessus du clavier.",
+  "screen-library": "Bibliothèque",
+  "screen-all-tasks": "Toutes les tâches",
+  "menu-title": "Menu",
+  "menu-open": "Ouvrir le menu : espaces, Bibliothèque et réglages",
+  "action-back": "Retour"
 }

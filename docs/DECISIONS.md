@@ -1588,3 +1588,20 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     written without installing the apps (the agent that wrote them could not); tap
     counts there are estimates to be checked on a phone. The decisions above do not
     depend on the exact counts.
+191. **Navigation is our own small stack per tab, not a library** (#151). `src/nav.ts`
+    holds one stack of screens per tab as plain data with tested functions (push,
+    back, switch tab, open in a tab). Every opened tab and every screen of its stack
+    stays mounted and is hidden with `display: none`, so lists, forms and scroll
+    positions survive tab switches; a tab is mounted the first time it is opened.
+    Back is the header arrow, Android's back button, a swipe from the left edge on
+    iOS, and the browser's back button on the web (each opened screen is a history
+    entry). A navigation library (React Navigation) would add native dependencies
+    for what is about 80 lines here; revisit if deep links to screens are needed.
+192. **Each screen owns its dock** (#151). Since #135 the shell drew no add button or
+    search, so most screens had no visible way to add. Each screen now gets its own
+    dock state; the add button it offers is a floating button at the bottom right
+    and its search and filters sit under the header. The centre Add opens Quick add.
+193. **The shell no longer calls hooks after an early return.** Onboarding and the
+    join offer are decided in `Home`; the shell with its state is a component of its
+    own, which fixes the "Rendered fewer hooks than expected" crash when a new
+    account starts onboarding.

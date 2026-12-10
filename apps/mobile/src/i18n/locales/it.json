@@ -1441,5 +1441,10 @@
   "gallery-empty-title": "Ancora niente qui",
   "gallery-empty-note": "Aggiungi il primo con il pulsante qui sotto.",
   "gallery-toast": "Mostra un avviso",
-  "gallery-sheet-note": "Il pulsante Salva resta sopra la tastiera."
+  "gallery-sheet-note": "Il pulsante Salva resta sopra la tastiera.",
+  "screen-library": "Biblioteca",
+  "screen-all-tasks": "Tutte le attività",
+  "menu-title": "Menu",
+  "menu-open": "Apri il menu: spazi, Biblioteca e impostazioni",
+  "action-back": "Indietro"
 }
