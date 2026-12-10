@@ -192,6 +192,7 @@ export function Button({
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
+      hitSlop={small ? (size.touch - size['control-small']) / 2 : undefined}
       style={({ pressed }) => [
         styles.button,
         primary ? styles.primary : outline ? styles.outline : null,
@@ -279,6 +280,7 @@ export function Choice<T extends string | number>({
               accessibilityRole="button"
               accessibilityState={{ selected }}
               onPress={() => onChange(o.value)}
+              hitSlop={{ top: (size.touch - size.segment) / 2, bottom: (size.touch - size.segment) / 2 }}
               style={[styles.segment, selected && styles.segmentSelected]}
             >
               <Text style={selected ? styles.segmentSelectedText : styles.segmentText}>{o.label}</Text>

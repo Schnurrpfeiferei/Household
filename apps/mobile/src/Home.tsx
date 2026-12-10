@@ -24,6 +24,7 @@ import { QuickAdd } from './screens/QuickAdd';
 import { TodayScreen } from './screens/Today';
 import { AvatarStack, type Person } from './ui/Avatar';
 import { DockProvider, useDockState } from './ui/dock';
+import { ToastProvider } from './ui/design';
 import { PlannerScreen } from './screens/Planner';
 import { MoneyScreen } from './screens/Money';
 import { PantryScreen } from './screens/Pantry';
@@ -146,6 +147,7 @@ export function Home({
     households: 'screen-household',
     appearance: 'screen-appearance',
     about: 'screen-about',
+    gallery: 'screen-gallery',
   };
   const title =
     area === 'settings'
@@ -443,6 +445,7 @@ export function Home({
 
   return (
     <DockProvider value={dock}>
+      <ToastProvider>
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         {wide ? (
           <View style={{ width: size.sidebar, backgroundColor: colors.sunken, padding: space.s3, paddingTop: space.s4, gap: space.s5 }}>
@@ -456,6 +459,7 @@ export function Home({
         {dockView}
         <QuickAdd space={current} label={currentLabel} visible={quick} onClose={() => setQuick(false)} />
       </View>
+      </ToastProvider>
     </DockProvider>
   );
 }

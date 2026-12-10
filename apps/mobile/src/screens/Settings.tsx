@@ -11,10 +11,11 @@ import { Button, Card, Choice, ErrorText, Field, Text, colors, space, styles, ty
 import { AvatarEditor, AvatarWithFriends, useAvatarData } from './AvatarEditor';
 import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
+import { Gallery } from './Gallery';
 
 export type Appearance = 'system' | Scheme;
 
-export type SettingsPage = 'profile' | 'appearance' | 'households' | 'about';
+export type SettingsPage = 'profile' | 'appearance' | 'households' | 'about' | 'gallery';
 
 /** The settings: a menu of categories, and the page of the chosen one (the shell draws the title and back button). */
 export function SettingsScreen({
@@ -75,8 +76,10 @@ export function SettingsScreen({
           <Text style={styles.meta}>
             {t('settings-fonts')} {t('licence-newsreader')}, {t('licence-figtree')}
           </Text>
+          {__DEV__ ? <Button outline label={t('settings-gallery')} onPress={() => onPage('gallery')} /> : null}
         </Card>
       ) : null}
+      {page === 'gallery' && __DEV__ ? <Gallery /> : null}
     </View>
   );
 }
