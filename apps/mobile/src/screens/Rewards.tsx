@@ -54,7 +54,7 @@ export function QuestRow({ quest }: { quest: Quest }) {
   );
 }
 
-export function RewardsScreen() {
+export function RewardsScreen({ openAll = 0 }: { /** Raised to open every waiting chest, as from the world. */ openAll?: number }) {
   const { t } = useTranslation();
   const hub = useHub();
   const { rewards } = hub;
@@ -72,6 +72,11 @@ export function RewardsScreen() {
     void hub.avatar.load().then(() => hub.changed());
     void hub.boosts.load().then(() => hub.changed());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (openAll > 0 && rewards.chests.length) setQueue(rewards.chests.map((c) => c.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAll]);
 
   const current = queue?.[0] ?? null;
   const chest = rewards.chests.find((c) => c.id === current);

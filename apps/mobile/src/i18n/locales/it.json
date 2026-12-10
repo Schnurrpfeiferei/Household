@@ -1548,5 +1548,15 @@
   "world-place-money": "Soldi",
   "world-place-library": "Biblioteca",
   "world-place-today": "Oggi",
-  "world-fps": "{{fps}} fps"
+  "world-fps": "{{fps}} fps",
+  "world-place-chest": "Forziere",
+  "world-a11y": "Il tuo villaggio. Luoghi: {{places}}. I pulsanti sotto aprono ognuno senza camminare.",
+  "world-hud-chests_one": "{{count}} forziere",
+  "world-hud-chests_other": "{{count}} forzieri",
+  "world-hud-creatures_one": "{{count}} creatura",
+  "world-hud-creatures_other": "{{count}} creature",
+  "world-mode": "Grafica",
+  "world-mode-full": "Completa",
+  "world-mode-saver": "Risparmio batteria",
+  "world-mode-calm": "Calmo"
 }

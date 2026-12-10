@@ -1548,5 +1548,15 @@
   "world-place-money": "Dinero",
   "world-place-library": "Biblioteca",
   "world-place-today": "Hoy",
-  "world-fps": "{{fps}} fps"
+  "world-fps": "{{fps}} fps",
+  "world-place-chest": "Cofre",
+  "world-a11y": "Tu pueblo. Lugares: {{places}}. Los botones de abajo abren cada uno sin caminar.",
+  "world-hud-chests_one": "{{count}} cofre",
+  "world-hud-chests_other": "{{count}} cofres",
+  "world-hud-creatures_one": "{{count}} criatura",
+  "world-hud-creatures_other": "{{count}} criaturas",
+  "world-mode": "Dibujo",
+  "world-mode-full": "Completo",
+  "world-mode-saver": "Ahorro de batería",
+  "world-mode-calm": "Tranquilo"
 }

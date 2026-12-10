@@ -1548,5 +1548,15 @@
   "world-place-money": "Money",
   "world-place-library": "Library",
   "world-place-today": "Today",
-  "world-fps": "{{fps}} fps"
+  "world-fps": "{{fps}} fps",
+  "world-place-chest": "Chest",
+  "world-a11y": "Your village. Places: {{places}}. The buttons below open each one without walking.",
+  "world-hud-chests_one": "{{count}} chest",
+  "world-hud-chests_other": "{{count}} chests",
+  "world-hud-creatures_one": "{{count}} creature",
+  "world-hud-creatures_other": "{{count}} creatures",
+  "world-mode": "Drawing",
+  "world-mode-full": "Full",
+  "world-mode-saver": "Battery saver",
+  "world-mode-calm": "Calm"
 }
