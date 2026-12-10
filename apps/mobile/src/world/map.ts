@@ -6,7 +6,7 @@ export type Building = 'house' | 'farm_house';
 
 export interface Place {
   /** What the building leads to. */
-  key: 'kitchen' | 'money' | 'today' | 'library';
+  key: 'kitchen' | 'money' | 'today' | 'library' | 'chest';
   model: Building;
   at: Vec;
   /** Which way the door faces, in radians (0: towards the camera). */
@@ -21,6 +21,8 @@ export interface WorldMap {
   fences: { at: Vec; turn: number }[];
   /** Where the avatar starts. */
   start: Vec;
+  /** Where an earned chest stands. */
+  chest: Vec;
 }
 
 export const VILLAGE: WorldMap = {
@@ -45,12 +47,14 @@ export const VILLAGE: WorldMap = {
     { at: { x: 2, z: 2.5 }, turn: 0 },
   ],
   start: { x: 0, z: 2 },
+  chest: { x: 2.5, z: 0.5 },
 };
 
 /** The place whose door is within `reach` of `at`, the nearest first, or null. */
-export function nearPlace(map: WorldMap, at: Vec, reach = 2.2): Place | null {
+export function nearPlace(map: WorldMap, at: Vec, reach = 2.2, chest = false): Place | null {
   let best: Place | null = null;
   let distance = reach;
+  if (chest && Math.hypot(map.chest.x - at.x, map.chest.z - at.z) <= 1.4) return { key: 'chest', model: 'house', at: map.chest, turn: 0 };
   for (const p of map.places) {
     const d = Math.hypot(p.at.x - at.x, p.at.z + 1.4 - at.z);
     if (d <= distance) {

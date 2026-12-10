@@ -1548,5 +1548,15 @@
   "world-place-money": "Argent",
   "world-place-library": "Bibliothèque",
   "world-place-today": "Aujourd’hui",
-  "world-fps": "{{fps}} i/s"
+  "world-fps": "{{fps}} i/s",
+  "world-place-chest": "Coffre",
+  "world-a11y": "Votre village. Lieux : {{places}}. Les boutons dessous ouvrent chacun sans marcher.",
+  "world-hud-chests_one": "{{count}} coffre",
+  "world-hud-chests_other": "{{count}} coffres",
+  "world-hud-creatures_one": "{{count}} créature",
+  "world-hud-creatures_other": "{{count}} créatures",
+  "world-mode": "Affichage",
+  "world-mode-full": "Complet",
+  "world-mode-saver": "Économie de batterie",
+  "world-mode-calm": "Calme"
 }

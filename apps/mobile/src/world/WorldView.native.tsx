@@ -8,7 +8,7 @@ import { DEFAULT_LOOK, STARTER_WORN } from '../features/avatar';
 import { Text, colors, radius, space, styles } from '../ui/kit';
 import type { WorldViewProps } from './WorldView';
 
-export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, height, onEnter }: WorldViewProps) {
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, height, onEnter, chest = null }: WorldViewProps) {
   const { t } = useTranslation();
   return (
     <View style={{ height, borderRadius: radius.large, backgroundColor: colors['world-wash'], padding: space.s4, gap: space.s3, justifyContent: 'space-between' }}>
@@ -16,7 +16,7 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
         <AvatarPicture look={look} worn={worn} size={Math.min(160, height / 2)} label={t('avatar-a11y')} />
       </View>
       <View style={[styles.row, { flexWrap: 'wrap', justifyContent: 'center' }]}>
-        {map.places.map((p) => (
+        {[...(chest ? [{ key: 'chest' as const }] : []), ...map.places].map((p) => (
           <Pressable
             key={p.key}
             accessibilityRole="button"

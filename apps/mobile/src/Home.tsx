@@ -27,6 +27,8 @@ import { PlannerScreen } from './screens/Planner';
 import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
+import { VILLAGE } from './world/map';
+import { WorldView } from './world/WorldView';
 import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
@@ -147,6 +149,8 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   const [quick, setQuick] = useState(false);
   const [shared, setShared] = useState<string | null>(null);
   const [more, setMore] = useState<{ kind: Kind | null; text: string; space: Space } | null>(null);
+  const [openChests, setOpenChests] = useState(0);
+  const { height } = useWindowDimensions();
   const handed = useRef<string | null>(null);
   const { spaces, current, currentLabel, me, peopleOf } = useSpaces(hub, chosen);
 
@@ -278,8 +282,21 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'world':
         return titled(
           <View style={{ gap: space.s4 }}>
+            <WorldView
+              map={VILLAGE}
+              look={hub.avatar.data?.look}
+              worn={hub.avatar.data?.worn}
+              height={Math.round(height * 0.5)}
+              chest={hub.rewards.chests[0]?.key ?? null}
+              hud={{ chests: hub.rewards.chests.length, creatures: (hub.rewards.creatures ?? []).filter((c) => c.count > 0).length }}
+              onEnter={(place) => {
+                if (place === 'chest') setOpenChests((n) => n + 1);
+                else if (place === 'library') go('library');
+                else setNav((s) => switchTab(s, place === 'money' ? 'money' : place === 'today' ? 'today' : 'kitchen'));
+              }}
+            />
             <AvatarCard onOpen={() => go('avatar')} />
-            <RewardsScreen />
+            <RewardsScreen openAll={openChests} />
           </View>,
         );
       case 'tasks':

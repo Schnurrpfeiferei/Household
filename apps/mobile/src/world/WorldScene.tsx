@@ -2,19 +2,26 @@
 // stick, a fixed-angle camera that follows it, and a creature that trails behind. Loaded lazily by WorldView.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { Box3, Group, LoopRepeat, Vector3, type AnimationAction, type Bone, type Object3D } from 'three';
+import { AnimationMixer, Box3, Group, LoopRepeat, Vector3, type AnimationAction, type Bone, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
 import { nearPlace, type Building, type Place, type WorldMap } from './map';
-import { ease, follow, step, type Vec } from './motion';
+import { ease, follow, skyAt, step, towards, type Vec } from './motion';
 import { idleClip, walkClip } from './walk';
 
 const MODELS: Record<Building, number | string | { uri: string }> = {
   house: require('../../assets/world/export/house.glb'),
   farm_house: require('../../assets/world/export/farm_house.glb'),
 };
+const CHESTS: Record<string, number | string | { uri: string }> = {
+  cloth: require('../../assets/chest/export/chest_cloth.glb'),
+  creature: require('../../assets/chest/export/chest_creature.glb'),
+  utility: require('../../assets/chest/export/chest_utility.glb'),
+};
+/** The model of a chest kind: the kind's family by its name, the creature chest otherwise. */
+export const chestModel = (kind: string) => CHESTS[Object.keys(CHESTS).find((k) => kind.includes(k)) ?? 'creature'];
 const FENCE: number | string | { uri: string } = require('../../assets/world/export/wooden_fence.glb');
 const uri = (m: number | string | { uri: string }) => (typeof m === 'string' ? m : typeof m === 'number' ? String(m) : m.uri);
 
@@ -34,6 +41,12 @@ export interface SceneProps {
   still?: boolean;
   /** The creature's colour. */
   creature: string;
+  /** The hour of the day, for the light. */
+  hour: number;
+  /** Battery saver: 30 frames a second and no extra pixels. */
+  saver?: boolean;
+  /** The kind of a chest that waits to be opened, shown in the village. */
+  chest?: string | null;
 }
 
 function useModel(source: number | string | { uri: string }, height: number): Object3D | null {
@@ -87,14 +100,42 @@ function Tree({ at }: { at: Vec }) {
   );
 }
 
-function Island({ radius }: { radius: number }) {
+/** An earned chest, idling until it is opened. */
+function Chest({ kind, at, still }: { kind: string; at: Vec; still?: boolean }) {
+  const [model, setModel] = useState<{ root: Object3D; mixer: AnimationMixer } | null>(null);
+  useEffect(() => {
+    let gone = false;
+    new GLTFLoader().loadAsync(uri(chestModel(kind))).then(
+      (gltf) => {
+        if (gone) return;
+        const root = gltf.scene;
+        const size = new Box3().setFromObject(root).getSize(new Vector3());
+        root.scale.setScalar(0.8 / Math.max(size.y, 0.001));
+        const mixer = new AnimationMixer(root);
+        const idle = gltf.animations.find((a) => a.name === 'Idle');
+        if (idle) mixer.clipAction(idle).play();
+        setModel({ root, mixer });
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [kind]);
+  useFrame((_, dt) => {
+    if (model && !still) model.mixer.update(Math.min(dt, 0.1));
+  });
+  return model ? <primitive object={model.root} position={[at.x, 0, at.z]} rotation={[0, -0.4, 0]} /> : null;
+}
+
+function Island({ radius, onTap }: { radius: number; onTap: (at: Vec) => void }) {
   return (
     <>
       <mesh position={[0, -0.25, 0]}>
         <cylinderGeometry args={[radius + 0.6, radius + 1.2, 0.5, 28]} />
         <meshToonMaterial color="#e6d3a3" />
       </mesh>
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} onClick={(e) => onTap({ x: e.point.x, z: e.point.z })}>
         <circleGeometry args={[radius, 28]} />
         <meshToonMaterial color="#9fd17f" />
       </mesh>
@@ -107,7 +148,7 @@ function Island({ radius }: { radius: number }) {
 }
 
 /** The avatar, the creature and the camera, moved every frame. */
-function Walker({ map, look, input, onNear, onFps, still, creature }: SceneProps) {
+function Walker({ map, look, input, onNear, onFps, still, creature, chest, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
   const camera = useThree((s) => s.camera);
   const avatar = useRef<Group>(null);
   const pet = useRef<Group>(null);
@@ -143,7 +184,12 @@ function Walker({ map, look, input, onNear, onFps, still, creature }: SceneProps
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1);
     const s = state.current;
-    const next = step(s.at, s.heading, input.current, dt, SPEED, map.radius - 0.4);
+    // The stick wins over a tapped point; a tap walks there and stops.
+    const pushed = input.current.x !== 0 || input.current.z !== 0;
+    if (pushed) target.current = null;
+    const drive = pushed ? input.current : towards(s.at, target.current);
+    if (!pushed && target.current && drive.x === 0 && drive.z === 0) target.current = null;
+    const next = step(s.at, s.heading, drive, dt, SPEED, map.radius - 0.4);
     s.at = next.at;
     s.heading = next.heading;
     s.t += dt;
@@ -154,7 +200,7 @@ function Walker({ map, look, input, onNear, onFps, still, creature }: SceneProps
         if (walking) a.walk.reset().fadeIn(0.15).play();
         else a.walk.fadeOut(0.2);
       }
-      a.walk.timeScale = Math.max(0.5, Math.hypot(input.current.x, input.current.z)) * 1.2;
+      a.walk.timeScale = Math.max(0.5, Math.hypot(drive.x, drive.z)) * 1.2;
     }
     if (figure && !still) figure.mixer.update(dt);
     if (avatar.current) {
@@ -162,9 +208,9 @@ function Walker({ map, look, input, onNear, onFps, still, creature }: SceneProps
       avatar.current.rotation.y = s.heading;
     }
     // The creature trails a little behind and hops while it catches up.
-    const target = follow(s.petAt, s.at, 1.1);
-    const moved = Math.hypot(target.x - s.petAt.x, target.z - s.petAt.z) > 0.01;
-    s.petAt = { x: ease(s.petAt.x, target.x, 6, dt), z: ease(s.petAt.z, target.z, 6, dt) };
+    const spot = follow(s.petAt, s.at, 1.1);
+    const moved = Math.hypot(spot.x - s.petAt.x, spot.z - s.petAt.z) > 0.01;
+    s.petAt = { x: ease(s.petAt.x, spot.x, 6, dt), z: ease(s.petAt.z, spot.z, 6, dt) };
     if (pet.current) {
       pet.current.position.set(s.petAt.x, moved && !still ? Math.abs(Math.sin(s.t * 12)) * 0.15 : 0, s.petAt.z);
       pet.current.rotation.y = Math.atan2(s.at.x - s.petAt.x, s.at.z - s.petAt.z);
@@ -175,7 +221,7 @@ function Walker({ map, look, input, onNear, onFps, still, creature }: SceneProps
     else camera.position.set(ease(camera.position.x, goal.x, 4, dt), ease(camera.position.y, goal.y, 4, dt), ease(camera.position.z, goal.z, 4, dt));
     camera.lookAt(s.at.x, 0.8, s.at.z);
 
-    const near = nearPlace(map, s.at);
+    const near = nearPlace(map, s.at, 2.2, !!chest);
     if (near !== s.near) {
       s.near = near;
       onNear(near);
@@ -219,14 +265,29 @@ function Walker({ map, look, input, onNear, onFps, still, creature }: SceneProps
   );
 }
 
+/** Battery saver: draws 30 times a second instead of every frame. */
+function Throttle() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const timer = setInterval(() => invalidate(), 1000 / 30);
+    return () => clearInterval(timer);
+  }, [invalidate]);
+  return null;
+}
+
 export function WorldScene(props: SceneProps) {
-  const { map } = props;
+  const { map, hour, saver, chest, still } = props;
+  const target = useRef<Vec | null>(null);
+  const sky = skyAt(hour);
   return (
-    <Canvas flat dpr={[1, 2]} camera={{ position: [0, 7.5, 11], fov: 40 }}>
-      <color attach="background" args={['#bfe6f5']} />
-      <ambientLight intensity={1.6} />
-      <directionalLight position={[4, 8, 5]} intensity={1.5} />
-      <Island radius={map.radius} />
+    <Canvas flat dpr={saver ? 1 : [1, 2]} frameloop={saver ? 'demand' : 'always'} camera={{ position: [0, 9.5, 10.5], fov: 40 }}>
+      {saver ? <Throttle /> : null}
+      <color attach="background" args={[sky.sky]} />
+      <ambientLight intensity={sky.ambient} />
+      <directionalLight position={[4, 8, 5]} intensity={sky.sun} />
+      {sky.night ? <pointLight position={[0, 3, -3]} intensity={6} distance={10} color="#ffd27a" /> : null}
+      <Island radius={map.radius} onTap={(at) => (target.current = at)} />
+      {chest ? <Chest kind={chest} at={map.chest} still={still} /> : null}
       {map.places.map((p) => (
         <Building key={p.key} place={p} />
       ))}
@@ -236,7 +297,7 @@ export function WorldScene(props: SceneProps) {
       {map.fences.map((f, i) => (
         <Fence key={i} at={f.at} turn={f.turn} />
       ))}
-      <Walker {...props} />
+      <Walker {...props} target={target} />
     </Canvas>
   );
 }

@@ -47,3 +47,19 @@ export function fps(durations: number[]): number {
   const total = durations.reduce((a, b) => a + b, 0);
   return total > 0 ? Math.round(durations.length / total) : 0;
 }
+
+/** The sky and light for an hour of the day (0 to 24): day, warm morning and evening, blue night. */
+export function skyAt(hour: number): { sky: string; ambient: number; sun: number; night: boolean } {
+  if (hour >= 7 && hour < 18) return { sky: '#bfe6f5', ambient: 1.6, sun: 1.5, night: false };
+  if ((hour >= 5 && hour < 7) || (hour >= 18 && hour < 20)) return { sky: '#f6c9a0', ambient: 1.3, sun: 1.0, night: false };
+  return { sky: '#2c3a63', ambient: 0.8, sun: 0.35, night: true };
+}
+
+/** The stick a tap-to-walk target gives: full speed towards it, nothing once within `close`. */
+export function towards(at: Vec, target: Vec | null, close = 0.25): Vec {
+  if (!target) return { x: 0, z: 0 };
+  const dx = target.x - at.x;
+  const dz = target.z - at.z;
+  const d = Math.hypot(dx, dz);
+  return d <= close ? { x: 0, z: 0 } : { x: dx / d, z: dz / d };
+}

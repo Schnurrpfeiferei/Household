@@ -2,10 +2,12 @@
 // bottom right, both in reach of a thumb. A phone shows WorldView.native.tsx until native 3D is measured on a device.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, PanResponder, Pressable, View } from 'react-native';
 
 import { DEFAULT_LOOK, STARTER_WORN, type AvatarLook, type Worn } from '../features/avatar';
 import { lookOf } from '../avatar3d/look';
+import { ChipFilter } from '../ui/design';
 import { Text, colors, radius, space, styles } from '../ui/kit';
 import type { Place, WorldMap } from './map';
 import { stick, type Vec } from './motion';
@@ -25,15 +27,31 @@ export interface WorldViewProps {
   /** Shows frames per second, for the spike's measurements. */
   showFps?: boolean;
   creature?: string;
+  /** The kind of a chest that waits, shown in the village. */
+  chest?: string | null;
+  /** Chests waiting and creatures collected, for the small display at the top. */
+  hud?: { chests: number; creatures: number };
 }
 
-export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, height, onEnter, showFps, creature = '#f2a65a' }: WorldViewProps) {
+/** How the world is drawn: full, battery saver (30 fps, fewer pixels) or calm (nothing moves on its own). */
+export type WorldMode = 'full' | 'saver' | 'calm';
+const MODE_KEY = 'world-mode';
+
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, height, onEnter, showFps, creature = '#f2a65a', chest = null, hud }: WorldViewProps) {
   const { t } = useTranslation();
   const input = useRef<Vec>({ x: 0, z: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [near, setNear] = useState<Place | null>(null);
   const [fps, setFps] = useState(0);
   const [still, setStill] = useState(false);
+  const [mode, setMode] = useState<WorldMode>('full');
+  useEffect(() => {
+    void AsyncStorage.getItem(MODE_KEY).then((m) => (m === 'saver' || m === 'calm' ? setMode(m) : undefined));
+  }, []);
+  const chooseMode = (m: WorldMode) => {
+    setMode(m);
+    void AsyncStorage.setItem(MODE_KEY, m);
+  };
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setStill);
@@ -89,8 +107,13 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
     }),
   ).current;
 
+  const places = [...(chest ? [{ key: 'chest' as const }] : []), ...map.places];
   return (
-    <View style={{ height, borderRadius: radius.large, overflow: 'hidden', backgroundColor: colors['world-wash'] }}>
+    <View style={{ gap: space.s3 }}>
+    <View
+      accessibilityLabel={t('world-a11y', { places: places.map((p) => t(`world-place-${p.key}`)).join(', ') })}
+      style={{ height, borderRadius: radius.large, overflow: 'hidden', backgroundColor: colors['world-wash'] }}
+    >
       <Suspense
         fallback={
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -98,7 +121,18 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
           </View>
         }
       >
-        <Scene map={map} look={lookOf(look, worn)} input={input} onNear={setNear} onFps={showFps ? setFps : undefined} still={still} creature={creature} />
+        <Scene
+          map={map}
+          look={lookOf(look, worn)}
+          input={input}
+          onNear={setNear}
+          onFps={showFps ? setFps : undefined}
+          still={still || mode === 'calm'}
+          saver={mode === 'saver'}
+          creature={creature}
+          hour={new Date().getHours()}
+          chest={chest}
+        />
       </Suspense>
       <View
         {...responder.panHandlers}
@@ -141,11 +175,41 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
           <Text style={{ color: colors['on-inverse'] ?? '#fff', fontWeight: '600' }}>{t(`world-place-${near.key}`)}</Text>
         </Pressable>
       ) : null}
+      {hud ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: space.s2, left: space.s2, flexDirection: 'row', gap: space.s2 }}>
+          <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space.s2, borderRadius: 8 }}>{t('world-hud-chests', { count: hud.chests })}</Text>
+          <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space.s2, borderRadius: 8 }}>{t('world-hud-creatures', { count: hud.creatures })}</Text>
+        </View>
+      ) : null}
       {showFps ? (
         <View style={{ position: 'absolute', top: space.s2, right: space.s2, paddingHorizontal: space.s2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <Text style={{ color: '#fff' }}>{t('world-fps', { fps })}</Text>
         </View>
       ) : null}
+    </View>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {places.map((p) => (
+          <Pressable
+            key={p.key}
+            accessibilityRole="button"
+            accessibilityLabel={t('world-enter', { place: t(`world-place-${p.key}`) })}
+            onPress={() => onEnter(p.key)}
+            style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: space.s4, borderRadius: 22, backgroundColor: colors.surface, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+          >
+            <Text style={styles.name}>{t(`world-place-${p.key}`)}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <ChipFilter<WorldMode>
+        label={t('world-mode')}
+        value={mode}
+        options={[
+          { value: 'full', label: t('world-mode-full') },
+          { value: 'saver', label: t('world-mode-saver') },
+          { value: 'calm', label: t('world-mode-calm') },
+        ]}
+        onChange={chooseMode}
+      />
     </View>
   );
 }

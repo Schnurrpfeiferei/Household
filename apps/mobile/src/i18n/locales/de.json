@@ -1548,5 +1548,15 @@
   "world-place-money": "Geld",
   "world-place-library": "Bibliothek",
   "world-place-today": "Heute",
-  "world-fps": "{{fps}} fps"
+  "world-fps": "{{fps}} fps",
+  "world-place-chest": "Truhe",
+  "world-a11y": "Dein Dorf. Orte: {{places}}. Die Knöpfe darunter öffnen jeden Ort, ohne zu laufen.",
+  "world-hud-chests_one": "{{count}} Truhe",
+  "world-hud-chests_other": "{{count}} Truhen",
+  "world-hud-creatures_one": "{{count}} Wesen",
+  "world-hud-creatures_other": "{{count}} Wesen",
+  "world-mode": "Darstellung",
+  "world-mode-full": "Voll",
+  "world-mode-saver": "Akku sparen",
+  "world-mode-calm": "Ruhig"
 }

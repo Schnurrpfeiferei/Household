@@ -47,3 +47,26 @@ describe('the village', () => {
     for (const p of [...VILLAGE.places.map((x) => x.at), ...VILLAGE.trees, VILLAGE.start]) expect(Math.hypot(p.x, p.z)).toBeLessThan(VILLAGE.radius);
   });
 });
+
+import { skyAt, towards } from './motion';
+
+describe('day, night and tapping', () => {
+  it('has day, dusk and night', () => {
+    expect(skyAt(12).night).toBe(false);
+    expect(skyAt(19).sky).toBe(skyAt(6).sky);
+    expect(skyAt(23).night).toBe(true);
+  });
+
+  it('walks to a tapped point and stops there', () => {
+    expect(towards({ x: 0, z: 0 }, { x: 3, z: 4 })).toEqual({ x: 0.6, z: 0.8 });
+    expect(towards({ x: 0, z: 0 }, { x: 0.1, z: 0 })).toEqual({ x: 0, z: 0 });
+    expect(towards({ x: 0, z: 0 }, null)).toEqual({ x: 0, z: 0 });
+  });
+});
+
+describe('a chest in the village', () => {
+  it('is in reach only when there is one', () => {
+    expect(nearPlace(VILLAGE, VILLAGE.chest, 2.2, true)?.key).toBe('chest');
+    expect(nearPlace(VILLAGE, VILLAGE.chest, 2.2, false)).toBeNull();
+  });
+});

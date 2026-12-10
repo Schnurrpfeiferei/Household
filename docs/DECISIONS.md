@@ -1685,3 +1685,14 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     30 fps target is unmeasured (software rendering in headless Chromium gives 14 to 18
     fps); phones show a still version with the buildings as buttons until someone runs
     the prototype on a device. Size budget: 5 MB for the world.
+205. **The World tab opens on the village; the chest screen keeps its sprites for now**
+    (#160). The village from the spike is the top of the World tab on the web: walk with
+    the stick, the arrow keys or a tap on the grass; the light follows the clock (day,
+    dusk, night); an earned chest stands in the village and opens the existing chest
+    screen; Kitchen, Money and Library are buildings, and the same places are buttons
+    below the scene for screen readers and for anyone who would rather not walk. A
+    drawing choice (full, battery saver at 30 fps and 1× pixels, calm with nothing moving)
+    is kept on the device. Not done: the chest opening screen still uses the 2D sprites,
+    because phones depend on them until native 3D is measured (decision 204), so
+    `chests.generated.ts` stays; household members in the village, placing items, and a
+    creature's detail from the world wait for that same measurement and for server data.
