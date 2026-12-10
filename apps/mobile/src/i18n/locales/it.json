@@ -1532,5 +1532,10 @@
   "money-owes-alone": "Le spese condivise compaiono qui quando una casa ha due o più persone.",
   "money-action-scan": "Scansiona",
   "money-action-bill": "Bolletta",
-  "money-action-expense": "Spesa"
+  "money-action-expense": "Spesa",
+  "library-search": "Cerca tra note, contatti, oggetti e desideri",
+  "library-no-match-title": "Nessun risultato",
+  "library-no-match-note": "Prova un’altra parola. I documenti si cercano nella loro schermata.",
+  "library-count_one": "{{count}} elemento",
+  "library-count_other": "{{count}} elementi"
 }

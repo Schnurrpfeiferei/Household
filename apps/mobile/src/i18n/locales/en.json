@@ -1532,5 +1532,10 @@
   "money-owes-alone": "Shared costs show up here once a household has two or more people.",
   "money-action-scan": "Scan",
   "money-action-bill": "Bill",
-  "money-action-expense": "Expense"
+  "money-action-expense": "Expense",
+  "library-search": "Search notes, contacts, things and wishes",
+  "library-no-match-title": "Nothing found",
+  "library-no-match-note": "Try another word. Documents are searched in their own screen.",
+  "library-count_one": "{{count}} entry",
+  "library-count_other": "{{count}} entries"
 }
