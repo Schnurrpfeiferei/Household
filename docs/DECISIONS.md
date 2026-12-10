@@ -1641,3 +1641,14 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
 199. **The pantry has no warnings.** Pantry items are staples kept off lists, without
     stock levels, so the Kitchen card describes them rather than warning; stock levels
     would be a new feature.
+200. **Recipes are four screens, and the draft lives on the device** (#154). The library,
+    a recipe, the editor and the import are separate (`screens/Recipes.tsx` and
+    `screens/recipes/`); the recipe and the editor are routes (`recipe`, `recipe-edit`),
+    the import is a bottom sheet. The editor shows basics, ingredients and steps one at a
+    time and keeps the draft in AsyncStorage (`recipe-draft`) on every change, so closing
+    the app keeps it; only one draft is kept, and it belongs to the recipe it was started
+    for. An import's result opens in the editor through that same draft. A link to a short
+    video is recognised from the address, so the import has one Link kind instead of Link
+    and Video. "Plan" opens the planner's meal form for today with the recipe chosen.
+    `Recipes.find` now resolves a row made here after the server named it, so a new
+    recipe opens after saving.

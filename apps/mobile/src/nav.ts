@@ -23,7 +23,9 @@ export type RouteName =
   | 'plan'
   | 'shopping'
   | 'pantry'
-  | 'recipes';
+  | 'recipes'
+  | 'recipe'
+  | 'recipe-edit';
 
 export interface Route {
   /** Unique within the state; React's key for the screen. */

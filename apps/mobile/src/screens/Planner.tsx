@@ -39,7 +39,7 @@ interface MealDraft {
   locked: boolean;
 }
 
-export function PlannerScreen({ space }: { space: Space }) {
+export function PlannerScreen({ space, initialRecipe }: { space: Space; initialRecipe?: string }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const { mealPlans: plans, meals } = hub;
@@ -63,6 +63,15 @@ export function PlannerScreen({ space }: { space: Space }) {
     if (all.length === 0 && plans.add(space, t('plan-default-name'), randomUUID()) === null) hub.save();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all.length, space.kind === 'household' ? space.id : 0]);
+
+  // Opened from a recipe's Plan button: the meal form opens with that recipe for today.
+  const [offered, setOffered] = useState(false);
+  useEffect(() => {
+    if (offered || !initialRecipe || !current || !recipes.some((r) => r.id === initialRecipe)) return;
+    setOffered(true);
+    setMeal({ row: null, day: today(), slot: 'midday', recipe: initialRecipe, servings: '2', of: null, locked: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRecipe, current?.id, recipes.length]);
 
   const lists = hub.shoppingLists.inSpace(space);
   const openShopping = () => {
