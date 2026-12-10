@@ -12,7 +12,7 @@ import { useSharedLink } from './features/sharedLink';
 import { TABS, back as goBack, depth, initialNav, openIn, push, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
 import { Onboarding } from './Onboarding';
 import { personal, type Space } from './offline/collection';
-import { AvatarEditor } from './screens/AvatarEditor';
+import { AvatarCard, AvatarEditor } from './screens/AvatarEditor';
 import { CalendarScreen } from './screens/Calendar';
 import { ContactsScreen } from './screens/Contacts';
 import { DocumentsScreen } from './screens/Documents';
@@ -188,7 +188,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
     const titled = (body: ReactNode, title?: string) => ({ title: title ?? t(TITLES[route.name]), body });
     switch (route.name) {
       case 'today':
-        return titled(<TodayScreen onRewards={() => setNav((s) => openIn(s, 'world'))} onAvatar={() => go('avatar')} />);
+        return titled(<TodayScreen onAdd={() => setQuick(true)} onBills={() => setNav((s) => openIn(s, 'money'))} onTasks={() => go('tasks')} onCalendar={() => go('calendar')} />);
       case 'kitchen':
         return titled(
           <View style={{ gap: space.s4 }}>
@@ -209,7 +209,12 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'money':
         return titled(<MoneyScreen space={current} />);
       case 'world':
-        return titled(<RewardsScreen />);
+        return titled(
+          <View style={{ gap: space.s4 }}>
+            <AvatarCard onOpen={() => go('avatar')} />
+            <RewardsScreen />
+          </View>,
+        );
       case 'tasks':
         return titled(<TasksScreen space={current} />);
       case 'routines':

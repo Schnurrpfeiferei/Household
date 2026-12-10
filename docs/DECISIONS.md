@@ -1605,3 +1605,15 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     join offer are decided in `Home`; the shell with its state is a component of its
     own, which fixes the "Rendered fewer hooks than expected" crash when a new
     account starts onboarding.
+194. **Today's parts of the day are kept on the device** (#152). Tasks, recurring
+    tasks, bills and calendar entries have no clock time on the server, so an item
+    sits in Morning unless the person moves it; meals follow their slot (breakfast in
+    the morning, midday and afternoon in the afternoon). Moving an item to another
+    part of the day is stored in the device's storage (`timeline-places`), not sent:
+    adding a time to four server types is a protocol change for a later ticket.
+    Moving to another day changes the server data for calendar entries and meals;
+    tasks and bills keep their due day (the task API cannot change it).
+195. **Recurring tasks are "routines" on Today and are ticked, not started.** Our
+    recurring tasks have no steps, so "start a routine" ticks it; a meal's row starts
+    cooking mode. The avatar, quest and companion cards moved to the World tab; the
+    shopping summary moved to Kitchen.
