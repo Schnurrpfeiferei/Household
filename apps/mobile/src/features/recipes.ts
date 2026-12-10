@@ -314,7 +314,10 @@ export class Recipes extends Collection<Recipe, CreateRecipe, RecipeOp> {
 
   /** The recipe of a row id, with the queue applied. */
   find(id: string): Recipe | null {
-    return this.entries().find((e) => rowId(e.target) === id)?.data ?? null;
+    // A row made here keeps its first id after the server names it.
+    const target = this.target(id);
+    const row = target ? rowId(target) : id;
+    return this.entries().find((e) => rowId(e.target) === row)?.data ?? null;
   }
 
   /**

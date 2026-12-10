@@ -27,6 +27,8 @@ import { PlannerScreen } from './screens/Planner';
 import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
+import { RecipeDetail } from './screens/recipes/RecipeDetail';
+import { RecipeEditor } from './screens/recipes/RecipeEditor';
 import { RewardsScreen } from './screens/Rewards';
 import { RoutinesScreen } from './screens/Routines';
 import { SettingsScreen, type Appearance, type SettingsPage } from './screens/Settings';
@@ -107,6 +109,8 @@ const TITLES: Record<RouteName, string> = {
   shopping: 'kitchen-shopping',
   pantry: 'kitchen-pantry',
   recipes: 'kitchen-recipes',
+  recipe: 'kitchen-recipes',
+  'recipe-edit': 'recipes-edit-heading',
 };
 
 const PAGE_TITLES: Record<SettingsPage, string> = {
@@ -210,13 +214,42 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'kitchen':
         return titled(<KitchenScreen space={current} onOpen={(place, params) => go(place, params)} />);
       case 'plan':
-        return titled(<PlannerScreen space={current} />);
+        return titled(<PlannerScreen space={current} initialRecipe={route.params?.recipe} />);
       case 'shopping':
         return titled(<ShoppingScreen space={current} initialList={route.params?.list} />);
       case 'pantry':
         return titled(<PantryScreen space={current} />);
       case 'recipes':
-        return titled(<RecipesScreen space={current} />);
+        return titled(<RecipesScreen space={current} onOpen={(id) => go('recipe', { id })} onEdit={(id) => go('recipe-edit', id ? { id } : undefined)} />);
+      case 'recipe': {
+        const id = route.params?.id ?? '';
+        return titled(
+          <RecipeDetail
+            key={id}
+            space={current}
+            row={id}
+            onEdit={() => go('recipe-edit', { id })}
+            onPlan={() => go('plan', { recipe: id })}
+            onGone={back}
+          />,
+          hub.recipes.find(id)?.title,
+        );
+      }
+      case 'recipe-edit': {
+        const id = route.params?.id ?? null;
+        return titled(
+          <RecipeEditor
+            key={id ?? 'new'}
+            space={current}
+            row={id}
+            onDone={(saved) => setNav((s) => {
+              const after = goBack(s) ?? s;
+              return saved && !id ? push(after, 'recipe', { id: saved }) : after;
+            })}
+          />,
+          t(id ? 'recipes-edit-heading' : 'recipes-add-heading'),
+        );
+      }
       case 'money':
         return titled(<MoneyScreen space={current} />);
       case 'world':
