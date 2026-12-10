@@ -50,8 +50,8 @@ Nothing is deployed.
 Plain Markdown that any agent can read.
 
 - Skills in `.claude/skills/`, used on demand: `commit`, `create-ticket`,
-  `implement-ticket`, `review`, `compliance`, `security`, `blast-radius`,
-  `docs-writer`. Only `commit` applies to every change.
+  `implement-ticket`, `review`, `ux-review`, `compliance`, `security`,
+  `blast-radius`, `docs-writer`. Only `commit` applies to every change.
 - Path rules in `.claude/rules/`: read the one whose `paths` match your change
   (`database.md`, `server-tests.md`).
 
