@@ -1669,3 +1669,11 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     note hit opens that note in a sheet (menu, Library, hit: three taps); hits of the other
     kinds open their list. The space switch and the header's space chip came with the
     shell (#151), and Settings stays a simple list of its pages.
+203. **The first start has four screens, and the rest moved to Settings** (#158).
+    Language, name and handle (the handle is suggested from the name), avatar, and a
+    household to start or join with a link or code; then Today. A new person reaches Today
+    in four taps. Region, picture and birthday are no longer asked at the start; they stay
+    in Settings > Profile. Someone who opened an invite link skips the household screen and
+    gets the join offer right after. There is no way to choose a first creature yet:
+    creatures come from chests the server hands out, so the avatar screen shows a creature
+    as a look at the world instead; a choice would need the server to grant one.
