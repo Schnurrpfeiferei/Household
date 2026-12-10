@@ -1538,5 +1538,15 @@
   "onboarding-household-name": "Name of the household",
   "onboarding-household-code": "Invite link or code",
   "onboarding-household-code-bad": "That does not look like an invite link or code.",
-  "onboarding-finish": "Go to Today"
+  "onboarding-finish": "Go to Today",
+  "settings-world": "World prototype",
+  "world-prototype-note": "Walk with the stick or the arrow keys. Near a door, the button at the bottom right goes in.",
+  "world-stick": "Walk: drag in any direction",
+  "world-enter": "Go into {{place}}",
+  "world-entered": "Went into {{place}}",
+  "world-place-kitchen": "Kitchen",
+  "world-place-money": "Money",
+  "world-place-library": "Library",
+  "world-place-today": "Today",
+  "world-fps": "{{fps}} fps"
 }

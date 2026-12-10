@@ -1538,5 +1538,15 @@
   "onboarding-household-name": "Nome della casa",
   "onboarding-household-code": "Link o codice d’invito",
   "onboarding-household-code-bad": "Non sembra un link o un codice d’invito.",
-  "onboarding-finish": "Vai a Oggi"
+  "onboarding-finish": "Vai a Oggi",
+  "settings-world": "Prototipo del mondo",
+  "world-prototype-note": "Cammina con la levetta o le frecce. Vicino a una porta, il pulsante in basso a destra entra.",
+  "world-stick": "Cammina: trascina in qualsiasi direzione",
+  "world-enter": "Entra in {{place}}",
+  "world-entered": "Entrato in {{place}}",
+  "world-place-kitchen": "Cucina",
+  "world-place-money": "Soldi",
+  "world-place-library": "Biblioteca",
+  "world-place-today": "Oggi",
+  "world-fps": "{{fps}} fps"
 }

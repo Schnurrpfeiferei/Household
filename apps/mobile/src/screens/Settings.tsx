@@ -12,10 +12,11 @@ import { AvatarEditor, AvatarWithFriends, useAvatarData } from './AvatarEditor';
 import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 import { Gallery } from './Gallery';
+import { WorldPrototype } from '../world/Prototype';
 
 export type Appearance = 'system' | Scheme;
 
-export type SettingsPage = 'profile' | 'appearance' | 'households' | 'about' | 'gallery';
+export type SettingsPage = 'profile' | 'appearance' | 'households' | 'about' | 'gallery' | 'world';
 
 /** The settings: a menu of categories, and the page of the chosen one (the shell draws the title and back button). */
 export function SettingsScreen({
@@ -77,9 +78,11 @@ export function SettingsScreen({
             {t('settings-fonts')} {t('licence-newsreader')}, {t('licence-figtree')}
           </Text>
           {__DEV__ ? <Button outline label={t('settings-gallery')} onPress={() => onPage('gallery')} /> : null}
+          {__DEV__ ? <Button outline label={t('settings-world')} onPress={() => onPage('world')} /> : null}
         </Card>
       ) : null}
       {page === 'gallery' && __DEV__ ? <Gallery /> : null}
+      {page === 'world' && __DEV__ ? <WorldPrototype /> : null}
     </View>
   );
 }
