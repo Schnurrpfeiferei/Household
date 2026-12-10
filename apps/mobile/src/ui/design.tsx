@@ -485,7 +485,7 @@ export interface BottomAction {
 /** A screen's main actions in a row at the bottom, above the tab bar. One may be primary. */
 export function BottomActions({ actions }: { actions: BottomAction[] }) {
   return (
-    <View style={{ flexDirection: 'row', gap: space.s2, paddingHorizontal: space.s4, paddingVertical: space.s2, backgroundColor: colors.paper }}>
+    <View style={{ flexDirection: 'row', gap: space.s2, paddingHorizontal: space.s4, paddingTop: space.s2, paddingBottom: space.s5, backgroundColor: colors.paper }}>
       {actions.map((a) => (
         <Pressable
           key={a.key}

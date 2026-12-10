@@ -9,7 +9,7 @@ import { PanResponder, Platform, Pressable, ScrollView, View, type ScrollViewIns
 
 import type { Space } from '../offline/collection';
 import { DockProvider, useDockState } from '../ui/dock';
-import { ChipFilter, Fab, SpaceChip } from '../ui/design';
+import { BottomActions, ChipFilter, Fab, SpaceChip, type BottomAction } from '../ui/design';
 import { Icon, IconButton, Text, TextInput, colors, radius, size, space, styles } from '../ui/kit';
 
 export function RouteHost({
@@ -124,8 +124,8 @@ export function RouteHost({
             <View style={{ flex: 1 }}>{children}</View>
           </View>
         )}
-        {footer}
-        {offer.onAdd ? <Fab label={offer.addLabel ?? t('nav-add')} onPress={offer.onAdd} bottom={footer ? space.s8 + space.s4 : space.s4} /> : null}
+        {footer ?? (offer.actions?.length ? <BottomActions actions={offer.actions as BottomAction[]} /> : null)}
+        {offer.onAdd ? <Fab label={offer.addLabel ?? t('nav-add')} onPress={offer.onAdd} bottom={footer || offer.actions?.length ? space.s8 + space.s4 : space.s4} /> : null}
       </View>
     </DockProvider>
   );

@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, ScrollView, Vibration, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Vibration, View } from 'react-native';
 
 import { RECOGNITION_LOCALE, matchCommand, timerToStop, type Command } from '../features/voice';
 import { hush, readVoicePreference, say, saveVoicePreference, useListening } from '../platform/speech';
@@ -183,9 +183,23 @@ export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => vo
             })}
           </View>
         ) : null}
-        <View style={styles.row}>
-          <Button outline label={t('cooking-previous')} disabled={at === 0} onPress={() => setAt(at - 1)} />
-          <Button primary label={last ? t('cooking-finish') : t('cooking-next')} onPress={() => (last ? onClose() : setAt(at + 1))} />
+        <View style={{ flexDirection: 'row', gap: gap.s3 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: at === 0 }}
+            disabled={at === 0}
+            onPress={() => setAt(at - 1)}
+            style={({ pressed }) => ({ flex: 1, minHeight: 80, borderRadius: radius.large, borderWidth: 2, borderColor: colors.control, alignItems: 'center', justifyContent: 'center', opacity: at === 0 ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+          >
+            <Text style={{ fontSize: 22, fontWeight: '700' }}>{t('cooking-previous')}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => (last ? onClose() : setAt(at + 1))}
+            style={({ pressed }) => ({ flex: 2, minHeight: 80, borderRadius: radius.large, backgroundColor: colors.inverse, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.97 : 1 }] })}
+          >
+            <Text style={{ fontSize: 22, fontWeight: '700', color: colors['on-inverse'] }}>{last ? t('cooking-finish') : t('cooking-next')}</Text>
+          </Pressable>
         </View>
       </View>
     </Modal>
