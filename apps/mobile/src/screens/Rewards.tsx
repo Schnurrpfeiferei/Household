@@ -13,9 +13,7 @@ import {
   elementTextKey,
   filterByElement,
   creatureTextKey,
-  experienceRatio,
   groupChests,
-  isMaxed,
   questDone,
   questRatio,
   questTextKey,
@@ -25,8 +23,8 @@ import {
 } from '../features/quests';
 import { ChestArt, CreatureArt } from '../ui/CreatureArt';
 import { ChestOpening } from '../ui/ChestOpening';
-import { Button, Card, Choice, Text, colors, radius, space, styles } from '../ui/kit';
-import { ElementBadge, ElementIcon } from '../ui/ElementIcon';
+import { Button, Card, Choice, Text, colors, space, styles } from '../ui/kit';
+import { ElementBadge } from '../ui/ElementIcon';
 import { Chip, EmptyCard, ProgressBar } from '../ui/parts';
 import { BoostDialog, BoostRow } from './BoostDialog';
 import { CreatureDetail } from './CreatureDetail';
@@ -226,59 +224,5 @@ export function RewardsScreen({ openAll = 0 }: { /** Raised to open every waitin
         />
       ) : null}
     </View>
-  );
-}
-
-/** The card of Today: the quests of the day and the chests that wait. */
-export function QuestsCard({ onOpen }: { onOpen: () => void }) {
-  const { t } = useTranslation();
-  const { rewards } = useHub();
-  if (rewards.quests.length === 0 && rewards.chests.length === 0) return null;
-  return (
-    <Card>
-      <Text style={styles.label}>{t('quests-title')}</Text>
-      {rewards.quests.map((q) => (
-        <QuestRow key={q.id} quest={q} />
-      ))}
-      <Pressable accessibilityRole="button" onPress={onOpen} style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={[styles.label, { color: colors.focus }]}>
-          {rewards.chests.length > 0 ? t('quests-chests-waiting', { count: rewards.chests.length }) : t('quests-see-all')}
-        </Text>
-      </Pressable>
-    </Card>
-  );
-}
-
-/** The card of Today for the companion: its level and how far it is to the next. */
-export function CompanionCard({ onOpen }: { onOpen: () => void }) {
-  const { t } = useTranslation();
-  const { rewards } = useHub();
-  const companion = rewards.companion();
-  if (!companion) return null;
-  const name = t(creatureTextKey(companion.species));
-  const maxed = isMaxed(companion);
-  const progress = maxed
-    ? t('creature-maxed')
-    : t('creature-experience', { current: companion.experience, next: companion.next_level_experience });
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t('companion-a11y', { name, level: companion.level, progress })}
-      onPress={onOpen}
-      style={styles.sheet}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
-        <CreatureArt species={companion.species} rarity={companion.rarity} size={64} />
-        <View style={{ flex: 1, gap: space.s1 }}>
-          <Text style={styles.note}>{t('companion-title')}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
-            <ElementIcon element={companion.element} size={16} />
-            <Text style={styles.label}>{t('companion-line', { name, level: companion.level })}</Text>
-          </View>
-          <ProgressBar ratio={experienceRatio(companion)} done={maxed} />
-          <Text style={styles.note}>{progress}</Text>
-        </View>
-      </View>
-    </Pressable>
   );
 }

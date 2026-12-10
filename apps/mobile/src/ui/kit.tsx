@@ -141,26 +141,6 @@ export function Heading({ children, small }: { children: ReactNode; small?: bool
   );
 }
 
-/** The box of a checklist row: empty, or filled with a tick. */
-export function CheckBox({ checked }: { checked: boolean }) {
-  return (
-    <View
-      style={{
-        width: space.s5,
-        height: space.s5,
-        borderRadius: space.s2,
-        borderWidth: 1.5,
-        borderColor: checked ? colors.inverse : colors.control,
-        backgroundColor: checked ? colors.inverse : 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {checked ? <Icon name="tick" size={16} color={colors['on-inverse']} /> : null}
-    </View>
-  );
-}
-
 /** A lifted surface, for a screen's forms and summaries. */
 export function Card({ children, flat, gap = space.s3 }: { children: ReactNode; flat?: boolean; gap?: number }) {
   return <View style={[styles.sheet, flat && styles.sheetFlat, { gap }]}>{children}</View>;

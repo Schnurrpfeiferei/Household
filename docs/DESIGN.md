@@ -293,3 +293,21 @@ its full form. The guessed kind is drawn solid.
 ## Departures from today
 
 Recorded in [DECISIONS.md](DECISIONS.md) under "Redesign (#142)".
+
+## As built (#161)
+
+| Part | Code | Notes |
+| --- | --- | --- |
+| Tabs, stacks, avatar menu, header with space chip | `src/nav.ts`, `src/shell/`, `src/Home.tsx` | Decisions 191 and 192 |
+| Today timeline | `screens/Today.tsx`, `features/timeline.ts` | Day parts are kept on the device (decision 194) |
+| Add sheet | `screens/AddSheet.tsx`, `features/addGuess.ts` | Decision 196 |
+| Kitchen | `screens/Kitchen.tsx`, `Planner.tsx`, `Shopping.tsx`, `Pantry.tsx` | Decisions 197 to 199 |
+| Recipes | `screens/Recipes.tsx`, `screens/recipes/` | Library, detail, editor, import sheet (decision 200) |
+| Money | `screens/Money.tsx`, `screens/money/`, `Bills.tsx`, `Receipts.tsx`, `Savings.tsx` | Decision 201 |
+| Library | `screens/Library.tsx` | Documents keep their own search (decision 202) |
+| First start | `Onboarding.tsx`, `features/onboarding.ts` | Four screens; no creature choice yet (decision 203) |
+| World | `src/world/` | Web draws the village live, phones a still version (decisions 204 and 205) |
+
+Differences from the wireframes above: the chest opening screen still uses 2D
+pictures, and the contacts, inventory and wishlist editors are still dialogs, not
+sheets.

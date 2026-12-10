@@ -50,8 +50,8 @@ import { AvatarMenu } from './shell/AvatarMenu';
 import { RouteHost } from './shell/RouteHost';
 import { useSpaces } from './shell/spaces';
 import { Avatar } from './ui/Avatar';
-import { ListRow, TabBar, ToastProvider, type Tab } from './ui/design';
-import { Card, colors, size, space, styles } from './ui/kit';
+import { TabBar, ToastProvider, type Tab } from './ui/design';
+import { colors, size, space, styles } from './ui/kit';
 
 interface ShellProps {
   appearance: Appearance;

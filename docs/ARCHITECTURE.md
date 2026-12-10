@@ -57,7 +57,15 @@ xtask/                  cargo xtask ci | mobile
   unit tests.
 - `src/data/hub.tsx`: owns the five collections, the profile and households,
   retries every 30 seconds and when the app returns to the foreground.
-- `src/screens`, `src/ui`: React Native screens and the Kiesel kit (tokens, fonts, components).
+- `src/nav.ts`, `src/shell`, `src/Home.tsx`: the app's own navigation (#151): four tabs (Today,
+  Kitchen, Money, World) around the Add button, each with its own stack of routes; the avatar
+  menu holds the space switch, Library, Calendar, Routines, All tasks, Avatar and Settings.
+  `RouteHost` draws each route's header (back, avatar, title, space chip), its search and
+  filters, and its bottom actions. See `docs/DESIGN.md`.
+- `src/screens`, `src/ui`: React Native screens and the Kiesel kit (tokens, fonts, components);
+  `screens/recipes` and `screens/money` hold the screens of those areas, one per job.
+- `src/world`: the walkable village of the World tab (three.js through `@react-three/fiber`
+  on the web, a still version on phones). See `docs/design/WORLD.md`.
 - `src/i18n`: i18next with one JSON file per language.
 
 Logic, validation and sync live in `offline` and `features`, not in screens.
