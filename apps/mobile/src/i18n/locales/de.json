@@ -1532,5 +1532,10 @@
   "money-owes-alone": "Geteilte Kosten erscheinen hier, sobald ein Haushalt zwei oder mehr Personen hat.",
   "money-action-scan": "Scannen",
   "money-action-bill": "Rechnung",
-  "money-action-expense": "Ausgabe"
+  "money-action-expense": "Ausgabe",
+  "library-search": "Notizen, Kontakte, Dinge und Wünsche durchsuchen",
+  "library-no-match-title": "Nichts gefunden",
+  "library-no-match-note": "Versuche ein anderes Wort. Dokumente durchsuchst du auf ihrer eigenen Seite.",
+  "library-count_one": "{{count}} Eintrag",
+  "library-count_other": "{{count}} Einträge"
 }

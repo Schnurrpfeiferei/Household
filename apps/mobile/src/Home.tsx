@@ -27,6 +27,7 @@ import { PlannerScreen } from './screens/Planner';
 import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
+import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
 import { SavingsView } from './screens/Savings';
@@ -135,13 +136,6 @@ const PAGE_TITLES: Record<SettingsPage, string> = {
   gallery: 'screen-gallery',
 };
 
-const LIBRARY: { route: RouteName; icon: Tab['icon'] }[] = [
-  { route: 'notes', icon: 'note' },
-  { route: 'contacts', icon: 'profile' },
-  { route: 'inventory', icon: 'home' },
-  { route: 'wishlists', icon: 'star' },
-  { route: 'documents', icon: 'file' },
-];
 
 function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) {
   const { t } = useTranslation();
@@ -294,15 +288,9 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'calendar':
         return titled(<CalendarScreen />);
       case 'library':
-        return titled(
-          <Card gap={0}>
-            {LIBRARY.map((l) => (
-              <ListRow key={l.route} icon={l.icon} title={t(TITLES[l.route])} onPress={() => go(l.route)} />
-            ))}
-          </Card>,
-        );
+        return titled(<LibraryScreen space={current} onOpen={go} />);
       case 'notes':
-        return titled(<NotesScreen space={current} />);
+        return titled(<NotesScreen key={route.key} space={current} open={route.params?.open} />);
       case 'contacts':
         return titled(<ContactsScreen space={current} />);
       case 'inventory':

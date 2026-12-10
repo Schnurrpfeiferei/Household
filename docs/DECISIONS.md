@@ -1662,3 +1662,10 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     Expense, type, Add). "Scan" opens Receipts with a sheet offering the camera or a
     picture; the read receipt then becomes an expense with "Make expenses" (four taps).
     The household's "who paid what" counts this month's expenses by payer.
+202. **The Library searches what lives on the device** (#157). The Library shows notes,
+    contacts, inventory, wishlists and documents as tiles with counts, and its search
+    looks through notes, contacts, inventory and wishes (five hits each). Documents live
+    on the server and are fetched by their own screen, so they keep their own search. A
+    note hit opens that note in a sheet (menu, Library, hit: three taps); hits of the other
+    kinds open their list. The space switch and the header's space chip came with the
+    shell (#151), and Settings stays a simple list of its pages.

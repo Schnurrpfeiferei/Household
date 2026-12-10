@@ -1532,5 +1532,10 @@
   "money-owes-alone": "Les frais partagés apparaissent ici dès qu’un foyer compte deux personnes ou plus.",
   "money-action-scan": "Scanner",
   "money-action-bill": "Facture",
-  "money-action-expense": "Dépense"
+  "money-action-expense": "Dépense",
+  "library-search": "Chercher dans les notes, contacts, objets et souhaits",
+  "library-no-match-title": "Rien trouvé",
+  "library-no-match-note": "Essayez un autre mot. Les documents se cherchent sur leur propre écran.",
+  "library-count_one": "{{count}} élément",
+  "library-count_other": "{{count}} éléments"
 }

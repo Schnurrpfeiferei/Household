@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -8,7 +8,8 @@ import type { Refusal } from '../features/notes';
 import type { Space } from '../offline/collection';
 import { Button, Field, Text, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
-import { Dialog, EmptyCard, RowsCard } from '../ui/parts';
+import { EmptyCard, RowsCard } from '../ui/parts';
+import { BottomSheet } from '../ui/design';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const refusalKeys: Record<Refusal, string> = {
@@ -23,7 +24,7 @@ interface Draft {
   text: string;
 }
 
-export function NotesScreen({ space }: { space: Space }) {
+export function NotesScreen({ space, open }: { space: Space; open?: string }) {
   const { t } = useTranslation();
   const hub = useHub();
   const notes = hub.notes;
@@ -35,6 +36,12 @@ export function NotesScreen({ space }: { space: Space }) {
     addLabel: t('notes-add'),
   });
   const rows = notes.rows(space, search, hub.offline);
+  // Opened from a Library search hit: that note opens at once.
+  useEffect(() => {
+    const hit = open ? notes.rows(space, '', false).find((n) => n.id === open) : null;
+    if (hit) setDraft({ row: hit.id, title: hit.title ?? '', text: hit.text ?? '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const everything = notes.rows(space, '', false).length;
 
   const close = () => {
@@ -59,23 +66,19 @@ export function NotesScreen({ space }: { space: Space }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog
-        visible={draft !== null}
-        title={draft?.row === null ? t('notes-add-heading') : t('notes-edit-heading')}
-        error={error}
-        onClose={close}
-      >
-        {draft ? (
-          <>
-            <Field label={t('notes-field-title')} value={draft.title} onChangeText={(title) => setDraft({ ...draft, title })} />
-            <Field label={t('notes-field-text')} value={draft.text} multiline onChangeText={(text) => setDraft({ ...draft, text })} />
-            <View style={styles.row}>
-              <Button primary label={draft.row === null ? t('notes-add') : t('notes-save')} onPress={save} />
-              <Button outline label={t('notes-cancel')} onPress={close} />
-            </View>
-          </>
-        ) : null}
-      </Dialog>
+      {draft ? (
+        <BottomSheet
+          visible
+          title={draft.row === null ? t('notes-add-heading') : t('notes-edit-heading')}
+          onClose={close}
+          closeLabel={t('action-close')}
+          error={error}
+          footer={<Button primary label={draft.row === null ? t('notes-add') : t('notes-save')} onPress={save} />}
+        >
+          <Field label={t('notes-field-title')} value={draft.title} autoFocus={draft.row === null} onChangeText={(title) => setDraft({ ...draft, title })} />
+          <Field label={t('notes-field-text')} value={draft.text} multiline onChangeText={(text) => setDraft({ ...draft, text })} />
+        </BottomSheet>
+      ) : null}
 
       <Text style={styles.label}>{t('notes-heading')}</Text>
       {rows.length === 0 ? (

@@ -1532,5 +1532,10 @@
   "money-owes-alone": "Los gastos compartidos aparecen aquí cuando un hogar tiene dos o más personas.",
   "money-action-scan": "Escanear",
   "money-action-bill": "Factura",
-  "money-action-expense": "Gasto"
+  "money-action-expense": "Gasto",
+  "library-search": "Buscar notas, contactos, cosas y deseos",
+  "library-no-match-title": "No se encontró nada",
+  "library-no-match-note": "Prueba con otra palabra. Los documentos se buscan en su propia pantalla.",
+  "library-count_one": "{{count}} elemento",
+  "library-count_other": "{{count}} elementos"
 }
