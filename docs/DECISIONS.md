@@ -1652,3 +1652,13 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     and Video. "Plan" opens the planner's meal form for today with the recipe chosen.
     `Recipes.find` now resolves a row made here after the server named it, so a new
     recipe opens after saving.
+201. **Money is an overview and one screen per job** (#156). The Money tab shows this
+    month's spending, bills due within seven days and savings goals as cards of at most
+    three lines, plus a card for who owes whom in a household; Expenses, Budgets, Receipts
+    and Categories are rows below. Bills, receipts, savings, expenses, budgets, who owes
+    whom and categories are routes of their own (`screens/money/`, `Bills.tsx`,
+    `Receipts.tsx`, `Savings.tsx`); the old Expenses/Bills switch, whose labels were
+    swapped, is gone. Adding an expense is a bottom sheet with the amount focused (tab,
+    Expense, type, Add). "Scan" opens Receipts with a sheet offering the camera or a
+    picture; the read receipt then becomes an expense with "Make expenses" (four taps).
+    The household's "who paid what" counts this month's expenses by payer.

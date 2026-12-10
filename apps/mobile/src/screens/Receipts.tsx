@@ -15,6 +15,7 @@ import { signedToInput, type ItemInput, type ReceiptRead, type Refusal } from '.
 import { formatDay, today } from '../features/text';
 import type { Space } from '../offline/collection';
 import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
+import { BottomSheet } from '../ui/design';
 import { useDock } from '../ui/dock';
 import { Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -51,7 +52,9 @@ interface Converting {
   fallback: string;
 }
 
-export function ReceiptsView({ space }: { space: Space }) {
+export function ReceiptsView({ space, start }: { space: Space; start?: string }) {
+  // Opened from Money's "Scan receipt": a sheet offers the camera or a picture first.
+  const [scanning, setScanning] = useState(start === 'scan');
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const { receipts, expenses, expenseCategories: categories } = hub;
@@ -212,6 +215,13 @@ export function ReceiptsView({ space }: { space: Space }) {
           </>
         ) : null}
       </Dialog>
+      {scanning ? (
+        <BottomSheet visible title={t('money-scan')} onClose={() => setScanning(false)} closeLabel={t('action-close')}>
+          <Text style={styles.note}>{t('receipts-read-note')}</Text>
+          {Platform.OS === 'web' ? null : <Button primary label={t('receipts-read-camera')} onPress={() => (setScanning(false), void readPhoto(true))} />}
+          <Button primary={Platform.OS === 'web'} outline={Platform.OS !== 'web'} label={t('receipts-read-file')} onPress={() => (setScanning(false), void readPhoto(false))} />
+        </BottomSheet>
+      ) : null}
 
       <View style={[styles.row, { flexWrap: 'wrap' }]}>
         {Platform.OS === 'web' ? null : <Button small outline label={t('receipts-read-camera')} onPress={() => void readPhoto(true)} />}

@@ -42,7 +42,7 @@ interface Paying {
   split: string;
 }
 
-export function BillsView({ space }: { space: Space }) {
+export function BillsView({ space, start }: { space: Space; start?: string }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const { bills, expenses, expenseCategories: categories } = hub;
@@ -61,7 +61,16 @@ export function BillsView({ space }: { space: Space }) {
   const options = categories.inSpace(space);
   const money = (cents: number) => formatMoney(cents, currency, i18n.language);
 
-  useDock({ onAdd: () => { setError(null); setDraft({ row: null, name: '', amount: '', due: today(), repeat: 'monthly', category: '' }); }, addLabel: t('bills-add') });
+  const openNew = () => {
+    setError(null);
+    setDraft({ row: null, name: '', amount: '', due: today(), repeat: 'monthly', category: '' });
+  };
+  useDock({ onAdd: openNew, addLabel: t('bills-add') });
+  // Opened from Money's "Add bill": the form opens at once.
+  useEffect(() => {
+    if (start === 'add') openNew();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const close = () => {
     setDraft(null);

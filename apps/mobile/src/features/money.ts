@@ -556,3 +556,10 @@ export async function loadSeeded(memory: Memory): Promise<Set<string>> {
 }
 
 export const saveSeeded = (seeded: Set<string>, memory: Memory): Promise<void> => memory.setItem(SEEDED, JSON.stringify([...seeded]));
+
+/** What each person paid among `rows`, the most first. */
+export function paidBy(rows: { amount: number; payer: number | null }[], people: number[]): { user: number; cents: number }[] {
+  const sums = new Map<number, number>(people.map((p) => [p, 0]));
+  for (const r of rows) if (r.payer !== null && sums.has(r.payer)) sums.set(r.payer, (sums.get(r.payer) ?? 0) + r.amount);
+  return [...sums].map(([user, cents]) => ({ user, cents })).sort((a, b) => b.cents - a.cents || a.user - b.user);
+}
