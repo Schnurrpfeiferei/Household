@@ -1,0 +1,580 @@
+// The building blocks of the redesign (#142, #150): the bottom tab bar with its
+// centre Add button, the bottom sheet, timeline rows, chip filters, empty
+// states, the toast with undo, the floating action button, bottom actions, list
+// rows and the space chip. They sit on kit.tsx and its tokens; every one has a
+// screen-reader label and role, a touch size of at least 48 points, no fixed
+// height around text (so large text grows instead of being cut), and no
+// movement when the system asks to reduce motion.
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+
+import type { Space } from '../offline/collection';
+import tokens from './tokens.json';
+import { Icon, Text, colors, radius, size, space, styles } from './kit';
+import { duration, motion, useReducedMotion } from './motion';
+
+type IconName = keyof typeof tokens.icons;
+const TOUCH = size.touch;
+
+// ---------------------------------------------------------------- spaces
+
+/** The colour of a space: ink for the personal space, one of six for households. */
+export function spaceTone(s: Space): { tone: string; wash: string } {
+  if (s.kind === 'personal') return { tone: colors.ink, wash: colors.sunken };
+  const n = (((s.id - 1) % 6) + 6) % 6 + 1;
+  const key = `space-${n}` as 'space-1';
+  return { tone: colors[key], wash: colors[`${key}-wash` as 'space-1-wash'] };
+}
+
+/** A small pill with a dot in the space's colour and its name. */
+export function SpaceChip({ name, space: s, compact }: { name: string; space: Space; compact?: boolean }) {
+  const { tone, wash } = spaceTone(s);
+  return (
+    <View
+      accessibilityRole="text"
+      accessibilityLabel={name}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.s1, alignSelf: 'flex-start', borderRadius: radius.pill, backgroundColor: wash, paddingHorizontal: compact ? space.s2 : space.s3, paddingVertical: 2 }}
+    >
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
+      <Text numberOfLines={1} style={{ color: tone, fontWeight: '600', fontSize: 12.5, lineHeight: 17, maxWidth: 160 }}>
+        {name}
+      </Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- tab bar
+
+export interface Tab {
+  key: string;
+  icon: IconName;
+  label: string;
+  /** A small dot that says something new is there. */
+  dot?: boolean;
+}
+
+/**
+ * The bottom tab bar: up to four tabs with the raised Add button in the
+ * middle. Labels sit under the icons, so a tab is never only an icon.
+ */
+export function TabBar({
+  tabs,
+  current,
+  onTab,
+  onAdd,
+  addLabel,
+  label,
+}: {
+  tabs: Tab[];
+  current: string;
+  onTab: (key: string) => void;
+  onAdd: () => void;
+  addLabel: string;
+  label: string;
+}) {
+  const half = Math.ceil(tabs.length / 2);
+  const tab = (t: Tab) => {
+    const selected = t.key === current;
+    return (
+      <Pressable
+        key={t.key}
+        accessibilityRole="tab"
+        accessibilityLabel={t.dot ? `${t.label} •` : t.label}
+        accessibilityState={{ selected }}
+        onPress={() => onTab(t.key)}
+        style={{ flex: 1, minHeight: TOUCH, minWidth: TOUCH, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: space.s1 }}
+      >
+        <View>
+          <Icon name={t.icon} size={size['nav-icon']} color={selected ? colors.ink : colors['ink-soft']} />
+          {t.dot ? <View style={{ position: 'absolute', top: -2, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.danger, borderWidth: 1.5, borderColor: colors.surface }} /> : null}
+        </View>
+        <Text style={{ fontSize: 11.5, lineHeight: 15, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors['ink-soft'] }}>{t.label}</Text>
+        <View style={{ width: 18, height: 3, borderRadius: 2, backgroundColor: selected ? colors.ink : 'transparent' }} />
+      </Pressable>
+    );
+  };
+  return (
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel={label}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: space.s2,
+        paddingTop: space.s1,
+        paddingBottom: space.s2,
+        backgroundColor: colors.surface,
+        borderTopWidth: 1,
+        borderTopColor: colors.line,
+      }}
+    >
+      {tabs.slice(0, half).map(tab)}
+      <View style={{ flex: 1, alignItems: 'center' }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={addLabel}
+          onPress={onAdd}
+          style={({ pressed }) => ({
+            width: size['add-button'],
+            height: size['add-button'],
+            marginTop: -space.s5,
+            borderRadius: radius.pill,
+            backgroundColor: colors.inverse,
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: colors.shadow,
+            transform: [{ scale: pressed ? 0.95 : 1 }],
+          })}
+        >
+          <Icon name="plus" size={28} color={colors['on-inverse']} />
+        </Pressable>
+      </View>
+      {tabs.slice(half).map(tab)}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- bottom sheet
+
+/**
+ * A sheet that rises from the bottom over a dim backdrop. The footer (the save
+ * button) stays above the keyboard. `onClose` runs for back, a tap outside and
+ * the close button.
+ */
+export function BottomSheet({
+  visible,
+  title,
+  onClose,
+  closeLabel,
+  children,
+  footer,
+  error,
+}: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  closeLabel: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  error?: string | null;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <Modal visible={visible} transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={onClose} accessibilityViewIsModal>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <Pressable accessible={false} onPress={onClose} style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
+          <Pressable
+            accessible={false}
+            onPress={() => undefined}
+            style={{
+              width: '100%',
+              maxWidth: 640,
+              maxHeight: '92%',
+              alignSelf: 'center',
+              borderTopLeftRadius: radius.large,
+              borderTopRightRadius: radius.large,
+              backgroundColor: colors.surface,
+              boxShadow: colors.shadow,
+              overflow: 'hidden',
+            }}
+          >
+            <View style={{ alignItems: 'center', paddingTop: space.s2 }}>
+              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line }} />
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.s5, paddingTop: space.s2, gap: space.s3 }}>
+              <Text accessibilityRole="header" style={[styles.subheading, { flex: 1 }]}>
+                {title}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="close" />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: space.s5, paddingTop: space.s2, gap: space.s3 }} keyboardShouldPersistTaps="handled">
+              {error ? (
+                <View accessibilityRole="alert" style={{ flexDirection: 'row', gap: space.s2, alignItems: 'center' }}>
+                  <Icon name="warn" size={18} color={colors.danger} />
+                  <Text style={[styles.error]}>{error}</Text>
+                </View>
+              ) : null}
+              {children}
+            </ScrollView>
+            {footer ? <View style={{ padding: space.s4, paddingTop: space.s2, borderTopWidth: 1, borderTopColor: colors.line, gap: space.s2 }}>{footer}</View> : null}
+          </Pressable>
+        </Pressable>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- timeline row
+
+export type RowKind = 'task' | 'routine' | 'meal' | 'bill' | 'event';
+
+const KIND_ICON: Record<RowKind, IconName> = { task: 'tasks', routine: 'routine', meal: 'cook', bill: 'bill', event: 'calendar' };
+const KIND_TONE: Record<RowKind, 'home' | 'recipes' | 'money' | 'world' | 'cooking'> = { task: 'home', routine: 'world', meal: 'recipes', bill: 'money', event: 'cooking' };
+
+/**
+ * One item on the day line: a round tick, the kind's icon in its colour, time,
+ * title, a line of details and an optional action button (Start, Cook, Pay).
+ */
+export function TimelineRow({
+  kind,
+  time,
+  title,
+  meta,
+  done,
+  late,
+  tickLabel,
+  onTick,
+  action,
+  chip,
+  onPress,
+  onLongPress,
+}: {
+  kind: RowKind;
+  time?: string | null;
+  title: string;
+  meta?: string | null;
+  done?: boolean;
+  late?: boolean;
+  /** What a screen reader says for the tick; no tick without `onTick`. */
+  tickLabel?: string;
+  onTick?: () => void;
+  action?: { label: string; a11y?: string; onPress: () => void };
+  chip?: ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+}) {
+  const tone = colors[KIND_TONE[kind]];
+  const wash = colors[`${KIND_TONE[kind]}-wash` as 'home-wash'];
+  const reduced = useReducedMotion();
+  const pop = useRef(new Animated.Value(1)).current;
+  const tick = () => {
+    if (!reduced) {
+      pop.setValue(0.8);
+      Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 12 }).start();
+    }
+    onTick?.();
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TOUCH + space.s2, paddingVertical: space.s1 }}>
+      {onTick ? (
+        <Pressable accessibilityRole="checkbox" accessibilityLabel={tickLabel ?? title} accessibilityState={{ checked: !!done }} onPress={tick} hitSlop={4} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+          <Animated.View
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 14,
+              borderWidth: 2,
+              borderColor: done ? colors.inverse : colors.control,
+              backgroundColor: done ? colors.inverse : 'transparent',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transform: [{ scale: pop }],
+            }}
+          >
+            {done ? <Icon name="tick" size={16} color={colors['on-inverse']} /> : null}
+          </Animated.View>
+        </Pressable>
+      ) : (
+        <View style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: wash, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={KIND_ICON[kind]} size={18} color={tone} />
+          </View>
+        </View>
+      )}
+      <Pressable
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessible={!!onPress}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={350}
+        style={{ flex: 1, gap: 2, minHeight: TOUCH, justifyContent: 'center' }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2, flexWrap: 'wrap' }}>
+          {onTick ? <Icon name={KIND_ICON[kind]} size={16} color={tone} /> : null}
+          {time ? <Text style={[styles.meta, { color: late ? colors.danger : colors['ink-soft'] }]}>{time}</Text> : null}
+          {chip}
+        </View>
+        <Text style={[{ fontSize: 16, lineHeight: 22 }, done && { textDecorationLine: 'line-through', color: colors['ink-soft'] }]}>{title}</Text>
+        {meta ? <Text style={[styles.meta, late && { color: colors.danger }]}>{meta}</Text> : null}
+      </Pressable>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action.a11y ?? action.label}
+          onPress={action.onPress}
+          style={({ pressed }) => ({ minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: space.s4, borderRadius: radius.pill, backgroundColor: wash, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.96 : 1 }] })}
+        >
+          <Text style={{ color: tone, fontWeight: '700', fontSize: 14 }}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- chip filter
+
+/** A row of chips that filters a list; one is chosen. Scrolls sideways when long. */
+export function ChipFilter<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} contentContainerStyle={{ gap: space.s2, paddingVertical: space.s1 }}>
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            onPress={() => onChange(o.value)}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={[styles.chip, { minHeight: 36 }, selected && styles.chipSelected]}
+          >
+            <Text style={selected ? styles.chipSelectedText : styles.chipText}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// ---------------------------------------------------------------- empty state
+
+/** Nothing here yet: a title, a short note and at most one suggested action. */
+export function EmptyState({ icon, title, note, action }: { icon?: IconName; title: string; note?: string; action?: { label: string; onPress: () => void } }) {
+  return (
+    <View style={{ alignItems: 'center', gap: space.s2, paddingVertical: space.s6, paddingHorizontal: space.s4 }}>
+      {icon ? (
+        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.sunken, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={26} color={colors['ink-soft']} />
+        </View>
+      ) : null}
+      <Text accessibilityRole="header" style={[styles.name, { textAlign: 'center' }]}>
+        {title}
+      </Text>
+      {note ? <Text style={[styles.note, { textAlign: 'center' }]}>{note}</Text> : null}
+      {action ? (
+        <Pressable accessibilityRole="button" onPress={action.onPress} style={[styles.button, styles.primary, { marginTop: space.s2, minHeight: TOUCH }]}>
+          <Text style={[styles.buttonText, styles.primaryText]}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- toast with undo
+
+interface ToastMessage {
+  message: string;
+  undo?: { label: string; onPress: () => void };
+}
+
+const ToastContext = createContext<(t: ToastMessage) => void>(() => undefined);
+
+/** Shows short messages at the bottom, above the tab bar, each with an optional Undo. */
+export function ToastProvider({ children, bottom = 96 }: { children: ReactNode; bottom?: number }) {
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const reduced = useReducedMotion();
+  const shown = useRef(new Animated.Value(0)).current;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const hide = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    Animated.timing(shown, { toValue: 0, duration: duration(motion.press, reduced), useNativeDriver: true }).start(() => setToast(null));
+  }, [shown, reduced]);
+
+  const show = useCallback(
+    (next: ToastMessage) => {
+      if (timer.current) clearTimeout(timer.current);
+      setToast(next);
+      shown.setValue(reduced ? 1 : 0);
+      Animated.timing(shown, { toValue: 1, duration: duration(motion.press, reduced), useNativeDriver: true }).start();
+      timer.current = setTimeout(hide, motion.toast);
+    },
+    [shown, reduced, hide],
+  );
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      {toast ? (
+        <Animated.View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            left: space.s4,
+            right: space.s4,
+            bottom,
+            alignItems: 'center',
+            opacity: shown,
+            transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [reduced ? 0 : 16, 0] }) }],
+          }}
+        >
+          <View
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, maxWidth: 560, width: '100%', paddingLeft: space.s4, paddingRight: space.s1, paddingVertical: space.s1, borderRadius: radius.medium, backgroundColor: colors.inverse, boxShadow: colors.shadow }}
+          >
+            <Text style={{ flex: 1, color: colors['on-inverse'], paddingVertical: space.s2 }}>{toast.message}</Text>
+            {toast.undo ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={toast.undo.label}
+                onPress={() => {
+                  toast.undo?.onPress();
+                  hide();
+                }}
+                style={{ minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: space.s3, flexDirection: 'row', alignItems: 'center', gap: space.s1 }}
+              >
+                <Icon name="undo" size={18} color={colors['on-inverse']} />
+                <Text style={{ color: colors['on-inverse'], fontWeight: '700' }}>{toast.undo.label}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </Animated.View>
+      ) : null}
+    </ToastContext.Provider>
+  );
+}
+
+/** Shows a toast: `toast({ message, undo })`. */
+export const useToast = () => useContext(ToastContext);
+
+// ---------------------------------------------------------------- floating action button
+
+/** A round button that floats at the bottom right, for a screen's one main action. */
+export function Fab({ icon = 'plus', label, onPress, bottom = space.s4 }: { icon?: IconName; label: string; onPress: () => void; bottom?: number }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        position: 'absolute',
+        right: space.s4,
+        bottom,
+        width: 56,
+        height: 56,
+        borderRadius: radius.pill,
+        backgroundColor: colors.inverse,
+        alignItems: 'center',
+        justifyContent: 'center',
+        boxShadow: colors.shadow,
+        transform: [{ scale: pressed ? 0.95 : 1 }],
+      })}
+    >
+      <Icon name={icon} size={26} color={colors['on-inverse']} />
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------- bottom actions
+
+export interface BottomAction {
+  key: string;
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+  primary?: boolean;
+}
+
+/** A screen's main actions in a row at the bottom, above the tab bar. One may be primary. */
+export function BottomActions({ actions }: { actions: BottomAction[] }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: space.s2, paddingHorizontal: space.s4, paddingVertical: space.s2, backgroundColor: colors.paper }}>
+      {actions.map((a) => (
+        <Pressable
+          key={a.key}
+          accessibilityRole="button"
+          accessibilityLabel={a.label}
+          onPress={a.onPress}
+          style={({ pressed }) => ({
+            flex: 1,
+            minHeight: TOUCH,
+            borderRadius: radius.pill,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: space.s2,
+            paddingHorizontal: space.s2,
+            backgroundColor: a.primary ? colors.inverse : colors.surface,
+            borderWidth: a.primary ? 0 : 1.5,
+            borderColor: colors.control,
+            transform: [{ scale: pressed ? 0.97 : 1 }],
+          })}
+        >
+          {a.icon ? <Icon name={a.icon} size={18} color={a.primary ? colors['on-inverse'] : colors.ink} /> : null}
+          <Text numberOfLines={2} style={{ fontWeight: '600', textAlign: 'center', flexShrink: 1, color: a.primary ? colors['on-inverse'] : colors.ink }}>
+            {a.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- list rows and cards
+
+/** A row that opens something: icon, title, a line of details and a chevron. */
+export function ListRow({ icon, title, meta, onPress, tone, right }: { icon?: IconName; title: string; meta?: string | null; onPress: () => void; tone?: string; right?: ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={meta ? `${title}, ${meta}` : title} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TOUCH + space.s2, paddingVertical: space.s2, opacity: pressed ? 0.7 : 1 })}>
+      {icon ? <Icon name={icon} color={tone ?? colors.ink} /> : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ fontSize: 16, lineHeight: 22, fontWeight: '500' }}>{title}</Text>
+        {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+      </View>
+      {right}
+      <Icon name="chevron" size={18} color={colors['ink-soft']} />
+    </Pressable>
+  );
+}
+
+/** A card that opens its own screen: a title, a big value, up to three lines. */
+export function SummaryCard({
+  icon,
+  title,
+  value,
+  lines,
+  tone,
+  onPress,
+  a11y,
+}: {
+  icon: IconName;
+  title: string;
+  value?: string | null;
+  lines?: string[];
+  tone?: 'recipes' | 'cooking' | 'money' | 'home' | 'world';
+  onPress: () => void;
+  a11y?: string;
+}) {
+  const fg = tone ? colors[tone] : colors.ink;
+  const bg = tone ? colors[`${tone}-wash` as 'home-wash'] : colors.sunken;
+  const shown = (lines ?? []).slice(0, 3);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={a11y ?? [title, value, ...shown].filter(Boolean).join(', ')}
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, { padding: space.s4, gap: space.s2, transform: [{ scale: pressed ? 0.99 : 1 }] }]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={20} color={fg} />
+        </View>
+        <Text style={[styles.label, { flex: 1 }]}>{title}</Text>
+        <Icon name="chevron" size={18} color={colors['ink-soft']} />
+      </View>
+      {value ? <Text style={styles.subheading}>{value}</Text> : null}
+      {shown.map((l, i) => (
+        <Text key={i} style={styles.meta} numberOfLines={2}>
+          {l}
+        </Text>
+      ))}
+    </Pressable>
+  );
+}

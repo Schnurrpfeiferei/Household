@@ -69,7 +69,7 @@ and follow the platform's text-size setting.
 
 | Component | Rule |
 | --- | --- |
-| Button | Pill, 44 high (34 small). Solid, quiet, outline. Disabled is dashed and says why. |
+| Button | Pill, 48 high (34 small, with a 48-point touch area). Solid, quiet, outline. Disabled is dashed and says why. |
 | Pebble | One item: area chip, serif name, italic note, one action. Optional token top right. |
 | Token | Small count with its unit written out ("35 min"). Never a bare number. |
 | Card | Lists and summaries. `wash` variant for one highlighted item. |
@@ -82,6 +82,67 @@ and follow the platform's text-size setting.
 | Sentence composer | A new item as a sentence with tappable blanks. A plain form stays available. |
 | Navigation | Phone: four tabs (Today, Kitchen, Money, Home), with Profile and Settings as buttons at the top. Desktop: sidebar, with Profile and Settings at its foot. |
 
+## Redesign additions (#150)
+
+### Space colours
+
+Each household gets one of six colours by its id (`spaceTone`, `ui/design.tsx`);
+the personal space is ink. A space is shown as a chip: a dot and the name, so
+the colour is never the only sign.
+
+| Token | Light text / wash | Dark text / wash |
+| --- | --- | --- |
+| `space-1` | `#11645f` / `#d3ece8` | `#7fd6cc` / `#13302d` |
+| `space-2` | `#2a4f9a` / `#dbe4f6` | `#9db8f2` / `#1b2740` |
+| `space-3` | `#9a2f5c` / `#f6dbe6` | `#f39ac0` / `#3d1d2b` |
+| `space-4` | `#585c10` / `#e8e9c8` | `#cfd27a` / `#2c2d10` |
+| `space-5` | `#7d5200` / `#fae7b5` | `#f2c45c` / `#3d2f0c` |
+| `space-6` | `#6a3f8f` / `#e9dcf3` | `#cba6ee` / `#332544` |
+| `world` | `#1f5f8b` / `#d6e8f4` | `#8cc6ee` / `#15293a` |
+
+`scrim` dims what is behind a sheet.
+
+### Building blocks (`ui/design.tsx`)
+
+| Component | What it is |
+| --- | --- |
+| `TabBar` | Bottom bar: two tabs, the raised round Add button, two tabs. Icon plus label; `tablist` and `tab` roles; a dot for news. |
+| `BottomSheet` | Rises from the bottom; grab handle, title, close button; its footer (the save button) stays above the keyboard. |
+| `TimelineRow` | An item on the day line: a round tick (or the kind's icon), time, title, details, an optional action (Start, Cook, Pay) and a space chip. |
+| `ChipFilter` | Chips that filter a list, one chosen; scrolls sideways. |
+| `EmptyState` | Icon, title, note and at most one suggested action. |
+| `ToastProvider`, `useToast` | A message above the tab bar with an optional Undo, gone after 5 s; announced politely. |
+| `Fab` | A floating round button for a screen's one main action. |
+| `BottomActions` | A row of up to three actions at the bottom of a screen; one may be primary. |
+| `SummaryCard` | An overview card that opens its own screen: icon, title, a value and at most three lines. |
+| `ListRow` | A row that opens something, with a chevron. |
+| `SpaceChip` | The space's dot and name. |
+
+### Motion (`ui/motion.ts`)
+
+- Short: 120 ms for presses and toasts, 160 ms for a tick, 240 ms for sheets
+  and the tab indicator.
+- `useReducedMotion()` follows the system setting while the app runs;
+  `duration(ms, reduced)` is 0 when reduced. Every animation that moves
+  something uses them: sheets appear without sliding, ticks do not pop, the
+  toast does not rise.
+
+### Icons
+
+New line icons on the same 24-point grid and 1.7 stroke: `world`, `library`,
+`calendar`, `routine`, `tasks`, `scan`, `cook`, `morning`, `afternoon`,
+`evening`, `chevron`, `chevron-down`, `close`, `mic`, `bag`, `coin`, `star`,
+`note`, `cart`, `bill`, `savings`, `pantry`, `plan`,
+`owes`, `category`, `budget`, `link`, `photo`, `file`, `undo`, `more`. The four
+areas and the world are `today`, `kitchen`, `money`, `home` and `world`.
+
+### Gallery
+
+Development builds show Settings > About > "Component gallery"
+(`screens/Gallery.tsx`): every promised colour pair with its contrast, the type
+scale, all icons and every component, to check in both themes, with a screen
+reader and at large text sizes.
+
 ## Layout
 
 - Phone (under 600): one column, 16 gutter, bottom tabs.
@@ -93,8 +154,9 @@ and follow the platform's text-size setting.
 ## Accessibility
 
 Text is at least 4.5:1 and control outlines and focus rings at least 3:1, in
-both themes. Targets are at least 44 high (34 for small buttons and 36 for
-segments, which need spacing around them). Controls expose role, name and state.
+both themes; `ui/contrast.test.ts` checks every promised pair in both themes.
+Touch targets are at least 48 × 48 (`size.touch`); small buttons and segments
+draw smaller and get the rest as touch area (`hitSlop`). Controls expose role, name and state.
 
 ## In the app
 
