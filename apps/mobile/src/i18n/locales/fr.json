@@ -1119,7 +1119,6 @@
   "avatar-a11y": "Votre avatar",
   "avatar-friends-a11y": "Amis : {{names}}",
   "avatar-edit": "Modifier l’avatar",
-  "avatar-done": "Terminé",
   "avatar-card-note": "Changez d’allure et enfilez ce que vous avez trouvé.",
   "avatar-error": "L’avatar n’a pas pu être enregistré. {{reason}}",
   "avatar-offline-title": "L’avatar a besoin d’une connexion",

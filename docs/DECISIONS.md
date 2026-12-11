@@ -1704,3 +1704,6 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     screen with tabs World (the village and the avatar card), Quests, Items, Creatures
     and Chests; `RewardsScreen` takes the chosen tab instead of its own switch. The
     village's chest switches to the Chests tab and opens the waiting chests.
+208. **The avatar lives in the World, not the profile** (#183). Settings > Profile no
+    longer shows or edits the avatar, and the menu has no Avatar entry; the avatar card
+    on the World screen opens the editor, and the first start still asks for it.
