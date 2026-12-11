@@ -30,7 +30,8 @@ import { BoostDialog, BoostRow } from './BoostDialog';
 import { CreatureDetail } from './CreatureDetail';
 import { sortBoosts } from '../features/boosts';
 
-type Tab = 'quests' | 'chests' | 'items' | 'creatures';
+export type RewardsTab = 'quests' | 'chests' | 'items' | 'creatures';
+type Tab = RewardsTab;
 
 /** One quest: what to do, how far, and the chest it gives. */
 export function QuestRow({ quest }: { quest: Quest }) {
@@ -52,11 +53,12 @@ export function QuestRow({ quest }: { quest: Quest }) {
   );
 }
 
-export function RewardsScreen({ openAll = 0 }: { /** Raised to open every waiting chest, as from the world. */ openAll?: number }) {
+export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open every waiting chest, as from the world. */ openAll?: number; /** The part shown, chosen by the World screen's tabs (#182). */ tab?: RewardsTab }) {
   const { t } = useTranslation();
   const hub = useHub();
   const { rewards } = hub;
-  const [tab, setTab] = useState<Tab>('quests');
+  const [own, setTab] = useState<Tab>('quests');
+  const tab = fixed ?? own;
   // The chests being opened one after the other, and the one in the animation.
   const [queue, setQueue] = useState<number[] | null>(null);
   const [element, setElement] = useState<Element | null>(null);
@@ -189,7 +191,7 @@ export function RewardsScreen({ openAll = 0 }: { /** Raised to open every waitin
 
   return (
     <View style={{ gap: space.s4 }}>
-      <Choice
+      {fixed ? null : <Choice
         label={t('rewards-view')}
         value={tab}
         options={[
@@ -199,7 +201,7 @@ export function RewardsScreen({ openAll = 0 }: { /** Raised to open every waitin
           { value: 'creatures' as const, label: t('rewards-tab-creatures') },
         ]}
         onChange={setTab}
-      />
+      />}
       {tab === 'quests' ? quests : tab === 'chests' ? chests : tab === 'items' ? items : creatures}
       {boostUse !== null ? <BoostDialog item={boostUse} onClose={() => setBoostUse(null)} /> : null}
       {shown ? <CreatureDetail creature={shown} onClose={() => setDetail(null)} /> : null}

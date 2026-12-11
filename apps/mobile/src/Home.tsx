@@ -13,7 +13,7 @@ import type { Kind } from './features/quickadd';
 import { TABS, back as goBack, depth, initialNav, openIn, push, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
 import { Onboarding } from './Onboarding';
 import { personal, type Space } from './offline/collection';
-import { AvatarCard, AvatarEditor } from './screens/AvatarEditor';
+import { AvatarEditor } from './screens/AvatarEditor';
 import { CalendarScreen } from './screens/Calendar';
 import { ContactsScreen } from './screens/Contacts';
 import { DocumentsScreen } from './screens/Documents';
@@ -28,8 +28,7 @@ import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
 import { HomeTab } from './screens/HomeTab';
-import { VILLAGE } from './world/map';
-import { WorldView } from './world/WorldView';
+import { WorldScreen } from './screens/WorldScreen';
 import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
@@ -40,7 +39,6 @@ import { ExpensesScreen } from './screens/money/Expenses';
 import { OwesScreen } from './screens/money/Owes';
 import { RecipeDetail } from './screens/recipes/RecipeDetail';
 import { RecipeEditor } from './screens/recipes/RecipeEditor';
-import { RewardsScreen } from './screens/Rewards';
 import { RoutinesScreen } from './screens/Routines';
 import { SettingsScreen, type Appearance, type SettingsPage } from './screens/Settings';
 import { ShoppingScreen } from './screens/Shopping';
@@ -52,7 +50,7 @@ import { RouteHost } from './shell/RouteHost';
 import { useSpaces } from './shell/spaces';
 import { Avatar } from './ui/Avatar';
 import { TabBar, ToastProvider, type Tab } from './ui/design';
-import { colors, size, space, styles } from './ui/kit';
+import { colors, size, styles } from './ui/kit';
 
 interface ShellProps {
   appearance: Appearance;
@@ -151,8 +149,6 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   const [quick, setQuick] = useState(false);
   const [shared, setShared] = useState<string | null>(null);
   const [more, setMore] = useState<{ kind: Kind | null; text: string; space: Space } | null>(null);
-  const [openChests, setOpenChests] = useState(0);
-  const { height } = useWindowDimensions();
   const handed = useRef<string | null>(null);
   const { spaces, current, currentLabel, me, peopleOf } = useSpaces(hub, chosen);
 
@@ -285,23 +281,12 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
         return titled(<HomeTab onOpen={go} />);
       case 'world':
         return titled(
-          <View style={{ gap: space.s4 }}>
-            <WorldView
-              map={VILLAGE}
-              look={hub.avatar.data?.look}
-              worn={hub.avatar.data?.worn}
-              height={Math.round(height * 0.5)}
-              chest={hub.rewards.chests[0]?.key ?? null}
-              hud={{ chests: hub.rewards.chests.length, creatures: (hub.rewards.creatures ?? []).filter((c) => c.count > 0).length }}
-              onEnter={(place) => {
-                if (place === 'chest') setOpenChests((n) => n + 1);
-                else if (place === 'library') go('library');
-                else setNav((s) => switchTab(s, place === 'money' ? 'money' : place === 'today' ? 'today' : 'kitchen'));
-              }}
-            />
-            <AvatarCard onOpen={() => go('avatar')} />
-            <RewardsScreen openAll={openChests} />
-          </View>,
+          <WorldScreen
+            key={route.key}
+            initialTab={route.params?.tab}
+            onAvatar={() => go('avatar')}
+            onPlace={(place) => (place === 'library' ? go('library') : setNav((s) => switchTab(s, place === 'money' ? 'money' : place === 'today' ? 'today' : 'kitchen')))}
+          />,
         );
       case 'tasks':
         return titled(<TasksScreen space={current} />);

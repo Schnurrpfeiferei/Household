@@ -1700,3 +1700,7 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     World is a fun extra, not a main job, so the fourth tab is Home with Tasks, Calendar,
     Routines and the Library, and the World moves to the avatar menu. This replaces the
     World tab of decision 185.
+207. **The World is one menu entry with five tabs** (#182). Avatar menu > World opens a
+    screen with tabs World (the village and the avatar card), Quests, Items, Creatures
+    and Chests; `RewardsScreen` takes the chosen tab instead of its own switch. The
+    village's chest switches to the Chests tab and opens the waiting chests.
