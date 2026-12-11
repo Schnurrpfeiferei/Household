@@ -29,6 +29,7 @@ import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
 import { HomeTab } from './screens/HomeTab';
 import { WorldScreen } from './screens/WorldScreen';
+import { RewardsScreen } from './screens/Rewards';
 import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
@@ -102,6 +103,10 @@ const TITLES: Record<RouteName, string> = {
   kitchen: 'area-kitchen',
   money: 'area-money',
   world: 'area-world',
+  quests: 'rewards-tab-quests',
+  items: 'rewards-tab-items',
+  creatures: 'rewards-tab-creatures',
+  chests: 'rewards-tab-chests',
   home: 'area-home',
   tasks: 'screen-all-tasks',
   routines: 'home-section-routines',
@@ -282,12 +287,16 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'world':
         return titled(
           <WorldScreen
-            key={route.key}
-            initialTab={route.params?.tab}
-            onAvatar={() => go('avatar')}
+            onChest={() => go('chests', { open: 'all' })}
             onPlace={(place) => (place === 'library' ? go('library') : setNav((s) => switchTab(s, place === 'money' ? 'money' : place === 'today' ? 'today' : 'kitchen')))}
           />,
         );
+      case 'quests':
+      case 'items':
+      case 'creatures':
+        return titled(<RewardsScreen key={route.key} tab={route.name} />);
+      case 'chests':
+        return titled(<RewardsScreen key={route.key} tab="chests" openAll={route.params?.open === 'all' ? 1 : 0} />);
       case 'tasks':
         return titled(<TasksScreen space={current} />);
       case 'routines':
