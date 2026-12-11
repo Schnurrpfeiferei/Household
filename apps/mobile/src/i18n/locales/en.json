@@ -1473,5 +1473,9 @@
   "world-mode": "Drawing",
   "world-mode-full": "Full",
   "world-mode-saver": "Battery saver",
-  "world-mode-calm": "Calm"
+  "world-mode-calm": "Calm",
+  "home-tab-tasks-note": "Everything to do, shared or your own",
+  "home-tab-calendar-note": "Appointments and events",
+  "home-tab-routines-note": "Chores that come back",
+  "home-tab-library-note": "Notes, contacts, inventory, wishlists and documents"
 }

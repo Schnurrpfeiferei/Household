@@ -1696,3 +1696,7 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     because phones depend on them until native 3D is measured (decision 204), so
     `chests.generated.ts` stays; household members in the village, placing items, and a
     creature's detail from the world wait for that same measurement and for server data.
+206. **Home is a tab, the World is not** (#181). The owner reviewed the redesign: the
+    World is a fun extra, not a main job, so the fourth tab is Home with Tasks, Calendar,
+    Routines and the Library, and the World moves to the avatar menu. This replaces the
+    World tab of decision 185.

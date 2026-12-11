@@ -1,6 +1,5 @@
 // The avatar menu (#151, #157): a bottom sheet with the space switch and the
-// places that are not tabs (Library, Calendar, Routines, All tasks, Avatar,
-// Settings). It opens from the avatar at the top left of every screen.
+// places that are not tabs (World, Avatar, Settings; #181). It opens from the avatar at the top left of every screen.
 
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
@@ -15,10 +14,7 @@ import type tokens from '../ui/tokens.json';
 import type { SpaceOption } from './spaces';
 
 const PLACES: { route: RouteName; icon: keyof typeof tokens.icons; label: string }[] = [
-  { route: 'library', icon: 'library', label: 'screen-library' },
-  { route: 'calendar', icon: 'calendar', label: 'home-section-calendar' },
-  { route: 'routines', icon: 'routine', label: 'home-section-routines' },
-  { route: 'tasks', icon: 'tasks', label: 'screen-all-tasks' },
+  { route: 'world', icon: 'world', label: 'area-world' },
   { route: 'avatar', icon: 'profile', label: 'home-section-avatar' },
   { route: 'settings', icon: 'settings', label: 'screen-settings' },
 ];

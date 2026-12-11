@@ -51,9 +51,9 @@ describe('navigation', () => {
     s = replaceTop(s, 'settings-page', { page: 'households' });
     expect(depth(s)).toBe(2);
     expect(top(s).params).toEqual({ page: 'households' });
-    s = openIn(s, 'world', 'avatar');
-    expect(s.tab).toBe('world');
-    expect(s.stacks.world.map((r) => r.name)).toEqual(['world', 'avatar']);
+    s = openIn(s, 'home', 'calendar');
+    expect(s.tab).toBe('home');
+    expect(s.stacks.home.map((r) => r.name)).toEqual(['home', 'calendar']);
     expect(s.stacks.today.length).toBe(2);
   });
 });

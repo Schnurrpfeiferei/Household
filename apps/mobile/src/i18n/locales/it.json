@@ -1473,5 +1473,9 @@
   "world-mode": "Grafica",
   "world-mode-full": "Completa",
   "world-mode-saver": "Risparmio batteria",
-  "world-mode-calm": "Calmo"
+  "world-mode-calm": "Calmo",
+  "home-tab-tasks-note": "Tutto da fare, condiviso o tuo",
+  "home-tab-calendar-note": "Appuntamenti ed eventi",
+  "home-tab-routines-note": "Faccende che ritornano",
+  "home-tab-library-note": "Note, contatti, inventario, liste dei desideri e documenti"
 }

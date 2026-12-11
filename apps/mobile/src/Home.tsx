@@ -1,7 +1,7 @@
-// The shell of the app (#151): a bottom tab bar with Today, Kitchen, the centre
-// Add button, Money and World; each tab keeps its own stack of screens; the
-// avatar at the top left opens the menu with the space switch, Library,
-// Calendar, Routines, All tasks, Avatar and Settings. See docs/DESIGN.md.
+// The shell of the app (#151, #181): a bottom tab bar with Today, Kitchen, the
+// centre Add button, Money and Home; each tab keeps its own stack of screens; the
+// avatar at the top left opens the menu with the space switch, the World, Avatar
+// and Settings. See docs/DESIGN.md.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +27,7 @@ import { PlannerScreen } from './screens/Planner';
 import { AddSheet } from './screens/AddSheet';
 import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
+import { HomeTab } from './screens/HomeTab';
 import { VILLAGE } from './world/map';
 import { WorldView } from './world/WorldView';
 import { LibraryScreen } from './screens/Library';
@@ -95,7 +96,7 @@ export function Home({ joinToken, onJoinDone, ...props }: ShellProps & { joinTok
   return <Shell {...props} />;
 }
 
-const TAB_ICONS: Record<TabKey, Tab['icon']> = { today: 'today', kitchen: 'kitchen', money: 'money', world: 'world' };
+const TAB_ICONS: Record<TabKey, Tab['icon']> = { today: 'today', kitchen: 'kitchen', money: 'money', home: 'home' };
 
 /** The titles of the screens, by route. */
 const TITLES: Record<RouteName, string> = {
@@ -103,6 +104,7 @@ const TITLES: Record<RouteName, string> = {
   kitchen: 'area-kitchen',
   money: 'area-money',
   world: 'area-world',
+  home: 'area-home',
   tasks: 'screen-all-tasks',
   routines: 'home-section-routines',
   calendar: 'home-section-calendar',
@@ -279,6 +281,8 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
         return titled(<ReceiptsView space={current} start={route.params?.start} />);
       case 'savings':
         return titled(<SavingsView space={current} />);
+      case 'home':
+        return titled(<HomeTab onOpen={go} />);
       case 'world':
         return titled(
           <View style={{ gap: space.s4 }}>
