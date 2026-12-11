@@ -43,12 +43,12 @@ it.
 │                                          │
 │   [ screen's own bottom actions ]        │  ← e.g. Plan · Shop · Cook
 │ ┌──────────────────────────────────────┐ │
-│ │ Today  Kitchen  ( + )  Money  World  │ │  ← tab bar, Add in the centre
+│ │ Today  Kitchen  ( + )  Money  Home   │ │  ← tab bar, Add in the centre
 │ └──────────────────────────────────────┘ │
 └──────────────────────────────────────────┘
 ```
 
-- **Tabs:** Today, Kitchen, **Add** (centre, opens the Add sheet), Money, World.
+- **Tabs:** Today, Kitchen, **Add** (centre, opens the Add sheet), Money, Home (Tasks, Calendar, Routines, Library; #181).
 - **Avatar menu** (the round avatar top left): the space switch with each
   space's colour chip, Library, Calendar, Routines, All tasks, Avatar,
   Settings. It opens as a bottom sheet, so its items are in thumb reach.

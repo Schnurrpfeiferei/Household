@@ -2,12 +2,13 @@
 // screens. Switching tabs keeps every stack; back pops the current tab's stack
 // and never jumps to the start. Pure functions, so they are tested without a UI.
 
-export const TABS = ['today', 'kitchen', 'money', 'world'] as const;
+export const TABS = ['today', 'kitchen', 'money', 'home'] as const;
 export type TabKey = (typeof TABS)[number];
 
 /** Screens that can be pushed onto a tab. A tab's root has the tab's name. */
 export type RouteName =
   | TabKey
+  | 'world'
   | 'tasks'
   | 'routines'
   | 'calendar'
