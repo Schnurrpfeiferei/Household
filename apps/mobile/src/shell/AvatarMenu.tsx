@@ -1,5 +1,5 @@
 // The avatar menu (#151, #157): a bottom sheet with the space switch and the
-// places that are not tabs (World and Settings; #181, #183). It opens from the avatar at the top left of every screen.
+// places that are not tabs (World, Avatar, Quests, Items, Creatures, Chests and Settings; #181, #183, #187). It opens from the avatar at the top left of every screen.
 
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
@@ -15,6 +15,11 @@ import type { SpaceOption } from './spaces';
 
 const PLACES: { route: RouteName; icon: keyof typeof tokens.icons; label: string }[] = [
   { route: 'world', icon: 'world', label: 'area-world' },
+  { route: 'avatar', icon: 'profile', label: 'home-section-avatar' },
+  { route: 'quests', icon: 'star', label: 'rewards-tab-quests' },
+  { route: 'items', icon: 'bag', label: 'rewards-tab-items' },
+  { route: 'creatures', icon: 'idea', label: 'rewards-tab-creatures' },
+  { route: 'chests', icon: 'coin', label: 'rewards-tab-chests' },
   { route: 'settings', icon: 'settings', label: 'screen-settings' },
 ];
 

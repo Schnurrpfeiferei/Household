@@ -1707,3 +1707,9 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
 208. **The avatar lives in the World, not the profile** (#183). Settings > Profile no
     longer shows or edits the avatar, and the menu has no Avatar entry; the avatar card
     on the World screen opens the editor, and the first start still asks for it.
+209. **World, Avatar, Quests, Items, Creatures and Chests are menu entries** (#187). The
+    owner wanted each as its own entry in the avatar menu, not tabs inside one World
+    screen, and the avatar editor as its own entry too. This replaces decisions 207 and
+    208's avatar card: the World screen shows only the village, its chest opens the
+    Chests screen and opens the waiting chests, and the profile still does not show the
+    avatar.

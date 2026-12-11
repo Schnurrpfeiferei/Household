@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
 import { describe } from '../api/errors';
-import { AvatarPicture, HairPicture, ItemPicture } from '../avatar3d/pictures';
+import { HairPicture, ItemPicture } from '../avatar3d/pictures';
 import { sortLightToDark } from '../avatar3d/colorOrder';
 import { BrushStroke } from '../avatar3d/BrushStroke';
 import { AVATAR_ITEMS, itemTexts } from '../avatar3d/items';
@@ -17,7 +17,7 @@ import { piecesOf } from '../avatar3d/pieces';
 import { ItemTile } from '../avatar3d/ItemTile';
 import { AvatarStage } from '../avatar3d/stage';
 import { useHub } from '../data/hub';
-import { DEFAULT_LOOK, STARTER_WORN, avatarFriends, isOwned, itemsOf, wornIn, type Slot, type WardrobeItem } from '../features/avatar';
+import { DEFAULT_LOOK, avatarFriends, isOwned, itemsOf, wornIn, type Slot, type WardrobeItem } from '../features/avatar';
 import { creatureTextKey } from '../features/quests';
 import { CreatureArt } from '../ui/CreatureArt';
 import { Card, Choice, ErrorText, Text, colors, space, styles } from '../ui/kit';
@@ -31,44 +31,6 @@ export function useAvatarData() {
     if (hub.rewards.creatures === null) void hub.rewards.loadCreatures().then(() => hub.changed());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return hub.avatar.data;
-}
-
-/** The avatar with a few creatures beside it: the companion first, then the latest found. */
-export function AvatarWithFriends({ size = 120 }: { size?: number }) {
-  const { t } = useTranslation();
-  const hub = useHub();
-  const data = hub.avatar.data;
-  const friends = avatarFriends(hub.rewards.creatures);
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: space.s2 }}>
-      <AvatarPicture look={data?.look ?? DEFAULT_LOOK} worn={data?.worn ?? STARTER_WORN} size={size} label={t('avatar-a11y')} />
-      {friends.length > 0 ? (
-        <View style={{ gap: space.s1 }} accessible accessibilityLabel={t('avatar-friends-a11y', { names: friends.map((f) => t(creatureTextKey(f.species))).join(', ') })}>
-          {friends.map((f) => (
-            <CreatureArt key={f.species} species={f.species} rarity={f.rarity} size={Math.round(size * 0.36)} />
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** The card of Today and the profile: the avatar and its friends, and the way to the editor. */
-export function AvatarCard({ onOpen }: { onOpen: () => void }) {
-  const { t } = useTranslation();
-  useAvatarData();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('avatar-edit')} onPress={onOpen} style={styles.sheet}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
-        <AvatarWithFriends size={84} />
-        <View style={{ flex: 1, gap: space.s1 }}>
-          <Text style={styles.label}>{t('avatar-title')}</Text>
-          <Text style={styles.note}>{t('avatar-card-note')}</Text>
-          <Text style={[styles.label, { color: colors.focus }]}>{t('avatar-edit')}</Text>
-        </View>
-      </View>
-    </Pressable>
-  );
 }
 
 /** The name of an item for a screen reader and the reveal of a chest: "Red hoodie". */
