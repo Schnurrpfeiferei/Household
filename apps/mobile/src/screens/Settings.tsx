@@ -8,7 +8,6 @@ import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import { MAX_PICTURE_BYTES, initials, pictureMime } from '../region';
 import { Button, Card, Choice, ErrorText, Field, Text, colors, space, styles, type Scheme } from '../ui/kit';
-import { AvatarEditor, AvatarWithFriends, useAvatarData } from './AvatarEditor';
 import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 import { Gallery } from './Gallery';
@@ -123,8 +122,6 @@ function ProfilePage({ onLanguage, onSignOut }: { onLanguage: (code: string | nu
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const [picture, setPicture] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editingAvatar, setEditingAvatar] = useState(false);
-  useAvatarData();
 
   useEffect(() => {
     if (!profile.picture) return setPicture(null);
@@ -173,14 +170,6 @@ function ProfilePage({ onLanguage, onSignOut }: { onLanguage: (code: string | nu
 
   return (
     <View style={{ gap: space.s4 }}>
-      <Card>
-        <Text style={styles.label}>{t('avatar-title')}</Text>
-        <AvatarWithFriends size={120} />
-        <View style={[styles.row, { justifyContent: 'center' }]}>
-          <Button outline small label={t(editingAvatar ? 'avatar-done' : 'avatar-edit')} onPress={() => setEditingAvatar(!editingAvatar)} />
-        </View>
-      </Card>
-      {editingAvatar ? <AvatarEditor /> : null}
       <Card>
         <View style={{ alignItems: 'center', gap: space.s3 }}>
           <Text style={styles.label}>{t('profile-picture')}</Text>

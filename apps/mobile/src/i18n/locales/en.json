@@ -1119,7 +1119,6 @@
   "avatar-a11y": "Your avatar",
   "avatar-friends-a11y": "Friends: {{names}}",
   "avatar-edit": "Edit avatar",
-  "avatar-done": "Done",
   "avatar-card-note": "Change your look and put on what you found.",
   "avatar-error": "Could not save the avatar. {{reason}}",
   "avatar-offline-title": "The avatar needs a connection",
