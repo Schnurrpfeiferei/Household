@@ -203,6 +203,9 @@ pub enum QuestKind {
     /// Anything that counts for another kind counts for this one, each thing
     /// once a day. Never recorded itself.
     AnyActivity,
+    /// Every daily quest of a day done. Counts for weekly quests only, once a
+    /// day.
+    DailiesCleared,
 }
 
 impl QuestKind {
@@ -220,10 +223,11 @@ impl QuestKind {
             Self::ShoppingTicked => "shopping_ticked",
             Self::RoutineDone => "routine_done",
             Self::AnyActivity => "any_activity",
+            Self::DailiesCleared => "dailies_cleared",
         }
     }
 
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::TaskDone,
         Self::ShoppingAdded,
         Self::ExpenseLogged,
@@ -236,6 +240,7 @@ impl QuestKind {
         Self::ShoppingTicked,
         Self::RoutineDone,
         Self::AnyActivity,
+        Self::DailiesCleared,
     ];
 
     pub fn parse(text: &str) -> Option<Self> {
@@ -264,6 +269,13 @@ pub struct QuestsResponse {
     /// The UTC day the quests are for.
     pub day: String,
     pub quests: Vec<Quest>,
+    /// This week's quests: harder, with bigger chests. Weeks run Monday to
+    /// Sunday, UTC. Empty from a server older than weekly quests.
+    #[serde(default)]
+    pub weekly: Vec<Quest>,
+    /// The last day (Sunday) of the week of `weekly`, as `YYYY-MM-DD`.
+    #[serde(default)]
+    pub week_ends: String,
 }
 
 /// A chest that has not been opened.

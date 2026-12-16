@@ -855,6 +855,7 @@ fn quest_shapes() {
         (QuestKind::ShoppingTicked, "shopping_ticked"),
         (QuestKind::RoutineDone, "routine_done"),
         (QuestKind::AnyActivity, "any_activity"),
+        (QuestKind::DailiesCleared, "dailies_cleared"),
     ] {
         assert_eq!(serde_json::to_value(kind).unwrap(), json!(text));
         assert_eq!(kind.as_str(), text);
@@ -877,6 +878,19 @@ fn quest_shapes() {
         json!({"id": 1, "key": "tasks_1", "kind": "task_done", "goal": 1,
                "progress": 0, "chest": "wooden", "chest_id": null})
     );
+    // Weekly quests are additive: an answer without them still reads.
+    let older: app::protocol::quest::QuestsResponse =
+        serde_json::from_value(json!({"day": "2026-12-16", "quests": []})).unwrap();
+    assert!(older.weekly.is_empty() && older.week_ends.is_empty());
+    let newer = app::protocol::quest::QuestsResponse {
+        day: "2026-12-16".into(),
+        quests: vec![],
+        weekly: vec![quest.clone()],
+        week_ends: "2026-12-20".into(),
+    };
+    let value = serde_json::to_value(&newer).unwrap();
+    assert_eq!(value["week_ends"], json!("2026-12-20"));
+    assert_eq!(value["weekly"][0]["key"], json!("tasks_1"));
     // A newer server may add fields; an older client ignores them.
     let opened: OpenedChest = serde_json::from_value(json!({
         "chest": 3, "chest_key": "wooden", "kind": "creature", "species": "mossling", "rarity": "common",

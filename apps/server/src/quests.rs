@@ -249,6 +249,9 @@ pub struct Catalog {
     pub quests: &'static [QuestDef],
     /// The chests of the three daily quests, easiest first.
     pub tiers: [&'static str; 3],
+    /// Weekly quests: one habit goal is picked from these, and the one of
+    /// kind `dailies_cleared` always comes with it.
+    pub weekly_quests: &'static [QuestDef],
 }
 
 const fn stats([health, attack, defense, speed]: [u32; 4]) -> Stats {
@@ -362,6 +365,15 @@ pub const CATALOG: Catalog = Catalog {
             season: None,
         },
         // One new piece of clothing. A top-tier quest gives it on one day in three.
+        // The weekly chest: a rare at least nine times in ten, and much more
+        // experience for the companion, which levels it for dungeons.
+        ChestDef {
+            key: "royal",
+            odds: [1000, 4000, 3800, 1200],
+            companion_experience: 120,
+            drops: DropKind::Creature,
+            season: None,
+        },
         ChestDef {
             key: "clothing",
             odds: [5500, 3000, 1300, 200],
@@ -681,6 +693,18 @@ pub const CATALOG: Catalog = Catalog {
         quest("any_8", QuestKind::AnyActivity, 8, "golden"),
     ],
     tiers: ["wooden", "silver", "golden"],
+    // A week of the same habit (#251). The goals are what a household that
+    // keeps the habit reaches in five or six days, not seven.
+    weekly_quests: &[
+        quest("week_cook_4", QuestKind::MealCooked, 4, "royal"),
+        quest("week_routine_12", QuestKind::RoutineDone, 12, "royal"),
+        quest("week_basket_25", QuestKind::ShoppingTicked, 25, "royal"),
+        quest("week_expense_10", QuestKind::ExpenseLogged, 10, "royal"),
+        quest("week_meal_7", QuestKind::MealPlanned, 7, "royal"),
+        quest("week_task_10", QuestKind::TaskDone, 10, "royal"),
+        quest("week_any_25", QuestKind::AnyActivity, 25, "royal"),
+        quest("week_cleared_5", QuestKind::DailiesCleared, 5, "royal"),
+    ],
 };
 
 /// How many days back the actions of a person count as their habits.
@@ -701,7 +725,10 @@ pub const STARTER_KINDS: [QuestKind; 4] = [
 pub fn habit_of(kind: QuestKind) -> Option<QuestKind> {
     match kind {
         QuestKind::ShoppingAdded => Some(QuestKind::ShoppingTicked),
-        QuestKind::NoteWritten | QuestKind::RecipeSaved | QuestKind::AnyActivity => None,
+        QuestKind::NoteWritten
+        | QuestKind::RecipeSaved
+        | QuestKind::AnyActivity
+        | QuestKind::DailiesCleared => None,
         other => Some(other),
     }
 }
@@ -717,6 +744,16 @@ fn daily_stage(stage: u8, quest: &QuestDef, habits: &[QuestKind], picked: &[&Que
         2 => habit,
         _ => STARTER_KINDS.contains(&quest.kind) && fresh,
     }
+}
+
+/// The Monday of the week of `day`, and the Sunday it ends on, both written
+/// `YYYY-MM-DD`. None for a day that is not one.
+pub fn week_of(day: &str) -> Option<(String, String)> {
+    let date: jiff::civil::Date = day.parse().ok()?;
+    let back = i64::from(date.weekday().to_monday_zero_offset());
+    let monday = date.checked_sub(jiff::Span::new().days(back)).ok()?;
+    let sunday = monday.checked_add(jiff::Span::new().days(6)).ok()?;
+    Some((monday.to_string(), sunday.to_string()))
 }
 
 /// Month and day of a day written `YYYY-MM-DD`.
@@ -843,6 +880,39 @@ impl Catalog {
             picked.push(pool[(hash % pool.len() as u64) as usize]);
             hash = hash.rotate_left(17).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
         }
+        picked
+    }
+
+    /// The quests of `user` for the week starting on `monday`: a harder goal
+    /// for one of the person's `habits` (the catch-all when there are none),
+    /// and clearing every daily quest on some days.
+    pub fn weekly_quests(&self, user: u64, monday: &str, habits: &[QuestKind]) -> Vec<&QuestDef> {
+        let hash = seed(user, monday).rotate_left(7);
+        let goal = |q: &&QuestDef| q.kind != QuestKind::DailiesCleared;
+        let mine: Vec<&QuestDef> = self
+            .weekly_quests
+            .iter()
+            .filter(goal)
+            .filter(|q| habits.contains(&q.kind))
+            .collect();
+        let pool: Vec<&QuestDef> = if mine.is_empty() {
+            self.weekly_quests
+                .iter()
+                .filter(|q| q.kind == QuestKind::AnyActivity)
+                .collect()
+        } else {
+            mine
+        };
+        let mut picked: Vec<&QuestDef> = Vec::new();
+        if !pool.is_empty() {
+            picked.push(pool[(hash % pool.len() as u64) as usize]);
+        }
+        picked.extend(
+            self.weekly_quests
+                .iter()
+                .filter(|q| q.kind == QuestKind::DailiesCleared)
+                .take(1),
+        );
         picked
     }
 
@@ -976,8 +1046,12 @@ mod tests {
 
     #[test]
     fn every_chest_and_quest_names_something_that_exists() {
-        for quest in CATALOG.quests {
+        for quest in CATALOG.quests.iter().chain(CATALOG.weekly_quests) {
             assert!(CATALOG.chest(quest.chest).is_some(), "{}", quest.key);
+        }
+        // No weekly key is a daily one: they share a table.
+        for weekly in CATALOG.weekly_quests {
+            assert!(CATALOG.quests.iter().all(|q| q.key != weekly.key));
         }
         for tier in CATALOG.tiers {
             assert!(CATALOG.chest(tier).is_some());
@@ -1064,6 +1138,38 @@ mod tests {
                 assert!(STARTER_KINDS.contains(&q.kind) || q.kind == QuestKind::AnyActivity);
                 assert!(quests[i + 1..].iter().all(|b| b.kind != q.kind));
             }
+        }
+    }
+
+    #[test]
+    fn a_week_has_a_habit_goal_and_cleared_days_and_runs_monday_to_sunday() {
+        assert_eq!(
+            week_of("2026-12-16"),
+            Some(("2026-12-14".into(), "2026-12-20".into()))
+        );
+        assert_eq!(
+            week_of("2026-12-14"),
+            Some(("2026-12-14".into(), "2026-12-20".into()))
+        );
+        assert_eq!(
+            week_of("2027-01-03"),
+            Some(("2026-12-28".into(), "2027-01-03".into()))
+        );
+        assert_eq!(week_of("nope"), None);
+        for user in 1..40 {
+            let weekly = CATALOG.weekly_quests(user, "2026-12-14", &[QuestKind::MealCooked]);
+            let kinds: Vec<_> = weekly.iter().map(|q| q.kind).collect();
+            assert_eq!(kinds, [QuestKind::MealCooked, QuestKind::DailiesCleared]);
+            let new = CATALOG.weekly_quests(user, "2026-12-14", &[]);
+            assert_eq!(new[0].kind, QuestKind::AnyActivity);
+            assert_eq!(new.len(), 2);
+            // A weekly chest beats every daily one.
+            let xp = |key: &str| CATALOG.chest(key).unwrap().companion_experience;
+            assert!(
+                weekly
+                    .iter()
+                    .all(|q| CATALOG.tiers.iter().all(|t| xp(q.chest) > xp(t)))
+            );
         }
     }
 
@@ -1159,6 +1265,7 @@ mod tests {
             },
         ],
         tiers: ["plain", "plain", "plain"],
+        weekly_quests: &[],
     };
 
     #[test]
