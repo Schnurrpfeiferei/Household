@@ -854,6 +854,7 @@ fn quest_shapes() {
         (QuestKind::MealCooked, "meal_cooked"),
         (QuestKind::ShoppingTicked, "shopping_ticked"),
         (QuestKind::RoutineDone, "routine_done"),
+        (QuestKind::AnyActivity, "any_activity"),
     ] {
         assert_eq!(serde_json::to_value(kind).unwrap(), json!(text));
         assert_eq!(kind.as_str(), text);

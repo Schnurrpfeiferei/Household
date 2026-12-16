@@ -8,7 +8,7 @@ use crate::protocol::quest::{
     ChestsResponse, Creature, CreaturesResponse, DropKind, OpenedChest, QuestKind, QuestsResponse,
     SetCompanionRequest,
 };
-use crate::quests::{CATALOG, Catalog, experience_to_next};
+use crate::quests::{CATALOG, Catalog, HABIT_DAYS, experience_to_next, habit_of};
 use crate::repositories::NewQuest;
 
 use super::{HouseholdService, Result, ServiceError};
@@ -23,9 +23,16 @@ pub fn today() -> String {
 
 impl HouseholdService {
     /// Stores today's quests for `user` if that has not happened yet.
+    /// The picks depend on habits, which change during the day, so a day
+    /// that has quests keeps them. Two first requests that race pick the
+    /// same, and storage keeps one of each.
     async fn ensure_quests(&self, user: UserId, day: &str) -> Result<()> {
+        if !self.store.quests_on(user, day).await?.quests.is_empty() {
+            return Ok(());
+        }
+        let habits = self.habits(user, day).await?;
         let picked: Vec<NewQuest> = CATALOG
-            .daily_quests(user.0, day)
+            .daily_quests(user.0, day, &habits)
             .into_iter()
             .map(|q| NewQuest {
                 key: q.key,
@@ -35,6 +42,27 @@ impl HouseholdService {
             })
             .collect();
         Ok(self.store.ensure_quests(user, day, &picked).await?)
+    }
+
+    /// The kinds of quest `user` showed a habit for in the [`HABIT_DAYS`]
+    /// before `day`.
+    async fn habits(&self, user: UserId, day: &str) -> Result<Vec<QuestKind>> {
+        let Ok(date) = day.parse::<jiff::civil::Date>() else {
+            return Ok(Vec::new());
+        };
+        let since = date
+            .checked_sub(jiff::Span::new().days(HABIT_DAYS))
+            .unwrap_or(date)
+            .to_string();
+        let mut habits: Vec<QuestKind> = Vec::new();
+        for kind in self.store.quest_kinds_since(user, &since).await? {
+            if let Some(habit) = QuestKind::parse(&kind).and_then(habit_of)
+                && !habits.contains(&habit)
+            {
+                habits.push(habit);
+            }
+        }
+        Ok(habits)
     }
 
     /// Counts a change the person just made towards today's quests. `reference`

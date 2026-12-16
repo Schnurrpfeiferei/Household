@@ -5434,3 +5434,64 @@ async fn cooking_shopping_and_routines_count_towards_quests(app: Application) {
         .unwrap();
     assert_eq!(progress(QuestKind::RoutineDone).await, Some(1));
 }
+
+#[laravel::test]
+async fn daily_quests_follow_habits_and_anything_counts(app: Application) {
+    use app::protocol::quest::QuestKind;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let ada = chat
+        .register("habit-pick@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    let ad = ada.token.as_str();
+    let me = chat.authenticate(ad).await.unwrap().id;
+    let today = jiff::Timestamp::now()
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .date();
+    let day = |back: i64| {
+        today
+            .checked_sub(jiff::Span::new().days(back))
+            .unwrap()
+            .to_string()
+    };
+    // Ada cooked a few days ago and wrote a note; a note is no habit, and
+    // what she did a month ago is forgotten.
+    store
+        .record_quest_event(me, &day(3), QuestKind::MealCooked, 1)
+        .await
+        .unwrap();
+    store
+        .record_quest_event(me, &day(2), QuestKind::NoteWritten, 2)
+        .await
+        .unwrap();
+    store
+        .record_quest_event(me, &day(30), QuestKind::BillPaid, 3)
+        .await
+        .unwrap();
+    let quests = chat.quests(ad).await.unwrap().quests;
+    let kinds: Vec<&str> = quests.iter().map(|q| q.kind.as_str()).collect();
+    assert_eq!(kinds, ["meal_cooked", "any_activity", "meal_cooked"]);
+
+    // One cooked recipe counts for both cooking quests and for the catch-all.
+    let recipe = chat
+        .create_recipe(
+            ad,
+            CreateRecipe {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                fields: RecipeFields {
+                    title: "Soup".into(),
+                    ..RecipeFields::default()
+                },
+            },
+        )
+        .await
+        .unwrap();
+    chat.recipe_cooked(ad, recipe.id).await.unwrap();
+    let quests = chat.quests(ad).await.unwrap().quests;
+    let progress: Vec<u32> = quests.iter().map(|q| q.progress).collect();
+    // Saving the recipe counted for the catch-all too.
+    assert_eq!(progress, [1, 2, 1]);
+}

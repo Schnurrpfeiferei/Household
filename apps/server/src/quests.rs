@@ -652,28 +652,72 @@ pub const CATALOG: Catalog = Catalog {
     },
     clothing_chest: Some("clothing"),
     boost_chest: Some("boost"),
+    // Daily quests ask only for what people do anyway (#250): cooking,
+    // routines, shopping, money, meals. Nothing here asks to create a task, a
+    // note or a recipe, so nobody has to make one up to finish a quest. The
+    // picker prefers the kinds a person did lately; `any_activity` is the
+    // catch-all for a person with few habits.
     quests: &[
-        quest("tasks_1", QuestKind::TaskDone, 1, "wooden"),
-        quest("shopping_2", QuestKind::ShoppingAdded, 2, "wooden"),
+        quest("cook_1", QuestKind::MealCooked, 1, "wooden"),
+        quest("routine_1", QuestKind::RoutineDone, 1, "wooden"),
+        quest("basket_3", QuestKind::ShoppingTicked, 3, "wooden"),
         quest("expense_1", QuestKind::ExpenseLogged, 1, "wooden"),
-        quest("note_1", QuestKind::NoteWritten, 1, "wooden"),
         quest("meal_1", QuestKind::MealPlanned, 1, "wooden"),
-        quest("tasks_3", QuestKind::TaskDone, 3, "silver"),
-        quest("shopping_5", QuestKind::ShoppingAdded, 5, "silver"),
+        quest("task_1", QuestKind::TaskDone, 1, "wooden"),
+        quest("any_2", QuestKind::AnyActivity, 2, "wooden"),
+        quest("routine_3", QuestKind::RoutineDone, 3, "silver"),
+        quest("basket_8", QuestKind::ShoppingTicked, 8, "silver"),
         quest("expense_3", QuestKind::ExpenseLogged, 3, "silver"),
-        quest("note_3", QuestKind::NoteWritten, 3, "silver"),
-        quest("recipe_1", QuestKind::RecipeSaved, 1, "silver"),
         quest("meal_3", QuestKind::MealPlanned, 3, "silver"),
+        quest("task_3", QuestKind::TaskDone, 3, "silver"),
         quest("bill_1", QuestKind::BillPaid, 1, "silver"),
         quest("saving_1", QuestKind::SavingDeposited, 1, "silver"),
-        quest("tasks_5", QuestKind::TaskDone, 5, "golden"),
-        quest("shopping_8", QuestKind::ShoppingAdded, 8, "golden"),
+        quest("any_5", QuestKind::AnyActivity, 5, "silver"),
+        quest("cook_2", QuestKind::MealCooked, 2, "golden"),
+        quest("routine_5", QuestKind::RoutineDone, 5, "golden"),
+        quest("basket_15", QuestKind::ShoppingTicked, 15, "golden"),
         quest("expense_5", QuestKind::ExpenseLogged, 5, "golden"),
-        quest("recipe_2", QuestKind::RecipeSaved, 2, "golden"),
-        quest("meal_5", QuestKind::MealPlanned, 5, "golden"),
+        quest("task_5", QuestKind::TaskDone, 5, "golden"),
+        quest("any_8", QuestKind::AnyActivity, 8, "golden"),
     ],
     tiers: ["wooden", "silver", "golden"],
 };
+
+/// How many days back the actions of a person count as their habits.
+pub const HABIT_DAYS: i64 = 14;
+
+/// The kinds a person without habits gets quests for: things most households
+/// do anyway.
+pub const STARTER_KINDS: [QuestKind; 4] = [
+    QuestKind::MealCooked,
+    QuestKind::RoutineDone,
+    QuestKind::ShoppingTicked,
+    QuestKind::ExpenseLogged,
+];
+
+/// The habit an action of `kind` shows, if any: the kind a daily quest may
+/// ask for. Adding to a shopping list shows a person who shops; writing a note
+/// or saving a recipe shows no daily habit.
+pub fn habit_of(kind: QuestKind) -> Option<QuestKind> {
+    match kind {
+        QuestKind::ShoppingAdded => Some(QuestKind::ShoppingTicked),
+        QuestKind::NoteWritten | QuestKind::RecipeSaved | QuestKind::AnyActivity => None,
+        other => Some(other),
+    }
+}
+
+/// Whether `quest` belongs to the pool of `stage` of [`Catalog::daily_quests`].
+fn daily_stage(stage: u8, quest: &QuestDef, habits: &[QuestKind], picked: &[&QuestDef]) -> bool {
+    let fresh = picked.iter().all(|p| p.kind != quest.kind);
+    let any = quest.kind == QuestKind::AnyActivity;
+    let habit = !any && habits.contains(&quest.kind);
+    match stage {
+        0 => habit && fresh,
+        1 => any && fresh,
+        2 => habit,
+        _ => STARTER_KINDS.contains(&quest.kind) && fresh,
+    }
+}
 
 /// Month and day of a day written `YYYY-MM-DD`.
 pub fn month_day(day: &str) -> Option<(u8, u8)> {
@@ -758,10 +802,16 @@ impl Catalog {
         season.contains(month, date)
     }
 
-    /// The quests of `user` on `day`: one for each tier, no kind twice. While
-    /// a season is on and has quests, one of them takes the place of the
-    /// easiest, so a person never has more than three.
-    pub fn daily_quests(&self, user: u64, day: &str) -> Vec<&QuestDef> {
+    /// The quests of `user` on `day`: one for each tier, easiest first.
+    /// `habits` are the kinds the person did lately ([`habit_of`]). A tier
+    /// takes, in this order: a habit whose kind is not picked yet; the
+    /// catch-all `any_activity` quest, once; a habit again (one action then
+    /// counts for two quests); one of the [`STARTER_KINDS`] not picked yet.
+    /// So nobody gets a quest for something they never do while they have
+    /// habits, and a new person gets quests anyone can finish. While a season
+    /// is on and has quests, one of them takes the place of the easiest, so a
+    /// person never has more than three.
+    pub fn daily_quests(&self, user: u64, day: &str, habits: &[QuestKind]) -> Vec<&QuestDef> {
         let mut picked: Vec<&QuestDef> = Vec::new();
         let mut hash = seed(user, day);
         for (slot, tier) in self.tiers.iter().enumerate() {
@@ -773,13 +823,17 @@ impl Catalog {
             } else {
                 Vec::new()
             };
-            let regular = self
-                .quests
-                .iter()
-                .filter(|q| q.season.is_none() && q.chest == *tier)
-                .filter(|q| picked.iter().all(|p| p.kind != q.kind));
             let pool: Vec<&QuestDef> = if seasonal.is_empty() {
-                regular.collect()
+                (0..4)
+                    .map(|stage| {
+                        self.quests
+                            .iter()
+                            .filter(|q| q.season.is_none() && q.chest == *tier)
+                            .filter(|q| daily_stage(stage, q, habits, &picked))
+                            .collect::<Vec<_>>()
+                    })
+                    .find(|pool| !pool.is_empty())
+                    .unwrap_or_default()
             } else {
                 seasonal
             };
@@ -933,10 +987,102 @@ mod tests {
         }
     }
 
+    /// Every kind a daily quest may ask for.
+    const EVERY_HABIT: [QuestKind; 8] = [
+        QuestKind::MealCooked,
+        QuestKind::RoutineDone,
+        QuestKind::ShoppingTicked,
+        QuestKind::ExpenseLogged,
+        QuestKind::MealPlanned,
+        QuestKind::TaskDone,
+        QuestKind::BillPaid,
+        QuestKind::SavingDeposited,
+    ];
+
+    #[test]
+    fn no_daily_quest_asks_to_make_something_up() {
+        for quest in CATALOG.quests {
+            assert!(
+                !matches!(
+                    quest.kind,
+                    QuestKind::NoteWritten | QuestKind::RecipeSaved | QuestKind::ShoppingAdded
+                ),
+                "{}",
+                quest.key
+            );
+            assert!(habit_of(quest.kind).is_some() || quest.kind == QuestKind::AnyActivity);
+        }
+        // Every tier has a catch-all and every starter kind.
+        for tier in CATALOG.tiers {
+            let kinds: Vec<_> = CATALOG
+                .quests
+                .iter()
+                .filter(|q| q.chest == tier)
+                .map(|q| q.kind)
+                .collect();
+            assert!(kinds.contains(&QuestKind::AnyActivity), "{tier}");
+        }
+    }
+
+    #[test]
+    fn a_person_only_gets_quests_for_what_they_do() {
+        let habits = [QuestKind::MealCooked, QuestKind::RoutineDone];
+        for user in 1..60 {
+            for d in 1..28 {
+                let day = format!("2026-12-{d:02}");
+                let quests = CATALOG.daily_quests(user, &day, &habits);
+                assert_eq!(quests.len(), 3);
+                for q in &quests {
+                    assert!(
+                        habits.contains(&q.kind) || q.kind == QuestKind::AnyActivity,
+                        "{}",
+                        q.key
+                    );
+                }
+            }
+        }
+        // One habit: that habit, the catch-all, and the habit again.
+        let one = CATALOG.daily_quests(7, "2026-12-07", &[QuestKind::ExpenseLogged]);
+        let kinds: Vec<_> = one.iter().map(|q| q.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                QuestKind::ExpenseLogged,
+                QuestKind::AnyActivity,
+                QuestKind::ExpenseLogged
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_person_gets_quests_anyone_can_finish() {
+        for user in 1..60 {
+            let quests = CATALOG.daily_quests(user, "2026-12-07", &[]);
+            assert_eq!(quests.len(), 3);
+            assert_eq!(quests[0].kind, QuestKind::AnyActivity);
+            for (i, q) in quests.iter().enumerate() {
+                assert!(STARTER_KINDS.contains(&q.kind) || q.kind == QuestKind::AnyActivity);
+                assert!(quests[i + 1..].iter().all(|b| b.kind != q.kind));
+            }
+        }
+    }
+
+    #[test]
+    fn habits_come_from_actions_that_happen_anyway() {
+        assert_eq!(
+            habit_of(QuestKind::ShoppingAdded),
+            Some(QuestKind::ShoppingTicked)
+        );
+        assert_eq!(habit_of(QuestKind::NoteWritten), None);
+        assert_eq!(habit_of(QuestKind::RecipeSaved), None);
+        assert_eq!(habit_of(QuestKind::AnyActivity), None);
+        assert_eq!(habit_of(QuestKind::MealCooked), Some(QuestKind::MealCooked));
+    }
+
     #[test]
     fn a_day_has_three_different_quests_that_stay_the_same() {
         for user in 1..40 {
-            let first = CATALOG.daily_quests(user, "2026-12-07");
+            let first = CATALOG.daily_quests(user, "2026-12-07", &EVERY_HABIT);
             assert_eq!(first.len(), 3);
             assert_eq!(
                 first.iter().map(|q| q.chest).collect::<Vec<_>>(),
@@ -945,7 +1091,7 @@ mod tests {
             for (i, a) in first.iter().enumerate() {
                 assert!(first[i + 1..].iter().all(|b| a.kind != b.kind));
             }
-            let again = CATALOG.daily_quests(user, "2026-12-07");
+            let again = CATALOG.daily_quests(user, "2026-12-07", &EVERY_HABIT);
             assert_eq!(
                 first.iter().map(|q| q.key).collect::<Vec<_>>(),
                 again.iter().map(|q| q.key).collect::<Vec<_>>()
@@ -954,7 +1100,7 @@ mod tests {
         let days: std::collections::HashSet<Vec<&str>> = (1..28)
             .map(|d| {
                 CATALOG
-                    .daily_quests(1, &format!("2026-12-{d:02}"))
+                    .daily_quests(1, &format!("2026-12-{d:02}"), &EVERY_HABIT)
                     .iter()
                     .map(|q| q.key)
                     .collect()
@@ -1027,9 +1173,9 @@ mod tests {
 
     #[test]
     fn seasonal_quests_only_come_in_season_and_replace_the_first_slot() {
-        let out = WINTER.daily_quests(1, "2026-07-01");
+        let out = WINTER.daily_quests(1, "2026-07-01", &[QuestKind::TaskDone]);
         assert!(out.iter().all(|q| q.season.is_none()));
-        let on = WINTER.daily_quests(1, "2026-12-25");
+        let on = WINTER.daily_quests(1, "2026-12-25", &[QuestKind::TaskDone]);
         assert!(on.len() <= 3);
         assert_eq!(on[0].key, "snow_quest");
     }
