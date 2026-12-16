@@ -52,6 +52,8 @@ it.
 - **Avatar menu** (the round avatar top left): the space switch with each
   space's colour chip, Library, Calendar, Routines, All tasks, Avatar,
   Settings. It opens as a bottom sheet, so its items are in thumb reach.
+  Only a tab's first screen shows the avatar; a sub-screen shows back and its
+  title, and its space chip still opens the menu (#199).
 - Each tab keeps its own stack of sub-screens and its scroll position;
   switching tabs never resets another tab. Back (Android button, iOS edge
   swipe, the header arrow) pops the current tab's stack, never jumps home.
