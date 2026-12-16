@@ -18,8 +18,8 @@ const PLACES: { route: RouteName; icon: keyof typeof tokens.icons; label: string
   { route: 'avatar', icon: 'profile', label: 'home-section-avatar' },
   { route: 'quests', icon: 'star', label: 'rewards-tab-quests' },
   { route: 'items', icon: 'bag', label: 'rewards-tab-items' },
-  { route: 'creatures', icon: 'idea', label: 'rewards-tab-creatures' },
-  { route: 'chests', icon: 'coin', label: 'rewards-tab-chests' },
+  { route: 'creatures', icon: 'paw', label: 'rewards-tab-creatures' },
+  { route: 'chests', icon: 'chest', label: 'rewards-tab-chests' },
   { route: 'settings', icon: 'settings', label: 'screen-settings' },
 ];
 

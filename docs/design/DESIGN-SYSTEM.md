@@ -133,7 +133,7 @@ New line icons on the same 24-point grid and 1.7 stroke: `world`, `library`,
 `calendar`, `routine`, `tasks`, `scan`, `cook`, `morning`, `afternoon`,
 `evening`, `chevron`, `chevron-down`, `close`, `mic`, `bag`, `coin`, `star`,
 `note`, `cart`, `bill`, `savings`, `pantry`, `plan`,
-`owes`, `category`, `budget`, `link`, `photo`, `file`, `undo`, `more`. The four
+`owes`, `category`, `budget`, `link`, `photo`, `file`, `undo`, `more`, `chest`, `paw`. The four
 areas and the world are `today`, `kitchen`, `money`, `home` and `world`.
 
 ### Gallery
