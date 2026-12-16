@@ -314,6 +314,12 @@ rarities, Common, Rare, Epic or Legendary, to the collection. Chests and the
 collection have a screen each. The basic wooden chest gives a Legendary one time
 in a hundred; silver two, golden six.
 
+The first time a day the quests are opened, someone from the village hands them
+over (#230): one of four characters made from the avatar's own clothes, faces and
+colours hops in and tells a short story in a speech bubble, then the quests come in
+one by one. The server day picks the character and story; the device remembers the
+day, so the greeting shows once. Verified in a browser against the real server.
+
 Every creature has an element (Fire, Water or Plant), four stats (health, attack,
 defense, speed) and a level up to 30. A duplicate from a chest gives its species
 experience, and finishing a daily quest gives experience to the creature you picked
