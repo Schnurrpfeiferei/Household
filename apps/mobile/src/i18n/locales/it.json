@@ -687,6 +687,7 @@
   "error-shopping-list": "Quella lista non esiste.",
   "kitchen-pantry": "Dispensa",
   "pantry-intro": "Gli ingredienti base che le ricette non mettono nelle tue liste della spesa. Un nome corrisponde senza badare a maiuscole e spazi in più: «sale» viene omesso, «sale marino» no. Ciò che aggiungi a mano non viene mai omesso.",
+  "pantry-intro-short": "Le ricette non li aggiungono alle liste della spesa.",
   "pantry-field-name": "Ingrediente base",
   "pantry-add": "Aggiungi",
   "pantry-cancel": "Annulla",

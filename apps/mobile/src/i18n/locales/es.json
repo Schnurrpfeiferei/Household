@@ -687,6 +687,7 @@
   "error-shopping-list": "Esa lista no existe.",
   "kitchen-pantry": "Despensa",
   "pantry-intro": "Básicos que las recetas no ponen en tus listas de la compra. Un nombre coincide sin importar mayúsculas ni espacios extra: «sal» se omite, «sal marina» no. Lo que añades a mano nunca se omite.",
+  "pantry-intro-short": "Las recetas no los añaden a tus listas de la compra.",
   "pantry-field-name": "Básico",
   "pantry-add": "Añadir",
   "pantry-cancel": "Cancelar",

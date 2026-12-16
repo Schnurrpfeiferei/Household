@@ -9,7 +9,7 @@ import { request } from '../../api/client';
 import { useHub } from '../../data/hub';
 import { CURRENCIES, rememberCurrency, type Refusal } from '../../features/money';
 import type { Space } from '../../offline/collection';
-import { BottomSheet } from '../../ui/design';
+import { BottomSheet, ListRow } from '../../ui/design';
 import { useDock } from '../../ui/dock';
 import { Button, Field, Text, space as gap, styles } from '../../ui/kit';
 import { Confirm, Dialog, RowsCard } from '../../ui/parts';
@@ -65,7 +65,24 @@ export function CategoriesScreen({ space }: { space: Space }) {
           onClose={() => setManage(null)}
           closeLabel={t('action-close')}
           error={error}
-          footer={<Button primary label={t('money-save')} onPress={saveCategory} />}
+          footer={
+            <View style={{ flexDirection: 'row', gap: gap.s2 }}>
+              {manage.row !== null ? (
+                <Button
+                  label={t('money-category-delete')}
+                  a11y={t('money-category-delete-named', { name: manage.name })}
+                  onPress={() => {
+                    const row = manage.row as string;
+                    setManage(null);
+                    setRemoving({ row, name: options.find((o) => o.id === row)?.name ?? manage.name });
+                  }}
+                />
+              ) : null}
+              <View style={{ flex: 1 }}>
+                <Button primary label={t('money-save')} onPress={saveCategory} />
+              </View>
+            </View>
+          }
         >
           <Field label={t('money-category-name')} value={manage.name} autoFocus onChangeText={(name) => setManage({ ...manage, name })} onSubmitEditing={saveCategory} />
         </BottomSheet>
@@ -97,18 +114,13 @@ export function CategoriesScreen({ space }: { space: Space }) {
           {report}
         </Text>
       ) : null}
+      {/* A plain list: tapping a category opens its sheet with rename and delete (#221). */}
       <RowsCard>
         {options.map((c) => (
-          <View key={c.id} style={{ gap: gap.s2 }}>
-            <Text style={styles.name}>{c.name}</Text>
-            <View style={styles.row}>
-              <Button small label={t('money-category-rename')} a11y={t('money-category-rename-named', { name: c.name })} onPress={() => open({ row: c.id, name: c.name })} />
-              <Button small label={t('money-category-delete')} a11y={t('money-category-delete-named', { name: c.name })} onPress={() => setRemoving({ row: c.id, name: c.name })} />
-            </View>
-          </View>
+          <ListRow key={c.id} title={c.name} onPress={() => open({ row: c.id, name: c.name })} />
         ))}
+        <ListRow icon="coin" title={t('money-currency-open', { currency })} onPress={() => setPicking(true)} />
       </RowsCard>
-      <Button outline label={t('money-currency-open', { currency })} onPress={() => setPicking(true)} />
     </View>
   );
 }
