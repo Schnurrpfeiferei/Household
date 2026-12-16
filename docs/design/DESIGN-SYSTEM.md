@@ -63,7 +63,11 @@ and follow the platform's text-size setting.
   most three in view per column.
 - Depth: flat (1 px `line`) or lifted (one soft, warm shadow). No other levels.
 - Motion: 120 ms press, 240 ms sheet, `cubic-bezier(.2,.8,.2,1)`; none when
-  reduced motion is set.
+  reduced motion is set. A pushed screen slides in from the right, a popped one
+  from the left, a tab fades and rises 10 points (`useEnter`). Sheets and dialogs
+  fade their backdrop while the sheet rises or the card grows on a soft spring,
+  and close in reverse (`usePresence`). The chosen tab lifts its icon and grows
+  its bar; the Add button dips while pressed (#189).
 
 ## Components
 
