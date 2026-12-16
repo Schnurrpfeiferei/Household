@@ -73,7 +73,12 @@ export function ReceiptsView({ space, start }: { space: Space; start?: string })
   const money = (cents: number) => formatMoney(cents, currency, i18n.language);
   const categoryOptions = [{ value: '', label: t('money-no-category') }, ...options.map((c) => ({ value: c.id, label: c.name }))];
 
-  useDock({ onAdd: () => { setError(null); setDraft({ row: null, shop: '', day: today(), total: '', items: [], photo: null, read: null }); }, addLabel: t('receipts-add') });
+  // Reading a photo is a bottom action whose sheet explains the AI; the page starts with the list (#223).
+  useDock({
+    onAdd: () => { setError(null); setDraft({ row: null, shop: '', day: today(), total: '', items: [], photo: null, read: null }); },
+    addLabel: t('receipts-add'),
+    actions: [{ key: 'scan', label: t('money-scan'), icon: 'scan', onPress: () => setScanning(true) }],
+  });
 
   const [reading, setReading] = useState<string | null>(null);
   const waiting = rows.some((r) => r.read === 'reading');
@@ -223,11 +228,6 @@ export function ReceiptsView({ space, start }: { space: Space; start?: string })
         </BottomSheet>
       ) : null}
 
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        {Platform.OS === 'web' ? null : <Button small outline label={t('receipts-read-camera')} onPress={() => void readPhoto(true)} />}
-        <Button small outline label={t('receipts-read-file')} onPress={() => void readPhoto(false)} />
-      </View>
-      <Text style={styles.note}>{t('receipts-read-note')}</Text>
       {reading ? <Text accessibilityRole="alert" style={styles.note}>{reading}</Text> : null}
       {rows.length === 0 ? (
         <EmptyCard icon="scan" title={t('receipts-empty-title')} note={t('receipts-empty-note')} />
