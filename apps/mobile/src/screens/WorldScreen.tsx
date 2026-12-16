@@ -26,7 +26,7 @@ export function WorldScreen({ onChest, onClose, onDungeon }: { onChest: () => vo
       onClose={onClose}
       onEnter={(place) => {
         if (place.key === 'chest') onChest();
-        // The dungeons and their battles belong to their own screens; until they are wired, the gate stays shut.
+        // A gate opens the dungeon's own screen (#254).
         else if (place.key === 'dungeon') onDungeon?.(place.dungeon);
       }}
     />

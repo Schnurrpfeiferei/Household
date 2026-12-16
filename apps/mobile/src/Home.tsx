@@ -296,7 +296,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
         return titled(<HomeTab onOpen={go} />);
       case 'world':
         // Full screen, without header or tab bar (#253).
-        return { ...titled(<WorldScreen onChest={() => go('chest-open', { ids: 'all' })} onClose={back} />), bare: true };
+        return { ...titled(<WorldScreen onChest={() => go('chest-open', { ids: 'all' })} onDungeon={(key) => go('dungeon', { key })} onClose={back} />), bare: true };
       case 'quests':
       case 'items':
       case 'creatures':
