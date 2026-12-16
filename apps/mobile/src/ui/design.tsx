@@ -13,7 +13,7 @@ import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
 import type { Space } from '../offline/collection';
 import tokens from './tokens.json';
 import { Icon, Text, colors, radius, size, space, styles } from './kit';
-import { duration, motion, useReducedMotion } from './motion';
+import { duration, ease, motion, usePresence, useReducedMotion } from './motion';
 
 type IconName = keyof typeof tokens.icons;
 const TOUCH = size.touch;
@@ -77,23 +77,7 @@ export function TabBar({
   const half = Math.ceil(tabs.length / 2);
   const tab = (t: Tab) => {
     const selected = t.key === current;
-    return (
-      <Pressable
-        key={t.key}
-        accessibilityRole="tab"
-        accessibilityLabel={t.dot ? `${t.label} •` : t.label}
-        accessibilityState={{ selected }}
-        onPress={() => onTab(t.key)}
-        style={{ flex: 1, minHeight: TOUCH, minWidth: TOUCH, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: space.s1 }}
-      >
-        <View>
-          <Icon name={t.icon} size={size['nav-icon']} color={selected ? colors.ink : colors['ink-soft']} />
-          {t.dot ? <View style={{ position: 'absolute', top: -2, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.danger, borderWidth: 1.5, borderColor: colors.surface }} /> : null}
-        </View>
-        <Text style={{ fontSize: 11.5, lineHeight: 15, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors['ink-soft'] }}>{t.label}</Text>
-        <View style={{ width: 18, height: 3, borderRadius: 2, backgroundColor: selected ? colors.ink : 'transparent' }} />
-      </Pressable>
-    );
+    return <TabButton key={t.key} t={t} selected={selected} onTab={onTab} />;
   };
   return (
     <View
@@ -112,29 +96,65 @@ export function TabBar({
     >
       {tabs.slice(0, half).map(tab)}
       <View style={{ flex: 1, alignItems: 'center' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={addLabel}
-          onPress={onAdd}
-          style={({ pressed }) => ({
-            width: size['add-button'],
-            height: size['add-button'],
-            marginTop: -space.s5,
-            borderRadius: radius.pill,
-            backgroundColor: colors.inverse,
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: colors.shadow,
-            transform: [{ scale: pressed ? 0.95 : 1 }],
-          })}
-        >
-          <Icon name="plus" size={28} color={colors['on-inverse']} />
-        </Pressable>
+        <AddButton label={addLabel} onPress={onAdd} />
       </View>
       {tabs.slice(half).map(tab)}
     </View>
   );
 }
+
+/** The raised round Add button: it dips when pressed and springs back (#189). */
+function AddButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const reduced = useReducedMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const to = (v: number) => (reduced ? scale.setValue(1) : Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: v === 1 ? 10 : 0 }).start());
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onPressIn={() => to(0.9)} onPressOut={() => to(1)} style={{ marginTop: -space.s5 }}>
+      <Animated.View
+        style={{
+          width: size['add-button'],
+          height: size['add-button'],
+          borderRadius: radius.pill,
+          backgroundColor: colors.inverse,
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxShadow: colors.shadow,
+          transform: [{ scale }],
+        }}
+      >
+        <Icon name="plus" size={28} color={colors['on-inverse']} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** One tab: the chosen one lifts its icon a little and grows its bar (#189). */
+function TabButton({ t, selected, onTab }: { t: Tab; selected: boolean; onTab: (key: string) => void }) {
+  const reduced = useReducedMotion();
+  const on = useRef(new Animated.Value(selected ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) return on.setValue(selected ? 1 : 0);
+    Animated.spring(on, { toValue: selected ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: selected ? 8 : 0 }).start();
+  }, [selected, reduced, on]);
+  return (
+      <Pressable
+        key={t.key}
+        accessibilityRole="tab"
+        accessibilityLabel={t.dot ? `${t.label} •` : t.label}
+        accessibilityState={{ selected }}
+        onPress={() => onTab(t.key)}
+        style={{ flex: 1, minHeight: TOUCH, minWidth: TOUCH, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: space.s1 }}
+      >
+        <Animated.View style={{ transform: [{ translateY: on.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) }, { scale: on.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }] }}>
+          <Icon name={t.icon} size={size['nav-icon']} color={selected ? colors.ink : colors['ink-soft']} />
+          {t.dot ? <View style={{ position: 'absolute', top: -2, right: -4, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.danger, borderWidth: 1.5, borderColor: colors.surface }} /> : null}
+        </Animated.View>
+        <Text style={{ fontSize: 11.5, lineHeight: 15, fontWeight: selected ? '700' : '500', color: selected ? colors.ink : colors['ink-soft'] }}>{t.label}</Text>
+        <Animated.View style={{ width: 18, height: 3, borderRadius: 2, backgroundColor: colors.ink, opacity: on, transform: [{ scaleX: on }] }} />
+      </Pressable>
+  );
+}
+
 
 // ---------------------------------------------------------------- bottom sheet
 
@@ -161,18 +181,28 @@ export function BottomSheet({
   error?: string | null;
 }) {
   const reduced = useReducedMotion();
+  // The backdrop fades while the sheet rises on a soft spring; closing plays it backwards (#189).
+  const { mounted, progress } = usePresence(visible, reduced);
   return (
-    <Modal visible={visible} transparent animationType={reduced ? 'none' : 'slide'} onRequestClose={onClose} accessibilityViewIsModal>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} accessibilityViewIsModal>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable accessible={false} onPress={onClose} style={{ flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' }}>
-          <Pressable
-            accessible={false}
-            onPress={() => undefined}
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }} />
+        <Pressable accessible={false} onPress={onClose} style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Animated.View
             style={{
               width: '100%',
               maxWidth: 640,
               maxHeight: '92%',
               alignSelf: 'center',
+              transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [480, 0] }) }],
+            }}
+          >
+          <Pressable
+            accessible={false}
+            onPress={() => undefined}
+            style={{
+              width: '100%',
+              maxHeight: '100%',
               borderTopLeftRadius: radius.large,
               borderTopRightRadius: radius.large,
               backgroundColor: colors.surface,
@@ -202,6 +232,7 @@ export function BottomSheet({
             </ScrollView>
             {footer ? <View style={{ padding: space.s4, paddingTop: space.s2, borderTopWidth: 1, borderTopColor: colors.line, gap: space.s2 }}>{footer}</View> : null}
           </Pressable>
+          </Animated.View>
         </Pressable>
       </KeyboardAvoidingView>
     </Modal>

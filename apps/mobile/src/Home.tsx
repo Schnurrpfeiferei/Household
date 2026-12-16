@@ -51,6 +51,7 @@ import { RouteHost } from './shell/RouteHost';
 import { useSpaces } from './shell/spaces';
 import { Avatar } from './ui/Avatar';
 import { TabBar, ToastProvider, type Tab } from './ui/design';
+import type { Enter } from './ui/motion';
 import { colors, size, styles } from './ui/kit';
 
 interface ShellProps {
@@ -330,6 +331,14 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
 
   const avatar = <Avatar person={me} size={36} label={t('menu-open')} />;
 
+  // How the screen now shown came into view: a tab switch, a push or a pop (#189).
+  const last = useRef({ tab: nav.tab, depth: nav.stacks[nav.tab].length });
+  const shownDepth = nav.stacks[nav.tab].length;
+  const enter: Enter = nav.tab !== last.current.tab ? 'tab' : shownDepth > last.current.depth ? 'push' : shownDepth < last.current.depth ? 'pop' : 'none';
+  useEffect(() => {
+    last.current = { tab: nav.tab, depth: shownDepth };
+  });
+
   return (
     <ToastProvider bottom={size['tab-bar'] + 88}>
       <View style={{ flex: 1, backgroundColor: colors.paper }}>
@@ -350,6 +359,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
                   spaceName={currentLabel}
                   space={current}
                   scroll={scroll}
+                  enter={visible ? enter : 'none'}
                 >
                   {body}
                 </RouteHost>

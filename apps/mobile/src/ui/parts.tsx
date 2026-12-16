@@ -4,10 +4,11 @@
 
 import { Children, Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import tokens from './tokens.json';
 import { plusDays, today } from '../features/text';
+import { usePresence, useReducedMotion } from './motion';
 import { Button, Card, ErrorText, Field, Icon, Text, colors, radius, size, space, styles } from './kit';
 
 /** A dialog on a dimmed backdrop. `onClose` runs for the back button and a tap outside. */
@@ -24,21 +25,32 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // The backdrop fades and the card grows from just below its size (#189).
+  const { mounted, progress } = usePresence(visible, useReducedMotion());
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} accessibilityViewIsModal>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} accessibilityViewIsModal>
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }} />
       <Pressable
         accessible={false}
         onPress={onClose}
-        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: space.s3 }}
+        style={{ flex: 1, justifyContent: 'center', padding: space.s3 }}
       >
-        <Pressable
-          accessible={false}
-          onPress={() => undefined}
+        <Animated.View
           style={{
             width: '100%',
             maxWidth: 512,
             maxHeight: '100%',
             alignSelf: 'center',
+            opacity: progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }, { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+          }}
+        >
+        <Pressable
+          accessible={false}
+          onPress={() => undefined}
+          style={{
+            width: '100%',
+            maxHeight: '100%',
             borderRadius: radius.large,
             backgroundColor: colors.surface,
             boxShadow: colors.shadow,
@@ -53,6 +65,7 @@ export function Dialog({
             {children}
           </ScrollView>
         </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );

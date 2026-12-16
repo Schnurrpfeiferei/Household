@@ -5,11 +5,12 @@
 
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PanResponder, Platform, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { Animated, PanResponder, Platform, Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import type { Space } from '../offline/collection';
 import { DockProvider, useDockState } from '../ui/dock';
 import { BottomActions, ChipFilter, SpaceChip, type BottomAction } from '../ui/design';
+import { useEnter, useReducedMotion, type Enter } from '../ui/motion';
 import { Icon, IconButton, Text, TextInput, colors, focusBorder, radius, size, space, styles, useFocusRing } from '../ui/kit';
 
 export function RouteHost({
@@ -24,6 +25,7 @@ export function RouteHost({
   children,
   scroll = true,
   footer,
+  enter = 'none',
 }: {
   visible: boolean;
   title: string;
@@ -38,12 +40,15 @@ export function RouteHost({
   scroll?: boolean;
   /** Bottom actions of the screen, drawn above the tab bar. */
   footer?: ReactNode;
+  /** How the screen comes into view when it turns visible (#189). */
+  enter?: Enter;
 }) {
   const { t } = useTranslation();
   const dock = useDockState();
   const { offer } = dock;
   const ref = useRef<ScrollViewInstance>(null);
   const y = useRef(0);
+  const entrance = useEnter(visible, enter, useReducedMotion());
   const [searching, ring] = useFocusRing();
 
   // A hidden screen keeps its place; it comes back where it was left.
@@ -117,7 +122,7 @@ export function RouteHost({
 
   return (
     <DockProvider value={dock}>
-      <View style={{ flex: 1, display: visible ? 'flex' : 'none' }} {...(Platform.OS === 'ios' && canBack ? swipe.panHandlers : {})}>
+      <Animated.View style={[{ flex: 1, display: visible ? 'flex' : 'none' }, entrance]} {...(Platform.OS === 'ios' && canBack ? swipe.panHandlers : {})}>
         {scroll ? (
           <ScrollView
             ref={ref}
@@ -138,7 +143,7 @@ export function RouteHost({
           </View>
         )}
         {footer ?? (actions.length ? <BottomActions actions={actions} /> : null)}
-      </View>
+      </Animated.View>
     </DockProvider>
   );
 }
