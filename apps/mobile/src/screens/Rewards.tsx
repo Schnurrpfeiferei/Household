@@ -1,6 +1,7 @@
 // Daily quests, the chests they earn and the collection of creatures. The
 // server owns all of it; this screen reads and asks for a chest to be opened.
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
@@ -23,6 +24,8 @@ import {
 } from '../features/quests';
 import { ChestArt, CreatureArt } from '../ui/CreatureArt';
 import { ChestOpening } from '../ui/ChestOpening';
+import { QuestGiver } from '../ui/QuestGiver';
+import { lastGreeted, questGiverOf, rememberGreeted, shouldGreet } from '../features/questGiver';
 import { Button, Card, Choice, Text, colors, space, styles } from '../ui/kit';
 import { ElementBadge } from '../ui/ElementIcon';
 import { Chip, EmptyCard, ProgressBar } from '../ui/parts';
@@ -66,11 +69,24 @@ export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open 
   // The boost item being used, from the list or from a chest that just gave one.
   const [boostUse, setBoostUse] = useState<string | null>(null);
 
+  // The day whose quests a village character hands over (#230): the first visit of each server day.
+  const [greeting, setGreeting] = useState<string | null>(null);
+
   useEffect(() => {
-    void rewards.load().then(() => hub.changed());
+    let live = true;
+    void Promise.all([rewards.load(), lastGreeted(AsyncStorage)]).then(([, last]) => {
+      hub.changed();
+      if (!live || tab !== 'quests' || !rewards.loaded || !shouldGreet(rewards.day, rewards.quests.length, last)) return;
+      setGreeting(rewards.day);
+      // The visit counts, whether or not the quests are accepted.
+      void rememberGreeted(rewards.day, AsyncStorage);
+    });
     void rewards.loadCreatures().then(() => hub.changed());
     void hub.avatar.load().then(() => hub.changed());
     void hub.boosts.load().then(() => hub.changed());
+    return () => {
+      live = false;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -86,9 +102,18 @@ export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open 
     void hub.boosts.load().then(() => hub.changed());
   };
 
+  const giver = greeting ? questGiverOf(greeting) : null;
   const quests = (
     <View style={{ gap: space.s3 }}>
-      {rewards.quests.length === 0 ? (
+      {giver && rewards.quests.length > 0 ? (
+        <QuestGiver
+          giver={giver.giver}
+          nameKey={giver.nameKey}
+          storyKey={giver.storyKey}
+          quests={rewards.quests.map((q) => <QuestRow key={q.id} quest={q} />)}
+          onAccept={() => setGreeting(null)}
+        />
+      ) : rewards.quests.length === 0 ? (
         <EmptyCard title={t(rewards.loaded ? 'quests-empty-title' : 'quests-offline-title')} note={t(rewards.loaded ? 'quests-empty-note' : 'quests-offline-note')} />
       ) : (
         <Card>

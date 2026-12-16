@@ -24,11 +24,11 @@ function Stack({ names, width, height }: { names: string[]; width: number; heigh
 }
 
 /** The whole figure, standing still. `size` is the width. */
-export function AvatarPicture({ look = DEFAULT_LOOK, worn = STARTER_WORN, size = 120, label }: { look?: AvatarLook; worn?: Worn[]; size?: number; label?: string }) {
+export function AvatarPicture({ look = DEFAULT_LOOK, worn = STARTER_WORN, size = 120, label, face }: { look?: AvatarLook; worn?: Worn[]; size?: number; label?: string; /** A face other than the friendly one, for a character in a situation. */ face?: string }) {
   const box = figureSize(size);
   return (
     <View style={box} accessible={!!label} accessibilityLabel={label} accessibilityRole={label ? 'image' : undefined}>
-      <Stack names={layersOf(lookOf(look, worn))} {...box} />
+      <Stack names={layersOf(lookOf(look, worn, face))} {...box} />
     </View>
   );
 }

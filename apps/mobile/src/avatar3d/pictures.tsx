@@ -15,8 +15,8 @@ import { usePicture } from './studio';
 export const figureSize = (size: number) => ({ width: size, height: Math.round(size * 1.4) });
 
 /** The whole figure, standing still. `size` is the width. */
-export function AvatarPicture({ look = DEFAULT_LOOK, worn = STARTER_WORN, size = 120, label }: { look?: AvatarLook; worn?: Worn[]; size?: number; label?: string }) {
-  const shown = lookOf(look, worn);
+export function AvatarPicture({ look = DEFAULT_LOOK, worn = STARTER_WORN, size = 120, label, face }: { look?: AvatarLook; worn?: Worn[]; size?: number; label?: string; /** A face other than the friendly one, for a character in a situation. */ face?: string }) {
+  const shown = lookOf(look, worn, face);
   const box = figureSize(size);
   const uri = usePicture(`figure:${box.width}:${JSON.stringify(shown)}`, (s) => s.figure(shown, box.width * 2, box.height * 2));
   return (
