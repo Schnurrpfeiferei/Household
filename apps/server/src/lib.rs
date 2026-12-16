@@ -2,6 +2,7 @@
 //! the pages of its own frontend.
 
 mod app;
+pub mod battle;
 pub mod config;
 pub mod http;
 pub mod import;
