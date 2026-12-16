@@ -12,6 +12,7 @@ pub mod calendar;
 pub mod contact;
 pub mod document;
 pub mod error;
+pub mod house;
 pub mod household;
 pub mod import;
 pub mod inventory;

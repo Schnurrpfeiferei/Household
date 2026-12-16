@@ -24,6 +24,7 @@ mod battles;
 mod bills;
 mod boosts;
 mod documents;
+mod house;
 mod imports;
 mod meals;
 mod money;

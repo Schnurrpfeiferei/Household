@@ -244,6 +244,8 @@ export type Place =
   | { key: 'chest'; at: Vec }
   | { key: 'dungeon'; at: Vec; dungeon: string }
   | { key: 'home'; at: Vec; plot: number }
+  /** A household member's house, by plot. */
+  | { key: 'visit'; at: Vec; plot: number }
   /** Something to gather: the action names the kind (shake, pick, chop...). */
   | { key: 'gather'; at: Vec; spot: Spot }
   /** Water to fish in; `spot` is today's next fishing spot key there. */
@@ -256,8 +258,9 @@ export const samePlace = (a: Place | null, b: Place | null) =>
 /** The front step of a house or gate: `gap` metres out of its door. */
 export const doorstep = (at: Vec, turn: number, gap: number): Vec => ({ x: at.x + Math.sin(turn) * gap, z: at.z + Math.cos(turn) * gap });
 
-/** The thing in reach of `at` that the action button would use, the nearest first, or null. */
-export function nearPlace(map: WorldMap, at: Vec, chest = false): Place | null {
+/** The thing in reach of `at` that the action button would use, the nearest first, or null. `neighbours` is how many
+ * plots after the person's own have a household member living there. */
+export function nearPlace(map: WorldMap, at: Vec, chest = false, neighbours = 0): Place | null {
   const near = (p: Vec, reach: number) => Math.hypot(p.x - at.x, p.z - at.z) <= reach;
   if (chest && near(map.chest, 1.6)) return { key: 'chest', at: map.chest };
   for (const g of map.dungeons) {
@@ -266,5 +269,9 @@ export function nearPlace(map: WorldMap, at: Vec, chest = false): Place | null {
   }
   const home = map.plots[0];
   if (home && near(doorstep(home.at, home.turn, 2.6), 1.8)) return { key: 'home', at: home.at, plot: 0 };
+  for (let plot = 1; plot <= Math.min(neighbours, map.plots.length - 1); plot++) {
+    const p = map.plots[plot];
+    if (near(doorstep(p.at, p.turn, 2.6), 1.8)) return { key: 'visit', at: p.at, plot };
+  }
   return null;
 }

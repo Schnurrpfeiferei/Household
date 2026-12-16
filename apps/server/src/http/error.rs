@@ -84,7 +84,7 @@ impl IntoResponse for ApiFailure {
             | ServiceError::EmptyMessage
             | ServiceError::MessageTooLong
             | ServiceError::DungeonLocked => StatusCode::BAD_REQUEST,
-            ServiceError::StaleTurn => StatusCode::CONFLICT,
+            ServiceError::StaleTurn | ServiceError::NotEnoughMaterials => StatusCode::CONFLICT,
             ServiceError::RegistrationClosed
             | ServiceError::Store(StoreError::RegistrationClosed) => StatusCode::FORBIDDEN,
             ServiceError::EmailTaken

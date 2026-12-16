@@ -2,8 +2,9 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    ai, avatar, battle, boost, calendar, contact, document, household, import, inventory, meal,
-    money, note, pantry, profile, quest, recipe, rest, secret, shopping, task, wishlist, world,
+    ai, avatar, battle, boost, calendar, contact, document, house, household, import, inventory,
+    meal, money, note, pantry, profile, quest, recipe, rest, secret, shopping, task, wishlist,
+    world,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -217,6 +218,10 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.post(path(boost::BOOST_PREVIEW_PATH), h::preview_boost);
         route.post(path(boost::BOOST_USE_PATH), h::use_boost);
 
+        route.get(path(house::HOUSE_PATH), h::house);
+        route.put(path(house::HOUSE_PATH), h::set_house);
+        route.post(path(house::HOUSE_CRAFT_PATH), h::craft);
+        route.get("/houses/{user}", h::visit_house);
         route.get(path(world::WORLD_POCKET_PATH), h::pocket);
         route.post(path(world::WORLD_GATHER_PATH), h::gather);
         route.get(path(battle::DUNGEONS_PATH), h::dungeons);

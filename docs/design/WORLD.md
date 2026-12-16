@@ -119,6 +119,22 @@ looks used until then; what is found goes into the pocket on the server (#255), 
 Fishing: the line is cast, a bite comes after 1.5 to 5 seconds and lasts 0.9 seconds; pressing "Reel in" during the
 bite catches the fish, too early or too late lets it go. The rules are in `src/world/gather.ts`.
 
+## Houses (#257)
+
+Every person has a house on plot 0 of the village; household members' houses stand on the next plots. Walking up to
+your door shows "Go inside", to a member's door "Visit (name)".
+
+- **The room:** 8 by 8 tiles of 0.8 m with two walls, seen from a fixed corner. A new person moves into a furnished
+  room (single bed, workbench, floor lamp, round rug, round table, two chairs).
+- **Decorate:** tap a piece to turn, move or put it away; pick an owned piece from the tray and tap a tile to place
+  it (a piece that would stick out is pulled back into the room). Pieces may stand on rugs but not on each other.
+  Wallpaper (8) and floor (8) are free. Every change is saved at once; the server checks it and a refusal goes back.
+- **Craft:** 24 pieces, each from items of the pocket (`apps/server/src/house.rs`): wood and softwood from the forest,
+  stone, clay and copper from the hills, flowers, fruit, shells, fish, fossils and glowcaps. A fish tank needs a koi,
+  a fossil display one of each fossil, a moon lamp a moonfish, so the rarer finds matter.
+- **Visiting:** a member's house opens read-only. The server shows it only to someone who shares a household.
+- **Phones:** until native 3D is measured, the house is a flat plan from above with the same tapping.
+
 ## Household
 
 Not live in the first version: live positions need a realtime channel, presence and conflict rules that the app does
