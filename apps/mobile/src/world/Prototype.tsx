@@ -16,7 +16,9 @@ export function WorldPrototype() {
   return (
     <View style={{ gap: space.s3 }}>
       <Text style={styles.note}>{t('world-prototype-note')}</Text>
-      <WorldView map={VILLAGE} look={hub.avatar.data?.look} worn={hub.avatar.data?.worn} height={Math.max(420, height - 260)} showFps onEnter={(key) => setEntered(key)} />
+      <View style={{ height: Math.max(420, height - 260) }}>
+        <WorldView map={VILLAGE} look={hub.avatar.data?.look} worn={hub.avatar.data?.worn} showFps onEnter={(key) => setEntered(key)} />
+      </View>
       {entered ? <Text accessibilityRole="alert">{t('world-entered', { place: t(`world-place-${entered}`) })}</Text> : null}
     </View>
   );

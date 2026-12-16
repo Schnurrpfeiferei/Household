@@ -1502,17 +1502,9 @@
   "world-stick": "Caminar: arrastra en cualquier dirección",
   "world-enter": "Entrar en {{place}}",
   "world-entered": "Entraste en {{place}}",
-  "world-place-kitchen": "Cocina",
-  "world-place-money": "Dinero",
-  "world-place-library": "Biblioteca",
-  "world-place-today": "Hoy",
   "world-fps": "{{fps}} fps",
   "world-place-chest": "Cofre",
-  "world-a11y": "Tu pueblo. Lugares: {{places}}. Los botones de abajo abren cada uno sin caminar.",
-  "world-hud-chests_one": "{{count}} cofre",
-  "world-hud-chests_other": "{{count}} cofres",
-  "world-hud-creatures_one": "{{count}} criatura",
-  "world-hud-creatures_other": "{{count}} criaturas",
+  "world-a11y": "Tu mundo. Camina con el joystick; el botón de abajo a la derecha aparece junto a algo que puedes usar.",
   "world-mode": "Dibujo",
   "world-mode-full": "Completo",
   "world-mode-saver": "Ahorro de batería",
@@ -1520,5 +1512,7 @@
   "home-tab-tasks-note": "Todo lo pendiente, compartido o tuyo",
   "home-tab-calendar-note": "Citas y eventos",
   "home-tab-routines-note": "Tareas que se repiten",
-  "home-tab-library-note": "Notas, contactos, inventario, listas de deseos y documentos"
+  "home-tab-library-note": "Notas, contactos, inventario, listas de deseos y documentos",
+  "world-close": "Salir del mundo",
+  "world-mode-note": "Cómo se dibuja el mundo. Ahorro de batería dibuja menos imágenes; tranquilo lo mantiene todo quieto."
 }

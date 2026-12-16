@@ -1,15 +1,15 @@
-// The world on the web (#159, #160): the live island with a stick at the bottom left and the action button at the
-// bottom right, both in reach of a thumb. A phone shows WorldView.native.tsx until native 3D is measured on a device.
+// The world on the web (#159, #160, #253): the live island edge to edge, with a stick at the bottom left, the action
+// button at the bottom right (only next to something to do) and a small close button at the top left. Nothing else:
+// the world is a place to play, not a menu. A phone shows WorldView.native.tsx until native 3D is measured on a device.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AccessibilityInfo, PanResponder, Pressable, View } from 'react-native';
+import { AccessibilityInfo, PanResponder, Platform, Pressable, View } from 'react-native';
 
 import { DEFAULT_LOOK, STARTER_WORN, type AvatarLook, type Worn } from '../features/avatar';
 import { lookOf } from '../avatar3d/look';
-import { ChipFilter } from '../ui/design';
-import { Text, colors, radius, space, styles } from '../ui/kit';
+import { Icon, Text, colors, space, styles } from '../ui/kit';
 import type { Place, WorldMap } from './map';
+import { useWorldMode } from './mode';
 import { stick, type Vec } from './motion';
 
 // three.js is only loaded when the world opens.
@@ -21,37 +21,28 @@ export interface WorldViewProps {
   map: WorldMap;
   look?: AvatarLook;
   worn?: Worn[];
-  height: number;
-  /** The building in reach was entered. */
+  /** Leaves the world. */
+  onClose?: () => void;
+  /** The thing in reach was used. */
   onEnter: (place: Place['key']) => void;
   /** Shows frames per second, for the spike's measurements. */
   showFps?: boolean;
   creature?: string;
   /** The kind of a chest that waits, shown in the village. */
   chest?: string | null;
-  /** Chests waiting and creatures collected, for the small display at the top. */
-  hud?: { chests: number; creatures: number };
 }
 
-/** How the world is drawn: full, battery saver (30 fps, fewer pixels) or calm (nothing moves on its own). */
-export type WorldMode = 'full' | 'saver' | 'calm';
-const MODE_KEY = 'world-mode';
+/** Room above the controls for a phone's status bar and below for its home indicator. */
+const EDGE = Platform.OS === 'web' ? space.s4 : space.s4 + 28;
 
-export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, height, onEnter, showFps, creature = '#f2a65a', chest = null, hud }: WorldViewProps) {
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, creature = '#f2a65a', chest = null }: WorldViewProps) {
   const { t } = useTranslation();
   const input = useRef<Vec>({ x: 0, z: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [near, setNear] = useState<Place | null>(null);
   const [fps, setFps] = useState(0);
   const [still, setStill] = useState(false);
-  const [mode, setMode] = useState<WorldMode>('full');
-  useEffect(() => {
-    void AsyncStorage.getItem(MODE_KEY).then((m) => (m === 'saver' || m === 'calm' ? setMode(m) : undefined));
-  }, []);
-  const chooseMode = (m: WorldMode) => {
-    setMode(m);
-    void AsyncStorage.setItem(MODE_KEY, m);
-  };
+  const [mode] = useWorldMode();
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setStill);
@@ -107,12 +98,10 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
     }),
   ).current;
 
-  const places = [...(chest ? [{ key: 'chest' as const }] : []), ...map.places];
   return (
-    <View style={{ gap: space.s3 }}>
     <View
-      accessibilityLabel={t('world-a11y', { places: places.map((p) => t(`world-place-${p.key}`)).join(', ') })}
-      style={{ height, borderRadius: radius.large, overflow: 'hidden', backgroundColor: colors['world-wash'] }}
+      accessibilityLabel={t('world-a11y')}
+      style={{ flex: 1, overflow: 'hidden', backgroundColor: colors['world-wash'] }}
     >
       <Suspense
         fallback={
@@ -141,12 +130,12 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
         accessibilityLabel={t('world-stick')}
         style={{
           position: 'absolute',
-          left: space.s4,
-          bottom: space.s4,
+          left: space.s5,
+          bottom: EDGE + space.s2,
           width: STICK * 2,
           height: STICK * 2,
           borderRadius: STICK,
-          backgroundColor: 'rgba(255,255,255,0.45)',
+          backgroundColor: 'rgba(255,255,255,0.35)',
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -160,8 +149,8 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
           onPress={() => onEnter(near.key)}
           style={({ pressed }) => ({
             position: 'absolute',
-            right: space.s4,
-            bottom: space.s4 + 20,
+            right: space.s5,
+            bottom: EDGE + space.s5,
             minWidth: 72,
             height: 72,
             paddingHorizontal: space.s3,
@@ -175,41 +164,33 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, heigh
           <Text style={{ color: colors['on-inverse'] ?? '#fff', fontWeight: '600' }}>{t(`world-place-${near.key}`)}</Text>
         </Pressable>
       ) : null}
-      {hud ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: space.s2, left: space.s2, flexDirection: 'row', gap: space.s2 }}>
-          <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space.s2, borderRadius: 8 }}>{t('world-hud-chests', { count: hud.chests })}</Text>
-          <Text style={{ color: '#fff', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space.s2, borderRadius: 8 }}>{t('world-hud-creatures', { count: hud.creatures })}</Text>
-        </View>
+      {onClose ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('world-close')}
+          onPress={onClose}
+          hitSlop={8}
+          style={({ pressed }) => ({
+            position: 'absolute',
+            top: EDGE,
+            left: space.s4,
+            width: 40,
+            height: 40,
+            borderRadius: 20,
+            backgroundColor: 'rgba(255,255,255,0.7)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Icon name="close" size={20} color="#1d2433" />
+        </Pressable>
       ) : null}
       {showFps ? (
-        <View style={{ position: 'absolute', top: space.s2, right: space.s2, paddingHorizontal: space.s2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.5)' }}>
+        <View style={{ position: 'absolute', top: EDGE, right: space.s2, paddingHorizontal: space.s2, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <Text style={{ color: '#fff' }}>{t('world-fps', { fps })}</Text>
         </View>
       ) : null}
-    </View>
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        {places.map((p) => (
-          <Pressable
-            key={p.key}
-            accessibilityRole="button"
-            accessibilityLabel={t('world-enter', { place: t(`world-place-${p.key}`) })}
-            onPress={() => onEnter(p.key)}
-            style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: space.s4, borderRadius: 22, backgroundColor: colors.surface, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
-          >
-            <Text style={styles.name}>{t(`world-place-${p.key}`)}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <ChipFilter<WorldMode>
-        label={t('world-mode')}
-        value={mode}
-        options={[
-          { value: 'full', label: t('world-mode-full') },
-          { value: 'saver', label: t('world-mode-saver') },
-          { value: 'calm', label: t('world-mode-calm') },
-        ]}
-        onChange={chooseMode}
-      />
     </View>
   );
 }

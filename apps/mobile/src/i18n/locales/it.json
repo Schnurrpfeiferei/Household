@@ -1502,17 +1502,9 @@
   "world-stick": "Cammina: trascina in qualsiasi direzione",
   "world-enter": "Entra in {{place}}",
   "world-entered": "Entrato in {{place}}",
-  "world-place-kitchen": "Cucina",
-  "world-place-money": "Soldi",
-  "world-place-library": "Biblioteca",
-  "world-place-today": "Oggi",
   "world-fps": "{{fps}} fps",
   "world-place-chest": "Forziere",
-  "world-a11y": "Il tuo villaggio. Luoghi: {{places}}. I pulsanti sotto aprono ognuno senza camminare.",
-  "world-hud-chests_one": "{{count}} forziere",
-  "world-hud-chests_other": "{{count}} forzieri",
-  "world-hud-creatures_one": "{{count}} creatura",
-  "world-hud-creatures_other": "{{count}} creature",
+  "world-a11y": "Il tuo mondo. Cammina con la levetta; il pulsante in basso a destra appare vicino a qualcosa che puoi usare.",
   "world-mode": "Grafica",
   "world-mode-full": "Completa",
   "world-mode-saver": "Risparmio batteria",
@@ -1520,5 +1512,7 @@
   "home-tab-tasks-note": "Tutto da fare, condiviso o tuo",
   "home-tab-calendar-note": "Appuntamenti ed eventi",
   "home-tab-routines-note": "Faccende che ritornano",
-  "home-tab-library-note": "Note, contatti, inventario, liste dei desideri e documenti"
+  "home-tab-library-note": "Note, contatti, inventario, liste dei desideri e documenti",
+  "world-close": "Esci dal mondo",
+  "world-mode-note": "Come viene disegnato il mondo. Risparmio batteria disegna meno immagini; calmo tiene tutto fermo."
 }

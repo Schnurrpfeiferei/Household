@@ -12,7 +12,8 @@ company, and no pressure.
 | Drawing | Real-time 3D, low-poly, soft toon shading (`MeshToonMaterial`), flat colours, no textures beyond the avatar's |
 | Camera | Fixed angle that follows the avatar, tilted about 48° down, never turning (as in Animal Crossing). A turning camera behind the avatar was rejected: the stick would change meaning as the camera turns, and buildings would hide the avatar more often |
 | Stack | `@react-three/fiber` with `three`, already in the app, on the web now; on phones through `expo-gl` once measured on a device (see "Phones" below) |
-| Controls | Stick bottom left, action button bottom right (shown only next to a door), both 48 pt or larger; arrow keys and WASD on a computer |
+| Screen | Full screen, without header or tab bar (#253). Only the stick, the action button and a small close button at the top left. No shortcuts to the app's features: the world is for play, and the app works without it. The drawing mode (full, battery saver, calm) is in Settings > Appearance |
+| Controls | Stick bottom left, action button bottom right (shown only next to something to use), both 48 pt or larger; arrow keys and WASD on a computer |
 | Avatar | The existing GLB figure from `src/avatar3d`, dressed by the same `dress` code; walk and idle clips are made in code on its skeleton (`src/world/walk.ts`) |
 | Creatures | Low-poly shapes coloured from the creature's look; a creature follows the avatar at a short distance |
 | Chests | The 3D chest models (Idle, Open, OpenIdle) replace the sprites in the world and in the opening screen; see "Chests" |
@@ -104,8 +105,8 @@ flowchart TB
 
 - **First village:** three buildings around a plaza, trees and a short fence on the beach side. Walking to a door
   shows its button; going in opens that part of the app, as a shortcut.
-- **Buildings as shortcuts:** Kitchen house → Kitchen, farm house → Money, library house → Library. More (a post
-  office for Today's messages, a garden for routines) come as the village grows.
+- **No shortcuts (#253):** buildings used to open Kitchen, Money and Library. They no longer do: the world has no
+  buttons that lead to the household's features.
 - **Day and night:** the light follows the device's clock: warm light in the morning, blue dusk after sunset, lamps on
   at night. "Reduce motion" keeps the camera from gliding.
 - **Creature interaction:** the creature follows; standing still near it shows "Pet", which plays a happy hop and

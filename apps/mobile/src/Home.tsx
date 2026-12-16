@@ -287,12 +287,8 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'home':
         return titled(<HomeTab onOpen={go} />);
       case 'world':
-        return titled(
-          <WorldScreen
-            onChest={() => go('chest-open', { ids: 'all' })}
-            onPlace={(place) => (place === 'library' ? go('library') : setNav((s) => switchTab(s, place === 'money' ? 'money' : place === 'today' ? 'today' : 'kitchen')))}
-          />,
-        );
+        // Full screen, without header or tab bar (#253).
+        return { ...titled(<WorldScreen onChest={() => go('chest-open', { ids: 'all' })} onClose={back} />), bare: true };
       case 'quests':
       case 'items':
       case 'creatures':
@@ -368,7 +364,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
             nav.stacks[tab].map((route, i) => {
               const { title, body, scroll, bare } = screen(route);
               const visible = tab === nav.tab && i === nav.stacks[tab].length - 1;
-              // A screen of its own, without header or tab bar: opening chests (#232).
+              // A screen of its own, without header or tab bar: opening chests (#232) and the world (#253).
               if (bare) return visible ? <View key={route.key} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10 }}>{body}</View> : null;
               return (
                 <RouteHost
@@ -390,7 +386,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
             }),
           )}
         </View>
-        {top(nav).name === 'chest-open' ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
+        {top(nav).name === 'chest-open' || top(nav).name === 'world' ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
         <AvatarMenu
           visible={menu}
           onClose={() => setMenu(false)}

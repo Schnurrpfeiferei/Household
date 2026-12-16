@@ -1502,17 +1502,9 @@
   "world-stick": "Marcher : faites glisser dans une direction",
   "world-enter": "Entrer dans {{place}}",
   "world-entered": "Entré dans {{place}}",
-  "world-place-kitchen": "Cuisine",
-  "world-place-money": "Argent",
-  "world-place-library": "Bibliothèque",
-  "world-place-today": "Aujourd’hui",
   "world-fps": "{{fps}} i/s",
   "world-place-chest": "Coffre",
-  "world-a11y": "Votre village. Lieux : {{places}}. Les boutons dessous ouvrent chacun sans marcher.",
-  "world-hud-chests_one": "{{count}} coffre",
-  "world-hud-chests_other": "{{count}} coffres",
-  "world-hud-creatures_one": "{{count}} créature",
-  "world-hud-creatures_other": "{{count}} créatures",
+  "world-a11y": "Votre monde. Marchez avec le joystick ; le bouton en bas à droite apparaît près de ce que vous pouvez utiliser.",
   "world-mode": "Affichage",
   "world-mode-full": "Complet",
   "world-mode-saver": "Économie de batterie",
@@ -1520,5 +1512,7 @@
   "home-tab-tasks-note": "Tout ce qu’il y a à faire, partagé ou à vous",
   "home-tab-calendar-note": "Rendez-vous et événements",
   "home-tab-routines-note": "Les tâches qui reviennent",
-  "home-tab-library-note": "Notes, contacts, inventaire, listes de souhaits et documents"
+  "home-tab-library-note": "Notes, contacts, inventaire, listes de souhaits et documents",
+  "world-close": "Quitter le monde",
+  "world-mode-note": "Comment le monde est dessiné. L'économie de batterie dessine moins d'images ; calme garde tout immobile."
 }
