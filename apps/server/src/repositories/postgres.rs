@@ -33,6 +33,7 @@ mod receipts;
 mod recipes;
 mod shopping;
 mod wishlist;
+mod world;
 
 pub use battles::{PlayedTurn, StoredBattle};
 pub use imports::ClaimedImport;

@@ -28,6 +28,7 @@ pub mod shopping;
 pub mod task;
 pub mod types;
 pub mod wishlist;
+pub mod world;
 
 pub use error::{ApiError, ErrorCode};
 pub use types::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId};

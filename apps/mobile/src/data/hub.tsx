@@ -14,6 +14,7 @@ import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
 import { AvatarStore } from '../features/avatar';
 import { BattleStore } from '../features/battle';
+import { PocketStore } from '../features/pocket';
 import { BoostStore } from '../features/boosts';
 import { Rewards } from '../features/quests';
 import { Tasks } from '../features/tasks';
@@ -57,6 +58,8 @@ export class Hub {
   readonly boosts = new BoostStore(request);
   /** Dungeons and battles. The server owns them, so they need a connection. */
   readonly battles = new BattleStore(request);
+  /** What the person found in the world. The server owns it, so it needs a connection. */
+  readonly pocket = new PocketStore(request);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {

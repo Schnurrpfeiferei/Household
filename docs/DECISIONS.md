@@ -1778,3 +1778,19 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      last daily quest is done. Both weekly quests give the royal chest (120 companion
      experience against 10, 20 and 40 a day), so a steady week is worth about as much as
      the dailies of four days and creatures level for dungeons without grinding.
+
+## The island, its pocket and houses (#253 to #257)
+
+219. **The world is a place to play, not a menu** (#253). It opens full screen without
+     header or tab bar, and nothing in it leads to a household feature. The drawing mode
+     moved to Settings > Appearance.
+220. **The island is data plus a seed** (#254). `WorldMap` version 2 holds the coast,
+     regions, river, decks, plots and dungeon gates; trees, rocks and flowers are scattered
+     from the map's seed by a tiny seeded random source, so every device sees the same
+     island without shipping a list of 1,300 positions. Collision is circles in a grid of
+     buckets plus "not in water": enough for a fixed-camera village game, no physics engine.
+221. **The pocket is the server's, but spots are the app's** (#255). The server does not
+     know the map: it accepts an item when the spot key's kind (`fruit:12`) can give it,
+     each spot once per UTC day, at most 120 a day per person. A made-up spot key can only
+     gain what a real one would, within the daily limit, so the map can change without a
+     server release.

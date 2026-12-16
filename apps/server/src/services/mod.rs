@@ -392,6 +392,7 @@ mod secret;
 mod shopping;
 mod task;
 mod wishlist;
+mod world;
 
 /// When an invite created at `now` and meant to work for `valid_days` stops
 /// working.
