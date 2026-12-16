@@ -13,6 +13,7 @@ import { Contacts } from '../features/contacts';
 import { Inventory } from '../features/inventory';
 import { Notes } from '../features/notes';
 import { AvatarStore } from '../features/avatar';
+import { BattleStore } from '../features/battle';
 import { BoostStore } from '../features/boosts';
 import { Rewards } from '../features/quests';
 import { Tasks } from '../features/tasks';
@@ -54,6 +55,8 @@ export class Hub {
   readonly avatar = new AvatarStore(request);
   /** The person's boost items. The server owns them, so they need a connection. */
   readonly boosts = new BoostStore(request);
+  /** Dungeons and battles. The server owns them, so they need a connection. */
+  readonly battles = new BattleStore(request);
 
   readonly syncs = [
     new CollectionSync('tasks', this.tasks, {
