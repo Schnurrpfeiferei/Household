@@ -13,10 +13,22 @@ describe('guessKind', () => {
     expect(guessKind('pizza 12,50 eur', 'task')).toBe('expense');
     expect(guessKind('12.50 pizza', 'expense')).toBe('expense');
     expect(guessKind('2 milk', 'task')).toBe('shopping');
+    expect(guessKind('1.5 flour', 'task')).toBe('shopping');
+    expect(guessKind('1.5 flour', 'shopping')).toBe('shopping');
     expect(guessKind('oat milk', 'shopping')).toBe('shopping');
     expect(guessKind('https://example.com/dal', 'task')).toBe('recipe');
     expect(guessKind('a'.repeat(90), 'task')).toBe('note');
     expect(guessKind('first line\nsecond line', 'task')).toBe('note');
+  });
+});
+
+describe('prices with cents', () => {
+  it('reads them as an expense on every tab', () => {
+    for (const tab of ['task', 'shopping', 'expense'] as const) {
+      expect(guessKind('12.50 pizza', tab)).toBe('expense');
+      expect(guessKind('pizza 12,50', tab)).toBe('expense');
+    }
+    expect(guessKind('2 milk', 'shopping')).toBe('shopping');
   });
 });
 
