@@ -107,7 +107,7 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
         </View>
       </Dialog>
       {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
-      <ChipFilter<Sort>
+      {total > 0 ? <ChipFilter<Sort>
         label={t('recipes-sort')}
         value={sort}
         options={[
@@ -116,7 +116,7 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
           { value: 'quickest', label: t('recipes-sort-quickest') },
         ]}
         onChange={setSort}
-      />
+      /> : null}
       {tagsInUse.length ? (
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
           {tagsInUse.map((tag) => (
@@ -133,9 +133,9 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
       ) : null}
       {rows.length === 0 ? (
         total === 0 ? (
-          <EmptyCard title={t('recipes-empty-title')} note={t('recipes-empty-note')} />
+          <EmptyCard icon="recipes" title={t('recipes-empty-title')} note={t('recipes-empty-note')} />
         ) : (
-          <EmptyCard title={t('recipes-no-match-title')} note={t('recipes-no-match-note')} />
+          <EmptyCard icon="search" title={t('recipes-no-match-title')} note={t('recipes-no-match-note')} />
         )
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: gap.s3 }}>
@@ -169,7 +169,8 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
           ))}
         </View>
       )}
-      <Button small outline label={t('recipes-export-all')} onPress={() => setExporting(true)} />
+      {/* Export and sorting need recipes; an empty library shows only how to start (#198). */}
+      {total > 0 ? <Button small outline label={t('recipes-export-all')} onPress={() => setExporting(true)} /> : null}
     </View>
   );
 }

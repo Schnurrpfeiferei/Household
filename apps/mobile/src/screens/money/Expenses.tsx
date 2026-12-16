@@ -61,7 +61,7 @@ export function ExpensesScreen({ space }: { space: Space }) {
         onChange={setCategory}
       />
       {rows.length === 0 ? (
-        <EmptyCard title={t('money-empty-month-title')} note={t('money-empty-month-note')} />
+        <EmptyCard icon="coin" title={t('money-empty-month-title')} note={t('money-empty-month-note')} />
       ) : (
         <RowsCard>
           {rows.map((r) => (

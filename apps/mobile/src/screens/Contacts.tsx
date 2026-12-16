@@ -93,9 +93,9 @@ export function ContactsScreen({ space }: { space: Space }) {
       <Text style={styles.label}>{t('contacts-heading')}</Text>
       {rows.length === 0 ? (
         total === 0 ? (
-          <EmptyCard title={t('contacts-empty-title')} note={t('contacts-empty-note')} />
+          <EmptyCard icon="profile" title={t('contacts-empty-title')} note={t('contacts-empty-note')} />
         ) : (
-          <EmptyCard title={t('contacts-no-match-title')} note={t('contacts-no-match-note')} />
+          <EmptyCard icon="profile" title={t('contacts-no-match-title')} note={t('contacts-no-match-note')} />
         )
       ) : (
         <RowsCard>

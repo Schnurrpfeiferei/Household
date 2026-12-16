@@ -5,6 +5,7 @@
 import { Children, Fragment, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 
+import tokens from './tokens.json';
 import { Button, Card, ErrorText, Icon, Text, colors, radius, size, space, styles } from './kit';
 
 /** A dialog on a dimmed backdrop. `onClose` runs for the back button and a tap outside. */
@@ -119,13 +120,23 @@ export function RowsCard({ children }: { children: ReactNode }) {
   );
 }
 
-/** A card that says there is nothing here: a title and a note, outlined and flat. */
-export function EmptyCard({ title, note }: { title: string; note?: string }) {
+/**
+ * A card that says there is nothing here: an optional icon, a title and a note, centred on a
+ * flat, outlined card (#198). The action that fills the list is the screen's bottom action.
+ */
+export function EmptyCard({ title, note, icon }: { title: string; note?: string; icon?: keyof typeof tokens.icons }) {
   return (
-    <Card flat gap={space.s1}>
-      <Text style={styles.name}>{title}</Text>
-      {note ? <Text style={styles.note}>{note}</Text> : null}
-    </Card>
+    <View style={[styles.sheet, styles.sheetFlat, { alignItems: 'center', gap: space.s2, paddingVertical: space.s6, borderStyle: 'dashed', borderColor: colors.control, backgroundColor: 'transparent' }]}>
+      {icon ? (
+        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.sunken, alignItems: 'center', justifyContent: 'center', marginBottom: space.s1 }}>
+          <Icon name={icon} size={26} color={colors['ink-soft']} />
+        </View>
+      ) : null}
+      <Text accessibilityRole="header" style={[styles.name, { textAlign: 'center' }]}>
+        {title}
+      </Text>
+      {note ? <Text style={[styles.note, { textAlign: 'center', maxWidth: 300 }]}>{note}</Text> : null}
+    </View>
   );
 }
 

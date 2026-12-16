@@ -281,7 +281,7 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
           </View>
         ) : null}
         {rows.length === 0 ? (
-          <EmptyCard title={t('shopping-lines-empty-title')} note={t('shopping-lines-empty-note')} />
+          <EmptyCard icon="cart" title={t('shopping-lines-empty-title')} note={t('shopping-lines-empty-note')} />
         ) : (
           blocks.map((block) =>
             block.rows.length === 0 && block.shop === null ? null : (
@@ -316,7 +316,7 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
       <SyncNotice />
       {dialogs}
       {all.length === 0 ? (
-        <EmptyCard title={t('shopping-empty-title')} note={t('shopping-empty-note')} />
+        <EmptyCard icon="cart" title={t('shopping-empty-title')} note={t('shopping-empty-note')} />
       ) : (
         <RowsCard>
           {all.map((l) => (

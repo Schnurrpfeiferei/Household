@@ -14,7 +14,7 @@ export function OwesScreen({ space }: { space: Space }) {
   const { t } = useTranslation();
   const hub = useHub();
   const { people, nameOf, money } = useMoneyBasics(space);
-  if (people.length < 2) return <EmptyCard title={t('money-owes')} note={t('money-owes-alone')} />;
+  if (people.length < 2) return <EmptyCard icon="owes" title={t('money-owes')} note={t('money-owes-alone')} />;
   const ids = people.map((m) => m.id);
   const payments = settle(balances(hub.expenses.all(space), ids));
   const paid = paidBy(hub.expenses.rows(space, monthOf(today()), { category: null, search: '' }, false), ids);
