@@ -413,7 +413,7 @@ async function loadItem(id: string): Promise<Group | null> {
   group.children.forEach((child) => child.position.sub(middle));
   const holder = new Group();
   holder.add(group);
-  group.scale.setScalar(0.6 / Math.max(extent.x, extent.y, extent.z, 0.001));
+  group.scale.setScalar(0.5 / Math.max(extent.x, extent.y, extent.z, 0.001));
   return holder;
 }
 
@@ -438,7 +438,7 @@ function Reward({ item, clock }: { item: string; clock: MutableRefObject<ChestCl
     model.visible = c.t !== null && f.phase === 'reveal' && s > 0.01;
     model.scale.setScalar(Math.max(0.001, s));
     const bob = c.still ? 0 : Math.sin(time.elapsedTime * 1.6) * 0.04;
-    model.position.set(0, 0.6 + 1.05 * Math.min(1, s) + bob, 0.3);
+    model.position.set(0, 0.55 + 0.85 * Math.min(1, s) + bob, 0.45);
     if (!c.still) model.rotation.y += dt * 0.9;
   });
   return model ? <primitive object={model} /> : null;
