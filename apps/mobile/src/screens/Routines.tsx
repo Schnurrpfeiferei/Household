@@ -162,9 +162,10 @@ export function RoutinesScreen({ space: where }: { space: Space }) {
 
   const edit = (r: Routine) => () =>
     setDraft({ row: r.id, title: r.task.title, note: r.task.note ?? '', kind: r.task.repeat.kind, every: String(r.task.repeat.every_days) });
-  const list = (rows: Routine[], emptyKey: string) =>
+  // An empty section is one quiet line; the whole page empty is one card (#224).
+  const list = (rows: Routine[], emptyKey: 'routine-empty-todo' | 'routine-empty-later') =>
     rows.length === 0 ? (
-      <EmptyCard icon="routine" title={t(`${emptyKey}-title`)} note={t(`${emptyKey}-note`)} />
+      <Text style={styles.note}>{t(emptyKey)}</Text>
     ) : (
       <RowsCard>
         {rows.map((r) => (
@@ -207,10 +208,16 @@ export function RoutinesScreen({ space: where }: { space: Space }) {
         ) : null}
       </Dialog>
 
-      <Text style={styles.label}>{t('routine-section-todo')}</Text>
-      {list(todo, 'routine-empty-todo')}
-      <Text style={styles.label}>{t('routine-section-later')}</Text>
-      {list(later, 'routine-empty-later')}
+      {todo.length + later.length === 0 ? (
+        <EmptyCard icon="routine" title={t('routine-empty-title')} note={t('routine-empty-note')} />
+      ) : (
+        <>
+          <Text style={styles.label}>{t('routine-section-todo')}</Text>
+          {list(todo, 'routine-empty-todo')}
+          <Text style={styles.label}>{t('routine-section-later')}</Text>
+          {list(later, 'routine-empty-later')}
+        </>
+      )}
     </View>
   );
 }
