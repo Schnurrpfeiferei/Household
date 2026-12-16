@@ -155,8 +155,7 @@ export function WishlistScreen({ space }: { space: Space }) {
         onClose={() => setAsking(null)}
       />
 
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <Text style={styles.label}>{t('wishlist-heading')}</Text>
+      <View style={[styles.row, { justifyContent: 'flex-end' }]}>
         <Button small outline label={t('wishlist-person-add')} onPress={() => setPerson({ row: null, name: '' })} />
       </View>
       {sections.length === 0 ? (

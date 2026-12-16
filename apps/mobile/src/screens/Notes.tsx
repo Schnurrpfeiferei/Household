@@ -80,7 +80,6 @@ export function NotesScreen({ space, open }: { space: Space; open?: string }) {
         </BottomSheet>
       ) : null}
 
-      <Text style={styles.label}>{t('notes-heading')}</Text>
       {rows.length === 0 ? (
         everything === 0 ? (
           <EmptyCard icon="note" title={t('notes-empty-title')} note={t('notes-empty-note')} />

@@ -90,7 +90,6 @@ export function ContactsScreen({ space }: { space: Space }) {
         ) : null}
       </Dialog>
 
-      <Text style={styles.label}>{t('contacts-heading')}</Text>
       {rows.length === 0 ? (
         total === 0 ? (
           <EmptyCard icon="profile" title={t('contacts-empty-title')} note={t('contacts-empty-note')} />

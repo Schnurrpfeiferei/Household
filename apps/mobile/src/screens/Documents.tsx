@@ -243,8 +243,7 @@ export function DocumentsScreen({ space }: { space: Space }) {
         onClose={() => setAsking(null)}
       />
 
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <Text style={styles.label}>{t('documents-heading')}</Text>
+      <View style={[styles.row, { justifyContent: 'flex-end' }]}>
         <View style={styles.row}>
           {Platform.OS !== 'web' ? <Button small outline label={t('documents-camera')} onPress={() => void camera()} /> : null}
           <Button small outline label={t('documents-folder-add')} onPress={() => setFolder({ id: null, name: '', color: 'home' })} />
