@@ -12,7 +12,7 @@ import { addRecipe } from '../../features/shopping';
 import type { Space } from '../../offline/collection';
 import { saveText } from '../../platform/files';
 import { useDock } from '../../ui/dock';
-import { Button, Choice, Text, colors, radius, space as gap, styles } from '../../ui/kit';
+import { Button, Choice, IconButton, Text, colors, radius, space as gap, styles } from '../../ui/kit';
 import { Confirm, Dialog, EmptyCard, RowsCard } from '../../ui/parts';
 import { Cooking } from '../Cooking';
 import { minutes } from './draft';
@@ -41,6 +41,7 @@ export function RecipeDetail({
   const [listing, setListing] = useState<{ row: string; list: string } | null>(null);
   const [cooking, setCooking] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const shown = recipes.find(open);
 
   useDock({
@@ -143,12 +144,30 @@ export function RecipeDetail({
         ) : null}
       </Dialog>
       {cooking === open ? <Cooking recipe={shown} onClose={() => setCooking(null)} /> : null}
+      <Dialog visible={more} title={shown.title} onClose={() => setMore(false)}>
+        <Button
+          outline
+          label={t('recipes-export')}
+          a11y={t('recipes-export-named', { title: shown.title })}
+          onPress={() => {
+            setMore(false);
+            setExporting(true);
+          }}
+        />
+        <Button
+          outline
+          label={t('recipes-delete')}
+          a11y={t('recipes-delete-named', { title: shown.title })}
+          onPress={() => {
+            setMore(false);
+            setAsking(true);
+          }}
+        />
+      </Dialog>
+      {shown.description || minutes(shown, t) || shown.tags.length || shown.servings != null ? (
       <View style={{ backgroundColor: colors['recipes-wash'], borderRadius: radius.large, padding: gap.s5, gap: gap.s2 }}>
-        <Text accessibilityRole="header" style={styles.heading}>
-          {shown.title}
-        </Text>
         {shown.description ? <Text style={styles.note}>{shown.description}</Text> : null}
-        <Text style={styles.meta}>{minutes(shown, t)}</Text>
+        {minutes(shown, t) ? <Text style={styles.meta}>{minutes(shown, t)}</Text> : null}
         {shown.tags.length ? <Text style={styles.meta}>{shown.tags.map((x) => t(`tag-${x}`)).join(' · ')}</Text> : null}
         {shown.servings != null ? (
           <View style={[styles.row, { alignItems: 'center' }]}>
@@ -161,12 +180,21 @@ export function RecipeDetail({
           </View>
         ) : null}
       </View>
+      ) : null}
       {report ? (
         <Text accessibilityRole="alert" style={styles.note}>
           {report}
         </Text>
       ) : null}
       <Text style={styles.label}>{t('recipes-ingredients')}</Text>
+      {groupsShown.every((g) => g.ingredients.length === 0) ? (
+        <Text style={styles.meta}>
+          {t('recipes-no-ingredients')}{' '}
+          <Text accessibilityRole="link" style={{ textDecorationLine: 'underline' }} onPress={onEdit}>
+            {t('recipes-add-them')}
+          </Text>
+        </Text>
+      ) : (
       <RowsCard>
         {groupsShown.map((g, gi) => (
           <View key={gi} style={{ gap: gap.s2 }}>
@@ -180,7 +208,16 @@ export function RecipeDetail({
           </View>
         ))}
       </RowsCard>
+      )}
       <Text style={styles.label}>{t('recipes-steps')}</Text>
+      {shown.step_groups.every((g) => g.steps.length === 0) ? (
+        <Text style={styles.meta}>
+          {t('recipes-no-steps')}{' '}
+          <Text accessibilityRole="link" style={{ textDecorationLine: 'underline' }} onPress={onEdit}>
+            {t('recipes-add-them')}
+          </Text>
+        </Text>
+      ) : (
       <RowsCard>
         {shown.step_groups.map((g, gi) => (
           <View key={gi} style={{ gap: gap.s2 }}>
@@ -191,6 +228,7 @@ export function RecipeDetail({
           </View>
         ))}
       </RowsCard>
+      )}
       {shown.nutrition ? (
         <>
           <Text style={styles.label}>
@@ -205,9 +243,9 @@ export function RecipeDetail({
       ) : null}
       {shown.source ? <Text style={styles.meta}>{t('recipes-source', { source: shown.source })}</Text> : null}
 
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+      <View style={[styles.row, { alignItems: 'center' }]}>
+        <View style={{ flex: 1 }}>
         <Button
-          small
           outline
           label={t('shopping-recipe-button')}
           a11y={t('shopping-recipe-button-named', { title: shown.title })}
@@ -218,9 +256,9 @@ export function RecipeDetail({
             setListing({ row: open, list: first.id });
           }}
         />
-        <Button small outline label={t('recipes-edit')} a11y={t('recipes-edit-named', { title: shown.title })} onPress={onEdit} />
-        <Button small outline label={t('recipes-export')} a11y={t('recipes-export-named', { title: shown.title })} onPress={() => setExporting(true)} />
-        <Button small outline label={t('recipes-delete')} a11y={t('recipes-delete-named', { title: shown.title })} onPress={() => setAsking(true)} />
+        </View>
+        <IconButton icon="edit" label={t('recipes-edit-named', { title: shown.title })} onPress={onEdit} />
+        <IconButton icon="more" label={t('recipes-more')} onPress={() => setMore(true)} />
       </View>
     </View>
   );
