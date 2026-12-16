@@ -67,7 +67,9 @@ and follow the platform's text-size setting.
   from the left, a tab fades and rises 10 points (`useEnter`). Sheets and dialogs
   fade their backdrop while the sheet rises or the card grows on a soft spring,
   and close in reverse (`usePresence`). The chosen tab lifts its icon and grows
-  its bar; the Add button dips while pressed (#189).
+  its bar; the Add button dips while pressed (#189). Overview cards, timeline
+  rows and empty cards rise 14 points and fade in as they first appear, 45 ms
+  after one another (`Appear`); a done row settles to its quieter look (#202).
 
 ## Components
 
