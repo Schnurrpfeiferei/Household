@@ -3,7 +3,7 @@
 // asks `useReducedMotion` and uses `duration`, which is 0 when reduced.
 
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, LayoutAnimation } from 'react-native';
 
 import tokens from './tokens.json';
 
@@ -38,6 +38,45 @@ export function useReducedMotion(): boolean {
 
 /** The design system's curve, cubic-bezier(.2,.8,.2,1): quick start, soft landing. */
 export const ease = Easing.bezier(...(tokens.motion.easing as [number, number, number, number]));
+
+/**
+ * Lets everything that changes place on the next layout glide there instead of jumping: rows
+ * that move slide, rows that come or go fade (#245). Call it just before the change. Nothing
+ * moves with reduced motion.
+ */
+export function glideNextLayout(reduced: boolean, ms: number = motion.sheet) {
+  if (reduced) return;
+  LayoutAnimation.configureNext({
+    duration: ms,
+    create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+    update: { type: LayoutAnimation.Types.spring, springDamping: 0.85 },
+    delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+  });
+}
+
+/**
+ * The motion of a tick box (#245). `fill` runs from 0 (open) to 1 (ticked) and follows `checked`;
+ * `pop` is the box's scale. `press` gives the box a small pop, lets the list glide into its new
+ * order, then runs the change. Nothing moves with reduced motion.
+ */
+export function useTick(checked: boolean) {
+  const reduced = useReducedMotion();
+  const fill = useRef(new Animated.Value(checked ? 1 : 0)).current;
+  const pop = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduced) return fill.setValue(checked ? 1 : 0);
+    Animated.timing(fill, { toValue: checked ? 1 : 0, duration: motion.tick + 60, easing: ease, useNativeDriver: true }).start();
+  }, [checked, reduced, fill]);
+  const press = (change: () => void) => {
+    if (!reduced) {
+      pop.setValue(0.82);
+      Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 12 }).start();
+    }
+    glideNextLayout(reduced);
+    change();
+  };
+  return { reduced, fill, pop, press };
+}
 
 /**
  * Keeps something mounted while it animates out. `progress` runs from 0 (gone) to 1 (shown):

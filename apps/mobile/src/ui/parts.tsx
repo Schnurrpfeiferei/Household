@@ -2,14 +2,14 @@
 // creating, editing and confirming, the card of rows, the check row, the round
 // control of a recurring task, and the small icon buttons of a card.
 
-import { Children, Fragment, useState, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import tokens from './tokens.json';
 import { plusDays, today } from '../features/text';
-import { Appear } from './design';
-import { usePresence, useReducedMotion } from './motion';
+import { Appear, TickBox } from './design';
+import { usePresence, useReducedMotion, useTick } from './motion';
 import { Button, Card, ErrorText, Field, Icon, Text, colors, radius, size, space, styles } from './kit';
 
 /** A dialog on a dimmed backdrop. `onClose` runs for the back button and a tap outside. */
@@ -127,7 +127,9 @@ export function RowsCard({ children }: { children: ReactNode }) {
     // Rows bring their own height, so the card adds only a little room around them (#191).
     <View style={[styles.sheet, { paddingVertical: space.s2 }]}>
       {rows.map((row, i) => (
-        <Fragment key={i}>
+        // Keyed by the row's own key, so a row that moves keeps its place in the tree and can
+        // glide to its new position instead of being drawn anew (#245).
+        <Fragment key={isValidElement(row) && row.key != null ? row.key : i}>
           <View style={{ paddingVertical: space.s2, gap: space.s1 }}>{row}</View>
           {i < rows.length - 1 ? <View style={{ height: 1, backgroundColor: colors.line }} /> : null}
         </Fragment>
@@ -175,29 +177,20 @@ export function CheckRow({
   late?: boolean;
   onPress: () => void;
 }) {
+  // The box fills in with a pop and the list glides into its new order (#245).
+  const { fill, pop, press } = useTick(checked);
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       accessibilityLabel={label}
-      onPress={onPress}
+      onPress={() => press(onPress)}
       style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s3, minHeight: size.row - space.s4 }}
     >
-      <View
-        style={{
-          width: space.s5,
-          height: space.s5,
-          borderRadius: space.s2,
-          borderWidth: 1.5,
-          borderColor: checked ? colors.inverse : colors.control,
-          backgroundColor: checked ? colors.inverse : 'transparent',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {checked ? <Icon name="tick" size={16} color={colors['on-inverse']} /> : null}
-      </View>
-      <Text style={[{ flex: 1 }, checked && { textDecorationLine: 'line-through', color: colors['ink-soft'] }]}>{title}</Text>
+      <TickBox fill={fill} pop={pop} size={space.s5} round={space.s2} border={1.5} open={colors.control} on={colors.inverse} tick={colors['on-inverse']} tickSize={16} />
+      <Animated.View style={{ flex: 1, opacity: fill.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] }) }}>
+        <Text style={checked ? { textDecorationLine: 'line-through', color: colors['ink-soft'] } : undefined}>{title}</Text>
+      </Animated.View>
       {meta ? <Text style={[styles.meta, late && { color: colors.danger }]}>{meta}</Text> : null}
     </Pressable>
   );
@@ -205,24 +198,16 @@ export function CheckRow({
 
 /** The large round control of a recurring task: open, or filled with a tick once done. */
 export function Round({ done, tone, label, onPress }: { done: boolean; tone: string; label: string; onPress: () => void }) {
+  // Fills in with a pop, and the list glides into its new order (#245).
+  const { fill, pop, press } = useTick(done);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        width: space.s7,
-        height: space.s7,
-        borderRadius: radius.pill,
-        borderWidth: 2,
-        borderColor: tone,
-        backgroundColor: done ? tone : 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transform: [{ scale: pressed ? 0.94 : 1 }],
-      })}
+      onPress={() => press(onPress)}
+      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
     >
-      {done ? <Icon name="tick" size={space.s5} color={colors.paper} /> : null}
+      <TickBox fill={fill} pop={pop} size={space.s7} round={space.s7 / 2} border={2} open={tone} on={tone} tick={colors.paper} tickSize={space.s5} />
     </Pressable>
   );
 }
