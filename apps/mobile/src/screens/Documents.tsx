@@ -168,7 +168,7 @@ export function DocumentsScreen({ space }: { space: Space }) {
   if (offline && !data) {
     return (
       <View style={{ gap: gap.s4 }}>
-        <EmptyCard title={t('documents-offline-title')} note={t('documents-offline-note')} />
+        <EmptyCard icon="file" title={t('documents-offline-title')} note={t('documents-offline-note')} />
         <Button label={t('documents-retry')} onPress={() => void load()} />
       </View>
     );
@@ -253,9 +253,9 @@ export function DocumentsScreen({ space }: { space: Space }) {
       {busy ? <Text style={styles.muted}>{t('documents-working')}</Text> : null}
       {!data ? null : list.length === 0 ? (
         nothing ? (
-          <EmptyCard title={t('documents-empty-title')} note={t('documents-empty-note', { max: formatSize(data.max_bytes) })} />
+          <EmptyCard icon="file" title={t('documents-empty-title')} note={t('documents-empty-note', { max: formatSize(data.max_bytes) })} />
         ) : (
-          <EmptyCard title={t('documents-no-match-title')} note={t('documents-no-match-note')} />
+          <EmptyCard icon="file" title={t('documents-no-match-title')} note={t('documents-no-match-note')} />
         )
       ) : (
         list.map((g) => (
@@ -275,7 +275,7 @@ export function DocumentsScreen({ space }: { space: Space }) {
               ) : null}
             </View>
             {g.documents.length === 0 ? (
-              <EmptyCard title={t('documents-folder-empty')} />
+              <EmptyCard icon="file" title={t('documents-folder-empty')} />
             ) : (
               <RowsCard>
                 {g.documents.map((d) => (

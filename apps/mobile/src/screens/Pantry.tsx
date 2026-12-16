@@ -45,7 +45,7 @@ export function PantryScreen({ space }: { space: Space }) {
   if (hub.offline) {
     return (
       <View style={{ gap: gap.s4 }}>
-        <EmptyCard title={t('pantry-offline-title')} note={t('pantry-offline-note')} />
+        <EmptyCard icon="pantry" title={t('pantry-offline-title')} note={t('pantry-offline-note')} />
       </View>
     );
   }
@@ -84,7 +84,7 @@ export function PantryScreen({ space }: { space: Space }) {
       </View>
       {message ? <Text accessibilityRole="alert" style={styles.note}>{message}</Text> : null}
       {staples === null ? null : staples.length === 0 ? (
-        <EmptyCard title={t('pantry-empty-title')} note={t('pantry-empty-note')} />
+        <EmptyCard icon="pantry" title={t('pantry-empty-title')} note={t('pantry-empty-note')} />
       ) : (
         <RowsCard>
           {sorted(staples).map((s) => (

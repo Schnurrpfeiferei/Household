@@ -90,9 +90,9 @@ export function InventoryScreen({ space }: { space: Space }) {
       <Text style={styles.label}>{t('inventory-heading')}</Text>
       {rows.length === 0 ? (
         total === 0 ? (
-          <EmptyCard title={t('inventory-empty-title')} note={t('inventory-empty-note')} />
+          <EmptyCard icon="home" title={t('inventory-empty-title')} note={t('inventory-empty-note')} />
         ) : (
-          <EmptyCard title={t('inventory-no-match-title')} note={t('inventory-no-match-note')} />
+          <EmptyCard icon="home" title={t('inventory-no-match-title')} note={t('inventory-no-match-note')} />
         )
       ) : (
         <RowsCard>

@@ -160,7 +160,7 @@ export function BillsView({ space, start }: { space: Space; start?: string }) {
       </Dialog>
 
       {rows.length === 0 ? (
-        <EmptyCard title={t('bills-empty-title')} note={t('bills-empty-note')} />
+        <EmptyCard icon="bill" title={t('bills-empty-title')} note={t('bills-empty-note')} />
       ) : (
         <RowsCard>
           {rows.map((r) => {

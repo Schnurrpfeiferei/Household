@@ -230,7 +230,7 @@ export function ReceiptsView({ space, start }: { space: Space; start?: string })
       <Text style={styles.note}>{t('receipts-read-note')}</Text>
       {reading ? <Text accessibilityRole="alert" style={styles.note}>{reading}</Text> : null}
       {rows.length === 0 ? (
-        <EmptyCard title={t('receipts-empty-title')} note={t('receipts-empty-note')} />
+        <EmptyCard icon="scan" title={t('receipts-empty-title')} note={t('receipts-empty-note')} />
       ) : (
         <RowsCard>
           {rows.map((r) => (

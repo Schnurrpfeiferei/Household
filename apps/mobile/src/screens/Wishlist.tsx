@@ -161,9 +161,9 @@ export function WishlistScreen({ space }: { space: Space }) {
       </View>
       {sections.length === 0 ? (
         everyone ? (
-          <EmptyCard title={t('wishlist-empty-title')} note={t('wishlist-empty-note')} />
+          <EmptyCard icon="star" title={t('wishlist-empty-title')} note={t('wishlist-empty-note')} />
         ) : (
-          <EmptyCard title={t('wishlist-no-match-title')} note={t('wishlist-no-match-note')} />
+          <EmptyCard icon="star" title={t('wishlist-no-match-title')} note={t('wishlist-no-match-note')} />
         )
       ) : (
         sections.map((section) => (
@@ -192,7 +192,7 @@ export function WishlistScreen({ space }: { space: Space }) {
               ) : null}
             </View>
             {section.wishes.length === 0 ? (
-              <EmptyCard title={t('wishlist-person-empty')} />
+              <EmptyCard icon="star" title={t('wishlist-person-empty')} />
             ) : (
               <RowsCard>
                 {section.wishes.map((w) => (

@@ -118,7 +118,7 @@ export function TasksScreen({ space }: { space: Space }) {
       </Dialog>
 
       {rows.length === 0 ? (
-        <EmptyCard title={t('tasks-empty-home-title')} note={t('tasks-empty-home-note')} />
+        <EmptyCard icon="tasks" title={t('tasks-empty-home-title')} note={t('tasks-empty-home-note')} />
       ) : (
         <RowsCard>
           {rows.map((r) => (

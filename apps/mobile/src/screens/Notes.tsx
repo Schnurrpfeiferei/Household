@@ -83,9 +83,9 @@ export function NotesScreen({ space, open }: { space: Space; open?: string }) {
       <Text style={styles.label}>{t('notes-heading')}</Text>
       {rows.length === 0 ? (
         everything === 0 ? (
-          <EmptyCard title={t('notes-empty-title')} note={t('notes-empty-note')} />
+          <EmptyCard icon="note" title={t('notes-empty-title')} note={t('notes-empty-note')} />
         ) : (
-          <EmptyCard title={t('notes-no-match-title')} note={t('notes-no-match-note')} />
+          <EmptyCard icon="note" title={t('notes-no-match-title')} note={t('notes-no-match-note')} />
         )
       ) : (
         <RowsCard>

@@ -123,7 +123,7 @@ export function SavingsView({ space }: { space: Space }) {
       />
 
       {list.length === 0 ? (
-        <EmptyCard title={t('savings-empty-title')} note={t('savings-empty-note')} />
+        <EmptyCard icon="savings" title={t('savings-empty-title')} note={t('savings-empty-note')} />
       ) : (
         list.map((g) => {
           const saved = entries.saved(g.id);

@@ -164,7 +164,7 @@ export function RoutinesScreen({ space: where }: { space: Space }) {
     setDraft({ row: r.id, title: r.task.title, note: r.task.note ?? '', kind: r.task.repeat.kind, every: String(r.task.repeat.every_days) });
   const list = (rows: Routine[], emptyKey: string) =>
     rows.length === 0 ? (
-      <EmptyCard title={t(`${emptyKey}-title`)} note={t(`${emptyKey}-note`)} />
+      <EmptyCard icon="routine" title={t(`${emptyKey}-title`)} note={t(`${emptyKey}-note`)} />
     ) : (
       <RowsCard>
         {rows.map((r) => (
