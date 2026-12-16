@@ -10,6 +10,7 @@ import { BackHandler, Platform, ScrollView, View, useWindowDimensions } from 're
 import { useHub } from './data/hub';
 import { clearLink, offerLink, useSharedLink } from './features/sharedLink';
 import type { Kind } from './features/quickadd';
+import { dungeonTextKey, type Battle } from './features/battle';
 import { TABS, back as goBack, depth, initialNav, openIn, push, replaceTop, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
 import { Onboarding } from './Onboarding';
 import { personal, type Space } from './offline/collection';
@@ -31,6 +32,8 @@ import { HomeTab } from './screens/HomeTab';
 import { WorldScreen } from './screens/WorldScreen';
 import { RewardsScreen } from './screens/Rewards';
 import { ChestOpenScreen } from './screens/ChestOpenScreen';
+import { BattleScreen } from './screens/BattleScreen';
+import { DungeonScreen, DungeonsScreen } from './screens/Dungeons';
 import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
@@ -109,6 +112,9 @@ const TITLES: Record<RouteName, string> = {
   creatures: 'rewards-tab-creatures',
   chests: 'rewards-tab-chests',
   'chest-open': 'rewards-tab-chests',
+  dungeons: 'screen-dungeons',
+  dungeon: 'screen-dungeons',
+  battle: 'screen-dungeons',
   home: 'area-home',
   tasks: 'screen-all-tasks',
   routines: 'home-section-routines',
@@ -157,6 +163,8 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   const [shared, setShared] = useState<string | null>(null);
   const [more, setMore] = useState<{ kind: Kind | null; text: string; space: Space } | null>(null);
   const handed = useRef<string | null>(null);
+  // A battle that was just started, so its screen shows it without asking the server again.
+  const battleCache = useRef(new Map<number, Battle>());
   const { spaces, current, currentLabel, me, peopleOf } = useSpaces(hub, chosen);
 
   const go = useCallback((name: RouteName, params?: Record<string, string>) => setNav((s) => push(s, name, params)), []);
@@ -315,6 +323,30 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
           bare: true,
         };
       }
+      case 'dungeons':
+        return titled(<DungeonsScreen onOpen={(key) => go('dungeon', { key })} onBattle={(id) => go('battle', { id: String(id) })} />);
+      case 'dungeon': {
+        const key = route.params?.key ?? '';
+        return titled(
+          <DungeonScreen key={route.key} dungeonKey={key} onBattle={(b) => { battleCache.current.set(b.id, b); go('battle', { id: String(b.id) }); }} />,
+          t(dungeonTextKey(key)),
+        );
+      }
+      case 'battle': {
+        const id = Number(route.params?.id ?? 0);
+        return {
+          ...titled(
+            <BattleScreen
+              key={route.key}
+              battleId={id}
+              initial={battleCache.current.get(id)}
+              onLeave={back}
+              onChest={(chest) => setNav((s) => replaceTop(s, 'chest-open', { ids: String(chest) }))}
+            />,
+          ),
+          bare: true,
+        };
+      }
       case 'tasks':
         return titled(<TasksScreen space={current} />);
       case 'routines':
@@ -386,7 +418,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
             }),
           )}
         </View>
-        {top(nav).name === 'chest-open' || top(nav).name === 'world' ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
+        {top(nav).name === 'chest-open' || top(nav).name === 'world' || top(nav).name === 'battle' ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
         <AvatarMenu
           visible={menu}
           onClose={() => setMenu(false)}
