@@ -13,6 +13,8 @@ Update it when a model is added.
 | Creatures | none | all 21 species |
 | Boost items | none | all 9 items |
 | Battles and dungeons (#262) | none (placeholders) | 5 entrances, 5 arenas, 5 guardian looks, 5 hit effects, creature battle clips |
+| The island (#254, #256, #279) | houses (`house`, `farm_house`), fence | 12 nature props, fountain, bridge, pier, dig mark, 2 more house exteriors, 31 item icons, 6 avatar clips |
+| Houses (#257, #279) | none (placeholders) | room shell, 8 floors, 8 wallpapers, 24 furniture pieces |
 | Opening background | built in code (sky, stars, podium, rays, motes) | none needed |
 
 ## Chests
@@ -111,6 +113,63 @@ realistic textures. Budgets are for phones.
 
 Until then the placeholders stay. When a model lands, delete its row here and change
 the table at the top.
+
+## The island and houses (#279)
+
+Everything below is drawn from placeholder shapes in code today: nature in
+`src/world/Props.tsx` (one instanced mesh per part), built things in
+`src/world/Landmarks.tsx`, and furniture in `Shape` of `src/world/HouseScene.tsx`. Same
+low-poly, flat-colour style as the avatar and chests. Sizes are metres; the avatar is
+about 1.6 m tall. Nature is drawn hundreds of times, so its budgets are small and each
+model should be one mesh with vertex colours (instancing needs one geometry per part).
+
+### Nature (instanced, about 1,300 on the island)
+
+| Asset | Variants | Size | Needs | Budget |
+| --- | --- | --- | --- | --- |
+| Pine | 1 (scaled 0.8 to 1.4) | 3.5 m tall | trunk and crown as two parts | 300 triangles |
+| Oak | 1, crown tinted from 5 greens | 3.2 m | trunk and crown | 300 |
+| Fruit tree | 1, plus a fruit cluster part in apple red, orange and pear green | 3 m | fruit as its own part: it disappears when shaken | 400 |
+| Palm | 1 | 3.2 m | slight lean | 300 |
+| Rock and boulder | 1 each, 5 tints | 0.8 m and 2.2 m | | 100 and 200 |
+| Bush | 1, 5 greens | 0.9 m | | 150 |
+| Flower | 1, petals in pink, yellow, white, violet, orange | 0.4 m | stem and head as two parts | 60 |
+| Glowcap mushroom | 1, cap in 5 glow colours | 0.4 m | cap unlit (it glows at night) | 80 |
+| Reed clump | 1 | 1.2 m | | 60 |
+| Shell | scallop, conch, sand dollar, coral | 0.2 m | lies on sand | 60 each |
+
+### Landmarks
+
+| Asset | Count | Size | Budget |
+| --- | --- | --- | --- |
+| Plaza with fountain | 1 | 12 m across | 3k triangles |
+| Bridge | 1 (used 3 times) | 9 × 3.2 m deck with rails | 800 |
+| Pier | 1 | 16 × 3 m on posts | 1k |
+| Dig spot | 1 | 0.9 m cross of cracked earth | 50 |
+| House exterior | 2 more, so the six plots differ | about 3 m tall, door facing +z | 4k each, 400 KB |
+| Dungeon gates | see Battles and dungeons (#262) | | |
+
+### Houses
+
+| Asset | Count | Needs | Budget |
+| --- | --- | --- | --- |
+| Room shell | 1 | 6.4 × 6.4 m floor, back and left wall 2.6 m high, a window on the back wall, a door frame at the front | 1k triangles |
+| Floors | 8: `oak`, `birch`, `walnut`, `tiles_white`, `terracotta`, `carpet_blue`, `moss`, `stone` | tiling texture 256 px or a material | 64 KB each |
+| Wallpapers | 8: `cream`, `mint`, `rose`, `sky`, `sage`, `lilac`, `wood_panel`, `night` | tiling texture 256 px or a material | 64 KB each |
+| Furniture | 24, the keys of `apps/server/src/house.rs` | footprint in 0.8 m tiles (bed 2 × 3, sofa 3 × 1…), origin at the centre of the footprint, front facing +z; lamps with an unlit glowing part | 1.5k triangles, 150 KB each |
+
+Furniture keys: `bed_single`, `bed_double`, `table_round`, `table_long`, `chair`,
+`stool`, `armchair`, `sofa`, `bookshelf`, `dresser`, `workbench`, `lamp_floor`,
+`plant_pot`, `flower_vase`, `fruit_bowl`, `shell_lamp`, `fish_tank`, `fossil_display`,
+`fireplace`, `stove`, `glowcap_lamp`, `moon_lamp`, `rug_round`, `rug_long`.
+
+### Items and animations
+
+| Asset | Count | Where | Needs |
+| --- | --- | --- | --- |
+| Item icons | 31, the keys of `apps/server/src/world.rs` (fruit, flowers, shells, wood, stone, clay, copper ore, fossils, glowcap, 10 fish) | pocket sheet and crafting recipes | 128 px pictures rendered from small models, or flat SVG in the same style |
+| Avatar clips | 6: `Shake`, `PickUp`, `Chop`, `Break`, `Dig`, `Cast` (with `Reel`) | world actions | on the avatar's skeleton, under 1.5 s each; a rod and a tool as small attachments |
+| Fishing bobber | 1 | water while fishing | bobs, dips on a bite |
 
 ## Adding a model
 
