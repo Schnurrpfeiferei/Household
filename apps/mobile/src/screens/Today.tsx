@@ -18,6 +18,7 @@ import { PARTS, buildDay, inPart, moveTo, partOfHour, type DayInput, type Part, 
 import { rowId, type Space } from '../offline/collection';
 import { BottomSheet, EmptyState, SpaceChip, TimelineRow, useToast } from '../ui/design';
 import { Button, Icon, Text, colors, radius, size, space, styles } from '../ui/kit';
+import { glideNextLayout, useReducedMotion } from '../ui/motion';
 import { SyncNotice } from '../ui/SyncNotice';
 import { Cooking } from './Cooking';
 
@@ -59,6 +60,7 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const toast = useToast();
+  const reduced = useReducedMotion();
   const today = todayOf();
   const [day, setDay] = useState(today);
   const [places, setPlaces] = useState<Placements>({});
@@ -105,6 +107,8 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
           undo: {
             label: t('action-undo'),
             onPress: () => {
+              // Taking it back glides the row to its old place, as ticking did (#245).
+              glideNextLayout(reduced);
               const again = hub.tasks.target(item.row);
               if (again) hub.tasks.setDone(again, false);
               markDone(item.key, false);
@@ -124,6 +128,8 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
           undo: {
             label: t('action-undo'),
             onPress: () => {
+              // Taking it back glides the row to its old place, as ticking did (#245).
+              glideNextLayout(reduced);
               const again = hub.tasks.target(item.row);
               if (again) hub.tasks.uncheck(again);
               markDone(item.key, false);

@@ -1723,3 +1723,10 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     chest pictures, since native 3D (`expo-gl`) is still unmeasured on a device (#160).
     Creatures and boost items have no 3D models yet and stay flat pictures over the
     scene; `docs/design/3D-ASSETS.md` lists what is missing.
+211. **Checklist rows glide with `LayoutAnimation`** (#245). Ticking a task, shopping item,
+    wish or routine animates the box (fill, tick and a small pop) and lets the list glide
+    into its new order. The glide uses React Native's own `LayoutAnimation` instead of
+    adding Reanimated for one effect; it animates the next layout change after a tick.
+    `RowsCard` now keys its rows by their own key, not their index, so a moved row stays
+    the same view and can slide. `react-native-web` does not run `LayoutAnimation`, so in a
+    browser the box animates but rows still move at once. With reduced motion nothing moves.
