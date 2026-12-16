@@ -127,3 +127,19 @@ export function confettiPalette(rarity: Rarity, base: string): string[] {
   const mix = ['#ff5d8f', '#ffd23f', '#3bceac', '#4cc9f0'];
   return rarity === 'legendary' ? [base, '#ffd23f', '#ff5d8f', '#fff3b0', '#4cc9f0'] : [base, ...mix];
 }
+
+/** Where the lid of the 3D chests starts to swing up in their "Open" clip, in seconds. */
+export const OPEN_CLIP_POP = 1.4;
+
+/**
+ * Where to hold the 3D chest's "Open" clip `t` ms after the server answered: its wind-up is
+ * stretched over the charge of the rarity, so the lid pops exactly at the burst, and after
+ * that the clip runs in real time. Past `duration` the chest rests open (the OpenIdle clip).
+ */
+export function openClipTime(t: number, rarity: Rarity, duration: number): { time: number; done: boolean } {
+  const charge = CHARGE_MS[rarity];
+  const time = Math.max(0, t);
+  if (time < charge) return { time: (time / charge) * OPEN_CLIP_POP, done: false };
+  const after = OPEN_CLIP_POP + (time - charge) / 1000;
+  return after >= duration ? { time: duration, done: true } : { time: after, done: false };
+}

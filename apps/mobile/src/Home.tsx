@@ -10,7 +10,7 @@ import { BackHandler, Platform, ScrollView, View, useWindowDimensions } from 're
 import { useHub } from './data/hub';
 import { clearLink, offerLink, useSharedLink } from './features/sharedLink';
 import type { Kind } from './features/quickadd';
-import { TABS, back as goBack, depth, initialNav, openIn, push, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
+import { TABS, back as goBack, depth, initialNav, openIn, push, replaceTop, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
 import { Onboarding } from './Onboarding';
 import { personal, type Space } from './offline/collection';
 import { AvatarEditor } from './screens/AvatarEditor';
@@ -30,6 +30,7 @@ import { RecipesScreen } from './screens/Recipes';
 import { HomeTab } from './screens/HomeTab';
 import { WorldScreen } from './screens/WorldScreen';
 import { RewardsScreen } from './screens/Rewards';
+import { ChestOpenScreen } from './screens/ChestOpenScreen';
 import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
@@ -107,6 +108,7 @@ const TITLES: Record<RouteName, string> = {
   items: 'rewards-tab-items',
   creatures: 'rewards-tab-creatures',
   chests: 'rewards-tab-chests',
+  'chest-open': 'rewards-tab-chests',
   home: 'area-home',
   tasks: 'screen-all-tasks',
   routines: 'home-section-routines',
@@ -222,7 +224,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
 
   const tabs: Tab[] = useMemo(() => TABS.map((k) => ({ key: k, icon: TAB_ICONS[k], label: t(`area-${k}`) })), [t]);
 
-  const screen = (route: Route): { title: string; body: ReactNode; scroll?: boolean } => {
+  const screen = (route: Route): { title: string; body: ReactNode; scroll?: boolean; bare?: boolean } => {
     const titled = (body: ReactNode, title?: string) => ({ title: title ?? t(TITLES[route.name]), body });
     switch (route.name) {
       case 'today':
@@ -287,16 +289,36 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'world':
         return titled(
           <WorldScreen
-            onChest={() => go('chests', { open: 'all' })}
+            onChest={() => go('chest-open', { ids: 'all' })}
             onPlace={(place) => (place === 'library' ? go('library') : setNav((s) => switchTab(s, place === 'money' ? 'money' : place === 'today' ? 'today' : 'kitchen')))}
           />,
         );
       case 'quests':
       case 'items':
       case 'creatures':
-        return titled(<RewardsScreen key={route.key} tab={route.name} />);
       case 'chests':
-        return titled(<RewardsScreen key={route.key} tab="chests" openAll={route.params?.open === 'all' ? 1 : 0} />);
+        return titled(
+          <RewardsScreen
+            key={route.key}
+            tab={route.name}
+            boostToUse={route.params?.use}
+            onOpenChests={(ids) => go('chest-open', { ids: ids === 'all' ? 'all' : ids.join(',') })}
+          />,
+        );
+      case 'chest-open': {
+        const ids = route.params?.ids ?? 'all';
+        return {
+          ...titled(
+            <ChestOpenScreen
+              key={route.key}
+              ids={ids === 'all' ? 'all' : ids.split(',').map(Number)}
+              onDone={back}
+              onUseBoost={(item) => setNav((s) => replaceTop(s, 'items', { use: item }))}
+            />,
+          ),
+          bare: true,
+        };
+      }
       case 'tasks':
         return titled(<TasksScreen space={current} />);
       case 'routines':
@@ -344,8 +366,10 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
         <View style={{ flex: 1 }}>
           {nav.opened.map((tab) =>
             nav.stacks[tab].map((route, i) => {
-              const { title, body, scroll } = screen(route);
+              const { title, body, scroll, bare } = screen(route);
               const visible = tab === nav.tab && i === nav.stacks[tab].length - 1;
+              // A screen of its own, without header or tab bar: opening chests (#232).
+              if (bare) return visible ? <View key={route.key} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 10 }}>{body}</View> : null;
               return (
                 <RouteHost
                   key={route.key}
@@ -366,7 +390,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
             }),
           )}
         </View>
-        <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />
+        {top(nav).name === 'chest-open' ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
         <AvatarMenu
           visible={menu}
           onClose={() => setMenu(false)}

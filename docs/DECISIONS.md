@@ -1713,3 +1713,13 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     208's avatar card: the World screen shows only the village, its chest opens the
     Chests screen and opens the waiting chests, and the profile still does not show the
     avatar.
+210. **Chests open on a 3D screen of their own** (#232). The owner wanted the opening fully
+    3D, with a background and the reward in 3D, as a separate screen. The route
+    `chest-open` fills the window without header or tab bar; the Chests screen and the
+    village push it, and "Use now" on a boost replaces it with Items and the boost's
+    choice of a creature. The chest models' own clips run the animation, timed by the
+    rarity's charge so the lid pops at the burst. As for the editor and the world, live
+    3D is web only: phones, and a browser without WebGL, draw the same stage from the
+    chest pictures, since native 3D (`expo-gl`) is still unmeasured on a device (#160).
+    Creatures and boost items have no 3D models yet and stay flat pictures over the
+    scene; `docs/design/3D-ASSETS.md` lists what is missing.

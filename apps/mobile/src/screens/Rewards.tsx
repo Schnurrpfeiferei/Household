@@ -23,7 +23,6 @@ import {
   type Quest,
 } from '../features/quests';
 import { ChestArt, CreatureArt } from '../ui/CreatureArt';
-import { ChestOpening } from '../ui/ChestOpening';
 import { QuestGiver } from '../ui/QuestGiver';
 import { lastGreeted, questGiverOf, rememberGreeted, shouldGreet } from '../features/questGiver';
 import { Button, Card, Choice, Text, colors, space, styles } from '../ui/kit';
@@ -56,18 +55,27 @@ export function QuestRow({ quest }: { quest: Quest }) {
   );
 }
 
-export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open every waiting chest, as from the world. */ openAll?: number; /** The part shown, chosen by the World screen's tabs (#182). */ tab?: RewardsTab }) {
+export function RewardsScreen({
+  tab: fixed,
+  onOpenChests,
+  boostToUse,
+}: {
+  /** The part shown, chosen by the World screen's tabs (#182). */
+  tab?: RewardsTab;
+  /** Opens chests on their own screen (#232). */
+  onOpenChests?: (ids: number[] | 'all') => void;
+  /** A boost item to use at once, as after a chest gave one. */
+  boostToUse?: string;
+}) {
   const { t } = useTranslation();
   const hub = useHub();
   const { rewards } = hub;
   const [own, setTab] = useState<Tab>('quests');
   const tab = fixed ?? own;
-  // The chests being opened one after the other, and the one in the animation.
-  const [queue, setQueue] = useState<number[] | null>(null);
   const [element, setElement] = useState<Element | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   // The boost item being used, from the list or from a chest that just gave one.
-  const [boostUse, setBoostUse] = useState<string | null>(null);
+  const [boostUse, setBoostUse] = useState<string | null>(boostToUse ?? null);
 
   // The day whose quests a village character hands over (#230): the first visit of each server day.
   const [greeting, setGreeting] = useState<string | null>(null);
@@ -88,19 +96,6 @@ export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open 
       live = false;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (openAll > 0 && rewards.chests.length) setQueue(rewards.chests.map((c) => c.id));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openAll]);
-
-  const current = queue?.[0] ?? null;
-  const chest = rewards.chests.find((c) => c.id === current);
-  const finish = () => {
-    setQueue(null);
-    void rewards.load().then(() => hub.changed());
-    void hub.boosts.load().then(() => hub.changed());
-  };
 
   const giver = greeting ? questGiverOf(greeting) : null;
   const quests = (
@@ -133,7 +128,7 @@ export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open 
       <EmptyCard title={t('chests-empty-title')} note={t('chests-empty-note')} />
     ) : (
       <View style={{ gap: space.s3 }}>
-        <Button primary label={t('chests-open-all', { count: rewards.chests.length })} onPress={() => setQueue(rewards.chests.map((c) => c.id))} />
+        <Button primary label={t('chests-open-all', { count: rewards.chests.length })} onPress={() => onOpenChests?.('all')} />
         {groups.map((g) => (
           <Card key={g.key}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
@@ -142,7 +137,7 @@ export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open 
                 <Text style={styles.label}>{t(chestTextKey(g.key))}</Text>
                 <Text style={styles.note}>{t('chests-count', { count: g.ids.length })}</Text>
               </View>
-              <Button small label={t('chests-open')} a11y={t('chests-open-a11y', { name: t(chestTextKey(g.key)) })} onPress={() => setQueue([g.ids[0]])} />
+              <Button small label={t('chests-open')} a11y={t('chests-open-a11y', { name: t(chestTextKey(g.key)) })} onPress={() => onOpenChests?.([g.ids[0]])} />
             </View>
           </Card>
         ))}
@@ -230,26 +225,6 @@ export function RewardsScreen({ openAll = 0, tab: fixed }: { /** Raised to open 
       {tab === 'quests' ? quests : tab === 'chests' ? chests : tab === 'items' ? items : creatures}
       {boostUse !== null ? <BoostDialog item={boostUse} onClose={() => setBoostUse(null)} /> : null}
       {shown ? <CreatureDetail creature={shown} onClose={() => setDetail(null)} /> : null}
-      {current !== null && chest ? (
-        <ChestOpening
-          key={current}
-          chestKey={chest.key}
-          open={() => rewards.open(current)}
-          waiting={(queue?.length ?? 1) - 1}
-          onClose={finish}
-          onNext={() => setQueue((q) => (q && q.length > 1 ? q.slice(1) : null))}
-          onUse={(item) => {
-            finish();
-            setBoostUse(item);
-          }}
-          look={hub.avatar.data?.look}
-          worn={hub.avatar.data?.worn}
-          onWear={async (slot, item) => {
-            await hub.avatar.wear(slot, item);
-            hub.changed();
-          }}
-        />
-      ) : null}
     </View>
   );
 }

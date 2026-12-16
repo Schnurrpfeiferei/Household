@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BURST_MS, CHARGE_MS, PARTICLES, openingFrame, particleAt, particles, totalMs } from './chestOpening';
+import { BURST_MS, CHARGE_MS, OPEN_CLIP_POP, PARTICLES, openClipTime, openingFrame, particleAt, particles, totalMs } from './chestOpening';
 import {
   KNOWN_SPECIES,
   Rewards,
@@ -77,6 +77,18 @@ describe('creature looks', () => {
 });
 
 describe('opening a chest', () => {
+  it('pops the lid of the 3D chest exactly at the burst, for every rarity', () => {
+    for (const rarity of ['common', 'rare', 'epic', 'legendary'] as const) {
+      expect(openClipTime(0, rarity, 3.2)).toEqual({ time: 0, done: false });
+      expect(openClipTime(CHARGE_MS[rarity], rarity, 3.2).time).toBeCloseTo(OPEN_CLIP_POP);
+      expect(openClipTime(CHARGE_MS[rarity] / 2, rarity, 3.2).time).toBeCloseTo(OPEN_CLIP_POP / 2);
+    }
+  });
+  it('runs the 3D clip in real time after the burst and then rests open', () => {
+    expect(openClipTime(CHARGE_MS.common + 1000, 'common', 3.2).time).toBeCloseTo(OPEN_CLIP_POP + 1);
+    expect(openClipTime(CHARGE_MS.common + 5000, 'common', 3.2)).toEqual({ time: 3.2, done: true });
+  });
+
   it.each(RARITIES)('%s charges, bursts, then shows the creature and comes to rest', (rarity) => {
     const end = totalMs(rarity);
     expect(openingFrame(0, rarity).phase).toBe('charge');

@@ -13,6 +13,7 @@ export type RouteName =
   | 'items'
   | 'creatures'
   | 'chests'
+  | 'chest-open'
   | 'tasks'
   | 'routines'
   | 'calendar'
