@@ -1502,17 +1502,9 @@
   "world-stick": "Laufen: in eine Richtung ziehen",
   "world-enter": "{{place}} betreten",
   "world-entered": "{{place}} betreten",
-  "world-place-kitchen": "Küche",
-  "world-place-money": "Geld",
-  "world-place-library": "Bibliothek",
-  "world-place-today": "Heute",
   "world-fps": "{{fps}} fps",
   "world-place-chest": "Truhe",
-  "world-a11y": "Dein Dorf. Orte: {{places}}. Die Knöpfe darunter öffnen jeden Ort, ohne zu laufen.",
-  "world-hud-chests_one": "{{count}} Truhe",
-  "world-hud-chests_other": "{{count}} Truhen",
-  "world-hud-creatures_one": "{{count}} Wesen",
-  "world-hud-creatures_other": "{{count}} Wesen",
+  "world-a11y": "Deine Welt. Lauf mit dem Stick; der Knopf unten rechts erscheint neben etwas, das du benutzen kannst.",
   "world-mode": "Darstellung",
   "world-mode-full": "Voll",
   "world-mode-saver": "Akku sparen",
@@ -1520,5 +1512,7 @@
   "home-tab-tasks-note": "Alles zu erledigen, geteilt oder nur für dich",
   "home-tab-calendar-note": "Termine und Ereignisse",
   "home-tab-routines-note": "Aufgaben, die wiederkehren",
-  "home-tab-library-note": "Notizen, Kontakte, Inventar, Wunschlisten und Dokumente"
+  "home-tab-library-note": "Notizen, Kontakte, Inventar, Wunschlisten und Dokumente",
+  "world-close": "Welt verlassen",
+  "world-mode-note": "Wie die Welt gezeichnet wird. Akkusparen zeichnet weniger Bilder; ruhig hält alles still."
 }

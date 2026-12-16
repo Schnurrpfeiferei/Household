@@ -1,16 +1,13 @@
-// The World (#182, #187): the village, reached from the avatar menu. The avatar, quests, items, creatures and
-// chests are menu entries of their own. A fun extra next to the household's jobs, not one of them.
+// The World (#182, #187, #253): a full-screen place to play, reached from the avatar menu. No header, no tab bar and
+// no shortcuts to the household's features: the app works without ever opening it.
 import { useEffect } from 'react';
-import { View, useWindowDimensions } from 'react-native';
 
 import { useHub } from '../data/hub';
-import { space } from '../ui/kit';
-import { VILLAGE, type Place } from '../world/map';
+import { VILLAGE } from '../world/map';
 import { WorldView } from '../world/WorldView';
 
-export function WorldScreen({ onPlace, onChest }: { onPlace: (place: Exclude<Place['key'], 'chest'>) => void; onChest: () => void }) {
+export function WorldScreen({ onChest, onClose }: { onChest: () => void; onClose: () => void }) {
   const hub = useHub();
-  const { height } = useWindowDimensions();
   const { rewards } = hub;
 
   // The village shows waiting chests and collected creatures, so they load here too.
@@ -21,16 +18,13 @@ export function WorldScreen({ onPlace, onChest }: { onPlace: (place: Exclude<Pla
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <View style={{ gap: space.s4 }}>
-      <WorldView
-        map={VILLAGE}
-        look={hub.avatar.data?.look}
-        worn={hub.avatar.data?.worn}
-        height={Math.round(height * 0.5)}
-        chest={rewards.chests[0]?.key ?? null}
-        hud={{ chests: rewards.chests.length, creatures: (rewards.creatures ?? []).filter((c) => c.count > 0).length }}
-        onEnter={(place) => (place === 'chest' ? onChest() : onPlace(place))}
-      />
-    </View>
+    <WorldView
+      map={VILLAGE}
+      look={hub.avatar.data?.look}
+      worn={hub.avatar.data?.worn}
+      chest={rewards.chests[0]?.key ?? null}
+      onClose={onClose}
+      onEnter={(place) => (place === 'chest' ? onChest() : undefined)}
+    />
   );
 }

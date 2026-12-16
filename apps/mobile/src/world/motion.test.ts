@@ -38,13 +38,11 @@ import { VILLAGE, nearPlace } from './map';
 
 describe('the village', () => {
   it('finds the door in reach', () => {
-    const kitchen = VILLAGE.places.find((p) => p.key === 'kitchen')!;
-    expect(nearPlace(VILLAGE, { x: kitchen.at.x, z: kitchen.at.z + 1.4 })?.key).toBe('kitchen');
-    expect(nearPlace(VILLAGE, VILLAGE.start)).toBeNull();
+    expect(nearPlace(VILLAGE, VILLAGE.start, true)).toBeNull();
   });
 
   it('keeps everything on the island', () => {
-    for (const p of [...VILLAGE.places.map((x) => x.at), ...VILLAGE.trees, VILLAGE.start]) expect(Math.hypot(p.x, p.z)).toBeLessThan(VILLAGE.radius);
+    for (const p of [...VILLAGE.buildings.map((x) => x.at), ...VILLAGE.trees, VILLAGE.start]) expect(Math.hypot(p.x, p.z)).toBeLessThan(VILLAGE.radius);
   });
 });
 
@@ -66,7 +64,7 @@ describe('day, night and tapping', () => {
 
 describe('a chest in the village', () => {
   it('is in reach only when there is one', () => {
-    expect(nearPlace(VILLAGE, VILLAGE.chest, 2.2, true)?.key).toBe('chest');
-    expect(nearPlace(VILLAGE, VILLAGE.chest, 2.2, false)).toBeNull();
+    expect(nearPlace(VILLAGE, VILLAGE.chest, true)?.key).toBe('chest');
+    expect(nearPlace(VILLAGE, VILLAGE.chest, false)).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
-import { nearPlace, type Building, type Place, type WorldMap } from './map';
+import { nearPlace, type Building, type BuildingSpot, type Place, type WorldMap } from './map';
 import { ease, follow, skyAt, step, towards, type Vec } from './motion';
 import { idleClip, walkClip } from './walk';
 
@@ -73,7 +73,7 @@ function useModel(source: number | string | { uri: string }, height: number): Ob
   return model;
 }
 
-function Building({ place }: { place: Place }) {
+function Building({ place }: { place: BuildingSpot }) {
   const model = useModel(MODELS[place.model], 2.6);
   const copy = useMemo(() => model?.clone(true) ?? null, [model]);
   return copy ? <primitive object={copy} position={[place.at.x, 0, place.at.z]} rotation={[0, place.turn, 0]} /> : null;
@@ -221,7 +221,7 @@ function Walker({ map, look, input, onNear, onFps, still, creature, chest, targe
     else camera.position.set(ease(camera.position.x, goal.x, 4, dt), ease(camera.position.y, goal.y, 4, dt), ease(camera.position.z, goal.z, 4, dt));
     camera.lookAt(s.at.x, 0.8, s.at.z);
 
-    const near = nearPlace(map, s.at, 2.2, !!chest);
+    const near = nearPlace(map, s.at, !!chest);
     if (near !== s.near) {
       s.near = near;
       onNear(near);
@@ -288,8 +288,8 @@ export function WorldScene(props: SceneProps) {
       {sky.night ? <pointLight position={[0, 3, -3]} intensity={6} distance={10} color="#ffd27a" /> : null}
       <Island radius={map.radius} onTap={(at) => (target.current = at)} />
       {chest ? <Chest kind={chest} at={map.chest} still={still} /> : null}
-      {map.places.map((p) => (
-        <Building key={p.key} place={p} />
+      {map.buildings.map((p, i) => (
+        <Building key={i} place={p} />
       ))}
       {map.trees.map((t, i) => (
         <Tree key={i} at={t} />

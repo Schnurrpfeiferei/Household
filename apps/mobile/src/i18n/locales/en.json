@@ -1502,17 +1502,9 @@
   "world-stick": "Walk: drag in any direction",
   "world-enter": "Go into {{place}}",
   "world-entered": "Went into {{place}}",
-  "world-place-kitchen": "Kitchen",
-  "world-place-money": "Money",
-  "world-place-library": "Library",
-  "world-place-today": "Today",
   "world-fps": "{{fps}} fps",
   "world-place-chest": "Chest",
-  "world-a11y": "Your village. Places: {{places}}. The buttons below open each one without walking.",
-  "world-hud-chests_one": "{{count}} chest",
-  "world-hud-chests_other": "{{count}} chests",
-  "world-hud-creatures_one": "{{count}} creature",
-  "world-hud-creatures_other": "{{count}} creatures",
+  "world-a11y": "Your world. Walk with the stick; the button at the bottom right appears next to something you can use.",
   "world-mode": "Drawing",
   "world-mode-full": "Full",
   "world-mode-saver": "Battery saver",
@@ -1520,5 +1512,7 @@
   "home-tab-tasks-note": "Everything to do, shared or your own",
   "home-tab-calendar-note": "Appointments and events",
   "home-tab-routines-note": "Chores that come back",
-  "home-tab-library-note": "Notes, contacts, inventory, wishlists and documents"
+  "home-tab-library-note": "Notes, contacts, inventory, wishlists and documents",
+  "world-close": "Leave the world",
+  "world-mode-note": "How the world is drawn. Battery saver draws fewer frames; calm keeps everything still."
 }

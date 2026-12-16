@@ -12,6 +12,7 @@ import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 import { Gallery } from './Gallery';
 import { WorldPrototype } from '../world/Prototype';
+import { useWorldMode } from '../world/mode';
 
 export type Appearance = 'system' | Scheme;
 
@@ -70,6 +71,7 @@ export function SettingsScreen({
           <Text style={styles.meta}>{t('settings-saved-on-device')}</Text>
         </Card>
       ) : null}
+      {page === 'appearance' ? <WorldModeCard /> : null}
       {page === 'about' ? (
         <Card>
           <Text style={styles.label}>{t('settings-font-licences')}</Text>
@@ -83,6 +85,27 @@ export function SettingsScreen({
       {page === 'gallery' && __DEV__ ? <Gallery /> : null}
       {page === 'world' && __DEV__ ? <WorldPrototype /> : null}
     </View>
+  );
+}
+
+/** How the world is drawn (#253): the world itself has no switch. */
+function WorldModeCard() {
+  const { t } = useTranslation();
+  const [mode, setMode] = useWorldMode();
+  return (
+    <Card>
+      <Text style={styles.label}>{t('world-mode')}</Text>
+      <Choice
+        value={mode}
+        options={[
+          { value: 'full', label: t('world-mode-full') },
+          { value: 'saver', label: t('world-mode-saver') },
+          { value: 'calm', label: t('world-mode-calm') },
+        ]}
+        onChange={setMode}
+      />
+      <Text style={styles.meta}>{t('world-mode-note')}</Text>
+    </Card>
   );
 }
 
