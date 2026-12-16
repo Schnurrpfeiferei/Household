@@ -65,12 +65,16 @@ export function RouteHost({
 
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: size.touch }}>
-      {canBack ? <IconButton icon="back" label={t('action-back')} onPress={onBack} /> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={t('menu-open')} onPress={onMenu} hitSlop={4} style={{ minWidth: size.touch, minHeight: size.touch, justifyContent: 'center' }}>
-        {avatar}
-      </Pressable>
+      {/* A sub-screen shows back and its title; the avatar menu lives on the tab roots (#199). */}
+      {canBack ? (
+        <IconButton icon="back" label={t('action-back')} onPress={onBack} />
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('menu-open')} onPress={onMenu} hitSlop={4} style={{ minWidth: size.touch, minHeight: size.touch, justifyContent: 'center' }}>
+          {avatar}
+        </Pressable>
+      )}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text accessibilityRole="header" numberOfLines={2} style={styles.heading}>
+        <Text accessibilityRole="header" numberOfLines={canBack ? 1 : 2} style={[styles.heading, canBack && { fontSize: 24, lineHeight: 28 }]}>
           {title}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel={t('space-current', { name: spaceName })} onPress={onMenu} hitSlop={8}>
