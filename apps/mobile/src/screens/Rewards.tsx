@@ -15,6 +15,7 @@ import {
   filterByElement,
   creatureTextKey,
   groupChests,
+  daysLeftInWeek,
   questDone,
   questRatio,
   questTextKey,
@@ -52,6 +53,25 @@ export function QuestRow({ quest }: { quest: Quest }) {
         <Text style={styles.note}>{done ? t('quests-done') : t('quests-progress', { done: quest.progress, goal: quest.goal })}</Text>
       </View>
     </View>
+  );
+}
+
+/** This week's quests (#251), below the daily ones: harder, with a royal chest. */
+function WeeklyQuests({ quests, left }: { quests: Quest[]; left: number }) {
+  const { t } = useTranslation();
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.s3 }}>
+        <Text style={styles.label} accessibilityRole="header">
+          {t('quests-weekly-title')}
+        </Text>
+        {left > 0 ? <Text style={styles.note}>{t('quests-weekly-left', { count: left })}</Text> : null}
+      </View>
+      {quests.map((q) => (
+        <QuestRow key={q.id} quest={q} />
+      ))}
+      <Text style={styles.note}>{t('quests-weekly-note')}</Text>
+    </Card>
   );
 }
 
@@ -120,6 +140,7 @@ export function RewardsScreen({
           <Text style={styles.note}>{t('quests-reset')}</Text>
         </Card>
       )}
+      {rewards.weekly.length > 0 ? <WeeklyQuests quests={rewards.weekly} left={daysLeftInWeek(rewards.day, rewards.weekEnds)} /> : null}
     </View>
   );
 

@@ -109,6 +109,7 @@ export const CHEST_COLORS: Record<string, { body: string; trim: string }> = {
   golden: { body: '#f2c14e', trim: '#a8741a' },
   clothing: { body: '#2f9e8f', trim: '#17655b' },
   boost: { body: '#c0568a', trim: '#7a2c58' },
+  royal: { body: '#5b3fa8', trim: '#f2c14e' },
 };
 const FALLBACK_CHEST = CHEST_COLORS.wooden;
 export const chestColors = (key: string) => CHEST_COLORS[key] ?? FALLBACK_CHEST;
@@ -123,6 +124,11 @@ const KNOWN_KINDS = [
   'note_written',
   'bill_paid',
   'saving_deposited',
+  'meal_cooked',
+  'shopping_ticked',
+  'routine_done',
+  'any_activity',
+  'dailies_cleared',
 ];
 export const questTextKey = (kind: string) => (KNOWN_KINDS.includes(kind) ? `quest-${kind}` : 'quest-unknown');
 
@@ -133,12 +139,24 @@ export const KNOWN_SPECIES = [
   'ember_wyrm', 'aurora_stag', 'hearthkeeper',
 ];
 export const creatureTextKey = (species: string) => (KNOWN_SPECIES.includes(species) ? `creature-${species}` : 'creature-unknown');
-export const KNOWN_CHESTS = ['wooden', 'silver', 'golden', 'clothing', 'boost'];
+export const KNOWN_CHESTS = ['wooden', 'silver', 'golden', 'clothing', 'boost', 'royal'];
 export const chestTextKey = (key: string) => (KNOWN_CHESTS.includes(key) ? `chest-${key}` : 'chest-unknown');
 
 /** 0 to 1: how far a quest is. */
 export const questRatio = (q: Pick<Quest, 'goal' | 'progress'>) => (q.goal <= 0 ? 1 : Math.min(1, Math.max(0, q.progress / q.goal)));
 export const questDone = (q: Pick<Quest, 'goal' | 'progress'>) => q.progress >= q.goal;
+
+/**
+ * Days left in the week of the weekly quests, today included: 7 on a Monday, 1
+ * on Sunday. Both days are `YYYY-MM-DD`; 0 when either is missing, as from an
+ * older server.
+ */
+export function daysLeftInWeek(day: string, weekEnds: string): number {
+  const at = Date.parse(`${day}T00:00:00Z`);
+  const end = Date.parse(`${weekEnds}T00:00:00Z`);
+  if (Number.isNaN(at) || Number.isNaN(end) || end < at) return 0;
+  return Math.round((end - at) / 86_400_000) + 1;
+}
 
 /** Chests of the same kind together, in the order the kinds first appear. */
 export function groupChests(chests: Chest[]): { key: string; ids: number[] }[] {
@@ -224,6 +242,10 @@ type Http = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 export class Rewards {
   day = '';
   quests: Quest[] = [];
+  /** This week's quests (#251): harder, with a royal chest. Empty from an older server. */
+  weekly: Quest[] = [];
+  /** The Sunday the weekly quests end on; empty from an older server. */
+  weekEnds = '';
   chests: Chest[] = [];
   creatures: Creature[] | null = null;
   /** The server answered at least once. */
@@ -235,11 +257,13 @@ export class Rewards {
   async load(): Promise<void> {
     try {
       const [quests, chests] = await Promise.all([
-        this.http<{ day: string; quests: Quest[] }>('GET', '/api/quests'),
+        this.http<{ day: string; quests: Quest[]; weekly?: Quest[]; week_ends?: string }>('GET', '/api/quests'),
         this.http<{ chests: Chest[] }>('GET', '/api/chests'),
       ]);
       this.day = quests.day;
       this.quests = quests.quests;
+      this.weekly = quests.weekly ?? [];
+      this.weekEnds = quests.week_ends ?? '';
       this.chests = chests.chests;
       this.loaded = true;
     } catch {
@@ -270,6 +294,22 @@ export class Rewards {
   async setCompanion(species: string | null): Promise<void> {
     const answer = await this.http<{ creatures: Creature[] }>('PUT', '/api/companion', { species });
     this.creatures = answer.creatures;
+  }
+
+  /**
+   * Tells the server a recipe was cooked to the end of cook mode (#252), which
+   * counts for cooking quests, then reads the quests again. A recipe the
+   * server has not seen yet (id 0) is skipped, and so is a failure: cooking is
+   * never held up by a quest.
+   */
+  async cooked(recipe: number): Promise<void> {
+    if (!Number.isSafeInteger(recipe) || recipe <= 0) return;
+    try {
+      await this.http<unknown>('POST', `/api/recipes/${recipe}/cooked`);
+    } catch {
+      return;
+    }
+    await this.load();
   }
 
   /** Opens a chest on the server; the creature is whatever the server rolled. */

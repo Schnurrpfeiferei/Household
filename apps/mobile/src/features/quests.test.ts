@@ -6,6 +6,8 @@ import {
   Rewards,
   creatureLook,
   creatureTextKey,
+  chestTextKey,
+  daysLeftInWeek,
   elementTextKey,
   experienceRatio,
   filterByElement,
@@ -208,6 +210,62 @@ describe('the rewards store', () => {
     rewards.creatures = [{ ...base, companion: true }];
     await rewards.refresh();
     expect(paths.filter((p) => p === '/api/creatures')).toHaveLength(2);
+  });
+});
+
+describe('habit and weekly quests', () => {
+  const quest = (id: number, kind: string) => ({ id, key: kind, kind, goal: 2, progress: 0, chest: 'royal', chest_id: null });
+
+  it('has words for the habit kinds, the weekly kinds and the royal chest', () => {
+    for (const kind of ['meal_cooked', 'shopping_ticked', 'routine_done', 'any_activity', 'dailies_cleared']) {
+      expect(questTextKey(kind)).toBe(`quest-${kind}`);
+    }
+    expect(chestTextKey('royal')).toBe('chest-royal');
+  });
+
+  it('counts the days left in the week, today included', () => {
+    expect(daysLeftInWeek('2026-12-14', '2026-12-20')).toBe(7);
+    expect(daysLeftInWeek('2026-12-16', '2026-12-20')).toBe(5);
+    expect(daysLeftInWeek('2026-12-20', '2026-12-20')).toBe(1);
+    expect(daysLeftInWeek('2026-12-16', '')).toBe(0);
+    expect(daysLeftInWeek('2026-12-21', '2026-12-20')).toBe(0);
+  });
+
+  it('reads weekly quests, and none from an older server', async () => {
+    let weekly = true;
+    const http = (async (_method: string, path: string) => {
+      if (path === '/api/chests') return { chests: [] };
+      return weekly
+        ? { day: '2026-12-16', quests: [], weekly: [quest(7, 'meal_cooked'), quest(8, 'dailies_cleared')], week_ends: '2026-12-20' }
+        : { day: '2026-12-16', quests: [] };
+    }) as never;
+    const rewards = new Rewards(http);
+    await rewards.load();
+    expect(rewards.weekly.map((q) => q.kind)).toEqual(['meal_cooked', 'dailies_cleared']);
+    expect(rewards.weekEnds).toBe('2026-12-20');
+    weekly = false;
+    await rewards.load();
+    expect(rewards.weekly).toEqual([]);
+    expect(rewards.weekEnds).toBe('');
+  });
+
+  it('reports a cooked recipe the server knows, then reads the quests again', async () => {
+    const calls: string[] = [];
+    let down = false;
+    const http = (async (method: string, path: string) => {
+      calls.push(`${method} ${path}`);
+      if (down) throw new Error('network');
+      if (path === '/api/chests') return { chests: [] };
+      if (path === '/api/quests') return { day: 'd', quests: [] };
+      return null;
+    }) as never;
+    const rewards = new Rewards(http);
+    await rewards.cooked(0);
+    expect(calls).toEqual([]);
+    await rewards.cooked(12);
+    expect(calls).toEqual(['POST /api/recipes/12/cooked', 'GET /api/quests', 'GET /api/chests']);
+    down = true;
+    await expect(rewards.cooked(12)).resolves.toBeUndefined();
   });
 });
 
