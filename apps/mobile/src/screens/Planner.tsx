@@ -4,16 +4,16 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { request } from '../api/client';
 import { useHub } from '../data/hub';
 import { SLOTS, addRange, dayCalories, inRange, rangeOf, weekDays, weekStart, type MealRow, type RangeKind, type Refusal } from '../features/meals';
-import { formatDay, plusDays, today } from '../features/text';
+import { formatDay, formatDayRange, formatWeekday, plusDays, today } from '../features/text';
 import type { Space } from '../offline/collection';
-import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
+import { Button, Choice, Field, Icon, Text, colors, radius, size, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
-import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
+import { Confirm, Dialog, EmptyCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 import { AutoPlanDialog } from './AutoPlan';
 
@@ -48,6 +48,8 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
   const [meal, setMeal] = useState<MealDraft | null>(null);
   const [plan, setPlan] = useState<{ row: string | null; name: string } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const [earlier, setEarlier] = useState(false);
   const [auto, setAuto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
@@ -83,12 +85,8 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
   useDock({
     onAdd: () => (current ? openMeal(today(), 'midday') : setPlan({ row: null, name: '' })),
     addLabel: current ? t('plan-add-meal') : t('plan-add-plan'),
-    actions: current
-      ? [
-          { key: 'auto', label: t('plan-auto'), icon: 'idea', primary: true, onPress: () => { setReport(null); setAuto(true); } },
-          { key: 'shop', label: t('plan-to-shopping'), icon: 'cart', onPress: openShopping },
-        ]
-      : undefined,
+    // Two actions at the bottom: fill the week, add one meal. The shopping list sits by the week (#196).
+    actions: current ? [{ key: 'auto', label: t('plan-auto'), icon: 'idea', onPress: () => { setReport(null); setAuto(true); } }] : undefined,
   });
 
   /** Puts this week on the shopping list after an auto plan: a list is made if there is none, and the new meals are sent first. */
@@ -185,14 +183,23 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
     hub.save();
   };
 
+  const change = (m: MealRow) => setMeal({ row: m.id, day: m.day, slot: m.slot, recipe: m.recipe, servings: String(m.servings), of: null, locked: m.leftoverOf !== null || m.leftoverServings > 0 });
   const mealLine = (m: MealRow) => (
     <View key={m.id} style={{ gap: gap.s2 }}>
-      <Text style={styles.name}>{t('plan-meal-line', { title: m.title, count: m.servings })}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('plan-change-named', { title: m.title })}
+        onPress={() => change(m)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s2, padding: gap.s3, borderRadius: radius.small + 4, backgroundColor: colors['recipes-wash'], opacity: pressed ? 0.85 : 1 })}
+      >
+        <Icon name="cook" size={18} color={colors.recipes} />
+        <Text style={[styles.name, { flex: 1 }]}>{t('plan-meal-line', { title: m.title, count: m.servings })}</Text>
+        <Icon name="edit" size={16} color={colors['ink-soft']} />
+      </Pressable>
       {m.leftoverOf ? <Text style={styles.meta}>{t('plan-leftover-note')}</Text> : null}
       {m.leftoverServings > 0 ? <Text style={styles.meta}>{t('plan-batch', { count: m.servings + m.leftoverServings })}</Text> : null}
       {m.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
       <View style={styles.row}>
-        <Button small label={t('plan-change')} a11y={t('plan-change-named', { title: m.title })} onPress={() => setMeal({ row: m.id, day: m.day, slot: m.slot, recipe: m.recipe, servings: String(m.servings), of: null, locked: m.leftoverOf !== null || m.leftoverServings > 0 })} />
         {m.leftoverOf === null ? (
           <Button small label={t('plan-leftover-add')} a11y={t('plan-leftover-add-named', { title: m.title })} onPress={() => setMeal({ row: null, day: plusDays(m.day, 1), slot: m.slot, recipe: m.recipe, servings: String(m.servings), of: m.id, locked: true })} />
         ) : null}
@@ -313,50 +320,129 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
         ) : null}
       </Dialog>
 
+      <Dialog visible={managing} title={t('plan-plans')} onClose={() => setManaging(false)}>
+        <Choice label={t('plan-choose')} value={current?.id ?? ''} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={(id) => { setChosen(id); setManaging(false); }} />
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          <Button small outline label={t('plan-add-plan')} onPress={() => { setManaging(false); setPlan({ row: null, name: '' }); }} />
+          {current ? <Button small outline label={t('plan-rename')} a11y={t('plan-rename-named', { name: current.name })} onPress={() => { setManaging(false); setPlan({ row: current.id, name: current.name }); }} /> : null}
+          {current ? <Button small outline label={t('plan-delete')} a11y={t('plan-delete-named', { name: current.name })} onPress={() => { setManaging(false); setAsking(true); }} /> : null}
+        </View>
+      </Dialog>
+
       {all.length === 0 ? (
         <EmptyCard title={t('plan-empty-title')} note={t('plan-empty-note')} />
       ) : (
         <>
-          <Choice label={t('plan-choose')} value={current?.id ?? ''} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={setChosen} />
-          <View style={[styles.row, { flexWrap: 'wrap' }]}>
-            <Button small outline label={t('plan-add-plan')} onPress={() => setPlan({ row: null, name: '' })} />
-            {current ? <Button small outline label={t('plan-rename')} a11y={t('plan-rename-named', { name: current.name })} onPress={() => setPlan({ row: current.id, name: current.name })} /> : null}
-            {current ? <Button small outline label={t('plan-delete')} a11y={t('plan-delete-named', { name: current.name })} onPress={() => setAsking(true)} /> : null}
+          {/* The plan's name opens the plans: choose, add, rename or delete (#196). */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('plan-plans-named', { name: current?.name ?? '' })}
+              onPress={() => setManaging(true)}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s1, minHeight: 36, paddingHorizontal: gap.s3, borderRadius: radius.pill, backgroundColor: colors.sunken, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+            >
+              <Icon name="plan" size={16} color={colors.ink} />
+              <Text style={styles.label}>{current?.name}</Text>
+              <Icon name="chevron-down" size={16} color={colors['ink-soft']} />
+            </Pressable>
+            <View style={{ flex: 1 }} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('plan-to-shopping')}
+              onPress={openShopping}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s1, minHeight: 36, paddingHorizontal: gap.s3, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.control, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+            >
+              <Icon name="cart" size={16} color={colors.ink} />
+              <Text style={styles.label}>{t('plan-shop-week')}</Text>
+            </Pressable>
+          </View>
+          <View style={[styles.sheet, { flexDirection: 'row', alignItems: 'center', paddingVertical: gap.s2, paddingHorizontal: gap.s2 }]}>
+            <IconButtonFlat icon="back" label={t('plan-week-previous')} onPress={() => setWeek(plusDays(week, -7))} />
+            <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+              <Text accessibilityRole="header" style={styles.subheading}>
+                {formatDayRange(week, plusDays(week, 6), i18n.language)}
+              </Text>
+              {week === weekStart(today()) ? (
+                <Text style={styles.meta}>{t('plan-week-this')}</Text>
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => setWeek(weekStart(today()))} hitSlop={10}>
+                  <Text style={[styles.meta, { color: colors.ink, textDecorationLine: 'underline' }]}>{t('plan-week-this')}</Text>
+                </Pressable>
+              )}
+            </View>
+            <IconButtonFlat icon="chevron" label={t('plan-week-next')} onPress={() => setWeek(plusDays(week, 7))} />
           </View>
           {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
-          <View style={[styles.row, { flexWrap: 'wrap' }]}>
-            <Button small outline label={t('plan-week-previous')} onPress={() => setWeek(plusDays(week, -7))} />
-            <Button small outline label={t('plan-week-this')} onPress={() => setWeek(weekStart(today()))} />
-            <Button small outline label={t('plan-week-next')} onPress={() => setWeek(plusDays(week, 7))} />
-          </View>
-          <Text accessibilityRole="header" style={styles.label}>
-            {t('plan-week-range', { from: formatDay(week, i18n.language), to: formatDay(plusDays(week, 6), i18n.language) })}
-          </Text>
-          {weekDays(week).map((day) => {
+          {/* In this week, the days already gone fold away so today is the first day shown (#196). */}
+          {(() => {
+            const gone = week === weekStart(today()) ? weekDays(week).filter((d) => d < today()).length : 0;
+            return gone > 0 && !earlier ? (
+              <Pressable accessibilityRole="button" onPress={() => setEarlier(true)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s1, minHeight: size.touch, opacity: pressed ? 0.7 : 1 })}>
+                <Icon name="chevron-down" size={16} color={colors['ink-soft']} />
+                <Text style={[styles.label, { color: colors['ink-soft'] }]}>{t('plan-show-earlier', { count: gone })}</Text>
+              </Pressable>
+            ) : null;
+          })()}
+          {weekDays(week).filter((day) => earlier || week !== weekStart(today()) || day >= today()).map((day) => {
             const dayRows = rows.filter((r) => r.day === day);
             const kcal = dayCalories(dayRows);
+            const isToday = day === today();
             return (
-              <View key={day} style={{ gap: gap.s2 }}>
-                <Text accessibilityRole="header" style={styles.subheading}>{formatDay(day, i18n.language)}</Text>
-                {kcal ? (
+              <View key={day} style={[styles.sheet, { padding: gap.s4, gap: gap.s2 }, isToday && { borderWidth: 2, borderColor: colors.ink }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
+                  <Text accessibilityRole="header" style={[styles.subheading, { flex: 1 }]}>
+                    {formatWeekday(day, i18n.language)}
+                  </Text>
+                  {isToday ? (
+                    <View style={{ borderRadius: radius.pill, backgroundColor: colors.inverse, paddingHorizontal: gap.s2, paddingVertical: 2 }}>
+                      <Text style={[styles.meta, { color: colors['on-inverse'], fontWeight: '700' }]}>{t('plan-today')}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                {kcal && kcal.kcal > 0 ? (
                   <Text style={styles.meta}>
                     {kcal.incomplete ? t('plan-calories-incomplete', { kcal: kcal.kcal }) : t('plan-calories', { kcal: kcal.kcal })}
                   </Text>
                 ) : null}
-                <RowsCard>
-                  {SLOTS.map((slot) => (
-                    <View key={slot} style={{ gap: gap.s2 }}>
-                      <Text style={styles.label}>{t(`plan-slot-${slot}`)}</Text>
-                      {dayRows.filter((r) => r.slot === slot).map(mealLine)}
-                      <Button small outline label={t('plan-add-meal')} a11y={t('plan-add-meal-named', { day: formatDay(day, i18n.language), slot: t(`plan-slot-${slot}`) })} onPress={() => openMeal(day, slot)} />
+                {SLOTS.map((slot, i) => {
+                  const inSlot = dayRows.filter((r) => r.slot === slot);
+                  return (
+                    <View key={slot} style={{ gap: gap.s2, paddingTop: gap.s2, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.line }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
+                        <Text style={[styles.label, { flex: 1, color: inSlot.length ? colors.ink : colors['ink-soft'] }]}>{t(`plan-slot-${slot}`)}</Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={t('plan-add-meal-named', { day: formatDay(day, i18n.language), slot: t(`plan-slot-${slot}`) })}
+                          onPress={() => openMeal(day, slot)}
+                          hitSlop={8}
+                          style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors['recipes-wash'], transform: [{ scale: pressed ? 0.92 : 1 }] })}
+                        >
+                          <Icon name="plus" size={18} color={colors.recipes} />
+                        </Pressable>
+                      </View>
+                      {inSlot.map(mealLine)}
                     </View>
-                  ))}
-                </RowsCard>
+                  );
+                })}
               </View>
             );
           })}
         </>
       )}
     </View>
+  );
+}
+
+/** A round button without a shadow, for the week's arrows. */
+function IconButtonFlat({ icon, label, onPress }: { icon: 'back' | 'chevron'; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.sunken : 'transparent' })}
+    >
+      <Icon name={icon} size={22} />
+    </Pressable>
   );
 }
