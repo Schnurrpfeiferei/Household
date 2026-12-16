@@ -20,6 +20,7 @@ use super::{
 
 mod admin;
 mod avatar;
+mod battles;
 mod bills;
 mod boosts;
 mod documents;
@@ -33,6 +34,7 @@ mod recipes;
 mod shopping;
 mod wishlist;
 
+pub use battles::{PlayedTurn, StoredBattle};
 pub use imports::ClaimedImport;
 pub use receipts::ReceiptToRead;
 

@@ -1295,3 +1295,51 @@ fn boost_shapes() {
         (3, 3, None)
     );
 }
+
+#[test]
+fn battle_shapes() {
+    use app::protocol::battle::{
+        Action, BATTLES_PATH, BattleEvent, DUNGEONS_PATH, Effect, EventKind, Outcome, TurnRequest,
+        battle_flee_path, battle_path, battle_turn_path,
+    };
+    assert_eq!(DUNGEONS_PATH, "/api/dungeons");
+    assert_eq!(BATTLES_PATH, "/api/battles");
+    assert_eq!(battle_path(7), "/api/battles/7");
+    assert_eq!(battle_turn_path(7), "/api/battles/7/turn");
+    assert_eq!(battle_flee_path(7), "/api/battles/7/flee");
+    let turn: TurnRequest =
+        serde_json::from_value(json!({"turn": 3, "action": {"kind": "swap", "to": 1}})).unwrap();
+    assert_eq!(turn.action, Action::Swap { to: 1 });
+    for (action, kind) in [
+        (Action::Strike, "strike"),
+        (Action::Burst, "burst"),
+        (Action::Brace, "brace"),
+        (Action::Heart, "heart"),
+    ] {
+        assert_eq!(serde_json::to_value(action).unwrap(), json!({"kind": kind}));
+    }
+    let event = BattleEvent {
+        kind: EventKind::SendIn,
+        side: 1,
+        fighter: 2,
+        target: Some(0),
+        damage: 4,
+        effect: Some(Effect::Strong),
+        braced: false,
+        health_after: 9,
+    };
+    assert_eq!(
+        serde_json::to_value(event).unwrap(),
+        json!({"kind": "send_in", "side": 1, "fighter": 2, "target": 0, "damage": 4,
+               "effect": "strong", "braced": false, "health_after": 9})
+    );
+    assert_eq!(serde_json::to_value(Outcome::Fled).unwrap(), json!("fled"));
+    assert_eq!(
+        serde_json::to_value(ErrorCode::DungeonLocked).unwrap(),
+        json!("dungeon_locked")
+    );
+    assert_eq!(
+        serde_json::to_value(ErrorCode::StaleTurn).unwrap(),
+        json!("stale_turn")
+    );
+}

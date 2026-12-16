@@ -144,3 +144,114 @@ impl Outcome {
             .find(|o| o.as_str() == text)
     }
 }
+
+pub const DUNGEONS_PATH: &str = "/api/dungeons";
+pub const BATTLES_PATH: &str = "/api/battles";
+
+pub fn battle_path(battle: u64) -> String {
+    format!("{BATTLES_PATH}/{battle}")
+}
+
+pub fn battle_turn_path(battle: u64) -> String {
+    format!("{BATTLES_PATH}/{battle}/turn")
+}
+
+pub fn battle_flee_path(battle: u64) -> String {
+    format!("{BATTLES_PATH}/{battle}/flee")
+}
+
+/// What kind of battle it is. Only dungeons for now; duels between people come later.
+pub const KIND_DUNGEON: &str = "dungeon";
+
+/// Why a dungeon cannot be entered yet.
+pub const LOCKED_PREVIOUS: &str = "previous";
+pub const LOCKED_LEVEL: &str = "level";
+
+/// A creature a floor sends against the team.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Foe {
+    pub species: String,
+    pub element: Element,
+    pub level: u32,
+    pub boss: bool,
+}
+
+/// One floor of a dungeon.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Floor {
+    /// From 1.
+    pub number: u32,
+    pub foes: Vec<Foe>,
+    /// The chest the first clear gives ([`super::quest::Chest::key`]).
+    pub reward: String,
+    pub cleared: bool,
+}
+
+/// A dungeon of the world. Names and pictures belong to the app, by key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dungeon {
+    pub key: String,
+    /// The element of most of its foes; none for a mixed one.
+    pub element: Option<Element>,
+    /// Every creature on the team must be at least this level.
+    pub min_level: u32,
+    pub floors: Vec<Floor>,
+    /// How many floors the person has cleared; they are cleared in order.
+    pub cleared: u32,
+    /// Why it cannot be entered: [`LOCKED_PREVIOUS`] while the boss of the
+    /// dungeon before is not beaten, [`LOCKED_LEVEL`] while no creature of the
+    /// person is at `min_level`. None when it can.
+    pub locked: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DungeonsResponse {
+    pub dungeons: Vec<Dungeon>,
+    pub team_size: u32,
+    /// The battle the person has not finished, if any.
+    pub battle: Option<u64>,
+}
+
+/// Starts a battle on a floor of a dungeon with up to [`TEAM_SIZE`] creatures
+/// the person owns, each at least the dungeon's level. The floor must be one
+/// already cleared or the next one. An unfinished battle counts as fled.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartBattle {
+    pub dungeon: String,
+    pub floor: u32,
+    pub team: Vec<String>,
+}
+
+/// The action of the person for turn `turn` ([`Battle::turn`]). A request
+/// repeated for a turn that was just played gets the same answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnRequest {
+    pub turn: u32,
+    pub action: Action,
+}
+
+/// What a won battle gave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BattleReward {
+    pub chest: u64,
+    pub key: String,
+}
+
+/// A battle as the person sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Battle {
+    pub id: u64,
+    /// [`KIND_DUNGEON`].
+    pub kind: String,
+    pub dungeon: String,
+    pub floor: u32,
+    /// The number of the next turn, from 0.
+    pub turn: u32,
+    pub you: BattleSide,
+    pub foe: BattleSide,
+    pub outcome: Option<Outcome>,
+    /// What happened in the last turn, in order.
+    pub events: Vec<BattleEvent>,
+    /// The chest of a first clear, once won.
+    pub reward: Option<BattleReward>,
+}

@@ -4,6 +4,7 @@
 mod app;
 pub mod battle;
 pub mod config;
+pub mod dungeons;
 pub mod http;
 pub mod import;
 pub mod protocol;

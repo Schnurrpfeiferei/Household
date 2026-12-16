@@ -117,6 +117,10 @@ pub enum ErrorCode {
     /// The server has no `SECRETS_KEY`, so it saves no secret. No route answers
     /// with it yet; it is for the first feature that saves one on a person's behalf.
     SecretsKeyMissing,
+    /// A dungeon that is not open yet, or a team below its level.
+    DungeonLocked,
+    /// A battle turn that was already played or is not the next one.
+    StaleTurn,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,
