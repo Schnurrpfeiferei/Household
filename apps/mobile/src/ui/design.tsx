@@ -8,12 +8,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import type { Space } from '../offline/collection';
 import tokens from './tokens.json';
 import { Icon, Text, colors, radius, size, space, styles } from './kit';
 import { duration, ease, motion, usePresence, useReducedMotion, useTick } from './motion';
+import { dragCloses } from './drag';
 
 type IconName = keyof typeof tokens.icons;
 const TOUCH = size.touch;
@@ -238,8 +239,8 @@ function TabButton({ t, selected, onTab }: { t: Tab; selected: boolean; onTab: (
 
 /**
  * A sheet that rises from the bottom over a dim backdrop. The footer (the save
- * button) stays above the keyboard. `onClose` runs for back, a tap outside and
- * the close button.
+ * button) stays above the keyboard. `onClose` runs for back, a tap outside,
+ * the close button and a drag down on the handle or title bar (#243).
  */
 export function BottomSheet({
   visible,
@@ -261,10 +262,16 @@ export function BottomSheet({
   const reduced = useReducedMotion();
   // The backdrop fades while the sheet rises on a soft spring; closing plays it backwards (#189).
   const { mounted, progress } = usePresence(visible, reduced);
+  const drag = useSheetDrag(visible, reduced, onClose);
+  // The backdrop lightens as the sheet is pulled down, so letting go reads as closing.
+  const dim = Animated.multiply(
+    progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
+    drag.offset.interpolate({ inputRange: [0, 400], outputRange: [1, 0.3], extrapolate: 'clamp' }),
+  );
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} accessibilityViewIsModal>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }} />
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: dim }} />
         <Pressable accessible={false} onPress={onClose} style={{ flex: 1, justifyContent: 'flex-end' }}>
           <Animated.View
             style={{
@@ -272,8 +279,9 @@ export function BottomSheet({
               maxWidth: 640,
               maxHeight: '92%',
               alignSelf: 'center',
-              transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [480, 0] }) }],
+              transform: [{ translateY: Animated.add(progress.interpolate({ inputRange: [0, 1], outputRange: [480, 0] }), drag.offset) }],
             }}
+            onLayout={(e) => drag.measure(e.nativeEvent.layout.height)}
           >
           <Pressable
             accessible={false}
@@ -288,6 +296,7 @@ export function BottomSheet({
               overflow: 'hidden',
             }}
           >
+            <View {...drag.handlers}>
             <View style={{ alignItems: 'center', paddingTop: space.s2 }}>
               <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line }} />
             </View>
@@ -298,6 +307,7 @@ export function BottomSheet({
               <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="close" />
               </Pressable>
+            </View>
             </View>
             <ScrollView contentContainerStyle={{ padding: space.s5, paddingTop: space.s2, gap: space.s3 }} keyboardShouldPersistTaps="handled">
               {error ? (
@@ -315,6 +325,45 @@ export function BottomSheet({
       </KeyboardAvoidingView>
     </Modal>
   );
+}
+
+/**
+ * Lets the handle and title bar of a sheet pull it down. `offset` follows the finger (never
+ * up); letting go far enough or with a flick closes the sheet, otherwise it springs back.
+ */
+function useSheetDrag(visible: boolean, reduced: boolean, onClose: () => void) {
+  const offset = useRef(new Animated.Value(0)).current;
+  const height = useRef(480);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const still = useRef(reduced);
+  still.current = reduced;
+  // A sheet that opens again starts where it belongs, not where the last drag let it go.
+  useEffect(() => {
+    if (visible) offset.setValue(0);
+  }, [visible, offset]);
+  const back = () => {
+    if (still.current) return offset.setValue(0);
+    Animated.spring(offset, { toValue: 0, useNativeDriver: true, damping: 22, stiffness: 260 }).start();
+  };
+  const responder = useRef(
+    PanResponder.create({
+      // The bar takes the touch from the start, since the sheet's body would otherwise hold it;
+      // the close button sits deeper, so a tap on it still reaches it.
+      onStartShouldSetPanResponder: () => true,
+      // On the web a press would move focus out of the sheet (or start a text selection), and
+      // either ends the drag at once; keeping the press to itself avoids both.
+      onPanResponderGrant: (e) => {
+        if (Platform.OS === 'web') e.preventDefault();
+      },
+      onMoveShouldSetPanResponder: (_e, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_e, g) => offset.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_e, g) => (dragCloses(g.dy, g.vy, height.current) ? close.current() : back()),
+      onPanResponderTerminate: () => back(),
+    }),
+  ).current;
+  return { offset, handlers: responder.panHandlers, measure: (h: number) => (height.current = h) };
 }
 
 // ---------------------------------------------------------------- timeline row
