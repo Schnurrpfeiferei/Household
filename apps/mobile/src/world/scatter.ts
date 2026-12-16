@@ -3,7 +3,7 @@
 import { ISLAND, decks, groundAt, inland, onDeck, regionAt, toLine, wet, type RegionKey, type WorldMap } from './map';
 import type { Vec } from './motion';
 
-export type PropKind = 'pine' | 'oak' | 'fruit_tree' | 'palm' | 'rock' | 'boulder' | 'bush' | 'flower' | 'mushroom' | 'reed';
+export type PropKind = 'pine' | 'oak' | 'fruit_tree' | 'palm' | 'rock' | 'boulder' | 'bush' | 'flower' | 'mushroom' | 'reed' | 'shell';
 
 export interface Prop {
   kind: PropKind;
@@ -28,6 +28,7 @@ export const BLOCKS: Record<PropKind, number> = {
   flower: 0,
   mushroom: 0,
   reed: 0,
+  shell: 0,
 };
 
 /** A small, fast, seeded random source (mulberry32). */
@@ -51,7 +52,7 @@ const GROWTH: Record<RegionKey, Partial<Record<PropKind, number>>> = {
   copper_hills: { rock: 0.16, boulder: 0.05, pine: 0.05, bush: 0.05 },
   highland: { pine: 0.18, rock: 0.08, flower: 0.12, bush: 0.04 },
   lantern_grove: { oak: 0.18, mushroom: 0.35, flower: 0.06 },
-  sunfall_beach: { palm: 0.05, rock: 0.02 },
+  sunfall_beach: { palm: 0.05, rock: 0.02, shell: 0.07 },
   mistbrook: { oak: 0.08, bush: 0.08, flower: 0.1 },
 };
 
@@ -65,8 +66,9 @@ function free(map: WorldMap, kind: PropKind, at: Vec): boolean {
   const near = (p: Vec, r: number) => Math.hypot(p.x - at.x, p.z - at.z) < r;
   const water = Math.min(toLine(at, map.river.path) - map.river.width / 2, ...map.ponds.map((p) => Math.hypot(at.x - p.at.x, at.z - p.at.z) - p.radius));
   if (kind === 'reed') return water > 0.2 && water < 2.2;
+  if (kind === 'shell' && (inland(map, at) < 1.5 || inland(map, at) > 8)) return false;
   if (water < (big ? 2.5 : 0.8)) return false;
-  if (inland(map, at) < (kind === 'palm' ? 3 : big ? 9 : 2)) return false;
+  if (inland(map, at) < (kind === 'palm' ? 3 : big ? 9 : kind === 'shell' ? 1.5 : 2)) return false;
   if (map.paths.some((p) => toLine(at, p) < (big ? 2.4 : 1.2))) return false;
   if (near(map.plaza.at, map.plaza.radius + (big ? 8 : 1))) return false;
   if (map.plots.some((p) => near(p.at, big ? 7 : 4))) return false;
@@ -108,7 +110,7 @@ export function scatter(map: WorldMap): Prop[] {
         acc += chance;
         if (roll >= acc) continue;
         if (free(map, kind, at)) {
-          const scale = kind === 'flower' || kind === 'mushroom' ? 0.8 + extra * 0.5 : 0.8 + extra * 0.6;
+          const scale = kind === 'flower' || kind === 'mushroom' || kind === 'shell' ? 0.8 + extra * 0.5 : 0.8 + extra * 0.6;
           out.push({ kind, at, y: groundAt(map, at), scale, turn: extra * Math.PI * 2, tint: Math.floor(extra * 97) % 5 });
         }
         break;

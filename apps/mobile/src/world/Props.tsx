@@ -24,6 +24,8 @@ import type { Prop, PropKind } from './scatter';
 
 interface Part {
   geometry: BufferGeometry;
+  /** Hidden once gathered today (a flower, a shell, a tree's fruit). */
+  pickable?: boolean;
   /** One colour, or a palette picked by the prop's tint. */
   color: string | string[];
   /** Unlit, so it glows at night. */
@@ -42,7 +44,7 @@ function fruits(): BufferGeometry {
     [-0.3, 2.5, -0.6],
     [0.6, 2.4, -0.5],
   ];
-  return mergeGeometries(spots.map(([x, y, z]) => at(new SphereGeometry(0.14, 6, 5), y, x, z)));
+  return mergeGeometries(spots.map(([x, y, z]) => at(new SphereGeometry(0.22, 7, 5), y, x * 1.15, z * 1.15)));
 }
 
 const PARTS: Record<PropKind, () => Part[]> = {
@@ -58,7 +60,7 @@ const PARTS: Record<PropKind, () => Part[]> = {
   fruit_tree: () => [
     { geometry: at(new CylinderGeometry(0.15, 0.22, 1.2, 6), 0.6), color: TRUNK },
     { geometry: at(new SphereGeometry(1.05, 8, 6), 2.0), color: '#6db35f' },
-    { geometry: fruits(), color: ['#d9483b', '#f29a38', '#c9d44a'] },
+    { geometry: fruits(), color: ['#d9483b', '#f29a38', '#c9d44a'], pickable: true },
   ],
   palm: () => [
     { geometry: at(new CylinderGeometry(0.11, 0.18, 2.8, 6), 1.4), color: '#a47b54' },
@@ -68,13 +70,14 @@ const PARTS: Record<PropKind, () => Part[]> = {
   boulder: () => [{ geometry: at(new DodecahedronGeometry(1.4, 0).scale(1, 0.8, 1), 0.8), color: ['#a08f7a', '#b3906c', '#98806a', '#a7957f', '#b09a7c'] }],
   bush: () => [{ geometry: at(new IcosahedronGeometry(0.6, 0), 0.45), color: ['#4f9a4f', '#5aa45a', '#468c4c', '#63a95b', '#4a9456'] }],
   flower: () => [
-    { geometry: at(new CylinderGeometry(0.02, 0.02, 0.3, 4), 0.15), color: '#4f8f45' },
-    { geometry: at(new SphereGeometry(0.13, 6, 5), 0.32), color: ['#f28fb0', '#f6d04d', '#ffffff', '#b48cf2', '#f2774e'] },
+    { geometry: at(new CylinderGeometry(0.02, 0.02, 0.3, 4), 0.15), color: '#4f8f45', pickable: true },
+    { geometry: at(new SphereGeometry(0.13, 6, 5), 0.32), color: ['#f28fb0', '#f6d04d', '#ffffff', '#b48cf2', '#f2774e'], pickable: true },
   ],
   mushroom: () => [
-    { geometry: at(new CylinderGeometry(0.06, 0.08, 0.3, 6), 0.15), color: '#f2ead8' },
-    { geometry: at(new SphereGeometry(0.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0.28), color: ['#9fe8ff', '#c7a6ff', '#ffd27a', '#9fffc9', '#ff9fd8'], glow: true },
+    { geometry: at(new CylinderGeometry(0.06, 0.08, 0.3, 6), 0.15), color: '#f2ead8', pickable: true },
+    { geometry: at(new SphereGeometry(0.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0.28), color: ['#9fe8ff', '#c7a6ff', '#ffd27a', '#9fffc9', '#ff9fd8'], glow: true, pickable: true },
   ],
+  shell: () => [{ geometry: at(new ConeGeometry(0.16, 0.12, 7), 0.06), color: ['#f6e7d8', '#f2b8a0', '#e9e4c8', '#ff8f80'], pickable: true }],
   reed: () => [{ geometry: mergeGeometries([at(new ConeGeometry(0.05, 1.2, 4), 0.6), at(new ConeGeometry(0.04, 1, 4), 0.5, 0.15, 0.05), at(new ConeGeometry(0.04, 0.9, 4), 0.45, -0.1, 0.1)]), color: '#7a9a4a' }],
 };
 
@@ -104,20 +107,38 @@ function Instances({ part, props }: { part: Part; props: Prop[] }) {
   return <instancedMesh ref={ref} args={[part.geometry, material, props.length]} frustumCulled={false} />;
 }
 
-/** All props of the island, grouped by kind. */
-export function Props({ props }: { props: Prop[] }) {
+/** All props of the island, grouped by kind. Props whose index is in `picked` lose their pickable parts. */
+export function Props({ props, picked }: { props: Prop[]; picked: ReadonlySet<number> }) {
   const groups = useMemo(() => {
-    const by = new Map<PropKind, Prop[]>();
-    for (const p of props) {
-      const list = by.get(p.kind);
-      if (list) list.push(p);
-      else by.set(p.kind, [p]);
-    }
-    return [...by.entries()].map(([kind, list]) => ({ kind, list, parts: PARTS[kind]() }));
-  }, [props]);
+    const by = new Map<PropKind, { all: Prop[]; left: Prop[] }>();
+    props.forEach((p, i) => {
+      const group = by.get(p.kind) ?? { all: [], left: [] };
+      by.set(p.kind, group);
+      group.all.push(p);
+      if (!picked.has(i)) group.left.push(p);
+    });
+    return [...by.entries()].map(([kind, lists]) => ({ kind, lists, parts: parts(kind) }));
+  }, [props, picked]);
   return (
     <>
-      {groups.flatMap(({ kind, list, parts }) => parts.map((part, i) => <Instances key={`${kind}-${i}`} part={part} props={list} />))}
+      {groups.flatMap(({ kind, lists, parts: list }) =>
+        list.map((part, i) => {
+          const shown = part.pickable ? lists.left : lists.all;
+          // A new count needs a new instanced mesh, so the key changes with it.
+          return <Instances key={`${kind}-${i}-${shown.length}`} part={part} props={shown} />;
+        }),
+      )}
     </>
   );
+}
+
+/** The parts of a kind, made once and shared. */
+const made = new Map<PropKind, Part[]>();
+function parts(kind: PropKind): Part[] {
+  let list = made.get(kind);
+  if (!list) {
+    list = PARTS[kind]();
+    made.set(kind, list);
+  }
+  return list;
 }

@@ -2,14 +2,15 @@
 // the stick and around what is in the way, a fixed-angle camera that follows it, and a creature that trails behind.
 // Loaded lazily by WorldView.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { AnimationMixer, Box3, Group, LoopRepeat, PerspectiveCamera, Vector3, type AnimationAction, type Bone, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
 import { Landmarks, uri } from './Landmarks';
-import { nearPlace, regionAt, standAt, type Place, type RegionKey, type WorldMap } from './map';
+import { fishingSpot, nearSpot, waterNear, type Spot } from './gather';
+import { nearPlace, regionAt, samePlace, standAt, type Place, type RegionKey, type WorldMap } from './map';
 import { ease, follow, skyAt, step, towards, type Vec } from './motion';
 import { Props } from './Props';
 import { island, slide } from './scatter';
@@ -50,6 +51,9 @@ export interface SceneProps {
   chest?: string | null;
   /** Development only: looks down on the whole island from high above. */
   aerial?: boolean;
+  /** Today's gathering spots and the ones already used. */
+  spots?: Spot[];
+  picked?: ReadonlySet<string>;
 }
 
 /** An earned chest, idling until it is opened. */
@@ -81,7 +85,7 @@ function Chest({ kind, at, y, still }: { kind: string; at: Vec; y: number; still
 }
 
 /** The avatar, the creature and the camera, moved every frame. */
-function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, chest, aerial, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
+function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, chest, aerial, spots = [], picked = NONE, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
   const camera = useThree((s) => s.camera);
   const avatar = useRef<Group>(null);
   const pet = useRef<Group>(null);
@@ -114,6 +118,16 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
   useEffect(() => {
     if (figure) dress(figure, look);
   }, [figure, look]);
+
+  // Development builds on the web: a way for scripted checks to jump somewhere on the island.
+  useEffect(() => {
+    if (!__DEV__ || typeof window === 'undefined') return;
+    const w = window as unknown as { __worldTeleport?: (x: number, z: number) => void };
+    w.__worldTeleport = (x, z) => (state.current.at = { x, z });
+    return () => {
+      delete w.__worldTeleport;
+    };
+  }, []);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1);
@@ -166,8 +180,8 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
     else camera.position.set(ease(camera.position.x, goal.x, 4, dt), ease(camera.position.y, goal.y, 4, dt), ease(camera.position.z, goal.z, 4, dt));
     if (!aerial) camera.lookAt(s.at.x, ground + 0.8, s.at.z);
 
-    const near = nearPlace(map, s.at, !!chest);
-    if (near?.key !== s.near?.key || near?.at !== s.near?.at) {
+    const near = nearPlace(map, s.at, !!chest) ?? gatherable(map, s.at, spots, picked);
+    if (!samePlace(near, s.near)) {
       s.near = near;
       onNear(near);
     }
@@ -215,6 +229,43 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
   );
 }
 
+const NONE: ReadonlySet<string> = new Set();
+const FISHING: Vec = { x: 0, z: 0 };
+
+/** The props whose spot was used today. */
+const pickedProps = (spots: Spot[], picked: ReadonlySet<string>): ReadonlySet<number> =>
+  new Set(spots.filter((s) => s.prop !== undefined && picked.has(s.key)).map((s) => s.prop!));
+
+/** Something to gather in reach, else water to fish in. */
+function gatherable(map: WorldMap, at: Vec, spots: Spot[], picked: ReadonlySet<string>): Place | null {
+  const spot = nearSpot(spots, at, picked);
+  if (spot) return { key: 'gather', at: spot.at, spot };
+  const water = waterNear(map, at);
+  const key = water ? fishingSpot(water, picked) : null;
+  // Fishing is one place per water and spot (no position), so the button stays while walking along the shore.
+  return water && key ? { key: 'fish', at: FISHING, water, spot: key } : null;
+}
+
+/** Today's dig spots: a cross in the ground. */
+function DigMarks({ map, spots, picked }: { map: WorldMap; spots: Spot[]; picked: ReadonlySet<string> }) {
+  return (
+    <>
+      {spots
+        .filter((s) => s.kind === 'fossil' && !picked.has(s.key))
+        .map((s) => (
+          <group key={s.key} position={[s.at.x, standAt(map, s.at) + 0.03, s.at.z]}>
+            {[Math.PI / 4, -Math.PI / 4].map((turn) => (
+              <mesh key={turn} rotation={[0, turn, 0]}>
+                <boxGeometry args={[0.9, 0.04, 0.16]} />
+                <meshToonMaterial color="#6b4a2f" />
+              </mesh>
+            ))}
+          </group>
+        ))}
+    </>
+  );
+}
+
 /** Battery saver: draws 30 times a second instead of every frame. */
 function Throttle() {
   const invalidate = useThree((s) => s.invalidate);
@@ -226,10 +277,11 @@ function Throttle() {
 }
 
 export function WorldScene(props: SceneProps) {
-  const { map, hour, saver, chest, still, aerial } = props;
+  const { map, hour, saver, chest, still, aerial, spots = [], picked = NONE } = props;
   const target = useRef<Vec | null>(null);
   const sky = skyAt(hour);
   const { props: growth } = island(map);
+  const hidden = useMemo(() => pickedProps(spots, picked), [spots, picked]);
   return (
     <Canvas flat dpr={saver ? 1 : [1, 2]} frameloop={saver ? 'demand' : 'always'} camera={{ position: [0, 13, 13], fov: 42, far: aerial ? 500 : 160 }}>
       {saver ? <Throttle /> : null}
@@ -239,7 +291,8 @@ export function WorldScene(props: SceneProps) {
       <directionalLight position={[4, 8, 5]} intensity={sky.sun} />
       {sky.night ? <pointLight position={[0, 4, 0]} intensity={12} distance={22} color="#ffd27a" /> : null}
       <Terrain map={map} onTap={(at) => (target.current = at)} />
-      <Props props={growth} />
+      <Props props={growth} picked={hidden} />
+      <DigMarks map={map} spots={spots} picked={picked} />
       <Landmarks map={map} />
       {chest ? <Chest kind={chest} at={map.chest} y={standAt(map, map.chest)} still={still} /> : null}
       <Walker {...props} target={target} />

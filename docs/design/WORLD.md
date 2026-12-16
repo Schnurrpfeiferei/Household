@@ -100,6 +100,25 @@ camera):
 
 Development builds have a bird's-eye view on Settings > About > World prototype.
 
+## Things to do (#256)
+
+Walking up to something shows what the action button does. Each spot gives once a day (the server's UTC day) and
+looks used until then; what is found goes into the pocket on the server (#255), shown from the bag at the top right.
+
+| Spot | Where | Gives |
+| --- | --- | --- |
+| Shake tree | fruit trees in the Orchard | apple, orange or pear (the tree's fruit disappears) |
+| Pick | flowers everywhere, most in Bloom meadow | a flower of its colour |
+| Pick up | shells on Sunfall beach | scallop, conch, sand dollar or coral |
+| Chop | pines and oaks in Whisperwood | softwood or wood |
+| Break | rocks in the Copper hills | stone, clay or copper ore |
+| Pick | glowing mushrooms in Lantern grove | glowcap |
+| Dig | six cracks in the ground, somewhere else every day | a fossil |
+| Fish | from the beach or pier (sea), a river bank or the pond | the place's fish; moonfish and catfish only at night; five catches per water a day |
+
+Fishing: the line is cast, a bite comes after 1.5 to 5 seconds and lasts 0.9 seconds; pressing "Reel in" during the
+bite catches the fish, too early or too late lets it go. The rules are in `src/world/gather.ts`.
+
 ## Household
 
 Not live in the first version: live positions need a realtime channel, presence and conflict rules that the app does

@@ -2,12 +2,15 @@
 // button at the bottom right (only next to something to do) and a small close button at the top left. Nothing else:
 // the world is a place to play, not a menu. A phone shows WorldView.native.tsx until native 3D is measured on a device.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { PocketItem } from '../features/pocket';
+import { BottomSheet } from '../ui/design';
 import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, Animated, PanResponder, Platform, Pressable, View } from 'react-native';
 
 import { DEFAULT_LOOK, STARTER_WORN, type AvatarLook, type Worn } from '../features/avatar';
 import { lookOf } from '../avatar3d/look';
 import { Icon, Text, colors, space, styles } from '../ui/kit';
+import { BITE_WINDOW, biteAfter, caught, fishFor, type Spot, type Water } from './gather';
 import type { Place, RegionKey, WorldMap } from './map';
 import { useWorldMode } from './mode';
 import { stick, type Vec } from './motion';
@@ -27,6 +30,12 @@ export interface WorldViewProps {
   onEnter: (place: Place) => void;
   /** Development only: the whole island from high above. */
   aerial?: boolean;
+  /** Today's gathering spots, the ones used and what the person holds. */
+  spots?: Spot[];
+  picked?: ReadonlySet<string>;
+  pocket?: PocketItem[];
+  /** Takes `item` from `spot`: true when added, false when used today, null when the server could not be reached. */
+  onGather?: (spot: string, item: string) => Promise<boolean | null>;
   /** Shows frames per second, for the spike's measurements. */
   showFps?: boolean;
   creature?: string;
@@ -37,11 +46,74 @@ export interface WorldViewProps {
 /** Room above the controls for a phone's status bar and below for its home indicator. */
 const EDGE = Platform.OS === 'web' ? space.s4 : space.s4 + 28;
 
-export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, aerial, creature = '#f2a65a', chest = null }: WorldViewProps) {
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, aerial, spots, picked, pocket, onGather, creature = '#f2a65a', chest = null }: WorldViewProps) {
   const { t } = useTranslation();
   const input = useRef<Vec>({ x: 0, z: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [near, setNear] = useState<Place | null>(null);
+  const [bag, setBag] = useState(false);
+  // A short line about what just happened ("Got an apple"), under the region's name.
+  const [found, setFound] = useState<{ text: string; n: number } | null>(null);
+  const said = useRef(new Animated.Value(0)).current;
+  const say = (text: string) => setFound((f) => ({ text, n: (f?.n ?? 0) + 1 }));
+  useEffect(() => {
+    if (!found) return;
+    said.setValue(0);
+    const show = Animated.sequence([
+      Animated.timing(said, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.delay(1600),
+      Animated.timing(said, { toValue: 0, duration: 500, useNativeDriver: true }),
+    ]);
+    show.start();
+    return () => show.stop();
+  }, [found, said]);
+
+  const gather = async (spot: string, item: string) => {
+    const added = onGather ? await onGather(spot, item) : null;
+    const name = t(`world-item-${item}`);
+    say(added === null ? t('world-offline') : added ? t('world-got', { item: name }) : t('world-picked'));
+  };
+
+  // Fishing: cast, wait for a bite, press again while it bites.
+  const [fishing, setFishing] = useState<{ water: Water; spot: string; castAt: number; biteAt: number; biting: boolean } | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stopFishing = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setFishing(null);
+  };
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    // Walking away from the water reels the line in.
+    if (fishing && (near?.key !== 'fish' || near.water !== fishing.water)) stopFishing();
+  }, [near]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cast = (water: Water, spot: string) => {
+    const castAt = Date.now() / 1000;
+    const biteAt = castAt + biteAfter(Math.random());
+    setFishing({ water, spot, castAt, biteAt, biting: false });
+    timers.current = [
+      setTimeout(() => setFishing((f) => (f ? { ...f, biting: true } : f)), (biteAt - castAt) * 1000),
+      setTimeout(() => {
+        stopFishing();
+        say(t('world-fish-late'));
+      }, (biteAt - castAt + BITE_WINDOW) * 1000),
+    ];
+  };
+  const reel = () => {
+    if (!fishing) return;
+    const result = caught(Date.now() / 1000, fishing.biteAt);
+    const { water, spot } = fishing;
+    stopFishing();
+    if (result === 'caught') void gather(spot, fishFor(water, new Date().getHours(), Math.random()));
+    else say(t(result === 'early' ? 'world-fish-early' : 'world-fish-late'));
+  };
+  const act = (place: Place) => {
+    if (place.key === 'gather') void gather(place.spot.key, place.spot.item);
+    else if (place.key === 'fish') (fishing ? reel() : cast(place.water, place.spot));
+    else onEnter(place);
+  };
+  const actionLabel = (place: Place) =>
+    place.key === 'gather' ? t(`world-action-gather-${place.spot.kind}`) : place.key === 'fish' && fishing ? t('world-action-reel') : t(`world-action-${place.key}`);
   const [fps, setFps] = useState(0);
   const [still, setStill] = useState(false);
   const [mode] = useWorldMode();
@@ -139,6 +211,8 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
           hour={new Date().getHours()}
           chest={chest}
           aerial={aerial}
+          spots={spots}
+          picked={picked}
         />
       </Suspense>
       <View
@@ -163,8 +237,8 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
       {near ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t(`world-action-${near.key}`)}
-          onPress={() => onEnter(near)}
+          accessibilityLabel={actionLabel(near)}
+          onPress={() => act(near)}
           style={({ pressed }) => ({
             position: 'absolute',
             right: space.s5,
@@ -179,7 +253,7 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
             opacity: pressed ? 0.8 : 1,
           })}
         >
-          <Text style={{ color: colors['on-inverse'] ?? '#fff', fontWeight: '600' }}>{t(`world-action-${near.key}`)}</Text>
+          <Text style={{ color: colors['on-inverse'] ?? '#fff', fontWeight: '600' }}>{actionLabel(near)}</Text>
         </Pressable>
       ) : null}
       {region ? (
@@ -190,6 +264,40 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
         >
           <Text style={{ color: '#fff', fontSize: 20, fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } }}>{t(`world-region-${region}`)}</Text>
         </Animated.View>
+      ) : null}
+      {fishing ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: '38%', left: 0, right: 0, alignItems: 'center' }}>
+          <Text accessibilityLiveRegion="assertive" style={{ fontSize: fishing.biting ? 56 : 32, fontWeight: '700', color: fishing.biting ? '#ffcf4a' : '#fff', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6 }}>
+            {fishing.biting ? t('world-fish-bite') : t('world-fish-wait')}
+          </Text>
+        </View>
+      ) : null}
+      {found ? (
+        <Animated.View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', top: EDGE + 34, left: 0, right: 0, alignItems: 'center', opacity: said }}>
+          <Text style={{ color: '#1d2433', backgroundColor: 'rgba(255,255,255,0.85)', paddingHorizontal: space.s3, paddingVertical: space.s1, borderRadius: 14, overflow: 'hidden', fontWeight: '600' }}>{found.text}</Text>
+        </Animated.View>
+      ) : null}
+      {pocket ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('world-pocket')}
+          onPress={() => setBag(true)}
+          hitSlop={8}
+          style={({ pressed }) => ({ position: 'absolute', top: EDGE, right: space.s4, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.7)', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name="bag" size={20} color="#1d2433" />
+        </Pressable>
+      ) : null}
+      {pocket ? (
+        <BottomSheet visible={bag} title={t('world-pocket')} onClose={() => setBag(false)} closeLabel={t('action-close')}>
+          {pocket.length === 0 ? <Text style={styles.meta}>{t('world-pocket-empty')}</Text> : null}
+          {pocket.map((p) => (
+            <View key={p.item} style={[styles.row, { justifyContent: 'space-between' }]}>
+              <Text style={styles.name}>{t(`world-item-${p.item}`)}</Text>
+              <Text style={styles.meta}>{p.count}</Text>
+            </View>
+          ))}
+        </BottomSheet>
       ) : null}
       {onClose ? (
         <Pressable

@@ -2,6 +2,7 @@
 // bridges, a pier, house plots in the village and five dungeon gates. Plain data and plain functions, so the rules
 // (where land is, how high it is, which region a point is in) are tested without a screen, and a later map can come
 // from the server as JSON in the same shape.
+import type { Spot, Water } from './gather';
 import type { Vec } from './motion';
 
 export type Building = 'house' | 'farm_house';
@@ -239,7 +240,18 @@ export function regionAt(map: WorldMap, at: Vec): RegionKey {
 }
 
 /** Something in reach that the action button uses. */
-export type Place = { key: 'chest'; at: Vec } | { key: 'dungeon'; at: Vec; dungeon: string } | { key: 'home'; at: Vec; plot: number };
+export type Place =
+  | { key: 'chest'; at: Vec }
+  | { key: 'dungeon'; at: Vec; dungeon: string }
+  | { key: 'home'; at: Vec; plot: number }
+  /** Something to gather: the action names the kind (shake, pick, chop...). */
+  | { key: 'gather'; at: Vec; spot: Spot }
+  /** Water to fish in; `spot` is today's next fishing spot key there. */
+  | { key: 'fish'; at: Vec; water: Water; spot: string };
+
+/** Whether two places are the same thing, so the action button changes only when it should. */
+export const samePlace = (a: Place | null, b: Place | null) =>
+  a === b || (!!a && !!b && a.key === b.key && a.at.x === b.at.x && a.at.z === b.at.z && (a.key !== 'gather' || (b.key === 'gather' && a.spot.key === b.spot.key)) && (a.key !== 'fish' || (b.key === 'fish' && a.spot === b.spot)));
 
 /** The front step of a house or gate: `gap` metres out of its door. */
 export const doorstep = (at: Vec, turn: number, gap: number): Vec => ({ x: at.x + Math.sin(turn) * gap, z: at.z + Math.cos(turn) * gap });
