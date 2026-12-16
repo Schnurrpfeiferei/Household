@@ -115,6 +115,7 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.post("/recipes/complete", h::complete_recipe);
         route.put("/recipes/{recipe}", h::update_recipe);
         route.delete("/recipes/{recipe}", h::delete_recipe);
+        route.post("/recipes/{recipe}/cooked", h::recipe_cooked);
 
         route.get(path(wishlist::PEOPLE_PATH), h::people);
         route.post(path(wishlist::PEOPLE_PATH), h::create_person);

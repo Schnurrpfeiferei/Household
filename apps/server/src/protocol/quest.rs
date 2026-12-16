@@ -194,6 +194,12 @@ pub enum QuestKind {
     NoteWritten,
     BillPaid,
     SavingDeposited,
+    /// Cook mode finished for a recipe.
+    MealCooked,
+    /// A shopping item ticked into the basket.
+    ShoppingTicked,
+    /// A recurring task (a routine) checked for a day.
+    RoutineDone,
 }
 
 impl QuestKind {
@@ -207,6 +213,9 @@ impl QuestKind {
             Self::NoteWritten => "note_written",
             Self::BillPaid => "bill_paid",
             Self::SavingDeposited => "saving_deposited",
+            Self::MealCooked => "meal_cooked",
+            Self::ShoppingTicked => "shopping_ticked",
+            Self::RoutineDone => "routine_done",
         }
     }
 }

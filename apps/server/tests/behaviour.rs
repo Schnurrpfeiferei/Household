@@ -5322,3 +5322,115 @@ async fn the_admin_can_replace_a_secret_but_never_read_it(_app: Application) {
     assert_eq!(cleared.status, SecretStatus::NotSet);
     assert!(store.secret_ciphertext(NAME).await.unwrap().is_none());
 }
+
+#[laravel::test]
+async fn cooking_shopping_and_routines_count_towards_quests(app: Application) {
+    use app::protocol::quest::QuestKind;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let ada = chat
+        .register("habits-ada@example.org", "correct horse", None)
+        .await
+        .unwrap();
+    let ad = ada.token.as_str();
+    let me = chat.authenticate(ad).await.unwrap().id;
+    let today = jiff::Timestamp::now()
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .date()
+        .to_string();
+    let kinds = [
+        QuestKind::MealCooked,
+        QuestKind::ShoppingTicked,
+        QuestKind::RoutineDone,
+    ];
+    let mine: Vec<_> = kinds
+        .iter()
+        .map(|kind| app::repositories::NewQuest {
+            key: kind.as_str(),
+            kind: *kind,
+            goal: 2,
+            chest: "wooden",
+        })
+        .collect();
+    store.ensure_quests(me, &today, &mine).await.unwrap();
+    let progress = async |kind: QuestKind| {
+        let quests = chat.quests(ad).await.unwrap().quests;
+        quests
+            .into_iter()
+            .find(|q| q.key == kind.as_str())
+            .map(|q| q.progress)
+    };
+
+    // Cook mode finished: one recipe counts once a day, a missing one is refused.
+    let recipe = chat
+        .create_recipe(
+            ad,
+            CreateRecipe {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                fields: RecipeFields {
+                    title: "Soup".into(),
+                    ..RecipeFields::default()
+                },
+            },
+        )
+        .await
+        .unwrap();
+    chat.recipe_cooked(ad, recipe.id).await.unwrap();
+    chat.recipe_cooked(ad, recipe.id).await.unwrap();
+    assert_eq!(progress(QuestKind::MealCooked).await, Some(1));
+    assert!(chat.recipe_cooked(ad, recipe.id + 1000).await.is_err());
+    chat.delete_recipe(ad, recipe.id).await.unwrap();
+    assert!(chat.recipe_cooked(ad, recipe.id).await.is_err());
+
+    // Adding an item does not count; ticking it into the basket does, once.
+    let list = chat
+        .create_shopping_list(
+            ad,
+            CreateShoppingList {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                name: "Weekly".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let fields = ShoppingFields {
+        list: list.id,
+        name: "Salt".into(),
+        ..ShoppingFields::default()
+    };
+    let salt = chat
+        .create_shopping_item(
+            ad,
+            CreateShoppingItem {
+                key: Uuid::new_v4(),
+                space: TaskSpace::Personal,
+                fields: fields.clone(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(progress(QuestKind::ShoppingTicked).await, Some(0));
+    for ticked in [true, false, true] {
+        let change = ShoppingFields {
+            ticked,
+            ..fields.clone()
+        };
+        chat.update_shopping_item(ad, salt.id, change)
+            .await
+            .unwrap();
+    }
+    assert_eq!(progress(QuestKind::ShoppingTicked).await, Some(1));
+
+    // A routine checked for a day counts as a routine, not as a task.
+    let routine = chat
+        .create_task(ad, new_routine(TaskSpace::Personal, "Water plants", 3))
+        .await
+        .unwrap();
+    chat.check_task(ad, routine.id, Some(today.clone()))
+        .await
+        .unwrap();
+    assert_eq!(progress(QuestKind::RoutineDone).await, Some(1));
+}

@@ -122,6 +122,12 @@ impl Repository {
         Ok(found)
     }
 
+    /// One recipe the person can see, deleted or not.
+    pub async fn recipe(&self, user: UserId, id: u64) -> Result<Recipe> {
+        let mut tx = conn()?.begin().await?;
+        visible_recipe(&mut tx, user, id).await
+    }
+
     pub async fn delete_recipe(&self, user: UserId, id: u64) -> Result<Recipe> {
         let mut tx = conn()?.begin().await?;
         let version = next_version(&mut tx, "recipe_head").await?;

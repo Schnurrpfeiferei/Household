@@ -32,6 +32,12 @@ pub fn recipe_path(recipe: u64) -> String {
     format!("{RECIPES_PATH}/{recipe}")
 }
 
+/// Tells the server a recipe was cooked (cook mode finished), for quests.
+/// No body; the answer is empty. Cooking the same recipe twice a day counts once.
+pub fn recipe_cooked_path(recipe: u64) -> String {
+    format!("{RECIPES_PATH}/{recipe}/cooked")
+}
+
 /// Units, in groups: mass, volume, spoons and counts. Texts for them are in
 /// the app's catalogs under `unit-<key>`.
 pub const UNITS: &[&str] = &[
