@@ -75,8 +75,8 @@ export function AddSheet({
   const guess = guessKind(text, TAB_KIND[tab] ?? 'task');
   const spaceLabel = spaces.find((s) => sameSpace(s.space, target))?.label ?? '';
 
-  const done = (what: string) => {
-    toast({ message: t('add-done', { what, space: spaceLabel }) });
+  const done = (what: string, forToday = false) => {
+    toast({ message: forToday ? t('add-done-today', { what }) : t('add-done', { what, space: spaceLabel }) });
     hub.save();
     onClose();
   };
@@ -97,8 +97,11 @@ export function AddSheet({
     let refusal: string | null = null;
     switch (kind) {
       case 'task':
+        // From Today a task is for today, so it shows up where it was added (#192).
+        refusal = quickAdd(hub, target, 'task', { ...fields, text: line, due: tab === 'today' ? today() : '' }, randomUUID());
+        break;
       case 'note':
-        refusal = quickAdd(hub, target, kind, { ...fields, text: line }, randomUUID());
+        refusal = quickAdd(hub, target, 'note', { ...fields, text: line }, randomUUID());
         break;
       case 'shopping': {
         const item = shoppingOf(line);
@@ -124,7 +127,7 @@ export function AddSheet({
       }
     }
     if (refusal) return setError(t(refusal));
-    done(kind === 'shopping' ? shoppingOf(line).name : kind === 'expense' ? (expenseOf(line)?.note || line) : line);
+    done(kind === 'shopping' ? shoppingOf(line).name : kind === 'expense' ? (expenseOf(line)?.note || line) : line, kind === 'task' && tab === 'today');
   };
 
   const kindButton = (kind: SheetKind | 'scan') => {

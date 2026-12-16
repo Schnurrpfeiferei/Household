@@ -1366,6 +1366,7 @@
   "today-same-day": "Mismo día",
   "today-move-note": "El momento del día se guarda en este dispositivo. El día de vencimiento se cambia donde se creó.",
   "add-done": "«{{what}}» añadido a {{space}}",
+  "add-done-today": "«{{what}}» añadido para hoy",
   "add-default-list": "Compra",
   "add-expense-needs-amount": "Escribe también un importe, como «12,50 pizza».",
   "add-kind-task": "Tarea",

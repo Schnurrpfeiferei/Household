@@ -27,6 +27,8 @@ export interface Fields {
   recipe: string;
   slot: string;
   servings: string;
+  /** The day a task is due; none when empty or missing. */
+  due?: string;
 }
 
 export const emptyFields = (day: string): Fields => ({ text: '', day, amount: '', every: '7', where: '', recipe: '', slot: 'midday', servings: '2' });
@@ -59,7 +61,7 @@ function quantity(text: string): number | null | false {
 export function quickAdd(hub: Hub, space: Space, kind: Exclude<Kind, 'document'>, f: Fields, id: string, now: number = Date.now()): string | null {
   switch (kind) {
     case 'task':
-      return key(errors.task, hub.tasks.add(space, { title: f.text }, id, []));
+      return key(errors.task, hub.tasks.add(space, { title: f.text, due: f.due || null }, id, []));
     case 'chore': {
       const every = Number(f.every);
       return key(errors.task, hub.tasks.add(space, { title: f.text, repeat: { kind: repeatKinds[0], every_days: every } }, id, []));
