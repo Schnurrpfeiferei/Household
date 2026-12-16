@@ -10,6 +10,8 @@ export const CHEST_KINDS: Record<string, { file: ChestFile; rail?: string }> = {
   golden: { file: 'chest_creature', rail: '#f2c14e' },
   clothing: { file: 'chest_cloth' },
   boost: { file: 'chest_utility' },
+  // The weekly chest (#251): the creature chest with a royal purple rail.
+  royal: { file: 'chest_creature', rail: '#8e5bd9' },
 };
 
 /** The model of a chest kind; a kind the app does not know is a wooden creature chest. */

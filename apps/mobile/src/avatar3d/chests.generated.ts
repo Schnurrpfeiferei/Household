@@ -53,4 +53,14 @@ export const CHEST_SPRITES: Record<string, ImageSourcePropType[]> = {
     require('../../assets/chest/sprites/boost-6.png'),
     require('../../assets/chest/sprites/boost-7.png'),
   ],
+  royal: [
+    require('../../assets/chest/sprites/royal-0.png'),
+    require('../../assets/chest/sprites/royal-1.png'),
+    require('../../assets/chest/sprites/royal-2.png'),
+    require('../../assets/chest/sprites/royal-3.png'),
+    require('../../assets/chest/sprites/royal-4.png'),
+    require('../../assets/chest/sprites/royal-5.png'),
+    require('../../assets/chest/sprites/royal-6.png'),
+    require('../../assets/chest/sprites/royal-7.png'),
+  ],
 };

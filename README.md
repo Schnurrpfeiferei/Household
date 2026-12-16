@@ -321,6 +321,17 @@ one by one. The character then stays above the quests (#241); later visits that 
 show it with its story already told. The server day picks the character and story;
 the device remembers the day, so the entrance plays once. Verified in a browser against the real server.
 
+Quests only ask for what people do anyway (#249 to #252): cook a recipe to the end
+of cook mode, tick items into the basket while shopping, check off routines, log
+expenses, plan meals, finish tasks, pay bills or save. Nothing asks to create a
+task, a note or a recipe. The three daily quests come from what the person did in
+the last 14 days; a person with few habits gets "get things done around the
+house", which every action counts towards. Each week (Monday to Sunday, UTC) adds two
+weekly quests, a harder goal for one habit and "finish all daily quests on 5 days",
+each worth a royal chest and 120 experience for the companion, which levels it for
+dungeons. They show below the daily quests with the days left. Verified in a browser
+against the real server and Postgres. See decisions 216 to 218.
+
 Every creature has an element (Fire, Water or Plant), four stats (health, attack,
 defense, speed) and a level up to 30. A duplicate from a chest gives its species
 experience, and finishing a daily quest gives experience to the creature you picked
@@ -352,8 +363,8 @@ into experience and the reveal shows the progress. See decisions 169 to 172.
 
 The server decides everything (`apps/server/src/quests.rs` is the catalog; see
 decisions 136 to 139 and 161 to 163). It counts progress itself from the changes it receives (a
-task ticked off, an expense, a note, a shopping item, a recipe, a meal, a bill
-paid or a deposit), picks the quests, makes the roll and stores the result. The
+routine or task ticked off, a recipe cooked, a shopping item ticked, an expense,
+a meal, a bill paid or a deposit), picks the quests, makes the roll and stores the result. The
 app can only read and ask for a chest to be opened, and quests need a
 connection. Days are UTC days. A holiday set is more entries in the catalog (a
 `Season` and quests, chests and creatures that name it), not new code. The

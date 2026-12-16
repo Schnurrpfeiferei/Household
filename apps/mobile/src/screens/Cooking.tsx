@@ -10,6 +10,7 @@ import { Modal, Pressable, ScrollView, Vibration, View } from 'react-native';
 import { RECOGNITION_LOCALE, matchCommand, timerToStop, type Command } from '../features/voice';
 import { hush, readVoicePreference, say, saveVoicePreference, useListening } from '../platform/speech';
 import { clock, cookSteps, finished, highlight, ingredientNames, remaining, startTimer, type Timer } from '../features/cooking';
+import { useHub } from '../data/hub';
 import type { Recipe } from '../features/recipes';
 import { Button, Text, colors, radius, space as gap, styles } from '../ui/kit';
 
@@ -17,6 +18,7 @@ const KEEP_AWAKE = 'cooking';
 
 export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const hub = useHub();
   const steps = useMemo(() => cookSteps(recipe), [recipe]);
   const names = useMemo(() => ingredientNames(recipe), [recipe]);
   const [at, setAt] = useState(0);
@@ -195,7 +197,12 @@ export function Cooking({ recipe, onClose }: { recipe: Recipe; onClose: () => vo
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            onPress={() => (last ? onClose() : setAt(at + 1))}
+            onPress={() => {
+              if (!last) return setAt(at + 1);
+              // Cooked to the end: that counts for cooking quests (#252).
+              void hub.rewards.cooked(recipe.id).then(() => hub.changed());
+              onClose();
+            }}
             style={({ pressed }) => ({ flex: 2, minHeight: 80, borderRadius: radius.large, backgroundColor: colors.inverse, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.97 : 1 }] })}
           >
             <Text style={{ fontSize: 22, fontWeight: '700', color: colors['on-inverse'] }}>{last ? t('cooking-finish') : t('cooking-next')}</Text>

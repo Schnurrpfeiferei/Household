@@ -1756,3 +1756,25 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      catalog: the database keeps keys and progress only. The foes are creatures of the
      quest catalog, so dungeons need no new creature art; bosses are the same species with
      more health until boss models exist (#262).
+
+## Quests from daily habits (#249 to #252)
+
+216. **Quests count what happens anyway, never something made up** (#249, #250). A quest
+     for ticking off tasks or writing notes made people create a task just to finish
+     it. Daily quests now ask only for cooking to the end of cook mode
+     (`POST /api/recipes/{id}/cooked`), ticking shopping into the basket, checking a
+     routine (its own kind, apart from one-off tasks), expenses, meals, bills and
+     savings. Creating a note, a recipe or a shopping line no longer has a quest of its
+     own; it still counts for the catch-all.
+217. **Daily quests follow each person's habits** (#250). The kinds a person did in the
+     last 14 days (`quest_events`, which was already a log of every counted action)
+     are their habits. Each tier takes an unpicked habit, else the `any_activity`
+     catch-all once, else a habit again (one action then counts twice), else a starter
+     kind (cook, routine, shopping, expense). A day that has quests keeps them, because
+     habits change during the day.
+218. **Weekly quests share the quests table** (#251). A `period` column (`day` or
+     `week`) tells them apart, and a weekly quest's day is the Monday of its week, so
+     the counting stays one statement. `dailies_cleared` counts once a day when the
+     last daily quest is done. Both weekly quests give the royal chest (120 companion
+     experience against 10, 20 and 40 a day), so a steady week is worth about as much as
+     the dailies of four days and creatures level for dungeons without grinding.

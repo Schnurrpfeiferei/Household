@@ -29,6 +29,8 @@ const KINDS = {
   golden: { file: 'chest_creature', rail: '#f2c14e' },
   clothing: { file: 'chest_cloth' },
   boost: { file: 'chest_utility' },
+  // The weekly chest (#251): the creature chest with a royal purple rail.
+  royal: { file: 'chest_creature', rail: '#8e5bd9' },
 };
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'chests-'));
