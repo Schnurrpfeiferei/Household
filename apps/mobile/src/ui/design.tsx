@@ -13,11 +13,63 @@ import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressabl
 import type { Space } from '../offline/collection';
 import tokens from './tokens.json';
 import { Icon, Text, colors, radius, size, space, styles } from './kit';
-import { duration, ease, motion, usePresence, useReducedMotion } from './motion';
+import { duration, ease, motion, usePresence, useReducedMotion, useTick } from './motion';
 import { dragCloses } from './drag';
 
 type IconName = keyof typeof tokens.icons;
 const TOUCH = size.touch;
+
+// ---------------------------------------------------------------- tick box
+
+/**
+ * A tick box whose fill and tick grow in, and shrink away, instead of switching at once (#245).
+ * `fill` and `pop` come from `useTick`; the open box keeps its outline under the fill.
+ */
+export function TickBox({
+  fill,
+  pop,
+  size: side,
+  round,
+  border,
+  open,
+  on,
+  tick,
+  tickSize,
+}: {
+  fill: Animated.Value;
+  pop: Animated.Value;
+  size: number;
+  round: number;
+  border: number;
+  open: string;
+  on: string;
+  tick: string;
+  tickSize: number;
+}) {
+  return (
+    <Animated.View style={{ width: side, height: side, borderRadius: round, borderWidth: border, borderColor: open, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pop }] }}>
+      <Animated.View
+        style={{
+          position: 'absolute',
+          top: -border,
+          left: -border,
+          right: -border,
+          bottom: -border,
+          borderRadius: round,
+          backgroundColor: on,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: fill,
+          transform: [{ scale: fill.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }],
+        }}
+      >
+        <Animated.View style={{ transform: [{ scale: fill.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 0.4, 1] }) }] }}>
+          <Icon name="tick" size={tickSize} color={tick} />
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
 
 // ---------------------------------------------------------------- appear
 
@@ -355,40 +407,15 @@ export function TimelineRow({
 }) {
   const tone = colors[KIND_TONE[kind]];
   const wash = colors[`${KIND_TONE[kind]}-wash` as 'home-wash'];
-  const reduced = useReducedMotion();
-  const pop = useRef(new Animated.Value(1)).current;
-  // A done row settles into its quieter look instead of switching at once (#202).
-  const faded = useRef(new Animated.Value(done ? 1 : 0)).current;
-  useEffect(() => {
-    if (reduced) return faded.setValue(done ? 1 : 0);
-    Animated.timing(faded, { toValue: done ? 1 : 0, duration: motion.sheet, easing: ease, useNativeDriver: true }).start();
-  }, [done, reduced, faded]);
-  const tick = () => {
-    if (!reduced) {
-      pop.setValue(0.8);
-      Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 40, bounciness: 12 }).start();
-    }
-    onTick?.();
-  };
+  // The tick fills in with a pop, the list glides into its new order, and a done row settles
+  // into its quieter look instead of switching at once (#202, #245).
+  const { fill: faded, pop, press } = useTick(!!done);
+  const tick = () => press(() => onTick?.());
   return (
     <Appear style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TOUCH + space.s2, paddingVertical: space.s1 }}>
       {onTick ? (
         <Pressable accessibilityRole="checkbox" accessibilityLabel={tickLabel ?? title} accessibilityState={{ checked: !!done }} onPress={tick} hitSlop={4} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-          <Animated.View
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              borderWidth: 2,
-              borderColor: done ? colors.inverse : colors.control,
-              backgroundColor: done ? colors.inverse : 'transparent',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: [{ scale: pop }],
-            }}
-          >
-            {done ? <Icon name="tick" size={16} color={colors['on-inverse']} /> : null}
-          </Animated.View>
+          <TickBox fill={faded} pop={pop} size={28} round={14} border={2} open={colors.control} on={colors.inverse} tick={colors['on-inverse']} tickSize={16} />
         </Pressable>
       ) : (
         <View style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
