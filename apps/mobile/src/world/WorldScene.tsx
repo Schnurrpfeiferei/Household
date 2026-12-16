@@ -1,20 +1,21 @@
-// The walkable world on the web (#159, #160): a small island drawn live with three.js, the avatar walking with the
-// stick, a fixed-angle camera that follows it, and a creature that trails behind. Loaded lazily by WorldView.
+// The walkable world on the web (#159, #160, #254): the large island drawn live with three.js, the avatar walking with
+// the stick and around what is in the way, a fixed-angle camera that follows it, and a creature that trails behind.
+// Loaded lazily by WorldView.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { AnimationMixer, Box3, Group, LoopRepeat, Vector3, type AnimationAction, type Bone, type Object3D } from 'three';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { AnimationMixer, Box3, Group, LoopRepeat, PerspectiveCamera, Vector3, type AnimationAction, type Bone, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
-import { nearPlace, type Building, type BuildingSpot, type Place, type WorldMap } from './map';
+import { Landmarks, uri } from './Landmarks';
+import { nearPlace, regionAt, standAt, type Place, type RegionKey, type WorldMap } from './map';
 import { ease, follow, skyAt, step, towards, type Vec } from './motion';
+import { Props } from './Props';
+import { island, slide } from './scatter';
+import { Terrain } from './Terrain';
 import { idleClip, walkClip } from './walk';
 
-const MODELS: Record<Building, number | string | { uri: string }> = {
-  house: require('../../assets/world/export/house.glb'),
-  farm_house: require('../../assets/world/export/farm_house.glb'),
-};
 const CHESTS: Record<string, number | string | { uri: string }> = {
   cloth: require('../../assets/chest/export/chest_cloth.glb'),
   creature: require('../../assets/chest/export/chest_creature.glb'),
@@ -22,11 +23,9 @@ const CHESTS: Record<string, number | string | { uri: string }> = {
 };
 /** The model of a chest kind: the kind's family by its name, the creature chest otherwise. */
 export const chestModel = (kind: string) => CHESTS[Object.keys(CHESTS).find((k) => kind.includes(k)) ?? 'creature'];
-const FENCE: number | string | { uri: string } = require('../../assets/world/export/wooden_fence.glb');
-const uri = (m: number | string | { uri: string }) => (typeof m === 'string' ? m : typeof m === 'number' ? String(m) : m.uri);
 
-const SPEED = 3.2;
-const CAMERA = new Vector3(0, 9.5, 8.5);
+const SPEED = 4.2;
+const CAMERA = new Vector3(0, 13, 9);
 
 export interface SceneProps {
   map: WorldMap;
@@ -35,6 +34,8 @@ export interface SceneProps {
   input: MutableRefObject<Vec>;
   /** The place in reach changed. */
   onNear: (place: Place | null) => void;
+  /** The avatar walked into another region. */
+  onRegion?: (region: RegionKey) => void;
   /** Frames per second, about once a second. */
   onFps?: (fps: number) => void;
   /** "Reduce motion": the camera jumps instead of gliding and nobody bobs. */
@@ -47,61 +48,12 @@ export interface SceneProps {
   saver?: boolean;
   /** The kind of a chest that waits to be opened, shown in the village. */
   chest?: string | null;
-}
-
-function useModel(source: number | string | { uri: string }, height: number): Object3D | null {
-  const [model, setModel] = useState<Object3D | null>(null);
-  useEffect(() => {
-    let gone = false;
-    new GLTFLoader().loadAsync(uri(source)).then(
-      (gltf) => {
-        if (gone) return;
-        const root = gltf.scene;
-        const box = new Box3().setFromObject(root);
-        const size = box.getSize(new Vector3());
-        root.scale.setScalar(height / Math.max(size.y, 0.001));
-        const scaled = new Box3().setFromObject(root);
-        root.position.y -= scaled.min.y;
-        setModel(root);
-      },
-      () => undefined,
-    );
-    return () => {
-      gone = true;
-    };
-  }, [source, height]);
-  return model;
-}
-
-function Building({ place }: { place: BuildingSpot }) {
-  const model = useModel(MODELS[place.model], 2.6);
-  const copy = useMemo(() => model?.clone(true) ?? null, [model]);
-  return copy ? <primitive object={copy} position={[place.at.x, 0, place.at.z]} rotation={[0, place.turn, 0]} /> : null;
-}
-
-function Fence({ at, turn }: { at: Vec; turn: number }) {
-  const model = useModel(FENCE, 0.8);
-  const copy = useMemo(() => model?.clone(true) ?? null, [model]);
-  return copy ? <primitive object={copy} position={[at.x, 0, at.z]} rotation={[0, turn, 0]} /> : null;
-}
-
-function Tree({ at }: { at: Vec }) {
-  return (
-    <group position={[at.x, 0, at.z]}>
-      <mesh position={[0, 0.5, 0]}>
-        <cylinderGeometry args={[0.15, 0.2, 1, 6]} />
-        <meshToonMaterial color="#8a5a3b" />
-      </mesh>
-      <mesh position={[0, 1.6, 0]}>
-        <coneGeometry args={[0.9, 1.8, 7]} />
-        <meshToonMaterial color="#5c9e5a" />
-      </mesh>
-    </group>
-  );
+  /** Development only: looks down on the whole island from high above. */
+  aerial?: boolean;
 }
 
 /** An earned chest, idling until it is opened. */
-function Chest({ kind, at, still }: { kind: string; at: Vec; still?: boolean }) {
+function Chest({ kind, at, y, still }: { kind: string; at: Vec; y: number; still?: boolean }) {
   const [model, setModel] = useState<{ root: Object3D; mixer: AnimationMixer } | null>(null);
   useEffect(() => {
     let gone = false;
@@ -125,34 +77,16 @@ function Chest({ kind, at, still }: { kind: string; at: Vec; still?: boolean }) 
   useFrame((_, dt) => {
     if (model && !still) model.mixer.update(Math.min(dt, 0.1));
   });
-  return model ? <primitive object={model.root} position={[at.x, 0, at.z]} rotation={[0, -0.4, 0]} /> : null;
-}
-
-function Island({ radius, onTap }: { radius: number; onTap: (at: Vec) => void }) {
-  return (
-    <>
-      <mesh position={[0, -0.25, 0]}>
-        <cylinderGeometry args={[radius + 0.6, radius + 1.2, 0.5, 28]} />
-        <meshToonMaterial color="#e6d3a3" />
-      </mesh>
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} onClick={(e) => onTap({ x: e.point.x, z: e.point.z })}>
-        <circleGeometry args={[radius, 28]} />
-        <meshToonMaterial color="#9fd17f" />
-      </mesh>
-      <mesh position={[0, -0.35, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[60, 32]} />
-        <meshToonMaterial color="#7cc4e4" />
-      </mesh>
-    </>
-  );
+  return model ? <primitive object={model.root} position={[at.x, y, at.z]} rotation={[0, -0.4, 0]} /> : null;
 }
 
 /** The avatar, the creature and the camera, moved every frame. */
-function Walker({ map, look, input, onNear, onFps, still, creature, chest, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
+function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, chest, aerial, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
   const camera = useThree((s) => s.camera);
   const avatar = useRef<Group>(null);
   const pet = useRef<Group>(null);
-  const state = useRef({ at: map.start, heading: Math.PI, petAt: { x: map.start.x + 1, z: map.start.z + 1 }, near: null as Place | null, t: 0 });
+  const state = useRef({ at: map.start, heading: 0, petAt: { x: map.start.x + 1, z: map.start.z + 1 }, near: null as Place | null, region: null as RegionKey | null, t: 0 });
+  const { solid } = island(map);
   const frames = useRef<number[]>([]);
   const [figure, setFigure] = useState<Figure | null>(null);
   const actions = useRef<{ walk: AnimationAction; idle: AnimationAction } | null>(null);
@@ -189,8 +123,11 @@ function Walker({ map, look, input, onNear, onFps, still, creature, chest, targe
     if (pushed) target.current = null;
     const drive = pushed ? input.current : towards(s.at, target.current);
     if (!pushed && target.current && drive.x === 0 && drive.z === 0) target.current = null;
-    const next = step(s.at, s.heading, drive, dt, SPEED, map.radius - 0.4);
-    s.at = next.at;
+    const next = step(s.at, s.heading, drive, dt, SPEED, Infinity);
+    const to = slide(map, solid, s.at, next.at);
+    // Walking into something stops a tapped walk instead of pushing against it.
+    if (to === s.at && target.current) target.current = null;
+    s.at = to;
     s.heading = next.heading;
     s.t += dt;
     const a = actions.current;
@@ -204,7 +141,7 @@ function Walker({ map, look, input, onNear, onFps, still, creature, chest, targe
     }
     if (figure && !still) figure.mixer.update(dt);
     if (avatar.current) {
-      avatar.current.position.set(s.at.x, next.moving && !still ? Math.abs(Math.sin(s.t * 9)) * 0.05 : 0, s.at.z);
+      avatar.current.position.set(s.at.x, standAt(map, s.at) + (next.moving && !still ? Math.abs(Math.sin(s.t * 9)) * 0.05 : 0), s.at.z);
       avatar.current.rotation.y = s.heading;
     }
     // The creature trails a little behind and hops while it catches up.
@@ -212,19 +149,32 @@ function Walker({ map, look, input, onNear, onFps, still, creature, chest, targe
     const moved = Math.hypot(spot.x - s.petAt.x, spot.z - s.petAt.z) > 0.01;
     s.petAt = { x: ease(s.petAt.x, spot.x, 6, dt), z: ease(s.petAt.z, spot.z, 6, dt) };
     if (pet.current) {
-      pet.current.position.set(s.petAt.x, moved && !still ? Math.abs(Math.sin(s.t * 12)) * 0.15 : 0, s.petAt.z);
+      pet.current.position.set(s.petAt.x, standAt(map, s.petAt) + (moved && !still ? Math.abs(Math.sin(s.t * 12)) * 0.15 : 0), s.petAt.z);
       pet.current.rotation.y = Math.atan2(s.at.x - s.petAt.x, s.at.z - s.petAt.z);
     }
     // A fixed angle that follows, as in a village game: no turning, so the stick always means the same direction.
-    const goal = new Vector3(s.at.x + CAMERA.x, CAMERA.y, s.at.z + CAMERA.z);
-    if (still) camera.position.copy(goal);
+    const ground = standAt(map, s.at);
+    const goal = new Vector3(s.at.x + CAMERA.x, ground + CAMERA.y, s.at.z + CAMERA.z);
+    if (aerial) {
+      if (camera.far < 500) {
+        camera.far = 500;
+        (camera as PerspectiveCamera).updateProjectionMatrix();
+      }
+      camera.position.set(0, 190, 150);
+      camera.lookAt(0, 0, 8);
+    } else if (still) camera.position.copy(goal);
     else camera.position.set(ease(camera.position.x, goal.x, 4, dt), ease(camera.position.y, goal.y, 4, dt), ease(camera.position.z, goal.z, 4, dt));
-    camera.lookAt(s.at.x, 0.8, s.at.z);
+    if (!aerial) camera.lookAt(s.at.x, ground + 0.8, s.at.z);
 
     const near = nearPlace(map, s.at, !!chest);
-    if (near !== s.near) {
+    if (near?.key !== s.near?.key || near?.at !== s.near?.at) {
       s.near = near;
       onNear(near);
+    }
+    const region = regionAt(map, s.at);
+    if (region !== s.region) {
+      s.region = region;
+      onRegion?.(region);
     }
     if (onFps) {
       frames.current.push(raw);
@@ -276,27 +226,22 @@ function Throttle() {
 }
 
 export function WorldScene(props: SceneProps) {
-  const { map, hour, saver, chest, still } = props;
+  const { map, hour, saver, chest, still, aerial } = props;
   const target = useRef<Vec | null>(null);
   const sky = skyAt(hour);
+  const { props: growth } = island(map);
   return (
-    <Canvas flat dpr={saver ? 1 : [1, 2]} frameloop={saver ? 'demand' : 'always'} camera={{ position: [0, 9.5, 10.5], fov: 40 }}>
+    <Canvas flat dpr={saver ? 1 : [1, 2]} frameloop={saver ? 'demand' : 'always'} camera={{ position: [0, 13, 13], fov: 42, far: aerial ? 500 : 160 }}>
       {saver ? <Throttle /> : null}
       <color attach="background" args={[sky.sky]} />
+      {aerial ? null : <fog attach="fog" args={[sky.sky, 45, 110]} />}
       <ambientLight intensity={sky.ambient} />
       <directionalLight position={[4, 8, 5]} intensity={sky.sun} />
-      {sky.night ? <pointLight position={[0, 3, -3]} intensity={6} distance={10} color="#ffd27a" /> : null}
-      <Island radius={map.radius} onTap={(at) => (target.current = at)} />
-      {chest ? <Chest kind={chest} at={map.chest} still={still} /> : null}
-      {map.buildings.map((p, i) => (
-        <Building key={i} place={p} />
-      ))}
-      {map.trees.map((t, i) => (
-        <Tree key={i} at={t} />
-      ))}
-      {map.fences.map((f, i) => (
-        <Fence key={i} at={f.at} turn={f.turn} />
-      ))}
+      {sky.night ? <pointLight position={[0, 4, 0]} intensity={12} distance={22} color="#ffd27a" /> : null}
+      <Terrain map={map} onTap={(at) => (target.current = at)} />
+      <Props props={growth} />
+      <Landmarks map={map} />
+      {chest ? <Chest kind={chest} at={map.chest} y={standAt(map, map.chest)} still={still} /> : null}
       <Walker {...props} target={target} />
     </Canvas>
   );
