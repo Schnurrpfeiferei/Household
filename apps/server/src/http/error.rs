@@ -82,7 +82,9 @@ impl IntoResponse for ApiFailure {
             | ServiceError::InvalidAi(_)
             | ServiceError::NotAnImage
             | ServiceError::EmptyMessage
-            | ServiceError::MessageTooLong => StatusCode::BAD_REQUEST,
+            | ServiceError::MessageTooLong
+            | ServiceError::DungeonLocked => StatusCode::BAD_REQUEST,
+            ServiceError::StaleTurn => StatusCode::CONFLICT,
             ServiceError::RegistrationClosed
             | ServiceError::Store(StoreError::RegistrationClosed) => StatusCode::FORBIDDEN,
             ServiceError::EmailTaken
@@ -108,6 +110,7 @@ impl IntoResponse for ApiFailure {
                 | StoreError::NoSuchMeal
                 | StoreError::NoSuchMoney
                 | StoreError::NoSuchChest
+                | StoreError::NoSuchBattle
                 | StoreError::NoSuchCreature
                 | StoreError::NoSuchEquipment
                 | StoreError::NoSuchBoost

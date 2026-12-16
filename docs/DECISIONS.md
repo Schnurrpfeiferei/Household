@@ -1737,3 +1737,22 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     the close button, a tap outside, and Back. The drag closes past a third of the sheet
     or on a flick (`ui/drag.ts`); only the bar drags, so content still scrolls. Cooking
     mode stays a full screen of its own.
+
+## Creature battles and dungeons (#258 to #263)
+
+213. **Battles are turn based, with both sides choosing at once** (#258). Each turn both
+     sides pick strike, element burst, brace, heart move or swap, and the server resolves
+     the turn. Simultaneous choice keeps the engine symmetric, so the same code serves PvE
+     now and duels later (#263), and `battle::simulate` plays a whole battle from two
+     teams and a seed for async duels. All chance comes from a SplitMix64 seeded per
+     battle, never from a library RNG, so a replay is identical on every machine and
+     version. The seed is never sent to the app.
+214. **Battles give no experience** (#259). Levels come only from daily quests, chests and
+     boost items. Dungeons ask every creature on the team to be at least the dungeon's
+     level and damage grows with the square of attack, so a team far below a floor cannot
+     win by tactics alone. A first clear of a floor gives a chest instead; repeat clears
+     give nothing, so there is no reason to grind.
+215. **Dungeon content is data in code** (`apps/server/src/dungeons.rs`), like the quest
+     catalog: the database keeps keys and progress only. The foes are creatures of the
+     quest catalog, so dungeons need no new creature art; bosses are the same species with
+     more health until boss models exist (#262).

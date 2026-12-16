@@ -365,6 +365,23 @@ pub fn choose_action(state: &BattleState, side: usize) -> Action {
     Action::Strike
 }
 
+/// Plays a whole battle with the computer picking for both sides, as an
+/// async duel does from two saved teams. A pure function of the teams and the
+/// seed: the same input always gives the same state and events.
+pub fn simulate(
+    mine: Vec<Fighter>,
+    theirs: Vec<Fighter>,
+    seed: u64,
+) -> (BattleState, Vec<BattleEvent>) {
+    let mut state = BattleState::new(mine, theirs, seed);
+    let mut events = Vec::new();
+    while state.outcome.is_none() {
+        let actions = [choose_action(&state, 0), choose_action(&state, 1)];
+        events.extend(resolve_turn(&mut state, actions));
+    }
+    (state, events)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -609,6 +626,20 @@ mod tests {
         play(&mut state, |_| Action::Strike);
         assert_eq!(state.turn, TURN_LIMIT);
         assert_eq!(state.outcome, Some(Outcome::Draw));
+    }
+
+    #[test]
+    fn a_simulated_battle_is_a_pure_function_of_teams_and_seed() {
+        let teams = || {
+            (
+                vec![mossling(8), of("c", Element::Water, 4)],
+                vec![of("b", Element::Fire, 6)],
+            )
+        };
+        let (a, b) = teams();
+        let (c, d) = teams();
+        assert_eq!(simulate(a, b, 11), simulate(c, d, 11));
+        assert!(simulate(teams().0, teams().1, 11).0.outcome.is_some());
     }
 
     #[test]

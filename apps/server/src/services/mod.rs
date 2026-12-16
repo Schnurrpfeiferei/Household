@@ -230,6 +230,10 @@ pub enum ServiceError {
     RateLimited,
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error("that dungeon is not open yet, or the team is below its level")]
+    DungeonLocked,
+    #[error("that turn was already played")]
+    StaleTurn,
     #[error("internal error")]
     Internal,
 }
@@ -285,8 +289,11 @@ impl ServiceError {
                 | StoreError::NoSuchChest
                 | StoreError::NoSuchCreature
                 | StoreError::NoSuchEquipment
-                | StoreError::NoSuchBoost,
+                | StoreError::NoSuchBoost
+                | StoreError::NoSuchBattle,
             ) => ErrorCode::NotFound,
+            Self::DungeonLocked => ErrorCode::DungeonLocked,
+            Self::StaleTurn => ErrorCode::StaleTurn,
             Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
                 ErrorCode::InvalidExpense
             }
@@ -366,6 +373,7 @@ type Result<T> = std::result::Result<T, ServiceError>;
 mod admin;
 mod ai_settings;
 mod avatar;
+mod battles;
 mod boosts;
 mod calendar;
 mod contact;

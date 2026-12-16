@@ -2,6 +2,7 @@
 
 use crate::protocol::ai::{AiJobSettings, AiJobState, AiSettingsResponse};
 use crate::protocol::avatar::{AvatarLook, AvatarResponse, SetWornRequest};
+use crate::protocol::battle::{Battle, DungeonsResponse, StartBattle, TurnRequest};
 use crate::protocol::boost::{BoostResult, BoostsResponse, UseBoostRequest};
 use crate::protocol::calendar::{
     CalendarEntry, CalendarQuery, CalendarResponse, CreateEntry, UpdateEntry,
@@ -1545,4 +1546,47 @@ pub async fn use_boost(
 ) -> Result<Json<BoostResult>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.use_boost(&token, request).await?))
+}
+
+pub async fn dungeons(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<DungeonsResponse>, ApiFailure> {
+    Ok(Json(chat.dungeons(&token).await?))
+}
+
+pub async fn start_battle(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<StartBattle>, JsonRejection>,
+) -> Result<Json<Battle>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.start_battle(&token, request).await?))
+}
+
+pub async fn battle(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Battle>, ApiFailure> {
+    Ok(Json(chat.battle(&token, ids(path)?).await?))
+}
+
+pub async fn battle_turn(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+    body: Result<Json<TurnRequest>, JsonRejection>,
+) -> Result<Json<Battle>, ApiFailure> {
+    let id = ids(path)?;
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.battle_turn(&token, id, request).await?))
+}
+
+pub async fn flee_battle(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Battle>, ApiFailure> {
+    Ok(Json(chat.flee_battle(&token, ids(path)?).await?))
 }
