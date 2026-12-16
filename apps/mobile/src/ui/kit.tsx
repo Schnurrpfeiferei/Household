@@ -207,7 +207,7 @@ export function Button({
         disabled && styles.disabled,
       ]}
     >
-      <Text style={[styles.buttonText, primary && styles.primaryText, small && { fontSize: type.label.size }]}>{label}</Text>
+      <Text style={[styles.buttonText, primary && !disabled && styles.primaryText, disabled && { color: colors['ink-soft'] }, small && { fontSize: type.label.size }]}>{label}</Text>
     </Pressable>
   );
 }
