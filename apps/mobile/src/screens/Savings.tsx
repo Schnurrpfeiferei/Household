@@ -13,7 +13,7 @@ import { formatDay, today } from '../features/text';
 import { rowId, sameSpace, type Space } from '../offline/collection';
 import { Button, Field, Text, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
-import { Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
+import { Confirm, DayField, Dialog, EmptyCard, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 
 const refusalKeys: Record<Refusal, string> = {
@@ -98,7 +98,7 @@ export function SavingsView({ space }: { space: Space }) {
         {deposit ? (
           <>
             <Field label={t('money-field-amount', { currency })} value={deposit.amount} keyboardType="decimal-pad" onChangeText={(amount) => setDeposit({ ...deposit, amount })} />
-            <Field label={t('money-field-day')} value={deposit.day} autoCapitalize="none" onChangeText={(day) => setDeposit({ ...deposit, day })} />
+            <DayField label={t('money-field-day')} value={deposit.day} onChange={(day) => setDeposit({ ...deposit, day })} />
             <Field label={t('money-field-note')} value={deposit.note} onChangeText={(note) => setDeposit({ ...deposit, note })} />
             <View style={styles.row}>
               <Button primary label={t('money-save')} onPress={saveDeposit} />

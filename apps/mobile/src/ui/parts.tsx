@@ -2,11 +2,13 @@
 // creating, editing and confirming, the card of rows, the check row, the round
 // control of a recurring task, and the small icon buttons of a card.
 
-import { Children, Fragment, type ReactNode } from 'react';
+import { Children, Fragment, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 
 import tokens from './tokens.json';
-import { Button, Card, ErrorText, Icon, Text, colors, radius, size, space, styles } from './kit';
+import { plusDays, today } from '../features/text';
+import { Button, Card, ErrorText, Field, Icon, Text, colors, radius, size, space, styles } from './kit';
 
 /** A dialog on a dimmed backdrop. `onClose` runs for the back button and a tap outside. */
 export function Dialog({
@@ -247,6 +249,50 @@ export function ProgressBar({ ratio, done }: { ratio: number; done: boolean }) {
   return (
     <View style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.sunken, overflow: 'hidden' }}>
       <View style={{ width: `${Math.round(ratio * 100)}%`, height: 8, backgroundColor: done ? colors.money : colors.ink }} />
+    </View>
+  );
+}
+
+/**
+ * A day, chosen with Today and Yesterday chips; "Other day" shows the typed field (#201).
+ * `value` is a day as YYYY-MM-DD.
+ */
+export function DayField({ label, value, onChange }: { label: string; value: string; onChange: (day: string) => void }) {
+  const { t } = useTranslation();
+  const now = today();
+  const yesterday = plusDays(now, -1);
+  const [other, setOther] = useState(value !== now && value !== yesterday);
+  const chosen = other ? 'other' : value === yesterday ? 'yesterday' : 'today';
+  const chip = (key: 'today' | 'yesterday' | 'other', text: string, pick: () => void) => {
+    const selected = chosen === key;
+    return (
+      <Pressable
+        key={key}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        onPress={pick}
+        hitSlop={{ top: 6, bottom: 6 }}
+        style={({ pressed }) => [styles.chip, { minHeight: 36 }, selected && styles.chipSelected, pressed && { transform: [{ scale: 0.96 }] }]}
+      >
+        <Text style={selected ? styles.chipSelectedText : styles.chipText}>{text}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.row}>
+        {chip('today', t('day-today'), () => {
+          setOther(false);
+          onChange(now);
+        })}
+        {chip('yesterday', t('day-yesterday'), () => {
+          setOther(false);
+          onChange(yesterday);
+        })}
+        {chip('other', t('day-other'), () => setOther(true))}
+      </View>
+      {other ? <Field label={t('day-other-field')} hint={t('day-other-hint')} value={value} autoCapitalize="none" autoFocus onChangeText={onChange} /> : null}
     </View>
   );
 }

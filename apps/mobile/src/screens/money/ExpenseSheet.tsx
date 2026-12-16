@@ -9,6 +9,7 @@ import { today } from '../../features/text';
 import type { Space } from '../../offline/collection';
 import { BottomSheet, ChipFilter } from '../../ui/design';
 import { Button, Choice, Field } from '../../ui/kit';
+import { DayField } from '../../ui/parts';
 import { refusalKeys, useMoneyBasics } from './basics';
 
 export interface ExpenseDraft {
@@ -97,7 +98,7 @@ export function ExpenseSheet({ space, initial, onClose, onSaved }: { space: Spac
         onChange={(category) => setDraft({ ...draft, category })}
       />
       <Field label={t('money-field-note')} value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
-      <Field label={t('money-field-day')} value={draft.day} autoCapitalize="none" onChangeText={(day) => setDraft({ ...draft, day })} />
+      <DayField label={t('money-field-day')} value={draft.day} onChange={(day) => setDraft({ ...draft, day })} />
       {people.length > 0 ? (
         <>
           <Choice label={t('money-field-payer')} value={draft.payer} options={people.map((m) => ({ value: m.id, label: nameOf(m.id) }))} onChange={(payer) => setDraft({ ...draft, payer })} />
