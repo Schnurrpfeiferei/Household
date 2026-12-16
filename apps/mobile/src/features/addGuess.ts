@@ -1,6 +1,6 @@
 // The Add sheet's guess (#153): what a typed line most likely is, and the
 // fields it carries. "12.50 pizza" is an expense, "2 milk" a shopping item, a
-// web address a recipe to import, a long text a note; otherwise the current
+// web address a recipe to import (a price with cents is an expense on every tab), a long text a note; otherwise the current
 // tab's kind.
 
 import { webAddress } from './recipeImport';
@@ -17,6 +17,8 @@ const NOTE_FROM = 80;
 const AMOUNT = /^(?:[€$£]\s*)?(\d+(?:[.,]\d{1,2})?)\s*(?:[€$£]|eur|euro|euros|chf|usd|gbp)?(?:\s+|$)/i;
 const TRAILING_AMOUNT = /\s+(?:[€$£]\s*)?(\d+(?:[.,]\d{1,2})?)\s*(?:[€$£]|eur|euro|euros|chf|usd|gbp)?$/i;
 const MONEY_SIGN = /[€$£]|\b(eur|euro|euros|chf|usd|gbp)\b/i;
+/** A price with cents ("12.50", "8,90") at the start or the end of the line. */
+const CENTS = /^(?:[€$£]\s*)?\d+[.,]\d{2}(?:\s|$)|\s(?:[€$£]\s*)?\d+[.,]\d{2}$/;
 const COUNT = /^(\d+(?:[.,]\d+)?)\s*(?:x\s*)?(.+)$/i;
 const TRAILING_COUNT = /^(.+?)\s+(?:x\s*)?(\d+(?:[.,]\d+)?)$/i;
 
@@ -27,6 +29,7 @@ export function guessKind(text: string, fallback: SheetKind): SheetKind {
   if (webAddress(line.split(/\s+/)[0]) || /^https?:\/\//i.test(line)) return 'recipe';
   if (line.includes('\n') || line.length > NOTE_FROM) return 'note';
   if (MONEY_SIGN.test(line) && (AMOUNT.test(line) || TRAILING_AMOUNT.test(line))) return 'expense';
+  if (CENTS.test(line)) return 'expense';
   if (fallback === 'expense' && (AMOUNT.test(line) || TRAILING_AMOUNT.test(line))) return 'expense';
   if (fallback === 'shopping') return 'shopping';
   const count = line.match(COUNT);
