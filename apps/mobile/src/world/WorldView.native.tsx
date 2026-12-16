@@ -8,7 +8,7 @@ import { DEFAULT_LOOK, STARTER_WORN } from '../features/avatar';
 import { Icon, Text, colors, space, styles } from '../ui/kit';
 import type { WorldViewProps } from './WorldView';
 
-export function WorldView({ look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, chest = null }: WorldViewProps) {
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, chest = null }: WorldViewProps) {
   const { t } = useTranslation();
   return (
     <View accessibilityLabel={t('world-a11y')} style={{ flex: 1, backgroundColor: colors['world-wash'], padding: space.s4, paddingTop: space.s7, paddingBottom: space.s7 }}>
@@ -29,11 +29,11 @@ export function WorldView({ look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, o
       {chest ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('world-enter', { place: t('world-place-chest') })}
-          onPress={() => onEnter('chest')}
+          accessibilityLabel={t('world-action-chest')}
+          onPress={() => onEnter({ key: 'chest', at: map.chest })}
           style={{ alignSelf: 'center', minHeight: 48, paddingHorizontal: space.s5, borderRadius: 24, backgroundColor: colors.surface, justifyContent: 'center' }}
         >
-          <Text style={styles.name}>{t('world-place-chest')}</Text>
+          <Text style={styles.name}>{t('world-action-chest')}</Text>
         </Pressable>
       ) : null}
     </View>

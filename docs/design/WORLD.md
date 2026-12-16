@@ -17,7 +17,7 @@ company, and no pressure.
 | Avatar | The existing GLB figure from `src/avatar3d`, dressed by the same `dress` code; walk and idle clips are made in code on its skeleton (`src/world/walk.ts`) |
 | Creatures | Low-poly shapes coloured from the creature's look; a creature follows the avatar at a short distance |
 | Chests | The 3D chest models (Idle, Open, OpenIdle) replace the sprites in the world and in the opening screen; see "Chests" |
-| Map | A versioned JSON shape (`WorldMap` in `src/world/map.ts`): island radius, places, trees, fences, start; the first village ships with the app |
+| Map | A versioned JSON shape (`WorldMap` version 2 in `src/world/map.ts`, #254): a large island of about 220 by 180 metres with nine regions, a river with three bridges, a pier, six house plots and five dungeon gates. Trees, rocks and flowers are scattered from the map's seed (`src/world/scatter.ts`) |
 | Household members | Not live in the first version; see "Household" |
 | Size budget | The world may add at most **5 MB** to the app download. Today it adds 0.45 MB of building models and about 40 KB of code; three.js and the avatar models are already in the app |
 
@@ -79,10 +79,26 @@ for now and hop while they catch up; they get the same idle and walk once they a
 
 ## Map data
 
-`WorldMap` (version 1): `radius`, `places` (key, model, position, turn), `trees`, `fences`, `start`. The first village
-ships with the app (`VILLAGE`). Later maps and a person's own decorations are stored on the server per space as the
-same JSON (a `world_maps` table with the space and a JSON column), so a household shares one village. Positions are
-metres on the ground plane; the island is round so that keeping the avatar on it is one distance check.
+`WorldMap` version 2 (#254) describes the island in metres on the ground plane (x to the right, z towards the
+camera):
+
+- **Coast:** an ellipse (`half`) whose edge wobbles with a few sine waves; `inland(at)` is the distance to it.
+- **Height:** `groundAt(at)`: beaches slope into the sea, the Copper hills are a few round bumps, the Highland is a
+  raised plateau, and the river and ponds are cut below the sea level so the one water plane shows through.
+- **Regions:** Village green, Whisperwood, Sunfall beach (within 12 m of the coast), Mistbrook (within 7 m of the
+  river), Copper hills, Bloom meadow, the Orchard, Highland and Lantern grove. Any other point belongs to the nearest
+  region's heart. Walking into a region shows its name for a moment.
+- **Paths** link the village to every region over the bridges; nothing large grows on them.
+- **Decks:** three bridges and the pier are walkable over water.
+- **Plots:** six house plots around the plaza; plot 0 is the person's own (its door shows "Go inside").
+- **Dungeon gates:** five arches (`dungeons`, keys owned by the server's dungeons). Walking up to one shows "Enter"
+  and calls `onDungeon(key)`; the dungeons themselves are their own feature.
+- **Scatter:** about 1,300 trees, rocks, bushes, flowers, mushrooms and reeds, from a seeded random source, so every
+  device sees the same island. They are drawn as one instanced mesh per part, so they cost a few draw calls.
+- **Walking:** the avatar is kept out of water (except on decks) and glides around round obstacles (trees, rocks,
+  houses, gate pillars) found through a grid of buckets.
+
+Development builds have a bird's-eye view on Settings > About > World prototype.
 
 ## Household
 

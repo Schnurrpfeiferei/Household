@@ -3,10 +3,10 @@
 import { useEffect } from 'react';
 
 import { useHub } from '../data/hub';
-import { VILLAGE } from '../world/map';
+import { ISLAND } from '../world/map';
 import { WorldView } from '../world/WorldView';
 
-export function WorldScreen({ onChest, onClose }: { onChest: () => void; onClose: () => void }) {
+export function WorldScreen({ onChest, onClose, onDungeon }: { onChest: () => void; onClose: () => void; onDungeon?: (key: string) => void }) {
   const hub = useHub();
   const { rewards } = hub;
 
@@ -19,12 +19,16 @@ export function WorldScreen({ onChest, onClose }: { onChest: () => void; onClose
 
   return (
     <WorldView
-      map={VILLAGE}
+      map={ISLAND}
       look={hub.avatar.data?.look}
       worn={hub.avatar.data?.worn}
       chest={rewards.chests[0]?.key ?? null}
       onClose={onClose}
-      onEnter={(place) => (place === 'chest' ? onChest() : undefined)}
+      onEnter={(place) => {
+        if (place.key === 'chest') onChest();
+        // The dungeons and their battles belong to their own screens; until they are wired, the gate stays shut.
+        else if (place.key === 'dungeon') onDungeon?.(place.dungeon);
+      }}
     />
   );
 }
