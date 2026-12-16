@@ -53,11 +53,8 @@ export function KitchenScreen({ space, onOpen }: { space: Space; onOpen: (place:
   };
 
   useDock({
-    actions: [
-      { key: 'plan', label: t('kitchen-plan'), icon: 'plan', onPress: () => onOpen('plan') },
-      { key: 'shop', label: t('kitchen-shop'), icon: 'cart', onPress: () => onOpen('shopping', lists[0] ? { list: lists[0].id } : undefined) },
-      { key: 'cook', label: t('today-cook'), icon: 'cook', primary: true, onPress: cook },
-    ],
+    // Plan and Shopping open from their cards; the one action left is the one no card offers (#226).
+    actions: [{ key: 'cook', label: t('today-cook'), icon: 'cook', primary: true, onPress: cook }],
   });
 
   const recipe = cooking ? hub.recipes.find(cooking) : null;
