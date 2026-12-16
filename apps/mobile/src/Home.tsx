@@ -75,11 +75,10 @@ export function Home({ joinToken, onJoinDone, ...props }: ShellProps & { joinTok
 
   if (hub.onboarding) {
     return (
-      <ScrollView contentContainerStyle={{ padding: size.gutter, flexGrow: 1, justifyContent: 'center' }}>
-        <View style={wide ? [styles.sheet, { width: '100%', maxWidth: 480, alignSelf: 'center' }] : undefined}>
-          <Onboarding onLanguage={onLanguage} joinToken={joinToken} />
-        </View>
-      </ScrollView>
+      // The first start fills the screen: progress on top, the step in the middle, the actions at the bottom (#195).
+      <View style={{ flex: 1, backgroundColor: colors.paper }}>
+        <Onboarding onLanguage={onLanguage} joinToken={joinToken} />
+      </View>
     );
   }
 
