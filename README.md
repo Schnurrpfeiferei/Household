@@ -489,6 +489,13 @@ item, opening a clothing chest), and that the Android bundle builds. Not verifie
 device or an emulator, so the phone pictures were only checked as images (stacked in a
 test script) and not on a screen, and live 3D on a phone was not tried (decision 178).
 
+Chests open on a screen of their own: on the web the chest is a live 3D model that
+plays its opening animation in front of a night sky, and a piece of clothing rises out
+of it in 3D (decision 210; `docs/design/3D-ASSETS.md` lists the rewards without a 3D
+model). Verified: the web build at phone size against the real server and Postgres,
+opening a creature, clothing and boost chest, "Open all" with Next, "Use now", and the
+flat stage with WebGL turned off. Not verified on a device.
+
 ## Languages
 
 The app starts in the device's language if it is one of English, German,

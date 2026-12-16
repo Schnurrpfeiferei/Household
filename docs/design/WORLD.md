@@ -57,14 +57,16 @@ with devices:
 
 ## Chests
 
-The opening screen (`ui/ChestOpening.tsx`) shows pre-rendered sprites (`chests.generated.ts`). With the 3D models:
+Opening chests is a screen of its own (`screens/ChestOpenScreen.tsx`, #232), without header or tab bar. On the web
+the chest is its model (`src/chest3d/ChestScene.tsx`): **Idle** while the server answers, **Open** stretched so the
+lid pops at the burst of the rarity (`openClipTime`), then **OpenIdle** in a loop, in front of a night sky, stars, a
+stone podium, rays and motes in the rarity's colour, with 3D confetti. A piece of clothing rises out of it as its own
+model; creatures and boost items are still flat pictures (see [3D-ASSETS.md](3D-ASSETS.md)). Phones, and the web
+without WebGL, draw the same stage flat from the pre-rendered sprites (`chests.generated.ts`) until native 3D is
+measured.
 
-- In the world, a chest that was earned stands next to the avatar's house playing **Idle**; walking to it shows the
-  action button "Open".
-- Opening plays **Open** once and then loops **OpenIdle**, in the same `WorldScene` canvas with the camera moving
-  closer; what was inside appears above it as today.
-- The opening screen outside the world uses a small canvas with the same model and clips on the web; phones keep the
-  sprites until native 3D is measured.
+- In the world, a chest that was earned stands next to the avatar's house playing **Idle**; walking to it opens the
+  chest screen with every waiting chest.
 
 ## Animations
 
