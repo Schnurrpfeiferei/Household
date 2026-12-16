@@ -1366,6 +1366,7 @@
   "today-same-day": "Stesso giorno",
   "today-move-note": "Il momento della giornata resta su questo dispositivo. Il giorno di scadenza si cambia dove è stato creato.",
   "add-done": "“{{what}}” aggiunto a {{space}}",
+  "add-done-today": "“{{what}}” aggiunto per oggi",
   "add-default-list": "Spesa",
   "add-expense-needs-amount": "Scrivi anche un importo, come “12,50 pizza”.",
   "add-kind-task": "Attività",

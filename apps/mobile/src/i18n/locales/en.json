@@ -1366,6 +1366,7 @@
   "today-same-day": "Same day",
   "today-move-note": "The part of the day is kept on this device. The due day is changed where the item was made.",
   "add-done": "Added “{{what}}” to {{space}}",
+  "add-done-today": "Added “{{what}}” for today",
   "add-default-list": "Shopping",
   "add-expense-needs-amount": "Type an amount too, like “12.50 pizza”.",
   "add-kind-task": "Task",

@@ -1366,6 +1366,7 @@
   "today-same-day": "Gleicher Tag",
   "today-move-note": "Die Tageszeit wird auf diesem Gerät gespeichert. Den Fälligkeitstag änderst du dort, wo der Eintrag angelegt wurde.",
   "add-done": "„{{what}}“ zu {{space}} hinzugefügt",
+  "add-done-today": "„{{what}}“ für heute hinzugefügt",
   "add-default-list": "Einkauf",
   "add-expense-needs-amount": "Gib auch einen Betrag ein, etwa „12,50 Pizza“.",
   "add-kind-task": "Aufgabe",

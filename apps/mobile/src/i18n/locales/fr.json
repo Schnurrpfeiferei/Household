@@ -1366,6 +1366,7 @@
   "today-same-day": "Même jour",
   "today-move-note": "Le moment de la journée est gardé sur cet appareil. Le jour d’échéance se change là où l’élément a été créé.",
   "add-done": "« {{what}} » ajouté à {{space}}",
+  "add-done-today": "« {{what}} » ajouté pour aujourd’hui",
   "add-default-list": "Courses",
   "add-expense-needs-amount": "Tape aussi un montant, comme « 12,50 pizza ».",
   "add-kind-task": "Tâche",
