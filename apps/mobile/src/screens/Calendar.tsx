@@ -9,7 +9,7 @@ import { entryColors, type EntryRow, type Refusal } from '../features/calendar';
 import { today as todayDay } from '../features/text';
 import { personal, sameSpace, type Space } from '../offline/collection';
 import { WEEKDAYS } from '../region';
-import { Button, Card, Choice, Field, Text, colors, radius, size, space as gap, styles } from '../ui/kit';
+import { Button, Card, Choice, Field, Icon, Text, colors, radius, size, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
 import { Dialog } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
@@ -165,21 +165,31 @@ export function CalendarScreen() {
       </Dialog>
 
       <Card>
-        <Text style={styles.label}>{t('calendar-heading')}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
-          <Button outline small label="‹" a11y={t('calendar-previous')} onPress={() => move(-1)} />
-          <Text accessibilityRole="header" style={[styles.subheading, { flex: 1, textAlign: 'center' }]}>
-            {monthTitle}
-          </Text>
-          <Button outline small label="›" a11y={t('calendar-next')} onPress={() => move(1)} />
-          <Button
-            small
-            label={t('calendar-go-today')}
-            onPress={() => {
-              setFirst(today.slice(0, 8) + '01');
-              setSelected(today);
-            }}
-          />
+        {/* The month on one line between its arrows; Today as a link under it when another month is shown (#222). */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s1 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('calendar-previous')} onPress={() => move(-1)} style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.sunken : 'transparent' })}>
+            <Icon name="back" size={22} />
+          </Pressable>
+          <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+            <Text accessibilityRole="header" numberOfLines={1} style={[styles.subheading, { textAlign: 'center' }]}>
+              {monthTitle}
+            </Text>
+            {first !== today.slice(0, 8) + '01' ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                onPress={() => {
+                  setFirst(today.slice(0, 8) + '01');
+                  setSelected(today);
+                }}
+              >
+                <Text style={[styles.meta, { color: colors.ink, textDecorationLine: 'underline' }]}>{t('calendar-go-today')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('calendar-next')} onPress={() => move(1)} style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.sunken : 'transparent' })}>
+            <Icon name="chevron" size={22} />
+          </Pressable>
         </View>
         <View style={{ flexDirection: 'row' }}>
           {weekdays.map((d) => (
