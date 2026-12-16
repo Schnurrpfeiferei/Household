@@ -1,7 +1,7 @@
 // The expenses of a month: the total by category, a search, and the list.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useHub } from '../../data/hub';
 import { monthOf, shiftMonth, summarize, type Filter } from '../../features/money';
@@ -9,7 +9,7 @@ import { formatDay, today } from '../../features/text';
 import type { Space } from '../../offline/collection';
 import { ChipFilter } from '../../ui/design';
 import { useDock } from '../../ui/dock';
-import { Button, Text, space as gap, styles } from '../../ui/kit';
+import { Icon, Text, colors, radius, size, space as gap, styles } from '../../ui/kit';
 import { EmptyCard, RowsCard } from '../../ui/parts';
 import { SyncNotice } from '../../ui/SyncNotice';
 import { useMoneyBasics } from './basics';
@@ -34,26 +34,38 @@ export function ExpensesScreen({ space }: { space: Space }) {
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
       {editing ? <ExpenseSheet space={space} initial={editing} onClose={() => setEditing(null)} onSaved={(day) => setMonth(monthOf(day))} /> : null}
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        <Button small outline label={t('money-month-previous')} onPress={() => setMonth(shiftMonth(month, -1))} />
-        <Button small outline label={t('money-month-this')} onPress={() => setMonth(monthOf(today()))} />
-        <Button small outline label={t('money-month-next')} onPress={() => setMonth(shiftMonth(month, 1))} />
-      </View>
-      <Text accessibilityRole="header" style={styles.subheading}>
-        {monthLabel}
-      </Text>
-      <RowsCard>
-        <Text style={styles.label}>{t('money-total')}</Text>
-        <Text accessibilityLiveRegion="polite" style={styles.display}>
-          {money(total)}
-        </Text>
-        {byCategory.map((c) => (
-          <View key={c.category ?? 'none'} style={styles.row}>
-            <Text style={styles.name}>{c.name ?? t('money-no-category')}</Text>
-            <Text style={styles.meta}>{money(c.cents)}</Text>
+      {/* One card: the month between its arrows, its total and the split by category (#220). */}
+      <View style={[styles.sheet, { padding: gap.s4, gap: gap.s3 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Arrow icon="back" label={t('money-month-previous')} onPress={() => setMonth(shiftMonth(month, -1))} />
+          <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+            <Text accessibilityRole="header" numberOfLines={1} style={styles.subheading}>
+              {monthLabel}
+            </Text>
+            {month !== monthOf(today()) ? (
+              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setMonth(monthOf(today()))}>
+                <Text style={[styles.meta, { color: colors.ink, textDecorationLine: 'underline' }]}>{t('money-month-this')}</Text>
+              </Pressable>
+            ) : null}
           </View>
-        ))}
-      </RowsCard>
+          <Arrow icon="chevron" label={t('money-month-next')} onPress={() => setMonth(shiftMonth(month, 1))} />
+        </View>
+        <View style={{ alignItems: 'center' }}>
+          <Text accessibilityLabel={`${t('money-total')}: ${money(total)}`} accessibilityLiveRegion="polite" style={styles.display}>
+            {money(total)}
+          </Text>
+        </View>
+        {byCategory.length > 0 ? (
+          <View style={{ gap: gap.s1, paddingTop: gap.s2, borderTopWidth: 1, borderTopColor: colors.line }}>
+            {byCategory.map((c) => (
+              <View key={c.category ?? 'none'} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={styles.meta}>{c.name ?? t('money-no-category')}</Text>
+                <Text style={[styles.meta, { color: colors.ink }]}>{money(c.cents)}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
       <ChipFilter
         label={t('money-filter-category')}
         value={category}
@@ -65,29 +77,49 @@ export function ExpensesScreen({ space }: { space: Space }) {
       ) : (
         <RowsCard>
           {rows.map((r) => (
-            <View key={r.id} style={{ gap: gap.s2 }}>
-              <Text style={styles.name}>{`${money(r.amount)} · ${r.categoryName ?? t('money-no-category')}${r.payer !== null && people.length > 0 ? ` · ${t('money-paid-by', { name: nameOf(r.payer) })}` : ''}`}</Text>
-              <Text style={styles.meta}>{r.note ? `${formatDay(r.day, i18n.language)} · ${r.note}` : formatDay(r.day, i18n.language)}</Text>
-              {r.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
-              <View style={styles.row}>
-                <Button small label={t('money-change')} a11y={t('money-change-named', { amount: money(r.amount) })} onPress={() => setEditing(expenseDraft(r, hub.user.id))} />
-                <Button
-                  small
-                  label={t('money-remove')}
-                  a11y={t('money-remove-named', { amount: money(r.amount) })}
-                  onPress={() => {
-                    const target = expenses.target(r.id);
-                    if (target) {
-                      expenses.remove(target);
-                      hub.save();
-                    }
-                  }}
-                />
-              </View>
+            <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('money-change-named', { amount: money(r.amount) })}
+                onPress={() => setEditing(expenseDraft(r, hub.user.id))}
+                style={({ pressed }) => ({ flex: 1, gap: 2, minHeight: size.touch, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+              >
+                <Text style={styles.name}>{`${money(r.amount)} · ${r.categoryName ?? t('money-no-category')}${r.payer !== null && people.length > 0 ? ` · ${t('money-paid-by', { name: nameOf(r.payer) })}` : ''}`}</Text>
+                <Text style={styles.meta}>{r.note ? `${formatDay(r.day, i18n.language)} · ${r.note}` : formatDay(r.day, i18n.language)}</Text>
+                {r.waiting ? <Text style={styles.meta}>{t('tasks-waiting')}</Text> : null}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('money-remove-named', { amount: money(r.amount) })}
+                onPress={() => {
+                  const target = expenses.target(r.id);
+                  if (target) {
+                    expenses.remove(target);
+                    hub.save();
+                  }
+                }}
+                style={({ pressed }) => ({ width: size.touch, height: size.touch, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: pressed ? colors.sunken : 'transparent' })}
+              >
+                <Icon name="trash" size={18} color={colors['ink-soft']} />
+              </Pressable>
             </View>
           ))}
         </RowsCard>
       )}
     </View>
+  );
+}
+
+/** A round arrow button without a frame. */
+function Arrow({ icon, label, onPress }: { icon: 'back' | 'chevron'; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: size.touch, height: size.touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.sunken : 'transparent' })}
+    >
+      <Icon name={icon} size={22} />
+    </Pressable>
   );
 }
