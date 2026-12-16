@@ -2,8 +2,9 @@
 // docs/design/DESIGN-SYSTEM.md), whose values live in tokens.json. Text keeps
 // 4.5:1 contrast and controls 3:1; state is never shown by colour alone.
 
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text as NativeText,
@@ -104,12 +105,37 @@ export function Text({ style, ...rest }: TextProps) {
   );
 }
 
-/** A text field in the colours of the current scheme. */
-export function TextInput({ style, ...rest }: TextInputProps) {
+/** Focus state for a frame drawn around a field: `[focused, handlers]` to spread on the field. */
+export function useFocusRing(): [boolean, { onFocus: () => void; onBlur: () => void }] {
+  const [focused, setFocused] = useState(false);
+  return [focused, { onFocus: () => setFocused(true), onBlur: () => setFocused(false) }];
+}
+
+/** The border of a focused frame: thicker and in ink, so focus never depends on colour alone. */
+export const focusBorder = (focused: boolean) => (focused ? { borderColor: colors.ink, borderWidth: 2 } : null);
+
+// The browser's own focus outline is replaced by the field's border (#197).
+const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
+
+/**
+ * A text field in the colours of the current scheme. A field with its own border shows focus
+ * with a thicker ink border; a field inside a frame leaves that to the frame (`useFocusRing`).
+ */
+export function TextInput({ style, onFocus, onBlur, ...rest }: TextInputProps) {
+  const [focused, setFocused] = useState(false);
+  const bordered = Number((StyleSheet.flatten(style) ?? {}).borderWidth ?? 0) > 0;
   return (
     <NativeTextInput
       placeholderTextColor={colors.muted}
-      style={[{ color: colors.text, fontFamily: 'Figtree-Regular', fontSize: type.body.size }, style]}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      style={[{ color: colors.text, fontFamily: 'Figtree-Regular', fontSize: type.body.size }, style, noOutline, bordered && focusBorder(focused)]}
       {...rest}
     />
   );

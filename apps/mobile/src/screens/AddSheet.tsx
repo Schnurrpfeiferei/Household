@@ -18,7 +18,7 @@ import { sameSpace, type Space } from '../offline/collection';
 import { useListening } from '../platform/speech';
 import type { SpaceOption } from '../shell/spaces';
 import { BottomSheet, SpaceChip, useToast } from '../ui/design';
-import { Icon, Text, TextInput, colors, radius, size, space, styles } from '../ui/kit';
+import { Icon, Text, TextInput, colors, focusBorder, radius, size, space, styles, useFocusRing } from '../ui/kit';
 
 const ICONS: Record<SheetKind | 'scan', 'tasks' | 'cart' | 'coin' | 'recipes' | 'note' | 'scan'> = { task: 'tasks', shopping: 'cart', expense: 'coin', recipe: 'recipes', note: 'note', scan: 'scan' };
 const LOCALES: Record<string, string> = { en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', it: 'it-IT' };
@@ -54,6 +54,7 @@ export function AddSheet({
   const [target, setTarget] = useState<Space>(initialSpace);
   const [error, setError] = useState<string | null>(null);
   const [voice, setVoice] = useState(false);
+  const [focused, ring] = useFocusRing();
 
   // Each time it opens: empty (or the shared link), in the current space.
   useEffect(() => {
@@ -195,8 +196,9 @@ export function AddSheet({
           );
         })}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: size.touch + space.s2, borderRadius: radius.medium, borderWidth: 1.5, borderColor: colors.control, backgroundColor: colors.surface, paddingLeft: space.s4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: size.touch + space.s2, borderRadius: radius.medium, borderWidth: 1.5, borderColor: colors.control, backgroundColor: colors.surface, paddingLeft: space.s4, ...focusBorder(focused) }}>
         <TextInput
+          {...ring}
           accessibilityLabel={t('add-field')}
           placeholder={t('add-placeholder')}
           value={text}
