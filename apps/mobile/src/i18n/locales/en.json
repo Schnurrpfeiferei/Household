@@ -1067,7 +1067,6 @@
   "quest-giver-bo-story-3": "Eureka! I built a machine that turns chores into adventures. It printed these for you this morning.",
   "quest-giver-handover_one": "Here is today's quest:",
   "quest-giver-handover_other": "Here are today's {{count}} quests:",
-  "quest-giver-accept": "Let's go!",
   "quest-giver-skip": "Show the whole story",
   "quest-giver-a11y": "{{name}} from the village",
   "quest-task_done_one": "Tick off {{count}} task",

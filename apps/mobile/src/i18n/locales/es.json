@@ -1067,7 +1067,6 @@
   "quest-giver-bo-story-3": "¡Eureka! Construí una máquina que convierte las tareas en aventuras. Esta mañana imprimió estas para ti.",
   "quest-giver-handover_one": "Aquí tienes la misión de hoy:",
   "quest-giver-handover_other": "Aquí tienes las {{count}} misiones de hoy:",
-  "quest-giver-accept": "¡Vamos!",
   "quest-giver-skip": "Mostrar toda la historia",
   "quest-giver-a11y": "{{name}}, del pueblo",
   "quest-task_done_one": "Completa {{count}} tarea",

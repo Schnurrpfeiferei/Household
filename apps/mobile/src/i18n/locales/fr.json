@@ -1067,7 +1067,6 @@
   "quest-giver-bo-story-3": "Eurêka ! J'ai construit une machine qui transforme les corvées en aventures. Elle a imprimé celles-ci pour toi ce matin.",
   "quest-giver-handover_one": "Voici ta quête du jour :",
   "quest-giver-handover_other": "Voici tes {{count}} quêtes du jour :",
-  "quest-giver-accept": "C'est parti !",
   "quest-giver-skip": "Afficher toute l'histoire",
   "quest-giver-a11y": "{{name}}, du village",
   "quest-task_done_one": "Termine {{count}} tâche",
