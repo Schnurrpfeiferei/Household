@@ -4924,7 +4924,10 @@ async fn boost_chests_and_using_boost_items(app: Application) {
 
     // Known items to use, because the drops above are random. They stack, and
     // a chest that is opened again adds nothing.
+    // The random drop above may be one of these, so count from what is there.
     let base = count(ad, "xp_potion").await;
+    let tonics = count(ad, "health_tonic").await;
+    let elixirs = count(ad, "grand_xp_elixir").await;
     let mut granted = Vec::new();
     for (item, rarity, times) in [
         ("xp_potion", Rarity::Rare, 2),
@@ -4946,9 +4949,9 @@ async fn boost_chests_and_using_boost_items(app: Application) {
         }
     }
     assert_eq!(count(ad, "xp_potion").await, base + 2);
-    assert_eq!(count(ad, "health_tonic").await, 12);
-    assert_eq!(count(ad, "grand_xp_elixir").await, 8);
-    assert!(granted.iter().filter(|o| o.is_new).count() >= 3);
+    assert_eq!(count(ad, "health_tonic").await, tonics + 12);
+    assert_eq!(count(ad, "grand_xp_elixir").await, elixirs + 8);
+    assert!(granted.iter().filter(|o| o.is_new).count() >= 2);
 
     let request = |item: &str, species: &str, id: &str| UseBoostRequest {
         item: item.into(),
@@ -4978,6 +4981,10 @@ async fn boost_chests_and_using_boost_items(app: Application) {
         ));
     }
     for item in ["speed_tonic", "no_such_item"] {
+        // The random drop above may have been a speed tonic.
+        if count(ad, item).await > 0 {
+            continue;
+        }
         assert!(matches!(
             chat.use_boost(ad, request(item, "kettlefox", "x")).await,
             Err(ServiceError::Store(StoreError::NoSuchBoost))
@@ -5070,7 +5077,7 @@ async fn boost_chests_and_using_boost_items(app: Application) {
         (now.stats.attack, now.level),
         (before.stats.attack, before.level)
     );
-    assert_eq!(count(ad, "health_tonic").await, 12 - 5);
+    assert_eq!(count(ad, "health_tonic").await, tonics + 12 - 5);
     for id in ["t5", "t5"] {
         let r = chat
             .use_boost(ad, request("health_tonic", "kettlefox", id))
@@ -5080,9 +5087,9 @@ async fn boost_chests_and_using_boost_items(app: Application) {
             (r.used, r.blocked.as_deref(), r.stat_gained),
             (false, Some("stat_cap"), 0)
         );
-        assert_eq!(r.count, 7);
+        assert_eq!(r.count, tonics + 7);
     }
-    assert_eq!(count(ad, "health_tonic").await, 7);
+    assert_eq!(count(ad, "health_tonic").await, tonics + 7);
     assert_eq!(creature(ad, "kettlefox").await.bonus.health, STAT_BONUS_CAP);
     let blocked = chat
         .preview_boost(ad, request("health_tonic", "kettlefox", "p2"))
@@ -5111,7 +5118,7 @@ async fn boost_chests_and_using_boost_items(app: Application) {
     let stopped = stopped.expect("2610 experience takes fewer than 8 elixirs of 400");
     assert_eq!(stopped.blocked.as_deref(), Some("max_level"));
     assert_eq!((stopped.level, stopped.experience_gained), (LEVEL_CAP, 0));
-    assert_eq!(count(ad, "grand_xp_elixir").await, 8 - used_up);
+    assert_eq!(count(ad, "grand_xp_elixir").await, elixirs + 8 - used_up);
     assert!(8 - used_up >= 1);
     let capped = creature(ad, "kettlefox").await;
     assert_eq!(
@@ -5494,4 +5501,102 @@ async fn daily_quests_follow_habits_and_anything_counts(app: Application) {
     let progress: Vec<u32> = quests.iter().map(|q| q.progress).collect();
     // Saving the recipe counted for the catch-all too.
     assert_eq!(progress, [1, 2, 1]);
+}
+
+#[laravel::test]
+async fn weekly_quests_count_across_the_week_and_cleared_days(app: Application) {
+    use app::protocol::quest::QuestKind;
+    use app::repositories::NewQuest;
+
+    let chat: Arc<HouseholdService> = app.resolve::<HouseholdService>().await.into();
+    let store = Repository;
+    let join = async |email: &str| {
+        let session = chat.register(email, "correct horse", None).await.unwrap();
+        let id = chat.authenticate(&session.token).await.unwrap().id;
+        (session.token, id)
+    };
+    let today = jiff::Timestamp::now()
+        .to_zoned(jiff::tz::TimeZone::UTC)
+        .date()
+        .to_string();
+    let (monday, sunday) = app::quests::week_of(&today).unwrap();
+
+    // A new person gets two weekly quests: anything, and cleared days.
+    let (new, _) = join("weekly-new@example.org").await;
+    let open = ServerSettings {
+        registration: RegistrationMode::Open,
+    };
+    chat.update_settings(&new, open).await.unwrap();
+    let read = chat.quests(&new).await.unwrap();
+    assert_eq!(read.week_ends, sunday);
+    let kinds: Vec<&str> = read.weekly.iter().map(|q| q.kind.as_str()).collect();
+    assert_eq!(kinds, ["any_activity", "dailies_cleared"]);
+    assert!(read.weekly.iter().all(|q| q.chest == "royal"));
+    assert_eq!(chat.quests(&new).await.unwrap(), read);
+
+    // Ada's day has one quest; her week a small catch-all and one cleared day.
+    let (ad, me) = join("weekly-ada@example.org").await;
+    let quest = |key, kind, goal, chest| NewQuest {
+        key,
+        kind,
+        goal,
+        chest,
+    };
+    store
+        .ensure_quests(
+            me,
+            &today,
+            &[quest("cook_1", QuestKind::MealCooked, 1, "wooden")],
+        )
+        .await
+        .unwrap();
+    store
+        .ensure_week_quests(
+            me,
+            &monday,
+            &[
+                quest("week_any", QuestKind::AnyActivity, 3, "royal"),
+                quest("week_cleared", QuestKind::DailiesCleared, 1, "royal"),
+            ],
+        )
+        .await
+        .unwrap();
+    let new_recipe = |title: &str| CreateRecipe {
+        key: Uuid::new_v4(),
+        space: TaskSpace::Personal,
+        fields: RecipeFields {
+            title: title.into(),
+            ..RecipeFields::default()
+        },
+    };
+    let soup = chat.create_recipe(&ad, new_recipe("Soup")).await.unwrap();
+    let weekly = async || chat.quests(&ad).await.unwrap().weekly;
+    assert_eq!(
+        weekly()
+            .await
+            .iter()
+            .map(|q| q.progress)
+            .collect::<Vec<_>>(),
+        [1, 0]
+    );
+    // Cooking clears the day, which counts once for the week.
+    chat.recipe_cooked(&ad, soup.id).await.unwrap();
+    let after = weekly().await;
+    assert_eq!(after.iter().map(|q| q.progress).collect::<Vec<_>>(), [2, 1]);
+    assert!(after[1].chest_id.is_some());
+    let stew = chat.create_recipe(&ad, new_recipe("Stew")).await.unwrap();
+    chat.recipe_cooked(&ad, stew.id).await.unwrap();
+    let last = weekly().await;
+    assert_eq!(last.iter().map(|q| q.progress).collect::<Vec<_>>(), [3, 1]);
+    // One wooden chest for the day, a royal one for each weekly quest.
+    let mut chests: Vec<String> = chat
+        .chests(&ad)
+        .await
+        .unwrap()
+        .chests
+        .into_iter()
+        .map(|c| c.key)
+        .collect();
+    chests.sort();
+    assert_eq!(chests, ["royal", "royal", "wooden"]);
 }

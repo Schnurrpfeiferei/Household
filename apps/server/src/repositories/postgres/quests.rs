@@ -4,7 +4,7 @@ use super::*;
 use crate::protocol::quest::{
     Chest, Creature, OpenedChest, Quest, QuestKind, QuestsResponse, Rarity,
 };
-use crate::quests::{CATALOG, add_experience};
+use crate::quests::{CATALOG, add_experience, week_of};
 use crate::repositories::NewQuest;
 
 fn quest(row: &PgRow) -> core::result::Result<Quest, laravel::db::sqlx::Error> {
@@ -22,15 +22,116 @@ fn quest(row: &PgRow) -> core::result::Result<Quest, laravel::db::sqlx::Error> {
     })
 }
 
+/// A quest that an event just completed.
+struct Completed {
+    id: i64,
+    chest: String,
+    period: String,
+}
+
+/// Counts one more of `kind` towards the open daily quests of `day` and the
+/// weekly ones of the week starting on `monday`, and the catch-all quests when
+/// `any` is set. Returns the quests this completed.
+async fn advance(
+    tx: &mut Transaction<'static, Postgres>,
+    me: i64,
+    day: &str,
+    monday: &str,
+    kind: &str,
+    any: bool,
+) -> Result<Vec<Completed>> {
+    let rows = tx
+        .query(
+            "UPDATE quests SET progress = progress + 1
+             WHERE user_id = $1
+               AND ((period = 'day' AND day = $2) OR (period = 'week' AND day = $3))
+               AND (kind = $4 OR ($5 AND kind = 'any_activity'))
+               AND progress < goal
+             RETURNING id, chest, period, (progress >= goal) AS complete",
+        )
+        .bind(me)
+        .bind(day)
+        .bind(monday)
+        .bind(kind)
+        .bind(any)
+        .fetch_all()
+        .await?;
+    let mut out = Vec::new();
+    for row in rows {
+        if row.try_get::<bool, _>("complete")? {
+            out.push(Completed {
+                id: row.try_get("id")?,
+                chest: row.try_get("chest")?,
+                period: row.try_get("period")?,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Gives the chest of each completed quest, and the companion its experience
+/// once per chest. Returns how many chests were given.
+async fn reward(
+    tx: &mut Transaction<'static, Postgres>,
+    me: i64,
+    done: &[Completed],
+) -> Result<u32> {
+    let mut earned = 0;
+    for quest in done {
+        let given = tx
+            .query(
+                "INSERT INTO chests (user_id, key, quest_id) VALUES ($1, $2, $3)
+                 ON CONFLICT (quest_id) DO NOTHING",
+            )
+            .bind(me)
+            .bind(&quest.chest)
+            .bind(quest.id)
+            .execute()
+            .await?;
+        let new = u32::try_from(given.rows_affected()).unwrap_or(0);
+        earned += new;
+        // The quest's chest was just given for the first time, so the
+        // companion gets its experience once. A retry gets here no more.
+        if new > 0 {
+            let xp = CATALOG
+                .chest(&quest.chest)
+                .map_or(0, |c| c.companion_experience);
+            give_companion_experience(tx, me, xp).await?;
+        }
+    }
+    Ok(earned)
+}
+
 impl Repository {
     /// Stores the quests of `day` unless the person already has some for it.
     /// Two requests that race both succeed, and the first one wins.
     pub async fn ensure_quests(&self, user: UserId, day: &str, quests: &[NewQuest]) -> Result<()> {
+        self.insert_quests(user, day, "day", quests).await
+    }
+
+    /// Stores the weekly quests of the week that starts on `monday`, the same
+    /// way as [`Self::ensure_quests`].
+    pub async fn ensure_week_quests(
+        &self,
+        user: UserId,
+        monday: &str,
+        quests: &[NewQuest],
+    ) -> Result<()> {
+        self.insert_quests(user, monday, "week", quests).await
+    }
+
+    async fn insert_quests(
+        &self,
+        user: UserId,
+        day: &str,
+        period: &str,
+        quests: &[NewQuest],
+    ) -> Result<()> {
         let mut tx = conn()?.begin().await?;
         for q in quests {
             tx.query(
-                "INSERT INTO quests (user_id, day, key, kind, goal, chest)
-                 VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id, day, key) DO NOTHING",
+                "INSERT INTO quests (user_id, day, key, kind, goal, chest, period)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (user_id, day, key) DO NOTHING",
             )
             .bind(to_db(user.0))
             .bind(day)
@@ -38,6 +139,7 @@ impl Repository {
             .bind(q.kind.as_str())
             .bind(i32::try_from(q.goal).unwrap_or(i32::MAX))
             .bind(q.chest)
+            .bind(period)
             .execute()
             .await?;
         }
@@ -45,26 +147,34 @@ impl Repository {
         Ok(())
     }
 
+    /// The daily quests of `day`, and the weekly ones of its week.
     pub async fn quests_on(&self, user: UserId, day: &str) -> Result<QuestsResponse> {
+        let (monday, sunday) = week_of(day).unwrap_or_default();
+        Ok(QuestsResponse {
+            day: day.to_owned(),
+            quests: self.quests_of(user, day, "day").await?,
+            weekly: self.quests_of(user, &monday, "week").await?,
+            week_ends: sunday,
+        })
+    }
+
+    async fn quests_of(&self, user: UserId, day: &str, period: &str) -> Result<Vec<Quest>> {
         let mut tx = conn()?.begin().await?;
         let rows = tx
             .query(
                 "SELECT q.id, q.key, q.kind, q.goal, q.progress, q.chest, c.id AS chest_id
                  FROM quests q LEFT JOIN chests c ON c.quest_id = q.id
-                 WHERE q.user_id = $1 AND q.day = $2 ORDER BY q.id",
+                 WHERE q.user_id = $1 AND q.day = $2 AND q.period = $3 ORDER BY q.id",
             )
             .bind(to_db(user.0))
             .bind(day)
+            .bind(period)
             .fetch_all()
             .await?;
-        let quests = rows
+        Ok(rows
             .iter()
             .map(quest)
-            .collect::<core::result::Result<_, _>>()?;
-        Ok(QuestsResponse {
-            day: day.to_owned(),
-            quests,
-        })
+            .collect::<core::result::Result<_, _>>()?)
     }
 
     /// Counts one thing (`reference`, such as a task id) towards the quests of
@@ -93,41 +203,38 @@ impl Repository {
         if counted.rows_affected() == 0 {
             return Ok(0);
         }
-        let done = tx
-            .query(
-                "UPDATE quests SET progress = progress + 1
-                 WHERE user_id = $1 AND day = $2 AND (kind = $3 OR kind = 'any_activity')
-                   AND progress < goal
-                 RETURNING id, chest, (progress >= goal) AS complete",
-            )
-            .bind(me)
-            .bind(day)
-            .bind(kind.as_str())
-            .fetch_all()
-            .await?;
-        let mut earned = 0;
-        for row in done {
-            if !row.try_get::<bool, _>("complete")? {
-                continue;
-            }
-            let chest: String = row.try_get("chest")?;
-            let given = tx
+        let monday = week_of(day).map(|(monday, _)| monday).unwrap_or_default();
+        let done = advance(&mut tx, me, day, &monday, kind.as_str(), true).await?;
+        let mut earned = reward(&mut tx, me, &done).await?;
+        // The last daily quest of the day just got done: a cleared day counts
+        // for the week, once.
+        if done.iter().any(|d| d.period == "day") {
+            let open: i64 = tx
                 .query(
-                    "INSERT INTO chests (user_id, key, quest_id) VALUES ($1, $2, $3)
-                     ON CONFLICT (quest_id) DO NOTHING",
+                    "SELECT count(*) AS open FROM quests
+                     WHERE user_id = $1 AND day = $2 AND period = 'day' AND progress < goal",
                 )
                 .bind(me)
-                .bind(&chest)
-                .bind(row.try_get::<i64, _>("id")?)
-                .execute()
-                .await?;
-            let new = u32::try_from(given.rows_affected()).unwrap_or(0);
-            earned += new;
-            // The quest's chest was just given for the first time, so the
-            // companion gets its experience once. A retry gets here no more.
-            if new > 0 {
-                let xp = CATALOG.chest(&chest).map_or(0, |c| c.companion_experience);
-                give_companion_experience(&mut tx, me, xp).await?;
+                .bind(day)
+                .fetch_one()
+                .await?
+                .try_get("open")?;
+            let cleared = QuestKind::DailiesCleared.as_str();
+            if open == 0 {
+                let first = tx
+                    .query(
+                        "INSERT INTO quest_events (user_id, day, kind, ref) VALUES ($1, $2, $3, 0)
+                         ON CONFLICT DO NOTHING",
+                    )
+                    .bind(me)
+                    .bind(day)
+                    .bind(cleared)
+                    .execute()
+                    .await?;
+                if first.rows_affected() > 0 {
+                    let done = advance(&mut tx, me, day, &monday, cleared, false).await?;
+                    earned += reward(&mut tx, me, &done).await?;
+                }
             }
         }
         tx.commit().await?;

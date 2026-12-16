@@ -8,7 +8,7 @@ use crate::protocol::quest::{
     ChestsResponse, Creature, CreaturesResponse, DropKind, OpenedChest, QuestKind, QuestsResponse,
     SetCompanionRequest,
 };
-use crate::quests::{CATALOG, Catalog, HABIT_DAYS, experience_to_next, habit_of};
+use crate::quests::{CATALOG, Catalog, HABIT_DAYS, experience_to_next, habit_of, week_of};
 use crate::repositories::NewQuest;
 
 use super::{HouseholdService, Result, ServiceError};
@@ -27,10 +27,31 @@ impl HouseholdService {
     /// that has quests keeps them. Two first requests that race pick the
     /// same, and storage keeps one of each.
     async fn ensure_quests(&self, user: UserId, day: &str) -> Result<()> {
-        if !self.store.quests_on(user, day).await?.quests.is_empty() {
+        let stored = self.store.quests_on(user, day).await?;
+        if !stored.quests.is_empty() && !stored.weekly.is_empty() {
             return Ok(());
         }
         let habits = self.habits(user, day).await?;
+        if stored.weekly.is_empty()
+            && let Some((monday, _)) = week_of(day)
+        {
+            let weekly: Vec<NewQuest> = CATALOG
+                .weekly_quests(user.0, &monday, &habits)
+                .into_iter()
+                .map(|q| NewQuest {
+                    key: q.key,
+                    kind: q.kind,
+                    goal: q.goal,
+                    chest: q.chest,
+                })
+                .collect();
+            self.store
+                .ensure_week_quests(user, &monday, &weekly)
+                .await?;
+        }
+        if !stored.quests.is_empty() {
+            return Ok(());
+        }
         let picked: Vec<NewQuest> = CATALOG
             .daily_quests(user.0, day, &habits)
             .into_iter()
