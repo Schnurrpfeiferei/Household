@@ -687,6 +687,7 @@
   "error-shopping-list": "That list is not there.",
   "kitchen-pantry": "Pantry",
   "pantry-intro": "Staples that recipes leave off your shopping lists. A name matches ignoring case and extra spaces, so “salt” is left off but “sea salt” is not. Items you add by hand are never left off.",
+  "pantry-intro-short": "Recipes leave these off your shopping lists.",
   "pantry-field-name": "Staple",
   "pantry-add": "Add",
   "pantry-cancel": "Cancel",

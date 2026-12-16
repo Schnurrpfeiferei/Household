@@ -687,6 +687,7 @@
   "error-shopping-list": "Cette liste n'existe pas.",
   "kitchen-pantry": "Garde-manger",
   "pantry-intro": "Les basiques que les recettes ne mettent pas sur vos listes de courses. Un nom correspond sans tenir compte de la casse ni des espaces en trop : « sel » est omis, « sel de mer » non. Ce que vous ajoutez à la main n'est jamais omis.",
+  "pantry-intro-short": "Les recettes ne les ajoutent pas à vos listes de courses.",
   "pantry-field-name": "Basique",
   "pantry-add": "Ajouter",
   "pantry-cancel": "Annuler",

@@ -687,6 +687,7 @@
   "error-shopping-list": "Diese Liste gibt es nicht.",
   "kitchen-pantry": "Vorrat",
   "pantry-intro": "Grundzutaten, die Rezepte nicht auf deine Einkaufslisten setzen. Ein Name passt unabhängig von Groß- und Kleinschreibung und zusätzlichen Leerzeichen: „Salz“ bleibt weg, „Meersalz“ nicht. Von Hand hinzugefügte Einträge bleiben immer.",
+  "pantry-intro-short": "Rezepte lassen diese auf Einkaufslisten weg.",
   "pantry-field-name": "Grundzutat",
   "pantry-add": "Hinzufügen",
   "pantry-cancel": "Abbrechen",
