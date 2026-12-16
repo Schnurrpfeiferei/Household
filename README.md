@@ -510,6 +510,14 @@ model). Verified: the web build at phone size against the real server and Postgr
 opening a creature, clothing and boost chest, "Open all" with Next, "Use now", and the
 flat stage with WebGL turned off. Not verified on a device.
 
+The World (avatar menu) is a full-screen island of about 220 by 180 metres with nine
+regions, five dungeon gates, gathering and fishing (finds go into a pocket on the server,
+`/api/world/pocket`) and a house per person (`/api/house`): place, turn and move
+furniture, craft new pieces from what you gathered, pick wallpaper and floor, and visit
+household members' houses. See `docs/design/WORLD.md`. Verified: the web build at phone
+size against the real server and Postgres (walking, shaking a fruit tree, fishing from the
+pier, decorating the house); phones show a flat plan of the house and a still world.
+
 ## Languages
 
 The app starts in the device's language if it is one of English, German,

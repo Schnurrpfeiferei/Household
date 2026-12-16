@@ -228,6 +228,8 @@ pub enum ServiceError {
     InvalidAi(#[from] crate::protocol::ai::AiSettingsProblem),
     #[error("too many attempts, slow down")]
     RateLimited,
+    #[error("the pocket does not hold what that takes")]
+    NotEnoughMaterials,
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("that dungeon is not open yet, or the team is below its level")]
@@ -350,6 +352,7 @@ impl ServiceError {
             Self::EmptyMessage => ErrorCode::EmptyMessage,
             Self::MessageTooLong => ErrorCode::MessageTooLong,
             Self::RateLimited => ErrorCode::RateLimited,
+            Self::NotEnoughMaterials => ErrorCode::NotEnoughMaterials,
             Self::SecretsKeyMissing => ErrorCode::SecretsKeyMissing,
             Self::InvalidImportUrl => ErrorCode::InvalidLink,
             Self::ImportTextTooLong => ErrorCode::ImportTextTooLong,
@@ -378,6 +381,7 @@ mod boosts;
 mod calendar;
 mod contact;
 mod document;
+mod house;
 mod household;
 mod imports;
 mod item;

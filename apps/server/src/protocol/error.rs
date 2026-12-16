@@ -11,6 +11,8 @@ pub enum ErrorCode {
     EmptyMessage,
     MessageTooLong,
     RateLimited,
+    /// Crafting needs items the pocket does not hold.
+    NotEnoughMaterials,
     Internal,
     /// Wrong password or unknown email. The two are never told apart.
     InvalidCredentials,

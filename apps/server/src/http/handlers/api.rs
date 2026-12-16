@@ -14,6 +14,9 @@ use crate::protocol::document::{
     CreateFolder, Document, DocumentsResponse, Folder, FolderDeleted, UpdateDocument, UpdateFolder,
     UploadQuery, download_name,
 };
+use crate::protocol::house::{
+    CraftRequest, CraftResponse, HouseLayout, HouseResponse, VisitResponse,
+};
 use crate::protocol::household::{
     CreateHouseholdRequest, Household, HouseholdDetails, HouseholdInviteRequest,
     HouseholdsResponse, InvitePreview,
@@ -1606,4 +1609,38 @@ pub async fn gather(
 ) -> Result<Json<GatherResponse>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.gather(&token, request).await?))
+}
+
+pub async fn house(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<HouseResponse>, ApiFailure> {
+    Ok(Json(chat.house(&token).await?))
+}
+
+pub async fn set_house(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<HouseLayout>, JsonRejection>,
+) -> Result<Json<HouseResponse>, ApiFailure> {
+    let Json(layout) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_house(&token, layout).await?))
+}
+
+pub async fn craft(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<CraftRequest>, JsonRejection>,
+) -> Result<Json<CraftResponse>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.craft(&token, request).await?))
+}
+
+pub async fn visit_house(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<Json<VisitResponse>, ApiFailure> {
+    let Path(user) = path.map_err(|_| ServiceError::NotFound)?;
+    Ok(Json(chat.visit(&token, user).await?))
 }

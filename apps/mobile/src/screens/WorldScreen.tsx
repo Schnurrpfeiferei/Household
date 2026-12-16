@@ -12,7 +12,20 @@ import { WorldView } from '../world/WorldView';
 /** Today in UTC, the server's day for gathering, until the server has said. */
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
-export function WorldScreen({ onChest, onClose, onDungeon }: { onChest: () => void; onClose: () => void; onDungeon?: (key: string) => void }) {
+export function WorldScreen({
+  onChest,
+  onClose,
+  onDungeon,
+  onHouse,
+  neighbours = [],
+}: {
+  onChest: () => void;
+  onClose: () => void;
+  onDungeon?: (key: string) => void;
+  /** Goes into a house: the person's own, or a household member's. */
+  onHouse?: (owner?: { id: number; name: string }) => void;
+  neighbours?: { id: number; name: string }[];
+}) {
   const hub = useHub();
   const { rewards, pocket } = hub;
 
@@ -47,11 +60,14 @@ export function WorldScreen({ onChest, onClose, onDungeon }: { onChest: () => vo
           return null;
         }
       }}
+      neighbours={neighbours}
       onClose={onClose}
       onEnter={(place) => {
         if (place.key === 'chest') onChest();
         // A gate opens the dungeon's own screen (#254).
         else if (place.key === 'dungeon') onDungeon?.(place.dungeon);
+        else if (place.key === 'home') onHouse?.();
+        else if (place.key === 'visit' && neighbours[place.plot - 1]) onHouse?.(neighbours[place.plot - 1]);
       }}
     />
   );

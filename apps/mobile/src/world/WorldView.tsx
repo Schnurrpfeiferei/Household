@@ -30,6 +30,8 @@ export interface WorldViewProps {
   onEnter: (place: Place) => void;
   /** Development only: the whole island from high above. */
   aerial?: boolean;
+  /** Household members whose houses stand on the plots after the person's own, in plot order. */
+  neighbours?: { id: number; name: string }[];
   /** Today's gathering spots, the ones used and what the person holds. */
   spots?: Spot[];
   picked?: ReadonlySet<string>;
@@ -46,7 +48,7 @@ export interface WorldViewProps {
 /** Room above the controls for a phone's status bar and below for its home indicator. */
 const EDGE = Platform.OS === 'web' ? space.s4 : space.s4 + 28;
 
-export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, aerial, spots, picked, pocket, onGather, creature = '#f2a65a', chest = null }: WorldViewProps) {
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, aerial, spots, picked, pocket, onGather, neighbours = [], creature = '#f2a65a', chest = null }: WorldViewProps) {
   const { t } = useTranslation();
   const input = useRef<Vec>({ x: 0, z: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -113,7 +115,13 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
     else onEnter(place);
   };
   const actionLabel = (place: Place) =>
-    place.key === 'gather' ? t(`world-action-gather-${place.spot.kind}`) : place.key === 'fish' && fishing ? t('world-action-reel') : t(`world-action-${place.key}`);
+    place.key === 'gather'
+      ? t(`world-action-gather-${place.spot.kind}`)
+      : place.key === 'fish' && fishing
+        ? t('world-action-reel')
+        : place.key === 'visit'
+          ? t('world-action-visit', { name: neighbours[place.plot - 1]?.name ?? '' })
+          : t(`world-action-${place.key}`);
   const [fps, setFps] = useState(0);
   const [still, setStill] = useState(false);
   const [mode] = useWorldMode();
@@ -213,6 +221,7 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
           aerial={aerial}
           spots={spots}
           picked={picked}
+          neighbours={neighbours.length}
         />
       </Suspense>
       <View

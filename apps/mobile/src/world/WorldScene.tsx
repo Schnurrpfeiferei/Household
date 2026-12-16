@@ -51,6 +51,8 @@ export interface SceneProps {
   chest?: string | null;
   /** Development only: looks down on the whole island from high above. */
   aerial?: boolean;
+  /** How many plots after the person's own have a household member's house. */
+  neighbours?: number;
   /** Today's gathering spots and the ones already used. */
   spots?: Spot[];
   picked?: ReadonlySet<string>;
@@ -85,7 +87,7 @@ function Chest({ kind, at, y, still }: { kind: string; at: Vec; y: number; still
 }
 
 /** The avatar, the creature and the camera, moved every frame. */
-function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, chest, aerial, spots = [], picked = NONE, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
+function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, chest, aerial, spots = [], picked = NONE, neighbours = 0, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
   const camera = useThree((s) => s.camera);
   const avatar = useRef<Group>(null);
   const pet = useRef<Group>(null);
@@ -180,7 +182,7 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
     else camera.position.set(ease(camera.position.x, goal.x, 4, dt), ease(camera.position.y, goal.y, 4, dt), ease(camera.position.z, goal.z, 4, dt));
     if (!aerial) camera.lookAt(s.at.x, ground + 0.8, s.at.z);
 
-    const near = nearPlace(map, s.at, !!chest) ?? gatherable(map, s.at, spots, picked);
+    const near = nearPlace(map, s.at, !!chest, neighbours) ?? gatherable(map, s.at, spots, picked);
     if (!samePlace(near, s.near)) {
       s.near = near;
       onNear(near);

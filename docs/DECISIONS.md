@@ -1794,3 +1794,9 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      each spot once per UTC day, at most 120 a day per person. A made-up spot key can only
      gain what a real one would, within the daily limit, so the map can change without a
      server release.
+222. **A house is one room of tiles, saved whole** (#257). The layout is a short list of
+     pieces on an 8 by 8 grid, kept as JSON on the person's row and replaced on every
+     change after the server checks it (inside the room, no overlap except on rugs, no more
+     of a piece than owned). One room keeps decorating simple on a phone; more rooms can
+     come as more rows. Wallpaper and floors are free; furniture comes from the starter set
+     and from crafting with what the world gives, which is what makes gathering worth it.

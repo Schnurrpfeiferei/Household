@@ -30,6 +30,7 @@ import { QuickAdd } from './screens/QuickAdd';
 import { RecipesScreen } from './screens/Recipes';
 import { HomeTab } from './screens/HomeTab';
 import { WorldScreen } from './screens/WorldScreen';
+import { HouseScreen } from './screens/HouseScreen';
 import { RewardsScreen } from './screens/Rewards';
 import { ChestOpenScreen } from './screens/ChestOpenScreen';
 import { BattleScreen } from './screens/BattleScreen';
@@ -107,6 +108,7 @@ const TITLES: Record<RouteName, string> = {
   kitchen: 'area-kitchen',
   money: 'area-money',
   world: 'area-world',
+  house: 'house-title-mine',
   quests: 'rewards-tab-quests',
   items: 'rewards-tab-items',
   creatures: 'rewards-tab-creatures',
@@ -296,7 +298,19 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
         return titled(<HomeTab onOpen={go} />);
       case 'world':
         // Full screen, without header or tab bar (#253).
-        return { ...titled(<WorldScreen onChest={() => go('chest-open', { ids: 'all' })} onDungeon={(key) => go('dungeon', { key })} onClose={back} />), bare: true };
+        return { ...titled(<WorldScreen
+              onChest={() => go('chest-open', { ids: 'all' })}
+              onDungeon={(key) => go('dungeon', { key })}
+              onHouse={(owner) => go('house', owner ? { user: String(owner.id), name: owner.name } : undefined)}
+              neighbours={peopleOf(current)
+                .filter((p) => p.id !== hub.user.id)
+                .map((p) => ({ id: p.id, name: p.first_name || p.name || '' }))}
+              onClose={back}
+            />), bare: true };
+      case 'house': {
+        const user = route.params?.user;
+        return { ...titled(<HouseScreen key={route.key} owner={user ? { id: Number(user), name: route.params?.name ?? '' } : undefined} onClose={back} />), bare: true };
+      }
       case 'quests':
       case 'items':
       case 'creatures':
@@ -418,7 +432,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
             }),
           )}
         </View>
-        {top(nav).name === 'chest-open' || top(nav).name === 'world' || top(nav).name === 'battle' ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
+        {['chest-open', 'world', 'house', 'battle'].includes(top(nav).name) ? null : <TabBar tabs={tabs} current={nav.tab} onTab={(k) => setNav((s) => switchTab(s, k as TabKey))} onAdd={() => setQuick(true)} addLabel={t('nav-add')} label={t('nav-areas')} />}
         <AvatarMenu
           visible={menu}
           onClose={() => setMenu(false)}

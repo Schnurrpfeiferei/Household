@@ -9,6 +9,7 @@ export type TabKey = (typeof TABS)[number];
 export type RouteName =
   | TabKey
   | 'world'
+  | 'house'
   | 'quests'
   | 'items'
   | 'creatures'
