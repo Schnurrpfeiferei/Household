@@ -10,7 +10,7 @@ import { PanResponder, Platform, Pressable, ScrollView, View, type ScrollViewIns
 import type { Space } from '../offline/collection';
 import { DockProvider, useDockState } from '../ui/dock';
 import { BottomActions, ChipFilter, Fab, SpaceChip, type BottomAction } from '../ui/design';
-import { Icon, IconButton, Text, TextInput, colors, radius, size, space, styles } from '../ui/kit';
+import { Icon, IconButton, Text, TextInput, colors, focusBorder, radius, size, space, styles, useFocusRing } from '../ui/kit';
 
 export function RouteHost({
   visible,
@@ -44,6 +44,7 @@ export function RouteHost({
   const { offer } = dock;
   const ref = useRef<ScrollViewInstance>(null);
   const y = useRef(0);
+  const [searching, ring] = useFocusRing();
 
   // A hidden screen keeps its place; it comes back where it was left.
   useEffect(() => {
@@ -83,9 +84,9 @@ export function RouteHost({
     offer.searchLabel || offer.filters ? (
       <View style={{ gap: space.s2 }}>
         {offer.searchLabel ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: size.touch, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.control, paddingHorizontal: space.s4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: size.touch, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.control, paddingHorizontal: space.s4, ...focusBorder(searching) }}>
             <Icon name="search" size={18} color={colors['ink-soft']} />
-            <TextInput accessibilityLabel={offer.searchLabel} placeholder={offer.searchLabel} value={dock.search} onChangeText={dock.setSearch} style={{ flex: 1, minHeight: size.touch }} autoCapitalize="none" />
+            <TextInput {...ring} accessibilityLabel={offer.searchLabel} placeholder={offer.searchLabel} value={dock.search} onChangeText={dock.setSearch} style={{ flex: 1, minHeight: size.touch }} autoCapitalize="none" />
           </View>
         ) : null}
         {offer.filters ? (
