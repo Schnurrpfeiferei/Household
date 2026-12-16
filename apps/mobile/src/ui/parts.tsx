@@ -1,18 +1,22 @@
-// Parts of the Kiesel design that go beyond a button or a field: dialogs for
-// creating, editing and confirming, the card of rows, the check row, the round
+// Parts of the Kiesel design that go beyond a button or a field: dialogs (bottom
+// sheets) for creating, editing and confirming, the card of rows, the check row, the round
 // control of a recurring task, and the small icon buttons of a card.
 
 import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Animated, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Pressable, View } from 'react-native';
 
 import tokens from './tokens.json';
 import { plusDays, today } from '../features/text';
-import { Appear, TickBox } from './design';
-import { usePresence, useReducedMotion, useTick } from './motion';
-import { Button, Card, ErrorText, Field, Icon, Text, colors, radius, size, space, styles } from './kit';
+import { Appear, BottomSheet, TickBox } from './design';
+import { useTick } from './motion';
+import { Button, Card, Field, Icon, Text, colors, radius, size, space, styles } from './kit';
 
-/** A dialog on a dimmed backdrop. `onClose` runs for the back button and a tap outside. */
+/**
+ * A dialog for creating, editing or choosing: the shared bottom sheet, so it rises from the
+ * bottom like every other modal and closes by its handle, the close button, a tap outside and
+ * Back (#244). `onClose` runs for all of them.
+ */
 export function Dialog({
   visible,
   title,
@@ -26,49 +30,11 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  // The backdrop fades and the card grows from just below its size (#189).
-  const { mounted, progress } = usePresence(visible, useReducedMotion());
+  const { t } = useTranslation();
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} accessibilityViewIsModal>
-      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim, opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }} />
-      <Pressable
-        accessible={false}
-        onPress={onClose}
-        style={{ flex: 1, justifyContent: 'center', padding: space.s3 }}
-      >
-        <Animated.View
-          style={{
-            width: '100%',
-            maxWidth: 512,
-            maxHeight: '100%',
-            alignSelf: 'center',
-            opacity: progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }),
-            transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }, { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-          }}
-        >
-        <Pressable
-          accessible={false}
-          onPress={() => undefined}
-          style={{
-            width: '100%',
-            maxHeight: '100%',
-            borderRadius: radius.large,
-            backgroundColor: colors.surface,
-            boxShadow: colors.shadow,
-            overflow: 'hidden',
-          }}
-        >
-          <ScrollView contentContainerStyle={{ padding: space.s5, gap: space.s3 }} keyboardShouldPersistTaps="handled">
-            <Text accessibilityRole="header" style={styles.subheading}>
-              {title}
-            </Text>
-            {error ? <ErrorText>{error}</ErrorText> : null}
-            {children}
-          </ScrollView>
-        </Pressable>
-        </Animated.View>
-      </Pressable>
-    </Modal>
+    <BottomSheet visible={visible} title={title} error={error} closeLabel={t('action-close')} onClose={onClose}>
+      {children}
+    </BottomSheet>
   );
 }
 
