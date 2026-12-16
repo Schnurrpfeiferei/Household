@@ -8,6 +8,7 @@ import { Animated, Modal, Pressable, ScrollView, View } from 'react-native';
 
 import tokens from './tokens.json';
 import { plusDays, today } from '../features/text';
+import { Appear } from './design';
 import { usePresence, useReducedMotion } from './motion';
 import { Button, Card, ErrorText, Field, Icon, Text, colors, radius, size, space, styles } from './kit';
 
@@ -141,6 +142,7 @@ export function RowsCard({ children }: { children: ReactNode }) {
  */
 export function EmptyCard({ title, note, icon }: { title: string; note?: string; icon?: keyof typeof tokens.icons }) {
   return (
+    <Appear>
     <View style={[styles.sheet, styles.sheetFlat, { alignItems: 'center', gap: space.s2, paddingVertical: space.s6, borderStyle: 'dashed', borderColor: colors.control, backgroundColor: 'transparent' }]}>
       {icon ? (
         <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.sunken, alignItems: 'center', justifyContent: 'center', marginBottom: space.s1 }}>
@@ -152,6 +154,7 @@ export function EmptyCard({ title, note, icon }: { title: string; note?: string;
       </Text>
       {note ? <Text style={[styles.note, { textAlign: 'center', maxWidth: 300 }]}>{note}</Text> : null}
     </View>
+    </Appear>
   );
 }
 

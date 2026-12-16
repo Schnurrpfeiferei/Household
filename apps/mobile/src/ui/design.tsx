@@ -18,6 +18,32 @@ import { duration, ease, motion, usePresence, useReducedMotion } from './motion'
 type IconName = keyof typeof tokens.icons;
 const TOUCH = size.touch;
 
+// ---------------------------------------------------------------- appear
+
+// Things that mount together rise in one after another: each joins the current burst.
+let burst = { at: 0, n: 0 };
+const nextDelay = () => {
+  const now = Date.now();
+  if (now - burst.at > 250) burst = { at: now, n: 0 };
+  return Math.min(burst.n++, 8) * 45;
+};
+
+/**
+ * Fades and rises its content into place when it first appears; things that appear together
+ * follow one another by 45 ms (#202). Nothing moves with reduced motion.
+ */
+export function Appear({ children, style }: { children: ReactNode; style?: object }) {
+  const reduced = useReducedMotion();
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reduced) return t.setValue(1);
+    Animated.timing(t, { toValue: 1, duration: motion.sheet + 80, delay: nextDelay(), easing: ease, useNativeDriver: true }).start();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Animated.View style={[style, { opacity: reduced ? 1 : t, transform: [{ translateY: reduced ? 0 : t.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}>{children}</Animated.View>
+  );
+}
+
 // ---------------------------------------------------------------- spaces
 
 /** The colour of a space: ink for the personal space, one of six for households. */
@@ -282,6 +308,12 @@ export function TimelineRow({
   const wash = colors[`${KIND_TONE[kind]}-wash` as 'home-wash'];
   const reduced = useReducedMotion();
   const pop = useRef(new Animated.Value(1)).current;
+  // A done row settles into its quieter look instead of switching at once (#202).
+  const faded = useRef(new Animated.Value(done ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) return faded.setValue(done ? 1 : 0);
+    Animated.timing(faded, { toValue: done ? 1 : 0, duration: motion.sheet, easing: ease, useNativeDriver: true }).start();
+  }, [done, reduced, faded]);
   const tick = () => {
     if (!reduced) {
       pop.setValue(0.8);
@@ -290,7 +322,7 @@ export function TimelineRow({
     onTick?.();
   };
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TOUCH + space.s2, paddingVertical: space.s1 }}>
+    <Appear style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TOUCH + space.s2, paddingVertical: space.s1 }}>
       {onTick ? (
         <Pressable accessibilityRole="checkbox" accessibilityLabel={tickLabel ?? title} accessibilityState={{ checked: !!done }} onPress={tick} hitSlop={4} style={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View
@@ -329,7 +361,9 @@ export function TimelineRow({
           {time ? <Text style={[styles.meta, { color: late ? colors.danger : colors['ink-soft'] }]}>{time}</Text> : null}
           {chip}
         </View>
-        <Text style={[{ fontSize: 16, lineHeight: 22 }, done && { textDecorationLine: 'line-through', color: colors['ink-soft'] }]}>{title}</Text>
+        <Animated.View style={{ opacity: faded.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] }) }}>
+          <Text style={[{ fontSize: 16, lineHeight: 22 }, done && { textDecorationLine: 'line-through', color: colors['ink-soft'] }]}>{title}</Text>
+        </Animated.View>
         {meta ? <Text style={[styles.meta, late && { color: colors.danger }]}>{meta}</Text> : null}
       </Pressable>
       {action ? (
@@ -342,7 +376,7 @@ export function TimelineRow({
           <Text style={{ color: tone, fontWeight: '700', fontSize: 14 }}>{action.label}</Text>
         </Pressable>
       ) : null}
-    </View>
+    </Appear>
   );
 }
 
@@ -609,11 +643,12 @@ export function SummaryCard({
   const bg = tone ? colors[`${tone}-wash` as 'home-wash'] : colors.sunken;
   const shown = (lines ?? []).slice(0, 3);
   return (
+    <Appear>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={a11y ?? [title, value, ...shown].filter(Boolean).join(', ')}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, { padding: space.s4, gap: space.s2, transform: [{ scale: pressed ? 0.99 : 1 }] }]}
+      style={({ pressed }) => [styles.card, { padding: space.s4, gap: space.s2, transform: [{ scale: pressed ? 0.98 : 1 }], opacity: pressed ? 0.92 : 1 }]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
         <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -629,5 +664,6 @@ export function SummaryCard({
         </Text>
       ))}
     </Pressable>
+    </Appear>
   );
 }
