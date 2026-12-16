@@ -14,6 +14,7 @@ pub mod repositories;
 pub mod routes;
 pub mod services;
 pub mod testing;
+pub mod world;
 
 pub use app::{configure, create};
 pub use services::{DocumentSettings, HouseholdService, Secret, ServiceConfig, ServiceError};

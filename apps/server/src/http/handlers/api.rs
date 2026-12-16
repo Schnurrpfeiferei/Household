@@ -59,6 +59,7 @@ use crate::protocol::wishlist::{
     CreatePerson, CreateWish, PeopleResponse, Person, SinceQuery, UpdatePerson, UpdateWish, Wish,
     WishesResponse,
 };
+use crate::protocol::world::{GatherRequest, GatherResponse, PocketResponse};
 use crate::protocol::{
     ChannelId, ErrorCode, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION, Sequenced, UserId,
 };
@@ -1589,4 +1590,20 @@ pub async fn flee_battle(
     path: Result<Path<u64>, PathRejection>,
 ) -> Result<Json<Battle>, ApiFailure> {
     Ok(Json(chat.flee_battle(&token, ids(path)?).await?))
+}
+
+pub async fn pocket(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<PocketResponse>, ApiFailure> {
+    Ok(Json(chat.pocket(&token).await?))
+}
+
+pub async fn gather(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<GatherRequest>, JsonRejection>,
+) -> Result<Json<GatherResponse>, ApiFailure> {
+    let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.gather(&token, request).await?))
 }
