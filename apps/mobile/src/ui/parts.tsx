@@ -107,14 +107,15 @@ export function DangerButton({ label, onPress }: { label: string; onPress: () =>
 export function RowsCard({ children }: { children: ReactNode }) {
   const rows = Children.toArray(children);
   return (
-    <Card gap={0}>
+    // Rows bring their own height, so the card adds only a little room around them (#191).
+    <View style={[styles.sheet, { paddingVertical: space.s2 }]}>
       {rows.map((row, i) => (
         <Fragment key={i}>
-          <View style={{ paddingVertical: space.s3, gap: space.s1 }}>{row}</View>
+          <View style={{ paddingVertical: space.s2, gap: space.s1 }}>{row}</View>
           {i < rows.length - 1 ? <View style={{ height: 1, backgroundColor: colors.line }} /> : null}
         </Fragment>
       ))}
-    </Card>
+    </View>
   );
 }
 
