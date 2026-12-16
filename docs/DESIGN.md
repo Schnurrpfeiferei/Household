@@ -84,7 +84,7 @@ Nothing is dropped. "Taps" counts from app start on Today.
 | Cooking mode | Recipe detail | Today meal row "Cook", Kitchen "Cook", Recipe "Cook" | 2 |
 | Meal plans, meals, leftovers | Kitchen > Plan | Kitchen > Plan card | 2 |
 | Auto plan | Kitchen > Plan dialog | Plan screen bottom action | 3 |
-| Plan to shopping | Kitchen > Plan dialog | Plan screen bottom action | 3 |
+| Plan to shopping | Kitchen > Plan dialog | Plan screen, "Shopping list" beside the week (#196) | 3 |
 | Shopping lists, items, aisles, markets | Kitchen > Shopping | Kitchen > Shopping card | 2 |
 | Pantry staples | Kitchen > Pantry | Kitchen > Pantry card | 2 |
 | Expenses of a month, filter, search, edit | Money (one scroll) | Money > Month card > Expenses | 2 |

@@ -35,6 +35,16 @@ export const daysBetween = (from: string, to: string): number =>
   differenceInCalendarDays(toDate(to), toDate(from));
 
 /** A day written for a locale, like "Mar 5, 2026". */
+/** A day with its weekday, "Monday, Dec 14" (#196). */
+export function formatWeekday(day: string, locale: string, short = false): string {
+  return new Intl.DateTimeFormat(locale, short ? { weekday: 'short' } : { weekday: 'long', month: 'short', day: 'numeric' }).format(toDate(day));
+}
+
+/** A range of days, short: "Dec 14 – 20". */
+export function formatDayRange(from: string, to: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).formatRange(toDate(from), toDate(to));
+}
+
 export function formatDay(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(toDate(day));
 }

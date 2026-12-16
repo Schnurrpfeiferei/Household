@@ -8,7 +8,7 @@ import { View } from 'react-native';
 
 import { useHub } from '../data/hub';
 import { weekDays, weekStart, type MealRow } from '../features/meals';
-import { formatDay, today as todayOf } from '../features/text';
+import { formatWeekday, today as todayOf } from '../features/text';
 import { sameSpace, type Space } from '../offline/collection';
 import { useDock } from '../ui/dock';
 import { SummaryCard } from '../ui/design';
@@ -38,7 +38,7 @@ export function KitchenScreen({ space, onOpen }: { space: Space; onOpen: (place:
   const upcoming = meals.filter((m) => m.day >= today);
   const byDay = new Map<string, string[]>();
   for (const m of upcoming) byDay.set(m.day, [...(byDay.get(m.day) ?? []), m.title]);
-  const mealLines = [...byDay.entries()].slice(0, 3).map(([d, titles]) => `${formatDay(d, i18n.language)}: ${titles.join(', ')}`);
+  const mealLines = [...byDay.entries()].slice(0, 3).map(([d, titles]) => `${formatWeekday(d, i18n.language, true)}: ${titles.join(', ')}`);
 
   const lists = hub.shoppingItems.withOpen().filter((l) => sameSpace(l.space, space));
   const open = lists.reduce((n, l) => n + l.open, 0);
