@@ -6,6 +6,7 @@
 
 pub mod ai;
 pub mod avatar;
+pub mod battle;
 pub mod boost;
 pub mod calendar;
 pub mod contact;
