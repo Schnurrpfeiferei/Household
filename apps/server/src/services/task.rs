@@ -98,7 +98,7 @@ impl HouseholdService {
         }
         let change = self.store.check_task(user.id, task, day.as_deref()).await?;
         if day.is_some() {
-            self.quest_event(user.id, QuestKind::TaskDone, change.task.id)
+            self.quest_event(user.id, QuestKind::RoutineDone, change.task.id)
                 .await;
         }
         Ok(change.task)

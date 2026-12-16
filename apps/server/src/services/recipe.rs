@@ -36,6 +36,19 @@ impl HouseholdService {
         Ok(self.store.delete_recipe(user.id, recipe).await?)
     }
 
+    /// Counts a cooked recipe towards quests. The recipe has to be one the
+    /// person can see and not deleted.
+    pub async fn recipe_cooked(&self, token: &str, recipe: u64) -> Result<()> {
+        let user = self.authenticate(token).await?;
+        let found = self.store.recipe(user.id, recipe).await?;
+        if found.deleted {
+            return Err(crate::repositories::StoreError::NoSuchRecipe.into());
+        }
+        self.quest_event(user.id, QuestKind::MealCooked, recipe)
+            .await;
+        Ok(())
+    }
+
     pub async fn recipes(&self, token: &str, since: u64) -> Result<RecipesResponse> {
         let user = self.authenticate(token).await?;
         Ok(self.store.recipes_since(user.id, since).await?)

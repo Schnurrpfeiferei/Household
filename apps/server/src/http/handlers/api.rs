@@ -940,6 +940,17 @@ pub async fn delete_recipe(
     Ok(Json(chat.delete_recipe(&token, id).await?))
 }
 
+/// Cook mode finished for a recipe. Answers 204.
+pub async fn recipe_cooked(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    path: Result<Path<u64>, PathRejection>,
+) -> Result<StatusCode, ApiFailure> {
+    let id = ids(path)?;
+    chat.recipe_cooked(&token, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn shopping_lists(
     chat: Inject<HouseholdService>,
     Bearer(token): Bearer,

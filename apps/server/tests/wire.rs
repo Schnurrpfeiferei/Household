@@ -850,6 +850,18 @@ fn quest_shapes() {
         json!("task_done")
     );
     assert_eq!(QuestKind::TaskDone.as_str(), "task_done");
+    for (kind, text) in [
+        (QuestKind::MealCooked, "meal_cooked"),
+        (QuestKind::ShoppingTicked, "shopping_ticked"),
+        (QuestKind::RoutineDone, "routine_done"),
+    ] {
+        assert_eq!(serde_json::to_value(kind).unwrap(), json!(text));
+        assert_eq!(kind.as_str(), text);
+    }
+    assert_eq!(
+        app::protocol::recipe::recipe_cooked_path(4),
+        "/api/recipes/4/cooked"
+    );
     let quest = Quest {
         id: 1,
         key: "tasks_1".into(),

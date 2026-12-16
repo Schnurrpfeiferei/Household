@@ -77,10 +77,16 @@ impl HouseholdService {
     ) -> Result<ShoppingItem> {
         let user = self.authenticate(token).await?;
         fields.tidy().map_err(problem)?;
-        Ok(self
+        let updated = self
             .store
             .update_shopping_item(user.id, item, &fields)
-            .await?)
+            .await?;
+        // Ticked into the basket: shopping counts once per item and day.
+        if updated.fields.ticked {
+            self.quest_event(user.id, QuestKind::ShoppingTicked, updated.id)
+                .await;
+        }
+        Ok(updated)
     }
 
     pub async fn delete_shopping_item(&self, token: &str, item: u64) -> Result<ShoppingItem> {
