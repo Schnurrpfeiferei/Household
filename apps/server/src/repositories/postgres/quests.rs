@@ -96,7 +96,8 @@ impl Repository {
         let done = tx
             .query(
                 "UPDATE quests SET progress = progress + 1
-                 WHERE user_id = $1 AND day = $2 AND kind = $3 AND progress < goal
+                 WHERE user_id = $1 AND day = $2 AND (kind = $3 OR kind = 'any_activity')
+                   AND progress < goal
                  RETURNING id, chest, (progress >= goal) AS complete",
             )
             .bind(me)
@@ -131,6 +132,23 @@ impl Repository {
         }
         tx.commit().await?;
         Ok(earned)
+    }
+
+    /// The kinds of what `user` did on `since` (a day written `YYYY-MM-DD`)
+    /// or later, as stored: a newer kind an older server does not know is
+    /// left to the caller.
+    pub async fn quest_kinds_since(&self, user: UserId, since: &str) -> Result<Vec<String>> {
+        let mut tx = conn()?.begin().await?;
+        let rows = tx
+            .query("SELECT DISTINCT kind FROM quest_events WHERE user_id = $1 AND day >= $2")
+            .bind(to_db(user.0))
+            .bind(since)
+            .fetch_all()
+            .await?;
+        rows.iter()
+            .map(|row| row.try_get::<String, _>("kind"))
+            .collect::<core::result::Result<_, _>>()
+            .map_err(Into::into)
     }
 
     /// The chests of `user` that were not opened yet, oldest first.

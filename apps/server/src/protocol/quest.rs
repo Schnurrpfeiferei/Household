@@ -200,6 +200,9 @@ pub enum QuestKind {
     ShoppingTicked,
     /// A recurring task (a routine) checked for a day.
     RoutineDone,
+    /// Anything that counts for another kind counts for this one, each thing
+    /// once a day. Never recorded itself.
+    AnyActivity,
 }
 
 impl QuestKind {
@@ -216,7 +219,27 @@ impl QuestKind {
             Self::MealCooked => "meal_cooked",
             Self::ShoppingTicked => "shopping_ticked",
             Self::RoutineDone => "routine_done",
+            Self::AnyActivity => "any_activity",
         }
+    }
+
+    pub const ALL: [Self; 12] = [
+        Self::TaskDone,
+        Self::ShoppingAdded,
+        Self::ExpenseLogged,
+        Self::RecipeSaved,
+        Self::MealPlanned,
+        Self::NoteWritten,
+        Self::BillPaid,
+        Self::SavingDeposited,
+        Self::MealCooked,
+        Self::ShoppingTicked,
+        Self::RoutineDone,
+        Self::AnyActivity,
+    ];
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == text)
     }
 }
 
