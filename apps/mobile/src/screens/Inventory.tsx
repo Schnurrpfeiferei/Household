@@ -87,7 +87,6 @@ export function InventoryScreen({ space }: { space: Space }) {
         ) : null}
       </Dialog>
 
-      <Text style={styles.label}>{t('inventory-heading')}</Text>
       {rows.length === 0 ? (
         total === 0 ? (
           <EmptyCard icon="home" title={t('inventory-empty-title')} note={t('inventory-empty-note')} />
