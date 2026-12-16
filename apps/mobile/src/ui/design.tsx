@@ -7,6 +7,7 @@
 // movement when the system asks to reduce motion.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import type { Space } from '../offline/collection';
@@ -482,10 +483,31 @@ export interface BottomAction {
   primary?: boolean;
 }
 
+/**
+ * A soft fade from transparent to the paper colour just above a bar at the bottom, so content
+ * that scrolls under the bar looks scrolled, not cut off (#191).
+ */
+export function EdgeFade({ height = space.s5 }: { height?: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: -height, height }}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id="edge-fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.paper} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.paper} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#edge-fade)" />
+      </Svg>
+    </View>
+  );
+}
+
 /** A screen's main actions in a row at the bottom, above the tab bar. One may be primary. */
 export function BottomActions({ actions }: { actions: BottomAction[] }) {
   return (
     <View style={{ flexDirection: 'row', gap: space.s2, paddingHorizontal: space.s4, paddingTop: space.s2, paddingBottom: space.s5, backgroundColor: colors.paper }}>
+      <EdgeFade />
       {actions.map((a) => (
         <Pressable
           key={a.key}
