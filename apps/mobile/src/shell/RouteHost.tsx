@@ -9,7 +9,7 @@ import { PanResponder, Platform, Pressable, ScrollView, View, type ScrollViewIns
 
 import type { Space } from '../offline/collection';
 import { DockProvider, useDockState } from '../ui/dock';
-import { BottomActions, ChipFilter, Fab, SpaceChip, type BottomAction } from '../ui/design';
+import { BottomActions, ChipFilter, SpaceChip, type BottomAction } from '../ui/design';
 import { Icon, IconButton, Text, TextInput, colors, focusBorder, radius, size, space, styles, useFocusRing } from '../ui/kit';
 
 export function RouteHost({
@@ -99,6 +99,14 @@ export function RouteHost({
       </View>
     ) : null;
 
+  // One add button per screen (#190): the screen's own add is a labelled main action at the
+  // bottom, next to its other actions, instead of a second round + above the tab bar's.
+  const onAdd = offer.onAdd;
+  const actions: BottomAction[] = [
+    ...(offer.actions ?? []).map((a) => ({ ...a, primary: onAdd ? false : a.primary }) as BottomAction),
+    ...(onAdd ? [{ key: 'add', label: offer.addLabel ?? t('nav-add'), icon: 'plus' as const, primary: true, onPress: onAdd }] : []),
+  ];
+
   const content = (
     <View style={{ gap: space.s4 }}>
       {header}
@@ -129,8 +137,7 @@ export function RouteHost({
             <View style={{ flex: 1 }}>{children}</View>
           </View>
         )}
-        {footer ?? (offer.actions?.length ? <BottomActions actions={offer.actions as BottomAction[]} /> : null)}
-        {offer.onAdd ? <Fab label={offer.addLabel ?? t('nav-add')} onPress={offer.onAdd} bottom={footer || offer.actions?.length ? space.s8 + space.s4 : space.s4} /> : null}
+        {footer ?? (actions.length ? <BottomActions actions={actions} /> : null)}
       </View>
     </DockProvider>
   );

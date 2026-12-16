@@ -112,7 +112,7 @@ the colour is never the only sign.
 | `ChipFilter` | Chips that filter a list, one chosen; scrolls sideways. |
 | `EmptyState` | Icon, title, note and at most one suggested action. |
 | `ToastProvider`, `useToast` | A message above the tab bar with an optional Undo, gone after 5 s; announced politely. |
-| `Fab` | A floating round button for a screen's one main action. |
+| `Fab` | A floating round button. Screens do not use it: their own add is a labelled main action in `BottomActions`, so the tab bar's + is the only round add button (#190). |
 | `BottomActions` | A row of up to three actions at the bottom of a screen; one may be primary. |
 | `SummaryCard` | An overview card that opens its own screen: icon, title, a value and at most three lines. |
 | `ListRow` | A row that opens something, with a chevron. |
