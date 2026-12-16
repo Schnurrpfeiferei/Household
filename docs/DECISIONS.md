@@ -1730,3 +1730,10 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
     `RowsCard` now keys its rows by their own key, not their index, so a moved row stays
     the same view and can slide. `react-native-web` does not run `LayoutAnimation`, so in a
     browser the box animates but rows still move at once. With reduced motion nothing moves.
+212. **Every modal is a bottom sheet** (#243, #244). The centred `Dialog` in `ui/parts.tsx`
+    is now the shared `BottomSheet`, so all modals (Calendar entries, shopping lines,
+    bills, savings, planner, documents, every delete confirmation) rise from the bottom,
+    in thumb reach, and close the same four ways: the handle or title bar dragged down,
+    the close button, a tap outside, and Back. The drag closes past a third of the sheet
+    or on a flick (`ui/drag.ts`); only the bar drags, so content still scrolls. Cooking
+    mode stays a full screen of its own.
