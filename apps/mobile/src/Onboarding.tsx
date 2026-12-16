@@ -1,10 +1,11 @@
 // The start after the first sign-in (#158): language, a name and handle, the avatar with a look at the world, and a
 // household to make or join. Only the name and handle are needed; everything else can be skipped and changed later
-// in Settings. Four screens, one question each, buttons at the bottom; Today follows straight after.
+// in Settings. Four screens, one question each, buttons fixed at the bottom and steps that slide (#195); Today
+// follows straight after.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Animated, Pressable, ScrollView, View } from 'react-native';
 
 import { api } from './api/client';
 import { describe } from './api/errors';
@@ -14,7 +15,8 @@ import { LANGUAGES, normalizeHandle } from './region';
 import { AvatarEditor } from './screens/AvatarEditor';
 import { AvatarPicture } from './avatar3d/pictures';
 import { ChipFilter } from './ui/design';
-import { Button, ErrorText, Field, Heading, Text, colors, space, styles } from './ui/kit';
+import { Button, ErrorText, Field, Heading, Text, colors, radius, size, space, styles } from './ui/kit';
+import { ease, motion, useReducedMotion } from './ui/motion';
 import { CreatureArt } from './ui/CreatureArt';
 
 export const STEPS = ['welcome', 'you', 'avatar', 'household'] as const;
@@ -38,10 +40,26 @@ export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: strin
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const avatar = <AvatarPicture look={hub.avatar.data?.look} worn={hub.avatar.data?.worn} size={120} />;
 
+  // Steps slide: forward from the right, back from the left (#195).
+  const reduced = useReducedMotion();
+  const slide = useRef(new Animated.Value(1)).current;
+  const dir = useRef(1);
+  const bar = useRef(new Animated.Value(1)).current;
   const go = (to: Step) => {
     setError(null);
+    dir.current = STEPS.indexOf(to) >= STEPS.indexOf(step) ? 1 : -1;
     setStep(to);
   };
+  // Runs once the new step is drawn, so the animation drives the step's own view.
+  const initial = useRef(true);
+  useEffect(() => {
+    if (initial.current || reduced) {
+      initial.current = false;
+      return;
+    }
+    slide.setValue(0);
+    Animated.timing(slide, { toValue: 1, duration: motion.sheet + 60, easing: ease, useNativeDriver: true }).start();
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   // Someone who came with an invite link joins that household right after, so the household step is left out.
   const last: Step = joinToken ? 'avatar' : 'household';
   const finish = () => {
@@ -108,19 +126,36 @@ export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: strin
   const total = STEPS.indexOf(last) + 1;
   const skippable = step === 'avatar' || step === 'household';
 
+  const progress = (number / total) * 100;
+  useEffect(() => {
+    Animated.timing(bar, { toValue: progress, duration: reduced ? 0 : motion.sheet, easing: ease, useNativeDriver: false }).start();
+  }, [progress, reduced, bar]);
+  const offset = slide.interpolate({ inputRange: [0, 1], outputRange: [dir.current * 40, 0] });
+  // On the household step, Continue already goes on without a household, so Skip is only offered beside a filled form.
+  const showSkip = skippable && !(step === 'household' && household.mode === 'make' && !household.name.trim());
+
   return (
-    <View style={{ gap: space.s4 }}>
-      <View style={{ gap: space.s1 }}>
-        <Text style={styles.meta}>{t('onboarding-progress', { number, total })}</Text>
+    <View style={{ flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' }}>
+      <View style={{ gap: space.s2, paddingHorizontal: size.gutter, paddingTop: size.gutter, paddingBottom: space.s2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 24 }}>
+          <Text style={[styles.meta, { flex: 1 }]}>{t('onboarding-progress', { number, total })}</Text>
+          {showSkip ? (
+            <Pressable accessibilityRole="button" onPress={next} hitSlop={12}>
+              <Text style={[styles.label, { color: colors['ink-soft'], textDecorationLine: 'underline' }]}>{t('onboarding-skip')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <View
           accessibilityRole="progressbar"
           accessibilityValue={{ min: 0, max: total, now: number }}
-          style={{ height: 10, borderRadius: 999, backgroundColor: colors.sunken, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}
+          style={{ height: 8, borderRadius: radius.pill, backgroundColor: colors.sunken, overflow: 'hidden' }}
         >
-          <View style={{ height: '100%', width: `${(number / total) * 100}%`, backgroundColor: colors.inverse }} />
+          <Animated.View style={{ height: '100%', borderRadius: radius.pill, width: bar.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }), backgroundColor: colors.inverse }} />
         </View>
       </View>
 
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: size.gutter, paddingTop: space.s4, paddingBottom: space.s6 }} keyboardShouldPersistTaps="handled">
+        <Animated.View style={{ gap: space.s4, opacity: slide.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }), transform: [{ translateX: offset }] }}>
       {step === 'welcome' ? (
         <>
           <View style={{ alignSelf: 'stretch', alignItems: 'center', padding: space.s3, borderRadius: 52, backgroundColor: colors.sunken }}>{avatar}</View>
@@ -191,17 +226,20 @@ export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: strin
         </>
       ) : null}
 
-      {error ? <ErrorText>{error}</ErrorText> : null}
+          {error ? <ErrorText>{error}</ErrorText> : null}
+        </Animated.View>
+      </ScrollView>
 
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        <Button
-          primary
-          disabled={busy}
-          label={step === 'welcome' ? t('onboarding-start') : step === last ? t('onboarding-finish') : t('onboarding-continue')}
-          onPress={onContinue}
-        />
+      <View style={{ flexDirection: 'row', gap: space.s2, paddingHorizontal: size.gutter, paddingTop: space.s3, paddingBottom: space.s5, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.paper }}>
         {step !== 'welcome' ? <Button label={t('onboarding-back')} onPress={back} /> : null}
-        {skippable ? <Button outline label={t('onboarding-skip')} onPress={next} /> : null}
+        <View style={{ flex: 1 }}>
+          <Button
+            primary
+            disabled={busy}
+            label={step === 'welcome' ? t('onboarding-start') : step === last ? t('onboarding-finish') : t('onboarding-continue')}
+            onPress={onContinue}
+          />
+        </View>
       </View>
     </View>
   );
