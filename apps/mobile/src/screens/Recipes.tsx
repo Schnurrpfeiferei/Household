@@ -10,13 +10,14 @@ import { MEALS, type Sort } from '../features/recipes';
 import { clearLink, useSharedLink } from '../features/sharedLink';
 import type { Space } from '../offline/collection';
 import { saveText } from '../platform/files';
-import { ChipFilter } from '../ui/design';
 import { useDock } from '../ui/dock';
-import { Button, Choice, Text, colors, radius, space as gap, styles } from '../ui/kit';
+import { Button, Choice, Icon, Text, colors, radius, space as gap, styles } from '../ui/kit';
 import { Dialog, EmptyCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 import { ImportSheet } from './recipes/ImportSheet';
 import { keep } from './recipes/draftStore';
+
+const SORTS: Sort[] = ['newest', 'az', 'quickest'];
 
 export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen: (row: string) => void; onEdit: (row: string | null) => void }) {
   const { t } = useTranslation();
@@ -107,16 +108,22 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
         </View>
       </Dialog>
       {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
-      {total > 0 ? <ChipFilter<Sort>
-        label={t('recipes-sort')}
-        value={sort}
-        options={[
-          { value: 'newest', label: t('recipes-sort-newest') },
-          { value: 'az', label: t('recipes-sort-az') },
-          { value: 'quickest', label: t('recipes-sort-quickest') },
-        ]}
-        onChange={setSort}
-      /> : null}
+      {/* One line: how many, and the sort as a single chip that cycles (#218). */}
+      {total > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
+          <Text style={[styles.meta, { flex: 1 }]}>{t('kitchen-recipe-count', { count: rows.length })}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('recipes-sort')}: ${t(`recipes-sort-${sort}`)}`}
+            onPress={() => setSort(SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length])}
+            hitSlop={8}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s1, minHeight: 32, paddingHorizontal: gap.s3, borderRadius: radius.pill, backgroundColor: colors.sunken, transform: [{ scale: pressed ? 0.96 : 1 }] })}
+          >
+            <Icon name="filter" size={14} color={colors['ink-soft']} />
+            <Text style={[styles.label, { color: colors.ink }]}>{t(`recipes-sort-${sort}`)}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {tagsInUse.length ? (
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
           {tagsInUse.map((tag) => (
@@ -170,7 +177,11 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
         </View>
       )}
       {/* Export and sorting need recipes; an empty library shows only how to start (#198). */}
-      {total > 0 ? <Button small outline label={t('recipes-export-all')} onPress={() => setExporting(true)} /> : null}
+      {total > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => setExporting(true)} hitSlop={10} style={{ alignSelf: 'center', paddingVertical: gap.s2 }}>
+          <Text style={[styles.label, { color: colors['ink-soft'], textDecorationLine: 'underline' }]}>{t('recipes-export-all')}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
