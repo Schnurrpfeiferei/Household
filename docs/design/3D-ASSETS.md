@@ -12,6 +12,7 @@ Update it when a model is added.
 | Faces | all 6 | none |
 | Creatures | none | all 21 species |
 | Boost items | none | all 9 items |
+| Battles and dungeons (#262) | none (placeholders) | 5 entrances, 5 arenas, 5 guardian looks, 5 hit effects, creature battle clips |
 | Opening background | built in code (sky, stars, podium, rays, motes) | none needed |
 
 ## Chests
@@ -89,6 +90,27 @@ the opening turns it.
 | attack_tonic | booster |
 | defense_tonic | booster |
 | speed_tonic | booster |
+
+## Battles and dungeons: placeholders (#262)
+
+Battles (#258 to #261) ship with placeholders: the arena is a gradient drawn in code
+(`ARENA` in `src/screens/BattleScreen.tsx`), creatures are the flat `CreatureArt`, a
+guardian is the same species drawn bigger, and the world's dungeon entrances are plain
+stone arches from the world map. Ticket #262 replaces them. Style: the same soft, round,
+low-poly look as the chests and avatar; flat colours with a little gradient, no
+realistic textures. Budgets are for phones.
+
+| Asset | Count | Where it is used | Needs | Budget |
+| --- | --- | --- | --- | --- |
+| Dungeon entrance | 5: `mossy_burrow` (rooty burrow in a mossy hill), `tide_cave` (sea cave with shells and a tide pool), `ember_hollow` (glowing cracked rock arch), `sky_spire` (thin tower foot with floating stones), `night_garden` (hedge gate with lanterns) | world map, one per dungeon site | still model; a locked and an open look (e.g. lanterns or glow on); about 3 × 3 world units | 3k triangles, 300 KB |
+| Battle arena | 5, one per dungeon, matching its entrance | background of the battle screen | still scene seen from one fixed camera, two standing spots (foe back right, you front left) | 8k triangles, 600 KB |
+| Guardian look | 5: `mossling`, `saltwhale`, `hearthdrake`, `aurora_stag`, `hearthkeeper` as bosses | last floor of each dungeon | crown, armour or aura added to the creature model (attachment, not a new creature) | 1.5k triangles each |
+| Creature battle clips | every species (21, see Creatures) | battle screen | on top of idle and hop: `Attack`, `Burst`, `Brace`, `Hit`, `Faint`, `Heart` | in the creature's GLB |
+| Hit effects | strike, burst (fire, water, plant), heart move | battle screen | particle sprite sheets or small meshes, 0.5 s each | 128 KB each |
+| Element and focus icons | fire, water, plant; focus pip | battle HUD | flat SVG is fine; listed only so the 3D style matches | — |
+
+Until then the placeholders stay. When a model lands, delete its row here and change
+the table at the top.
 
 ## Adding a model
 
