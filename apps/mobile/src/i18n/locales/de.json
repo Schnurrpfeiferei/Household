@@ -1067,7 +1067,6 @@
   "quest-giver-bo-story-3": "Heureka! Ich habe eine Maschine gebaut, die Hausarbeit in Abenteuer verwandelt. Heute früh hat sie diese für dich gedruckt.",
   "quest-giver-handover_one": "Hier ist deine Quest für heute:",
   "quest-giver-handover_other": "Hier sind deine {{count}} Quests für heute:",
-  "quest-giver-accept": "Los geht's!",
   "quest-giver-skip": "Ganze Geschichte zeigen",
   "quest-giver-a11y": "{{name}} aus dem Dorf",
   "quest-task_done_one": "Hake {{count}} Aufgabe ab",

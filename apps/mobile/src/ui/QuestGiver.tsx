@@ -1,7 +1,8 @@
 // The village character who hands out the day's quests (#230): it hops in, a
 // speech bubble pops up and the story types itself out, then the quests come
-// in one by one. A tap on the bubble shows the whole story at once. With
-// "reduce motion" nothing moves and the whole text shows straight away.
+// in one by one. A tap on the bubble shows the whole story at once. The
+// character then stays above the quests, gently bobbing. Later visits of the
+// day show it already told, and with "reduce motion" nothing moves at all.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,7 @@ import { Animated, Easing, Pressable, View } from 'react-native';
 
 import { AvatarPicture } from '../avatar3d/pictures';
 import { HAPPY_FACE, typedLength, type QuestGiver as Giver } from '../features/questGiver';
-import { Button, Text, colors, radius, space, styles } from './kit';
+import { Text, colors, radius, space, styles } from './kit';
 import { ease, motion, useReducedMotion } from './motion';
 
 const TYPE_MS = 28;
@@ -20,17 +21,19 @@ export function QuestGiver({
   nameKey,
   storyKey,
   quests,
-  onAccept,
+  animate,
 }: {
   giver: Giver;
   nameKey: string;
   storyKey: string;
   /** The rows of the day's quests, shown once the story is told. */
   quests: ReactNode[];
-  onAccept: () => void;
+  /** The first visit of the day: hop in and tell the story. Otherwise it is already there. */
+  animate: boolean;
 }) {
   const { t } = useTranslation();
-  const reduced = useReducedMotion();
+  const reducedMotion = useReducedMotion();
+  const reduced = reducedMotion || !animate;
   const name = t(nameKey);
   const story = t(storyKey);
 
@@ -63,9 +66,9 @@ export function QuestGiver({
     return () => clearInterval(timer);
   }, [reduced, told, story]);
 
-  // The character bobs while it talks, and gives a happy hop when it is done.
+  // The character bobs while it talks, gives a happy hop when it is done, then idles.
   useEffect(() => {
-    if (reduced) return;
+    if (reducedMotion) return;
     if (!told) {
       const loop = Animated.loop(
         Animated.sequence([
@@ -76,11 +79,23 @@ export function QuestGiver({
       loop.start();
       return () => loop.stop();
     }
-    Animated.sequence([
-      Animated.timing(bob, { toValue: 3, duration: 160, easing: ease, useNativeDriver: true }),
-      Animated.spring(bob, { toValue: 0, useNativeDriver: true, damping: 8, stiffness: 200 }),
-    ]).start();
-  }, [reduced, told]); // eslint-disable-line react-hooks/exhaustive-deps
+    const idle = Animated.sequence([
+      ...(reduced
+        ? []
+        : [
+            Animated.timing(bob, { toValue: 3, duration: 160, easing: ease, useNativeDriver: true }),
+            Animated.spring(bob, { toValue: 0, useNativeDriver: true, damping: 8, stiffness: 200 }),
+          ]),
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(bob, { toValue: 0.6, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          Animated.timing(bob, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        ]),
+      ),
+    ]);
+    idle.start();
+    return () => idle.stop();
+  }, [reducedMotion, reduced, told]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Then the quests come in one by one.
   useEffect(() => {
@@ -147,7 +162,7 @@ export function QuestGiver({
               {row}
             </Animated.View>
           ))}
-          <Button primary label={t('quest-giver-accept')} onPress={onAccept} />
+          <Text style={styles.note}>{t('quests-reset')}</Text>
         </View>
       ) : null}
     </View>

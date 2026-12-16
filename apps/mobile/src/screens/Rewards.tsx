@@ -77,17 +77,18 @@ export function RewardsScreen({
   // The boost item being used, from the list or from a chest that just gave one.
   const [boostUse, setBoostUse] = useState<string | null>(boostToUse ?? null);
 
-  // The day whose quests a village character hands over (#230): the first visit of each server day.
-  const [greeting, setGreeting] = useState<string | null>(null);
+  // A village character hands over the quests (#230); it tells its story with motion on the first visit of a server day.
+  // Null until the first answer, so that the character does not show up before it is known whether it should hop in.
+  const [greeting, setGreeting] = useState<boolean | null>(null);
 
   useEffect(() => {
     let live = true;
     void Promise.all([rewards.load(), lastGreeted(AsyncStorage)]).then(([, last]) => {
       hub.changed();
-      if (!live || tab !== 'quests' || !rewards.loaded || !shouldGreet(rewards.day, rewards.quests.length, last)) return;
-      setGreeting(rewards.day);
-      // The visit counts, whether or not the quests are accepted.
-      void rememberGreeted(rewards.day, AsyncStorage);
+      if (!live) return;
+      const greet = tab === 'quests' && rewards.loaded && shouldGreet(rewards.day, rewards.quests.length, last);
+      setGreeting(greet);
+      if (greet) void rememberGreeted(rewards.day, AsyncStorage);
     });
     void rewards.loadCreatures().then(() => hub.changed());
     void hub.avatar.load().then(() => hub.changed());
@@ -97,16 +98,16 @@ export function RewardsScreen({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const giver = greeting ? questGiverOf(greeting) : null;
+  const giver = rewards.day && greeting !== null ? questGiverOf(rewards.day) : null;
   const quests = (
     <View style={{ gap: space.s3 }}>
-      {giver && rewards.quests.length > 0 ? (
+      {greeting === null && rewards.quests.length > 0 ? null : giver && rewards.quests.length > 0 ? (
         <QuestGiver
           giver={giver.giver}
           nameKey={giver.nameKey}
           storyKey={giver.storyKey}
           quests={rewards.quests.map((q) => <QuestRow key={q.id} quest={q} />)}
-          onAccept={() => setGreeting(null)}
+          animate={!!greeting}
         />
       ) : rewards.quests.length === 0 ? (
         <EmptyCard title={t(rewards.loaded ? 'quests-empty-title' : 'quests-offline-title')} note={t(rewards.loaded ? 'quests-empty-note' : 'quests-offline-note')} />
