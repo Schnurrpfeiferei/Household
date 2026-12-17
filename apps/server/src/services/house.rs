@@ -41,7 +41,7 @@ pub fn starter_layout() -> HouseLayout {
     }
 }
 
-fn starter_owned() -> Vec<(String, u32)> {
+pub(super) fn starter_owned() -> Vec<(String, u32)> {
     PIECES
         .iter()
         .filter(|p| p.starter > 0)

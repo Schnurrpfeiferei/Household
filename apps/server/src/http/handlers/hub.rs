@@ -13,7 +13,7 @@ use laravel::axum::http::HeaderMap;
 use laravel::container::Inject;
 use laravel::http::{IntoResponse, Response, StatusCode};
 
-use crate::protocol::hub::{Arena, Board, Duel, Leaderboard, Scope};
+use crate::protocol::hub::{Arena, Board, Duel, Leaderboard, League, Reward, Scope, Season};
 use crate::protocol::online::{
     ConnectHub, HubConnection, JoinOnline, OnlineResponse, ScopeQuery, SetTeam,
 };
@@ -188,4 +188,27 @@ pub async fn leaderboard(
     let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
     let scope = query.scope.unwrap_or(Scope::Global);
     Ok(Json(chat.online_leaderboard(&token, board, scope).await?))
+}
+
+pub async fn league(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<League>, ApiFailure> {
+    Ok(Json(chat.online_league(&token).await?))
+}
+
+pub async fn season(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Season>, ApiFailure> {
+    Ok(Json(chat.online_season(&token).await?))
+}
+
+pub async fn claim_tier(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    tier: Result<Path<u32>, PathRejection>,
+) -> Result<Json<Reward>, ApiFailure> {
+    let Path(tier) = tier.map_err(|_| ServiceError::NotFound)?;
+    Ok(Json(chat.claim_season_tier(&token, tier).await?))
 }

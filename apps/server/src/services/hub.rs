@@ -177,7 +177,13 @@ impl HouseholdService {
                 let code = friend_code();
                 let player = self
                     .store
-                    .hub_link_player(caller.instance.id, request.player, &name, &code)
+                    .hub_link_player(
+                        caller.instance.id,
+                        request.player,
+                        &name,
+                        &code,
+                        request.share_stats,
+                    )
                     .await?;
                 answer(&LinkedPlayer {
                     id: player.id,
@@ -191,10 +197,15 @@ impl HouseholdService {
                     .await?;
                 answer(&serde_json::json!({}))
             }
-            _ => match self.hub_pvp_call(caller, method, body).await? {
-                Some(answer) => Ok(answer),
-                None => Err(ServiceError::NotFound),
-            },
+            _ => {
+                if let Some(answer) = self.hub_pvp_call(caller, method, body).await? {
+                    return Ok(answer);
+                }
+                if let Some(answer) = self.hub_league_call(caller, method, body).await? {
+                    return Ok(answer);
+                }
+                Err(ServiceError::NotFound)
+            }
         }
     }
 

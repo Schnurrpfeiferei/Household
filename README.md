@@ -397,6 +397,13 @@ the shared battle engine; both sides see the same events, and Elo ratings move o
 between instances out of probation. `GET /api/online/leaderboards/pvp` ranks them,
 globally or per instance. See decisions 229 and 230.
 
+People who share their numbers also appear on weekly boards of tasks done, meals cooked
+and quests done (marked unverified, because the Hub cannot check them), and their
+household plays in a weekly league of ten households per group, five divisions, two up
+and two down (`GET /api/online/league`). Each quarter is a season with a reward track of
+chests and furniture (`GET /api/online/season`, `POST /api/online/season/tiers/{tier}`).
+See decisions 231 to 233.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs

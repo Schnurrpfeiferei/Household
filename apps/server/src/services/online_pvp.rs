@@ -108,7 +108,10 @@ impl HouseholdService {
         scope: Scope,
     ) -> Result<Leaderboard> {
         let user = self.authenticate(token).await?;
-        self.online_person_of(user.id).await?;
+        let person = self.online_person_of(user.id).await?;
+        if !board.verified() {
+            self.report_own(&person).await;
+        }
         self.hub_send(
             LEADERBOARD,
             &LeaderboardQuery {

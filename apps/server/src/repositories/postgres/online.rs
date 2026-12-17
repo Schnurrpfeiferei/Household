@@ -140,30 +140,41 @@ impl Repository {
     }
 
     /// Links a person of `instance` to the Hub, or renames them. A new player
-    /// gets `friend_code`.
+    /// gets `friend_code`. Not sharing numbers any more forgets them.
     pub async fn hub_link_player(
         &self,
         instance: u64,
         local_user: u64,
         name: &str,
         friend_code: &str,
+        share_stats: bool,
     ) -> Result<HubPlayer> {
         let mut tx = conn()?.begin().await?;
         let row = tx
             .query(
-                "INSERT INTO hub_players (instance_id, local_user, name, friend_code)
-                 VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (instance_id, local_user) DO UPDATE SET name = EXCLUDED.name
+                "INSERT INTO hub_players (instance_id, local_user, name, friend_code, share_stats)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (instance_id, local_user) DO UPDATE SET name = EXCLUDED.name,
+                   share_stats = EXCLUDED.share_stats
                  RETURNING id, instance_id, local_user, name, friend_code",
             )
             .bind(to_db(instance))
             .bind(to_db(local_user))
             .bind(name)
             .bind(friend_code)
+            .bind(share_stats)
             .fetch_one()
             .await?;
+        let player = hub_player(&row)?;
+        if !share_stats {
+            // Numbers someone no longer shares are forgotten.
+            tx.query("DELETE FROM hub_stats WHERE player_id = $1")
+                .bind(to_db(player.id))
+                .execute()
+                .await?;
+        }
         tx.commit().await?;
-        Ok(hub_player(&row)?)
+        Ok(player)
     }
 
     /// A person of `instance` at the Hub.
@@ -217,6 +228,98 @@ impl Repository {
             .bind(serde_json::to_string(species).unwrap_or_else(|_| "[]".to_owned()))
             .execute()
             .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+/// What a person did in a week, from their own records (#284).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WeekCounts {
+    pub tasks_done: u32,
+    pub meals_cooked: u32,
+    pub daily_quests: u32,
+    pub weekly_quests: u32,
+}
+
+impl Repository {
+    /// Counts the week from `monday` to `sunday` of `user`: tasks and
+    /// routines done, meals cooked, and daily and weekly quests done.
+    pub async fn week_counts(
+        &self,
+        user: UserId,
+        monday: &str,
+        sunday: &str,
+    ) -> Result<WeekCounts> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query(
+                "SELECT
+                   (SELECT count(*) FROM quest_events WHERE user_id = $1 AND day BETWEEN $2 AND $3
+                      AND kind IN ('task_done', 'routine_done')) AS tasks,
+                   (SELECT count(*) FROM quest_events WHERE user_id = $1 AND day BETWEEN $2 AND $3
+                      AND kind = 'meal_cooked') AS meals,
+                   (SELECT count(*) FROM quests WHERE user_id = $1 AND period = 'day'
+                      AND day BETWEEN $2 AND $3 AND progress >= goal) AS dailies,
+                   (SELECT count(*) FROM quests WHERE user_id = $1 AND period = 'week'
+                      AND day = $2 AND progress >= goal) AS weeklies",
+            )
+            .bind(to_db(user.0))
+            .bind(monday)
+            .bind(sunday)
+            .fetch_one()
+            .await?;
+        let n = |name: &str| -> Result<u32> {
+            let v: i64 = row.try_get(name)?;
+            Ok(u32::try_from(v).unwrap_or(u32::MAX))
+        };
+        Ok(WeekCounts {
+            tasks_done: n("tasks")?,
+            meals_cooked: n("meals")?,
+            daily_quests: n("dailies")?,
+            weekly_quests: n("weeklies")?,
+        })
+    }
+
+    /// Everyone of this instance who shares their numbers.
+    pub async fn online_sharing_people(&self) -> Result<Vec<OnlinePerson>> {
+        let mut tx = conn()?.begin().await?;
+        let rows = tx
+            .query(
+                "SELECT user_id, public_name, share_stats, hub_player, friend_code
+                 FROM online_people WHERE share_stats ORDER BY user_id",
+            )
+            .fetch_all()
+            .await?;
+        Ok(rows
+            .iter()
+            .map(person)
+            .collect::<core::result::Result<_, _>>()?)
+    }
+
+    /// Gives `user` a chest of `key`, to open like any other.
+    pub async fn give_chest(&self, user: UserId, key: &str) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query("INSERT INTO chests (user_id, key) VALUES ($1, $2)")
+            .bind(to_db(user.0))
+            .bind(key)
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Gives `user` one more of a furniture piece. Their house must exist.
+    pub async fn give_piece(&self, user: UserId, piece: &str) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query(
+            "INSERT INTO house_furniture (user_id, piece, count) VALUES ($1, $2, 1)
+             ON CONFLICT (user_id, piece) DO UPDATE SET count = house_furniture.count + 1",
+        )
+        .bind(to_db(user.0))
+        .bind(piece)
+        .execute()
+        .await?;
         tx.commit().await?;
         Ok(())
     }

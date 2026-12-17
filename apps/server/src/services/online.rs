@@ -224,6 +224,7 @@ impl HouseholdService {
                 &LinkPlayer {
                     player: user.id.0,
                     name: name.clone(),
+                    share_stats: request.share_stats,
                 },
             )
             .await?;
