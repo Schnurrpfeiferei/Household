@@ -1803,7 +1803,7 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
 
 ## The Hub (#281 to #287)
 
-223. **The Hub is a role of the same server** (#281). `HUB_ENABLED=true` turns a
+223. **The Hub is a role of the same server** (#281). Superseded by 241 and 242: the Hub is now an app of its own. `HUB_ENABLED=true` turns a
      Household server into a Hub; it is the same binary, image and database, with
      tables of its own (`hub_*`) that stay empty elsewhere. A separate image can come
      later without code changes. Any server can be a Hub, so friends can run their own
@@ -1838,7 +1838,7 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      public name, and separately to sharing self-reported numbers; the Hub learns their
      id on the instance and that name, nothing else. Opting out, or the admin
      disconnecting, makes the Hub forget them.
-228. **A server can be its own Hub** (#282). With `HUB_ENABLED`, connecting with no URL
+228. **A server can be its own Hub** (#282). Dropped by 242. With `HUB_ENABLED`, connecting with no URL
      registers the server with itself, verified at once and with no probation, and its
      calls skip HTTP but take the same signature checks. A group of friends needs one
      server, not two.
@@ -1943,3 +1943,33 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      is `household_hub`, never the server's. The first account that signs up is the
      admin and sign-up closes after it (operator, 2026-12-17); a second admin would be
      added later by the admin, not by an open form.
+242. **The Hub's code lives only in the Hub app, and a server is never its own Hub**
+     (#299). The Hub's services, storage, migrations and tests moved from the server
+     into `apps/hub`; its rules for PvP, raids, seasons and trades went into
+     `crates/hub-protocol`, which both apps use. The server keeps only the client side:
+     connecting, its signing key, the challenge and the calls its people make. The
+     built-in mode (`HUB_ENABLED`, connecting with no URL, decision 228) is gone at the
+     operator's word (2026-12-17): a group of friends runs the Hub app next to their
+     server instead. A server migration drops the `hub_*` tables, which only a server in
+     that mode filled; nothing in them is moved, because nothing is deployed.
+243. **Probation is a date the Hub admin can bring forward** (#299). An instance's
+     `ranked_from` is set when it passes the domain check, `HUB_PROBATION_DAYS` (7 by
+     default) ahead, and ranked play needs it to have passed. That replaces the "local"
+     instance that skipped probation in the built-in mode: the Hub's admin can end a
+     probation early for a server they trust, and a test Hub runs with none.
+244. **The server's online tests run the real Hub as a process** (#299). Both apps are
+     Laravel for Rust applications, which register their routes, pages and migrations
+     with the framework when they are linked, so the Hub cannot be linked into the
+     server's tests. `apps/server/tests/support` builds the `hub` binary once per test
+     binary, gives each test a database of its own (`hubt_<binary>_<test>`, dropped and
+     made again at the start), runs its migrations and serves it on a free port with no
+     probation and `HUB_ALLOW_HTTP`. The server then connects, passes the domain check
+     against a stand-in and makes the same signed calls it makes in production; tests
+     set up and read Hub rows on the Hub's own database. This is slower than a faked
+     Hub, about half a minute for the first build, but it tests the two apps together.
+245. **The Hub's dashboard acts through redirects and flash messages** (#300). It is an
+     Inertia app like the server's admin panel: each action (ban, end probation, create
+     an event or a raid) redirects back, with a flash message when the Hub refuses it,
+     and every page needs the signed-in admin. The players list pages by 25 and
+     searches names, friend codes and domains; the overview offers 7, 30 or 90 days and
+     falls back to 30.

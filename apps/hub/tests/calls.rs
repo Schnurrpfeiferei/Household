@@ -10,7 +10,6 @@ use app::hub::signing;
 
 fn hub_app() -> Application {
     app::testing::configure()
-        .with_env("HUB_ENABLED", "true")
         .with_env("HUB_ALLOW_HTTP", "true")
         .create()
 }
@@ -117,25 +116,14 @@ async fn serve(body: String) -> String {
     addr.to_string()
 }
 
-async fn admin(app: &Application) -> String {
+/// Signs the Hub's admin up, and the cookies that keep them signed in.
+async fn admin(app: &Application) -> laravel::testing::TestResponse {
     let reply = app
-        .post("/api/register")
-        .json(json!({"email": "admin@example.org", "password": "correct horse"}))
+        .post("/register")
+        .json(json!({"name": "Admin", "email": "admin@example.org", "password": "correct horse"}))
         .await;
-    reply.assert_ok();
-    reply.json()["token"].as_str().unwrap().to_owned()
-}
-
-#[laravel::test]
-async fn a_server_that_is_not_a_hub_has_no_hub(app: Application) {
-    let reply = app
-        .post("/api/hub/register")
-        .json(json!({"domain": "a.example.org", "email": "a@example.org", "name": "A", "public_key": keys().1}))
-        .await;
-    assert_eq!(reply.status().as_u16(), 404);
-    let token = admin(&app).await;
-    let reply = app.get("/api/admin/hub/instances").token(&token).await;
-    assert_eq!(reply.status().as_u16(), 404);
+    reply.assert_redirect_to("/");
+    reply
 }
 
 #[laravel::test(app = hub_app)]
@@ -300,20 +288,23 @@ async fn a_new_key_for_a_verified_domain_waits_for_the_check(app: Application) {
 
 #[laravel::test(app = hub_app)]
 async fn a_banned_instance_is_shut_out(app: Application) {
-    let token = admin(&app).await;
+    let signed_in = admin(&app).await;
     let (_, instance) = register(&app, "bad.example.org", "bad@example.org").await;
     let instance = instance.unwrap();
 
-    let list = app.get("/api/admin/hub/instances").token(&token).await;
-    list.assert_ok();
-    assert_eq!(list.json()["instances"][0]["domain"], "bad.example.org");
+    app.get("/servers")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Hub/Servers")
+        .equals("servers.0.domain", "bad.example.org");
 
-    let reply = app
-        .post(format!("/api/admin/hub/instances/{}/ban", instance.id))
-        .token(&token)
+    app.put(format!("/servers/{}/ban", instance.id))
+        .with_cookies_from(&signed_in)
         .json(json!({"reason": "made-up stats"}))
-        .await;
-    assert_eq!(reply.status().as_u16(), 204);
+        .await
+        .assert_redirect();
 
     let (status, body) = signed(&app, &instance, "status", "{}").await;
     assert_eq!(status, 403);
@@ -330,28 +321,26 @@ async fn a_banned_instance_is_shut_out(app: Application) {
         403
     );
 
-    let list = app.get("/api/admin/hub/instances").token(&token).await;
-    assert_eq!(list.json()["instances"][0]["banned"], true);
-    assert_eq!(list.json()["instances"][0]["ban_reason"], "made-up stats");
+    app.get("/servers")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_inertia()
+        .equals("servers.0.banned", true)
+        .equals("servers.0.ban_reason", "made-up stats");
 
-    let reply = app
-        .post(format!("/api/admin/hub/instances/{}/unban", instance.id))
-        .token(&token)
-        .await;
-    assert_eq!(reply.status().as_u16(), 204);
+    app.put(format!("/servers/{}/ban", instance.id))
+        .with_cookies_from(&signed_in)
+        .json(json!({}))
+        .await
+        .assert_redirect();
     assert_eq!(signed(&app, &instance, "status", "{}").await.0, 200);
 
-    // Only the admin sees any of it.
-    app.put("/api/admin/settings")
-        .token(&token)
-        .json(json!({"registration": "open"}))
-        .await
-        .assert_ok();
+    // A guest gets nothing of it.
     let reply = app
-        .post("/api/register")
-        .json(json!({"email": "someone@example.org", "password": "correct horse"}))
+        .put(format!("/servers/{}/ban", instance.id))
+        .json(json!({"reason": "x"}))
         .await;
-    let other = reply.json()["token"].as_str().unwrap().to_owned();
-    let reply = app.get("/api/admin/hub/instances").token(&other).await;
-    assert_eq!(reply.status().as_u16(), 404);
+    assert_eq!(reply.status().as_u16(), 401);
+    app.get("/servers").await.assert_redirect_to("/login");
+    assert_eq!(signed(&app, &instance, "status", "{}").await.0, 200);
 }

@@ -65,7 +65,7 @@ impl Repository {
             .bind(code)
             .fetch_optional()
             .await?;
-        Ok(row.as_ref().map(super::online::hub_player).transpose()?)
+        Ok(row.as_ref().map(super::instances::hub_player).transpose()?)
     }
 
     /// A player as others see them, unless their instance is banned.

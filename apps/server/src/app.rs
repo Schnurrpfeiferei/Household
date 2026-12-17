@@ -26,14 +26,8 @@ pub fn configure() -> ApplicationBuilder {
                 let key = app.config().section::<Secrets>().key.trim().to_owned();
                 let hub = app.config().section::<Hub>();
                 let hub = HubSettings {
-                    enabled: hub.enabled,
                     default_url: hub.url.trim().trim_end_matches('/').to_owned(),
                     allow_http: hub.allow_http,
-                    app_url: app
-                        .config()
-                        .section::<laravel::config::app::App>()
-                        .url
-                        .clone(),
                 };
                 HouseholdService::new(ServiceConfig {
                     documents,
@@ -55,11 +49,11 @@ pub fn configure() -> ApplicationBuilder {
                 .name("run-imports")
                 .immediately()
                 .when(|host| host.is_server());
-            // The Hub (#284): instances report who shares their numbers, and
-            // a Hub closes the weeks of its leagues.
+            // The Hub (#284): this server reports the numbers of the people
+            // who share them.
             ticks
-                .every(1.hours(), hub_hourly)
-                .name("hub-hourly")
+                .every(1.hours(), report_online_stats)
+                .name("report-online-stats")
                 .when(|host| host.is_server());
         })
         .with_routing(|routing, config| {
@@ -72,7 +66,7 @@ pub fn configure() -> ApplicationBuilder {
                     route.get(crate::protocol::rest::HEALTH_PATH, handlers::health);
                     route.get(
                         crate::protocol::hub::WELL_KNOWN_PATH,
-                        crate::http::handlers::hub::well_known,
+                        crate::http::handlers::online::well_known,
                     );
                 })
                 .health("/up");
@@ -105,15 +99,11 @@ async fn run_imports(service: Inject<HouseholdService>) -> laravel::Result<()> {
         .map_err(|error| laravel::Error::msg(error.to_string()))
 }
 
-async fn hub_hourly(service: Inject<HouseholdService>) -> laravel::Result<()> {
+async fn report_online_stats(service: Inject<HouseholdService>) -> laravel::Result<()> {
     if let Err(error) = service.report_online_stats().await {
         tracing::info!(%error, "could not report this week's numbers to the Hub");
     }
-    service
-        .hub_close_weeks()
-        .await
-        .map(drop)
-        .map_err(|error| laravel::Error::msg(error.to_string()))
+    Ok(())
 }
 
 pub fn create() -> Application {

@@ -1,8 +1,4 @@
-//! The rules of the Hub (#281): pure functions with no storage, so that they
-//! are easy to test. The Hub's service applies them; instances use the same
-//! code to sign their calls.
+//! The Hub's rules and call signing, from the crate the Hub shares (#297).
+//! This server is only ever an instance that connects to a Hub (#299).
 
-pub mod pvp;
-pub mod raid;
-pub mod season;
-pub use hub_protocol::signing;
+pub use hub_protocol::{pvp, signing, social};

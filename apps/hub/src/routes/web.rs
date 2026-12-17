@@ -8,6 +8,14 @@ use crate::http::handlers::{account, dashboard};
 
 pub fn routes(route: &mut Router) {
     route.get("/", dashboard::show);
+    route.get("/servers", dashboard::servers_page);
+    route.put("/servers/{server}/ban", dashboard::ban_server);
+    route.post("/servers/{server}/probation", dashboard::end_probation);
+    route.get("/players", dashboard::players_page);
+    route.get("/events", dashboard::events_page);
+    route.post("/events", dashboard::create_event);
+    route.get("/raids", dashboard::raids_page);
+    route.post("/raids", dashboard::create_raid);
     route.get("/login", account::login_page);
     // Guessing the admin's password takes a long time.
     route

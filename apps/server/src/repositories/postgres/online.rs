@@ -22,32 +22,12 @@ pub struct OnlinePerson {
     pub friend_code: String,
 }
 
-/// A person at the Hub.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HubPlayer {
-    pub id: u64,
-    pub instance_id: u64,
-    pub local_user: u64,
-    pub name: String,
-    pub friend_code: String,
-}
-
 fn person(row: &PgRow) -> core::result::Result<OnlinePerson, laravel::db::sqlx::Error> {
     Ok(OnlinePerson {
         user: UserId(from_db(row.try_get("user_id")?)),
         public_name: row.try_get("public_name")?,
         share_stats: row.try_get("share_stats")?,
         hub_player: from_db(row.try_get("hub_player")?),
-        friend_code: row.try_get("friend_code")?,
-    })
-}
-
-pub(super) fn hub_player(row: &PgRow) -> core::result::Result<HubPlayer, laravel::db::sqlx::Error> {
-    Ok(HubPlayer {
-        id: from_db(row.try_get("id")?),
-        instance_id: from_db(row.try_get("instance_id")?),
-        local_user: from_db(row.try_get("local_user")?),
-        name: row.try_get("name")?,
         friend_code: row.try_get("friend_code")?,
     })
 }
@@ -133,71 +113,6 @@ impl Repository {
         let mut tx = conn()?.begin().await?;
         tx.query("DELETE FROM online_people WHERE user_id = $1")
             .bind(to_db(user.0))
-            .execute()
-            .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// Links a person of `instance` to the Hub, or renames them. A new player
-    /// gets `friend_code`. Not sharing numbers any more forgets them.
-    pub async fn hub_link_player(
-        &self,
-        instance: u64,
-        local_user: u64,
-        name: &str,
-        friend_code: &str,
-        share_stats: bool,
-    ) -> Result<HubPlayer> {
-        let mut tx = conn()?.begin().await?;
-        let row = tx
-            .query(
-                "INSERT INTO hub_players (instance_id, local_user, name, friend_code, share_stats)
-                 VALUES ($1, $2, $3, $4, $5)
-                 ON CONFLICT (instance_id, local_user) DO UPDATE SET name = EXCLUDED.name,
-                   share_stats = EXCLUDED.share_stats
-                 RETURNING id, instance_id, local_user, name, friend_code",
-            )
-            .bind(to_db(instance))
-            .bind(to_db(local_user))
-            .bind(name)
-            .bind(friend_code)
-            .bind(share_stats)
-            .fetch_one()
-            .await?;
-        let player = hub_player(&row)?;
-        if !share_stats {
-            // Numbers someone no longer shares are forgotten.
-            tx.query("DELETE FROM hub_stats WHERE player_id = $1")
-                .bind(to_db(player.id))
-                .execute()
-                .await?;
-        }
-        tx.commit().await?;
-        Ok(player)
-    }
-
-    /// A person of `instance` at the Hub.
-    pub async fn hub_player_of(&self, instance: u64, local_user: u64) -> Result<Option<HubPlayer>> {
-        let mut tx = conn()?.begin().await?;
-        let row = tx
-            .query(
-                "SELECT id, instance_id, local_user, name, friend_code FROM hub_players
-                 WHERE instance_id = $1 AND local_user = $2",
-            )
-            .bind(to_db(instance))
-            .bind(to_db(local_user))
-            .fetch_optional()
-            .await?;
-        Ok(row.as_ref().map(hub_player).transpose()?)
-    }
-
-    /// Forgets a person at the Hub, and with them everything kept about them.
-    pub async fn hub_remove_player(&self, instance: u64, local_user: u64) -> Result<()> {
-        let mut tx = conn()?.begin().await?;
-        tx.query("DELETE FROM hub_players WHERE instance_id = $1 AND local_user = $2")
-            .bind(to_db(instance))
-            .bind(to_db(local_user))
             .execute()
             .await?;
         tx.commit().await?;
@@ -414,5 +329,38 @@ impl Repository {
         .await?;
         tx.commit().await?;
         Ok(())
+    }
+}
+
+/// Which recipes of a person are copies of shared ones (#286).
+impl Repository {
+    pub async fn save_recipe_copy(&self, user: UserId, recipe: u64, hub_recipe: u64) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query(
+            "INSERT INTO online_recipe_copies (recipe_id, user_id, hub_recipe)
+             VALUES ($1, $2, $3) ON CONFLICT (recipe_id) DO UPDATE SET hub_recipe = $3",
+        )
+        .bind(to_db(recipe))
+        .bind(to_db(user.0))
+        .bind(to_db(hub_recipe))
+        .execute()
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// The shared recipe a recipe of the person was copied from.
+    pub async fn recipe_copy_of(&self, user: UserId, recipe: u64) -> Result<Option<u64>> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query(
+                "SELECT hub_recipe FROM online_recipe_copies WHERE recipe_id = $1 AND user_id = $2",
+            )
+            .bind(to_db(recipe))
+            .bind(to_db(user.0))
+            .fetch_optional()
+            .await?;
+        row.map(|row| Ok(from_db(row.try_get("hub_recipe")?)))
+            .transpose()
     }
 }

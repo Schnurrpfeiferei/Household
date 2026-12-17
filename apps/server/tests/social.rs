@@ -1,15 +1,11 @@
 //! Friends, visits, likes, gifts and trades at the Hub (#285), on a server
-//! that is its own Hub, over the REST API on the real application.
+//! connected to a Hub app, over the REST API on the real application.
 
 use laravel::Application;
 use laravel::db::sqlx::Postgres;
 use laravel::testing::prelude::*;
 
-fn own_hub() -> Application {
-    app::testing::configure()
-        .with_env("HUB_ENABLED", "true")
-        .create()
-}
+mod support;
 
 async fn register(app: &Application, email: &str) -> String {
     let reply = app
@@ -54,20 +50,16 @@ struct People {
     bea_id: u64,
 }
 
-/// Ada, Bea and Cy opt in on a server that is its own Hub; Ada and Bea
+/// Ada, Bea and Cy opt in on a server connected to a Hub app; Ada and Bea
 /// become friends.
-async fn people(app: &Application) -> People {
+async fn people(app: &Application, hub: &support::TestHub) -> People {
     let admin = register(app, "admin@example.org").await;
     app.put("/api/admin/settings")
         .token(&admin)
         .json(json!({"registration": "open"}))
         .await
         .assert_ok();
-    app.put("/api/admin/hub")
-        .token(&admin)
-        .json(json!({"url": null, "name": "Friends"}))
-        .await
-        .assert_ok();
+    support::connect(app, hub, &admin).await;
     let mut tokens = Vec::new();
     let mut codes = Vec::new();
     for (email, name) in [
@@ -116,9 +108,10 @@ async fn people(app: &Application) -> People {
     }
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn friends_visit_and_like(app: Application) {
-    let p = people(&app).await;
+    let hub = support::start_hub().await;
+    let p = people(&app, &hub).await;
     // Ada shared her house when she opened her friends.
     let visit = app
         .get(format!("/api/online/friends/{}/visit", p.ada_id))
@@ -196,9 +189,10 @@ async fn friends_visit_and_like(app: Application) {
     assert_eq!(unasked.status().as_u16(), 404);
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn a_gift_is_given_once(app: Application) {
-    let p = people(&app).await;
+    let hub = support::start_hub().await;
+    let p = people(&app, &hub).await;
     pocket("ada@example.org", "wood", 5).await;
     let sent = app
         .post(format!("/api/online/friends/{}/gift", p.bea_id))
@@ -242,9 +236,10 @@ async fn a_gift_is_given_once(app: Application) {
     assert_eq!(count_of(&app, &p.bea, "wood").await, 3);
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn a_trade_completes_for_both_or_neither(app: Application) {
-    let p = people(&app).await;
+    let hub = support::start_hub().await;
+    let p = people(&app, &hub).await;
     pocket("ada@example.org", "wood", 4).await;
     pocket("bea@example.org", "stone", 1).await;
     let offer = |bea: u64| {

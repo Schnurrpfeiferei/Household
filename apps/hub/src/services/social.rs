@@ -2,54 +2,20 @@
 //! see or send anything to each other. A gift or a trade passes through the
 //! Hub, which records it once, so a repeated claim gives nothing twice.
 
-use crate::house::{FLOORS, Placement, WALLPAPERS, fits, piece_def};
 use crate::protocol::hub::{
     FRIEND_ACCEPT, FRIEND_ADD, FRIEND_REMOVE, FRIENDS, Friend, FriendCode, FriendRef, GIFT,
-    GIFT_CLAIM, GIFTS_PER_DAY, GiftRef, INBOX, Inbox, LIKE, MAX_GIFT_COUNT, OfferTrade, PlayerRef,
-    SHOWCASE, SendGift, Showcase, TRADE_ACT, TRADE_CLAIM, TRADE_OFFER, Trade, TradeAction,
-    TradeItem, TradeKind, TradeMove, TradeRef, TradeStatus, VISIT, Visit,
+    GIFT_CLAIM, GIFTS_PER_DAY, GiftRef, INBOX, Inbox, LIKE, OfferTrade, PlayerRef, SHOWCASE,
+    SendGift, Showcase, TRADE_ACT, TRADE_CLAIM, TRADE_OFFER, Trade, TradeAction, TradeItem,
+    TradeKind, TradeMove, TradeRef, TradeStatus, VISIT, Visit,
 };
-use crate::quests::{CATALOG, LEVEL_CAP};
 use crate::repositories::{HubPlayer, StoredTrade};
-use crate::world::WORLD_ITEMS;
 
-use super::hub::{HubCaller, answer, parse};
-use super::quest::today;
-use super::{HouseholdService, Result, ServiceError};
+use super::instances::{HubCaller, answer, parse};
+use super::today;
+use super::{HubService, Result, ServiceError};
+use crate::hub::social::{valid_showcase, valid_trade_item};
 
-/// Whether `item` names something that exists, in an amount that may move.
-pub(super) fn valid_trade_item(item: &TradeItem) -> bool {
-    let known = match item.kind {
-        TradeKind::Piece => piece_def(&item.key).is_some(),
-        TradeKind::Creature => CATALOG.creature(&item.key).is_some() && item.count == 1,
-        TradeKind::Item => WORLD_ITEMS.iter().any(|(key, _)| *key == item.key),
-    };
-    known && (1..=MAX_GIFT_COUNT).contains(&item.count)
-}
-
-fn valid_showcase(showcase: &Showcase) -> bool {
-    let house = &showcase.house;
-    let placements: Vec<Placement<'_>> = house
-        .pieces
-        .iter()
-        .map(|p| Placement {
-            piece: &p.piece,
-            x: p.x,
-            z: p.z,
-            turn: p.turn,
-        })
-        .collect();
-    WALLPAPERS.contains(&house.wallpaper.as_str())
-        && FLOORS.contains(&house.floor.as_str())
-        && fits(&placements)
-        && showcase.creatures.len() <= CATALOG.creatures.len()
-        && showcase
-            .creatures
-            .iter()
-            .all(|c| CATALOG.creature(&c.species).is_some() && (1..=LEVEL_CAP).contains(&c.level))
-}
-
-impl HouseholdService {
+impl HubService {
     pub(super) async fn hub_social_call(
         &self,
         caller: &HubCaller,

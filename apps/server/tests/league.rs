@@ -1,15 +1,11 @@
 //! Self-reported boards, household leagues and seasons at the Hub (#284), on
-//! a server that is its own Hub, over the REST API on the real application.
+//! a server connected to a Hub app, over the REST API on the real application.
 
 use laravel::Application;
 use laravel::db::sqlx::Postgres;
 use laravel::testing::prelude::*;
 
-fn own_hub() -> Application {
-    app::testing::configure()
-        .with_env("HUB_ENABLED", "true")
-        .create()
-}
+mod support;
 
 async fn register(app: &Application, email: &str) -> String {
     let reply = app
@@ -52,19 +48,15 @@ async fn join(app: &Application, token: &str, name: &str, share: bool) {
         .assert_ok();
 }
 
-/// Ada (sharing) and Bea (not sharing) on a server that is its own Hub.
-async fn setup(app: &Application) -> (String, String) {
+/// Ada (sharing) and Bea (not sharing) on a server connected to a Hub app.
+async fn setup(app: &Application, hub: &support::TestHub) -> (String, String) {
     let admin = register(app, "admin@example.org").await;
     app.put("/api/admin/settings")
         .token(&admin)
         .json(json!({"registration": "open"}))
         .await
         .assert_ok();
-    app.put("/api/admin/hub")
-        .token(&admin)
-        .json(json!({"url": null, "name": "Friends"}))
-        .await
-        .assert_ok();
+    support::connect(app, hub, &admin).await;
     let ada = register(app, "ada@example.org").await;
     let bea = register(app, "bea@example.org").await;
     join(app, &ada, "Ada", true).await;
@@ -93,9 +85,10 @@ async fn board(app: &Application, token: &str, board: &str) -> serde_json::Value
     reply.json()
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn only_people_who_share_are_on_unverified_boards(app: Application) {
-    let (ada, bea) = setup(&app).await;
+    let hub = support::start_hub().await;
+    let (ada, bea) = setup(&app, &hub).await;
     tasks_done("ada@example.org", 3).await;
     tasks_done("bea@example.org", 5).await;
     let tasks = board(&app, &bea, "tasks_done").await;
@@ -117,9 +110,10 @@ async fn only_people_who_share_are_on_unverified_boards(app: Application) {
     assert_eq!(tasks["top"].as_array().unwrap().len(), 1);
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn a_week_closes_and_households_move(app: Application) {
-    let (ada, _) = setup(&app).await;
+    let hub = support::start_hub().await;
+    let (ada, _) = setup(&app, &hub).await;
     let reply = app
         .post("/api/households")
         .token(&ada)
@@ -147,7 +141,7 @@ async fn a_week_closes_and_households_move(app: Application) {
 
     // Last week Ada's household beat four others of the bottom division.
     let last = monday(1);
-    sql(&format!(
+    hub.sql(&format!(
         "INSERT INTO hub_stats (player_id, week, tasks_done, meals_cooked, daily_quests,
            weekly_quests, household_id)
          SELECT p.id, '{last}', 0, 0, 7, 1, s.household_id FROM hub_players p
@@ -155,7 +149,7 @@ async fn a_week_closes_and_households_move(app: Application) {
     ))
     .await;
     for n in 1..=4 {
-        sql(&format!(
+        hub.sql(&format!(
             "WITH h AS (INSERT INTO hub_households (instance_id, local_id)
                         SELECT instance_id, 1000 + {n} FROM hub_players WHERE name = 'Ada'
                         RETURNING id, instance_id),
@@ -182,9 +176,10 @@ async fn a_week_closes_and_households_move(app: Application) {
     assert_eq!(season["points"], 10);
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn rewards_are_claimed_once_and_given_here(app: Application) {
-    let (ada, _) = setup(&app).await;
+    let hub = support::start_hub().await;
+    let (ada, _) = setup(&app, &hub).await;
     let season = app.get("/api/online/season").token(&ada).await.json();
     let key = season["key"].as_str().unwrap().to_owned();
     assert!(key.contains("-Q"));
@@ -195,7 +190,7 @@ async fn rewards_are_claimed_once_and_given_here(app: Application) {
     let reply = app.post("/api/online/season/tiers/1").token(&ada).await;
     assert_eq!(reply.status().as_u16(), 409);
 
-    sql(&format!(
+    hub.sql(&format!(
         "INSERT INTO hub_season_log (player_id, season, source, ref, points)
          SELECT id, '{key}', 'test', '1', 50 FROM hub_players WHERE name = 'Ada'"
     ))

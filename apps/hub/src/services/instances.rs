@@ -2,15 +2,15 @@
 //! every call; the Hub admin bans them. Game features hang off [`HubCaller`]
 //! in the files next to this one.
 //!
-//! All calls arrive through [`HouseholdService::hub_call`], from the HTTP
+//! All calls arrive through [`HubService::hub_call`], from the HTTP
 //! route or, when this server is its own Hub, straight from the instance side,
 //! so both take the same checks.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::fetch::{Reach, fetch_text};
 use crate::hub::signing;
-use crate::import::fetch::{Reach, fetch_text};
 use crate::protocol::hub::{
     HubInstancesResponse, InstanceStatus, LEAVE, LinkPlayer, LinkedPlayer, MAX_BAN_REASON_CHARS,
     MAX_CLOCK_SKEW_MS, MAX_INSTANCE_NAME_CHARS, MAX_NONCE_CHARS, MAX_PUBLIC_NAME_CHARS, PLAYER,
@@ -18,20 +18,7 @@ use crate::protocol::hub::{
 };
 use crate::repositories::StoredInstance;
 
-use super::{HouseholdService, Result, ServiceError, new_token, normalize_email, now_ms};
-
-/// What the server knows about the Hub from its settings.
-#[derive(Debug, Clone, Default)]
-pub struct HubSettings {
-    /// This server is a Hub.
-    pub enabled: bool,
-    /// The Hub an admin is offered when connecting; may be empty.
-    pub default_url: String,
-    /// The domain check may use plain `http` and this machine. Tests only.
-    pub allow_http: bool,
-    /// This server's own address (`APP_URL`).
-    pub app_url: String,
-}
+use super::{HubService, Result, ServiceError, new_token, normalize_email, now_ms};
 
 /// A call to the Hub as it arrived: the method, the signature headers and the
 /// body exactly as sent.
@@ -125,7 +112,7 @@ fn friend_code() -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut bytes = [0_u8; 8];
     if getrandom::fill(&mut bytes).is_err() {
-        bytes = *crate::protocol::Uuid::new_v4()
+        bytes = *uuid::Uuid::new_v4()
             .as_bytes()
             .first_chunk()
             .unwrap_or(&[0; 8]);
@@ -147,13 +134,9 @@ pub(super) fn status_of(instance: &StoredInstance, now: u64) -> InstanceStatus {
     }
 }
 
-impl HouseholdService {
-    /// Takes one call to the Hub. A server that is not a Hub answers as for a
-    /// path that does not exist.
+impl HubService {
+    /// Takes one call to the Hub.
     pub async fn hub_call(&self, call: HubCall) -> Result<serde_json::Value> {
-        if !self.config.hub.enabled {
-            return Err(ServiceError::NotFound);
-        }
         if call.method == REGISTER {
             let request: RegisterInstance = parse(&call.body)?;
             return answer(&self.hub_register(request).await?);
@@ -216,7 +199,7 @@ impl HouseholdService {
     }
 
     async fn hub_register(&self, request: RegisterInstance) -> Result<Registered> {
-        let allow_http = self.config.hub.allow_http;
+        let allow_http = self.config.allow_http;
         let domain = normalize_domain(&request.domain, allow_http)?;
         let email = normalize_email(&request.email)?;
         let name = instance_name(&request.name)?;
@@ -302,8 +285,8 @@ impl HouseholdService {
     /// that signed this call the instance's key.
     async fn hub_verify(&self, caller: &HubCaller) -> Result<InstanceStatus> {
         let instance = &caller.instance;
-        if !instance.local {
-            let allow_http = self.config.hub.allow_http;
+        {
+            let allow_http = self.config.allow_http;
             let scheme = if allow_http { "http" } else { "https" };
             let url = format!("{scheme}://{}{WELL_KNOWN_PATH}", instance.domain);
             let reach = Reach {
@@ -315,7 +298,7 @@ impl HouseholdService {
             }
         }
         self.store
-            .hub_mark_verified(instance.id, &caller.key)
+            .hub_mark_verified(instance.id, &caller.key, self.config.probation_days)
             .await?;
         let updated = self
             .store
@@ -325,49 +308,15 @@ impl HouseholdService {
         Ok(status_of(&updated, now_ms()))
     }
 
-    /// Registers this server with itself as the Hub's own instance, verified
-    /// and with no probation. For a friends-only server that is its own Hub.
-    pub(super) async fn hub_register_local(&self, name: &str, public_key: &str) -> Result<u64> {
-        if !self.config.hub.enabled {
-            return Err(ServiceError::HubUnavailable);
-        }
-        let domain = self.local_domain();
-        Ok(self
-            .store
-            .hub_register_local(&domain, &instance_name(name)?, public_key)
-            .await?)
-    }
-
-    /// This server's host, from `APP_URL`.
-    pub(super) fn local_domain(&self) -> String {
-        let url = &self.config.hub.app_url;
-        let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
-        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        if host.is_empty() {
-            "localhost".to_owned()
-        } else {
-            host.to_ascii_lowercase()
-        }
-    }
-
-    /// Every instance, for the Hub admin. Anyone else gets
-    /// [`ServiceError::NotFound`], as on a server that is not a Hub.
-    pub async fn hub_instances(&self, token: &str) -> Result<HubInstancesResponse> {
-        self.require_admin(token).await?;
-        if !self.config.hub.enabled {
-            return Err(ServiceError::NotFound);
-        }
+    /// Every instance, for the Hub admin.
+    pub async fn hub_instances(&self) -> Result<HubInstancesResponse> {
         Ok(HubInstancesResponse {
             instances: self.store.hub_instances().await?,
         })
     }
 
     /// Bans an instance with a reason, or lifts the ban with none.
-    pub async fn hub_set_ban(&self, token: &str, id: u64, reason: Option<&str>) -> Result<()> {
-        self.require_admin(token).await?;
-        if !self.config.hub.enabled {
-            return Err(ServiceError::NotFound);
-        }
+    pub async fn hub_set_ban(&self, id: u64, reason: Option<&str>) -> Result<()> {
         let reason = match reason.map(str::trim) {
             Some(r) if r.is_empty() || r.chars().count() > MAX_BAN_REASON_CHARS => {
                 return Err(ServiceError::InvalidSetting);

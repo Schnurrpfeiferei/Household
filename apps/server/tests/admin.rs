@@ -342,19 +342,8 @@ async fn the_pages_are_closed_to_everyone_but_the_admin(app: Application) {
         .await
         .assert_status(404);
     app.put("/admin/online")
-        .json(json!({"url": null, "domain": null, "email": null, "name": "Mine"}))
+        .json(json!({"url": "https://hub.example.org", "domain": "home.example.org", "email": "a@example.org", "name": "Mine"}))
         .await
         .assert_status(404);
     app.delete("/admin/online").await.assert_status(404);
-    app.put("/admin/online/instances/1/ban")
-        .json(json!({"reason": "x"}))
-        .await
-        .assert_status(404);
-    app.post("/admin/online/raids")
-        .json(
-            json!({"title": "Ghost", "species": "mossling", "level": 5, "health": 10,
-                     "ends_on": "2099-01-01", "reward": {"kind": "chest", "key": "wooden"}}),
-        )
-        .await
-        .assert_status(404);
 }

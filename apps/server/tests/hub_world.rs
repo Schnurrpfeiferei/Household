@@ -1,16 +1,12 @@
 //! Global events, the ghost raid and the recipe exchange at the Hub (#286),
-//! on a server that is its own Hub, over the REST API on the real
+//! on a server connected to a Hub app, over the REST API on the real
 //! application.
 
 use laravel::Application;
 use laravel::db::sqlx::Postgres;
 use laravel::testing::prelude::*;
 
-fn own_hub() -> Application {
-    app::testing::configure()
-        .with_env("HUB_ENABLED", "true")
-        .create()
-}
+mod support;
 
 async fn register(app: &Application, email: &str) -> String {
     let reply = app
@@ -73,20 +69,16 @@ fn this_monday() -> String {
         .to_string()
 }
 
-/// The admin connects the server to itself; Ada and Bea opt in, sharing
+/// The admin connects the server to the Hub; Ada and Bea opt in, sharing
 /// their numbers.
-async fn hub(app: &Application) -> (String, String, String) {
+async fn connected(app: &Application, hub: &support::TestHub) -> (String, String, String) {
     let admin = register(app, "admin@example.org").await;
     app.put("/api/admin/settings")
         .token(&admin)
         .json(json!({"registration": "open"}))
         .await
         .assert_ok();
-    app.put("/api/admin/hub")
-        .token(&admin)
-        .json(json!({"url": null, "name": "Friends"}))
-        .await
-        .assert_ok();
+    support::connect(app, hub, &admin).await;
     let ada = register(app, "ada@example.org").await;
     let bea = register(app, "bea@example.org").await;
     for (token, name) in [(&ada, "Ada"), (&bea, "Bea")] {
@@ -99,37 +91,24 @@ async fn hub(app: &Application) -> (String, String, String) {
     (admin, ada, bea)
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn everyone_meets_an_event_goal_together(app: Application) {
-    let (admin, ada, bea) = hub(&app).await;
+    let hub = support::start_hub().await;
+    let (_, ada, bea) = connected(&app, &hub).await;
     let reward = json!({"kind": "chest", "key": "wooden"});
-    // Only the Hub admin sets events (others get 404), and only sensible ones.
-    app.post("/api/admin/hub/events")
-        .token(&ada)
-        .json(
-            json!({"title": "Cook-off", "metric": "meals_cooked", "goal": 3,
-                     "starts_on": this_monday(), "weeks": 1, "reward": reward}),
-        )
-        .await
-        .assert_status(404);
-    app.post("/api/admin/hub/events")
-        .token(&admin)
-        .json(
-            json!({"title": "Cook-off", "metric": "meals_cooked", "goal": 3,
-                     "starts_on": this_monday(), "weeks": 9, "reward": reward}),
-        )
-        .await
-        .assert_status(400);
-    let created = app
-        .post("/api/admin/hub/events")
-        .token(&admin)
-        .json(
-            json!({"title": "Cook-off", "metric": "meals_cooked", "goal": 3,
-                     "starts_on": this_monday(), "weeks": 1, "reward": reward}),
-        )
-        .await;
-    created.assert_ok();
-    let id = created.json()["id"].as_u64().unwrap();
+    let event = |weeks: u32| {
+        json!({"title": "Cook-off", "metric": "meals_cooked", "goal": 3,
+               "starts_on": this_monday(), "weeks": weeks, "reward": reward})
+    };
+    // Only the Hub's admin sets events, on its dashboard, and only sensible ones.
+    let guest = hub.send("POST", "/events", Some(event(1))).await;
+    assert_eq!(guest.status, 401);
+    support::hub_admin(&hub).await;
+    hub.send("POST", "/events", Some(event(9))).await;
+    assert_eq!(hub.number("SELECT count(*) FROM hub_events").await, 0);
+    let created = hub.send("POST", "/events", Some(event(1))).await;
+    assert!((300..400).contains(&created.status));
+    let id = hub.number("SELECT id FROM hub_events").await;
 
     // Ada cooks twice and Bea once this week; opening events reports it.
     for (token, n) in [(&ada, 1), (&ada, 2), (&bea, 3)] {
@@ -158,9 +137,10 @@ async fn everyone_meets_an_event_goal_together(app: Application) {
     assert_eq!(again.json()["code"], "already_claimed");
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn a_raid_boss_takes_one_hit_a_day_from_each(app: Application) {
-    let (admin, ada, bea) = hub(&app).await;
+    let hub = support::start_hub().await;
+    let (_, ada, bea) = connected(&app, &hub).await;
     for email in ["ada@example.org", "bea@example.org"] {
         sql(
             "INSERT INTO creatures (user_id, species, rarity, count, level)
@@ -183,27 +163,30 @@ async fn a_raid_boss_takes_one_hit_a_day_from_each(app: Application) {
         .checked_add(jiff::Span::new().days(7))
         .unwrap()
         .to_string();
-    let raid = app
-        .post("/api/admin/hub/raids")
-        .token(&admin)
-        .json(
+    support::hub_admin(&hub).await;
+    hub.send(
+        "POST",
+        "/raids",
+        Some(
             json!({"title": "The grey ghost", "species": "mossling", "level": 5,
-                     "health": 1_000_000, "ends_on": ends,
-                     "reward": {"kind": "chest", "key": "silver"}}),
-        )
-        .await;
-    raid.assert_ok();
-    let id = raid.json()["id"].as_u64().unwrap();
+                    "health": 1_000_000, "ends_on": ends,
+                    "reward": {"kind": "chest", "key": "silver"}}),
+        ),
+    )
+    .await;
+    let id = hub.number("SELECT id FROM hub_raids").await;
     // One raid at a time.
-    app.post("/api/admin/hub/raids")
-        .token(&admin)
-        .json(
+    hub.send(
+        "POST",
+        "/raids",
+        Some(
             json!({"title": "Another", "species": "mossling", "level": 30,
-                     "health": 10, "ends_on": ends,
-                     "reward": {"kind": "chest", "key": "silver"}}),
-        )
-        .await
-        .assert_status(400);
+                    "health": 10, "ends_on": ends,
+                    "reward": {"kind": "chest", "key": "silver"}}),
+        ),
+    )
+    .await;
+    assert_eq!(hub.number("SELECT count(*) FROM hub_raids").await, 1);
 
     let hit = app.post("/api/online/raid/attack").token(&ada).await;
     hit.assert_ok();
@@ -223,7 +206,7 @@ async fn a_raid_boss_takes_one_hit_a_day_from_each(app: Application) {
         .await;
     early.assert_status(400);
 
-    // Damage is a verified board; the server is its own Hub, so it ranks.
+    // Damage is a verified board; the test Hub has no probation, so it ranks.
     let board = app
         .get("/api/online/leaderboards/raid")
         .token(&bea)
@@ -234,7 +217,7 @@ async fn a_raid_boss_takes_one_hit_a_day_from_each(app: Application) {
     assert_eq!(board["top"][0]["value"], damage);
 
     // Bea lands the last hit on a nearly beaten boss.
-    sql("UPDATE hub_raids SET remaining = 1 WHERE title <> $1", "").await;
+    hub.sql("UPDATE hub_raids SET remaining = 1").await;
     let last = app.post("/api/online/raid/attack").token(&bea).await.json();
     assert_eq!(last["damage"], 1);
     assert_eq!(last["raid"]["remaining"], 0);
@@ -248,9 +231,10 @@ async fn a_raid_boss_takes_one_hit_a_day_from_each(app: Application) {
     }
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn a_shared_recipe_is_copied_and_cooked(app: Application) {
-    let (_, ada, bea) = hub(&app).await;
+    let hub = support::start_hub().await;
+    let (_, ada, bea) = connected(&app, &hub).await;
     let mine = app
         .post("/api/recipes")
         .token(&ada)

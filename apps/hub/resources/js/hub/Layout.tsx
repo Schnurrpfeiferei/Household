@@ -3,7 +3,13 @@ import type { ReactNode } from 'react';
 import { Logo } from './Brand';
 import { ErrorBanner } from './ui';
 
-export const nav = [{ href: '/', label: 'Overview', icon: 'M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10' }];
+export const nav = [
+    { href: '/', label: 'Overview', icon: 'M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10' },
+    { href: '/servers', label: 'Servers', icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01' },
+    { href: '/players', label: 'Players', icon: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21a8 8 0 0116 0' },
+    { href: '/events', label: 'Events', icon: 'M8 3v4M16 3v4M4 9h16M5 5h14v16H5z' },
+    { href: '/raids', label: 'Raids', icon: 'M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z' },
+];
 
 export default function Layout({
     title,

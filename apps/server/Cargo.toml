@@ -36,7 +36,7 @@ getrandom = "0.3"
 [dev-dependencies]
 futures.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "sync", "io-util"] }
 
 [lints]
 workspace = true

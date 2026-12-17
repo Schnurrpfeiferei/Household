@@ -1,7 +1,7 @@
 //! Storage of self-reported stats, household leagues and seasons at the Hub
 //! (#284).
 
-use super::hub_pvp::{BoardRow, board_rows};
+use super::pvp::{BoardRow, board_rows};
 use super::*;
 use crate::protocol::hub::{Board, LeagueResult, WeekStats};
 

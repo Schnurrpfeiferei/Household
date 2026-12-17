@@ -373,21 +373,23 @@ name and a face made from its key.
 
 ## The Hub (#281 to #287)
 
-A Household server can also be a Hub (`HUB_ENABLED=true`): a central server for
-leaderboards, async PvP and shared events that other instances may connect to.
-Instances work fully offline unless their admin connects them, and nothing about a
-person is sent unless they opt in. The Hub trusts no instance: every call is signed
-with the instance's Ed25519 key, a new instance proves its domain by serving a
-challenge at `/.well-known/household-hub` and then spends 7 days in probation without
-ranked play, and the Hub admin can ban an instance as a whole
-(`/api/admin/hub/instances`).
+The Hub is an app of its own (`apps/hub`, see "Running the Hub app" below): a central
+server for leaderboards, async PvP and shared events that Household servers may
+connect to. Servers work fully offline unless their admin connects them, and nothing
+about a person is sent unless they opt in. The Hub trusts no server: every call is
+signed with the server's Ed25519 key, a new server proves its domain by serving a
+challenge at `/.well-known/household-hub` and then spends a probation without ranked
+play (`HUB_PROBATION_DAYS` at the Hub, 7 by default), and the Hub's admin can ban a
+server as a whole on the Hub's dashboard.
 
-An instance's admin connects it on the admin panel's Online page (`/admin/online`), or under `/api/admin/hub` (Hub URL, domain, contact
-email; `SECRETS_KEY` must be set, because the signing key is kept as a secret), or,
-with `HUB_ENABLED`, makes the server its own Hub for a group of friends. People opt in
-under `/api/online` with a public name and get a friend code; opting out makes the Hub
-forget them. Tested against Postgres over the REST API, with a faked remote Hub; no two
-real servers have talked to each other. See decisions 223 to 228.
+A server's admin connects it on the admin panel's Online page (`/admin/online`), or
+under `/api/admin/hub` (Hub URL, domain, contact email; `SECRETS_KEY` must be set,
+because the signing key is kept as a secret). `HUB_URL` on the server only suggests a
+Hub; a server is never its own Hub (decision 242). People opt in under `/api/online`
+with a public name and get a friend code; opting out makes the Hub forget them. The
+server's online tests start the real Hub app as a process on its own test database and
+talk to it over HTTP (`apps/server/tests/support`), so every online feature below is
+tested from a server through a real Hub. See decisions 223 to 227 and 242 to 244.
 
 Async PvP (#283): a person who opted in saves a team of up to three creatures
 (`PUT /api/online/team`); their server builds the snapshot and the Hub checks it
@@ -410,8 +412,8 @@ items, unplaced furniture or spare creatures. The Hub holds gifts and trades and
 records each claim once, so nothing arrives twice (`/api/online/inbox`,
 `/api/online/gifts/{id}/claim`, `/api/online/trades`). See decisions 234 and 235.
 
-The Hub admin sets global events (a goal of tasks, meals or quests everyone reaches
-together, `/api/admin/hub/events`) and starts a ghost raid (`/api/admin/hub/raids`): a
+The Hub's admin sets global events (a goal of tasks, meals or quests everyone reaches
+together) and starts a ghost raid on the Hub's dashboard: a
 boss with a shared health pool that each person fights once a day with their saved team
 (`/api/online/raid`). People share recipes, find others' by title, save a copy and,
 when they cook it, give its author season points (`/api/online/recipes`). See
@@ -420,17 +422,18 @@ decisions 236 to 238.
 In the app, all of this is under "Online" in the avatar menu: joining with a clear note
 on what is shared, the arena, boards (unverified ones marked), the league, the season,
 friends with visits, gifts and trades, events, the raid and shared recipes. Checked in
-a web build against a server that is its own Hub. See decision 239.
+a web build against a server that was its own Hub, before the Hub moved into its own
+app. See decision 239.
 
-On a server that is a Hub, the same admin page lists the servers at the Hub (with ban
-and lift ban), creates global events and starts ghost raids.
+### Running the Hub app (#298 to #300)
 
-### Running the Hub app (#298)
-
-The Hub is becoming an app of its own in `apps/hub`, made with `laravel new hub --rust`
-like the server, on a Postgres database of its own (`household_hub`), so it can run on
-another machine. Its dashboard is at its root: the first account that signs up is the
-admin, and sign-up closes after it. To run it next to the server:
+The Hub is an app of its own in `apps/hub`, made with `laravel new hub --rust` like
+the server, on a Postgres database of its own (`household_hub`), so it can run on
+another machine. Its admin dashboard is at its root: the first account that signs up
+is the admin, and sign-up closes after it. The dashboard shows an overview (servers,
+players, duels and raid hits over 7, 30 or 90 days), the servers (ban, lift a ban, end
+a probation early), the players (search by name, friend code or domain), global events
+and ghost raids. To run it next to the server:
 
 ```powershell
 createdb -O household household_hub   # once
@@ -441,10 +444,16 @@ cargo run -p hub -- migrate
 cargo run -p hub                      # http://localhost:8090
 ```
 
+Then point a server at it on its Online page with `http://localhost:8090` and set
+`HUB_ALLOW_HTTP=true` on both, for local runs only: a real Hub is reached over `https`.
+
 `compose.hub.yaml` runs the Hub alone with its own Postgres. Its tests run with
 `cargo test -p hub` and use `TEST_HUB_DATABASE_URL`, or the server's `TEST_DATABASE_URL`
-with the database `household_hub`. Verified: sign-up, sign-in and the closed pages by
-`apps/hub/tests/account.rs`, and in a browser.
+with the database `household_hub`, which must exist (`createdb -O household
+household_hub`). Verified: sign-up and sign-in (`tests/account.rs`), signed calls,
+domain checks and bans (`tests/calls.rs`), the dashboard (`tests/dashboard.rs`), every
+online feature from a server through the Hub (the server's online tests), and the
+dashboard pages in a browser.
 
 ## Quick add
 

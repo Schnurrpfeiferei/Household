@@ -1,19 +1,19 @@
 //! Global events and the ghost raid (#286): the checks of what the Hub admin
 //! sets, and a hit on the raid boss.
 
-use crate::battle;
-use crate::protocol::battle::{BattleEvent, Fighter};
-use crate::protocol::hub::{
+use crate::hub::{
     MAX_EVENT_GOAL, MAX_EVENT_TITLE_CHARS, MAX_EVENT_WEEKS, MAX_RAID_DAYS, MAX_RAID_HEALTH,
     NewEvent, NewRaid, Reward, RewardKind,
 };
-use crate::quests::{CATALOG, LEVEL_CAP};
+use game::battle;
+use game::protocol::battle::{BattleEvent, Fighter};
+use game::quests::{CATALOG, LEVEL_CAP};
 
 /// Whether a reward names a chest or a piece that exists.
 pub fn valid_reward(reward: &Reward) -> bool {
     match reward.kind {
         RewardKind::Chest => CATALOG.chest(&reward.key).is_some(),
-        RewardKind::Piece => crate::house::piece_def(&reward.key).is_some(),
+        RewardKind::Piece => game::house::piece_def(&reward.key).is_some(),
     }
 }
 
@@ -48,7 +48,7 @@ pub fn check_event(event: &NewEvent, today: &str) -> Result<String, &'static str
         return Err("start is not a Monday");
     }
     // The current week may be chosen, so an event can start now.
-    let monday = crate::quests::week_of(today)
+    let monday = game::quests::week_of(today)
         .map(|(monday, _)| monday)
         .ok_or("today")?;
     if event.starts_on.as_str() < monday.as_str() {
@@ -124,7 +124,7 @@ mod tests {
     fn event() -> NewEvent {
         NewEvent {
             title: "Spring cleaning".into(),
-            metric: crate::protocol::hub::EventMetric::TasksDone,
+            metric: crate::hub::EventMetric::TasksDone,
             goal: 1000,
             starts_on: "2027-01-04".into(),
             weeks: 2,

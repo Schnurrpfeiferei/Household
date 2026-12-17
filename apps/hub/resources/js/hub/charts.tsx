@@ -232,14 +232,23 @@ function niceMax(value: number): number {
 }
 
 /** Horizontal bars, largest first. */
-export function BarList({ points, color }: { points: Point[]; color: string }) {
+export function BarList({
+    points,
+    color,
+    capitalize = true,
+}: {
+    points: Point[];
+    color: string;
+    /** Off for labels such as domains, which are shown as they are. */
+    capitalize?: boolean;
+}) {
     const max = Math.max(1, ...points.map((p) => p.value));
     return (
         <ul className="space-y-3">
             {points.map((p) => (
                 <li key={p.label}>
                     <div className="mb-1 flex justify-between text-xs text-slate-600 dark:text-slate-300">
-                        <span className="capitalize">{p.label}</span>
+                        <span className={capitalize ? 'capitalize' : undefined}>{p.label}</span>
                         <span className="tabular-nums">{fmtNumber(p.value)}</span>
                     </div>
                     <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
