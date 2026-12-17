@@ -97,7 +97,7 @@ impl Repository {
             Board::TasksDone => "s.tasks_done",
             Board::MealsCooked => "s.meals_cooked",
             Board::QuestsDone => "(s.daily_quests + s.weekly_quests)",
-            Board::Pvp | Board::Season => return Ok(Vec::new()),
+            Board::Pvp | Board::Season | Board::Raid => return Ok(Vec::new()),
         };
         let mut tx = conn()?.begin().await?;
         let rows = tx

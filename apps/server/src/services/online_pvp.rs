@@ -24,7 +24,7 @@ impl HouseholdService {
     }
 
     /// The snapshot of `species` as this server has them now.
-    async fn snapshot(&self, user: UserId, species: &[String]) -> Result<TeamSnapshot> {
+    pub(super) async fn snapshot(&self, user: UserId, species: &[String]) -> Result<TeamSnapshot> {
         if species.is_empty() || species.len() > TEAM_SIZE {
             return Err(ServiceError::BadRequest);
         }

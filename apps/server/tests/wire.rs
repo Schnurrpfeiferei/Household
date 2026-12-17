@@ -1484,3 +1484,26 @@ fn social_shapes() {
         json!("cancel")
     );
 }
+
+#[test]
+fn hub_world_shapes() {
+    use app::protocol::hub::{
+        ADMIN_EVENTS_PATH, ADMIN_RAIDS_PATH, Board, EventMetric, NewEvent, RewardKind,
+    };
+    use app::protocol::online::{ONLINE_EVENTS_PATH, ONLINE_RAID_PATH, ONLINE_RECIPES_PATH};
+    assert_eq!(ADMIN_EVENTS_PATH, "/api/admin/hub/events");
+    assert_eq!(ADMIN_RAIDS_PATH, "/api/admin/hub/raids");
+    assert_eq!(ONLINE_EVENTS_PATH, "/api/online/events");
+    assert_eq!(ONLINE_RAID_PATH, "/api/online/raid");
+    assert_eq!(ONLINE_RECIPES_PATH, "/api/online/recipes");
+    let event: NewEvent = serde_json::from_value(json!({
+        "title": "Cook-off", "metric": "meals_cooked", "goal": 100,
+        "starts_on": "2027-01-04", "weeks": 2,
+        "reward": {"kind": "piece", "key": "fireplace"}
+    }))
+    .unwrap();
+    assert_eq!(event.metric, EventMetric::MealsCooked);
+    assert_eq!(event.reward.kind, RewardKind::Piece);
+    assert_eq!(serde_json::to_value(Board::Raid).unwrap(), json!("raid"));
+    assert!(Board::Raid.verified());
+}

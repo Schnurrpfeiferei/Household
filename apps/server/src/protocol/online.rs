@@ -133,3 +133,36 @@ pub struct OfferTradeRequest {
 pub struct TradeMoveRequest {
     pub action: super::hub::TradeMove,
 }
+
+// ---- Global events, the ghost raid and the recipe exchange (#286) ----
+
+/// `GET`: events ([`super::hub::Events`]). `POST
+/// /api/online/events/{id}/claim`: take the reward ([`super::hub::Reward`]).
+pub const ONLINE_EVENTS_PATH: &str = "/api/online/events";
+/// `GET`: the raid ([`super::hub::RaidView`]). `POST /api/online/raid/attack`:
+/// fight the boss with the saved team ([`super::hub::RaidHit`]). `POST
+/// /api/online/raid/{id}/claim`: take the reward of a defeated raid.
+pub const ONLINE_RAID_PATH: &str = "/api/online/raid";
+/// `GET ?search=`: shared recipes ([`super::hub::SharedRecipes`]). `POST`
+/// ([`ShareRecipeRequest`]): share one of the person's recipes. `GET
+/// /api/online/recipes/{id}`: one ([`super::hub::SharedRecipe`]). `POST
+/// /api/online/recipes/{id}/copy` ([`CopyRecipe`]): save a copy here
+/// ([`super::recipe::Recipe`]); cooking it tells the Hub.
+pub const ONLINE_RECIPES_PATH: &str = "/api/online/recipes";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareRecipeRequest {
+    /// The id of the person's recipe here.
+    pub recipe: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeSearchQuery {
+    pub search: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopyRecipe {
+    pub key: super::Uuid,
+    pub space: super::task::TaskSpace,
+}

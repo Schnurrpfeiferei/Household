@@ -3,5 +3,6 @@
 //! code to sign their calls.
 
 pub mod pvp;
+pub mod raid;
 pub mod season;
 pub mod signing;

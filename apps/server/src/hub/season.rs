@@ -9,6 +9,11 @@ use crate::protocol::hub::{
 pub const POINTS_DUEL_WIN: u32 = 3;
 pub const POINTS_DUEL_DRAW: u32 = 2;
 pub const POINTS_DUEL_LOSS: u32 = 1;
+/// For a hit on the ghost raid, a cooked copy of a shared recipe (to its
+/// author) and a met global event (#286).
+pub const POINTS_RAID_HIT: u32 = 2;
+pub const POINTS_RECIPE_COOKED: u32 = 2;
+pub const POINTS_EVENT: u32 = 5;
 /// For the first three places of a league group at the week's close.
 pub const POINTS_LEAGUE: [u32; 3] = [10, 6, 3];
 
