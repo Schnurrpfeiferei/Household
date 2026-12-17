@@ -4,6 +4,7 @@
 import { useEffect, useMemo } from 'react';
 
 import { useHub } from '../data/hub';
+import { creatureLook, hsl } from '../features/quests';
 import { digSpots, propSpots } from '../world/gather';
 import { ISLAND } from '../world/map';
 import { island } from '../world/scatter';
@@ -41,6 +42,7 @@ export function WorldScreen({
   const spots = useMemo(() => [...propSpots(ISLAND, island(ISLAND).props), ...digSpots(ISLAND, day)], [day]);
   const gathered = pocket.data?.gathered;
   const picked = useMemo(() => new Set(gathered ?? []), [gathered]);
+  const companion = rewards.companion();
 
   return (
     <WorldView
@@ -48,6 +50,8 @@ export function WorldScreen({
       look={hub.avatar.data?.look}
       worn={hub.avatar.data?.worn}
       chest={rewards.chests[0]?.key ?? null}
+      companion={companion?.species ?? null}
+      creature={companion ? hsl(creatureLook(companion.species, companion.rarity).hue, 60, 62) : undefined}
       spots={spots}
       picked={picked}
       pocket={pocket.data?.items ?? []}

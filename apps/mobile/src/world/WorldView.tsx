@@ -41,6 +41,8 @@ export interface WorldViewProps {
   /** Shows frames per second, for the spike's measurements. */
   showFps?: boolean;
   creature?: string;
+  /** The companion's species, drawn as its 3D model when it has one. */
+  companion?: string | null;
   /** The kind of a chest that waits, shown in the village. */
   chest?: string | null;
 }
@@ -48,7 +50,7 @@ export interface WorldViewProps {
 /** Room above the controls for a phone's status bar and below for its home indicator. */
 const EDGE = Platform.OS === 'web' ? space.s4 : space.s4 + 28;
 
-export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, aerial, spots, picked, pocket, onGather, neighbours = [], creature = '#f2a65a', chest = null }: WorldViewProps) {
+export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClose, onEnter, showFps, aerial, spots, picked, pocket, onGather, neighbours = [], creature = '#f2a65a', companion = null, chest = null }: WorldViewProps) {
   const { t } = useTranslation();
   const input = useRef<Vec>({ x: 0, z: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -216,6 +218,7 @@ export function WorldView({ map, look = DEFAULT_LOOK, worn = STARTER_WORN, onClo
           still={still || mode === 'calm'}
           saver={mode === 'saver'}
           creature={creature}
+          companion={companion}
           hour={new Date().getHours()}
           chest={chest}
           aerial={aerial}

@@ -1,7 +1,8 @@
-import { Image } from 'react-native';
+import { Image, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { CHEST_SPRITES } from '../avatar3d/chests.generated';
+import { CREATURE_SPRITES } from '../creatures3d/sprites.generated';
 import { RARITY_COLOR, chestColors, creatureLook, hsl, type Look, type Rarity } from '../features/quests';
 
 const SHAPES = {
@@ -10,13 +11,46 @@ const SHAPES = {
   wide: { rx: 35, ry: 24 },
 } as const;
 
-/** A creature drawn from its key. `silhouette` is how an undiscovered one shows. */
+/**
+ * A creature: the picture of its 3D model (#306), or drawn from its key while it has none. `silhouette`
+ * is how an undiscovered one shows.
+ */
 export function CreatureArt({ species, rarity, size = 120, silhouette }: { species: string; rarity: Rarity; size?: number; silhouette?: boolean }) {
   const look = creatureLook(species, rarity);
+  const sprite = CREATURE_SPRITES[species];
+  if (sprite) {
+    const aura = !silhouette && (rarity === 'epic' || rarity === 'legendary');
+    return (
+      <View style={{ width: size, height: size }}>
+        {aura ? (
+          <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }}>
+            <Aura rarity={rarity} />
+          </Svg>
+        ) : null}
+        <Image source={sprite} style={{ width: size, height: size, tintColor: silhouette ? '#2b2b30' : undefined }} resizeMode="contain" />
+      </View>
+    );
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
       <Figure look={look} silhouette={!!silhouette} />
     </Svg>
+  );
+}
+
+/** The glow behind an epic or legendary creature, in its rarity's colour. */
+function Aura({ rarity }: { rarity: Rarity }) {
+  const aura = RARITY_COLOR[rarity];
+  return (
+    <>
+      <Defs>
+        <RadialGradient id={`aura-${rarity}`} cx="50%" cy="50%" r="50%">
+          <Stop offset="55%" stopColor={aura} stopOpacity={0.5} />
+          <Stop offset="100%" stopColor={aura} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={50} cy={56} r={48} fill={`url(#aura-${rarity})`} />
+    </>
   );
 }
 
@@ -30,20 +64,9 @@ function Figure({ look, silhouette }: { look: Look; silhouette: boolean }) {
   const light = ink ?? hsl(look.hue, 70, 84);
   const accent = ink ?? hsl(look.accent, 75, 62);
   const top = cy - ry;
-  const aura = RARITY_COLOR[look.rarity];
   return (
     <G>
-      {!silhouette && (look.rarity === 'epic' || look.rarity === 'legendary') ? (
-        <>
-          <Defs>
-            <RadialGradient id={`aura-${look.rarity}`} cx="50%" cy="50%" r="50%">
-              <Stop offset="55%" stopColor={aura} stopOpacity={0.5} />
-              <Stop offset="100%" stopColor={aura} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Circle cx={50} cy={56} r={48} fill={`url(#aura-${look.rarity})`} />
-        </>
-      ) : null}
+      {!silhouette && (look.rarity === 'epic' || look.rarity === 'legendary') ? <Aura rarity={look.rarity} /> : null}
       {look.tail ? <Path d={`M${cx + rx - 6} ${cy + 6} q 26 -4 20 -26 q -8 12 -22 12 z`} fill={dark} /> : null}
       {look.wings ? (
         <>
