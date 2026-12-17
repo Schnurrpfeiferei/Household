@@ -371,6 +371,18 @@ connection. Days are UTC days. A holiday set is more entries in the catalog (a
 names and pictures live in the app; a creature it does not know shows a plain
 name and a face made from its key.
 
+## The Hub (#281 to #287)
+
+A Household server can also be a Hub (`HUB_ENABLED=true`): a central server for
+leaderboards, async PvP and shared events that other instances may connect to.
+Instances work fully offline unless their admin connects them, and nothing about a
+person is sent unless they opt in. The Hub trusts no instance: every call is signed
+with the instance's Ed25519 key, a new instance proves its domain by serving a
+challenge at `/.well-known/household-hub` and then spends 7 days in probation without
+ranked play, and the Hub admin can ban an instance as a whole
+(`/api/admin/hub/instances`). Tested against Postgres over the REST API; no two real
+servers have talked to each other. See decisions 223 to 226.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs

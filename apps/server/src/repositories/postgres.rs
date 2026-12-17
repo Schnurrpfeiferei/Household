@@ -25,6 +25,7 @@ mod bills;
 mod boosts;
 mod documents;
 mod house;
+mod hub;
 mod imports;
 mod meals;
 mod money;
@@ -37,6 +38,7 @@ mod wishlist;
 mod world;
 
 pub use battles::{PlayedTurn, StoredBattle};
+pub use hub::StoredInstance;
 pub use imports::ClaimedImport;
 pub use receipts::ReceiptToRead;
 

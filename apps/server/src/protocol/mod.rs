@@ -14,6 +14,7 @@ pub mod document;
 pub mod error;
 pub mod house;
 pub mod household;
+pub mod hub;
 pub mod import;
 pub mod inventory;
 pub mod meal;

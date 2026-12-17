@@ -7,14 +7,14 @@ use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
 use laravel::{Application, inertia};
 
-use crate::config::{ApiLimits, Documents, Imports, Secrets, TrustedProxies, VideoTools};
+use crate::config::{ApiLimits, Documents, Hub, Imports, Secrets, TrustedProxies, VideoTools};
 use crate::http::error::error_response;
 use crate::http::handlers::api as handlers;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::import::video::VideoPrograms;
 use crate::routes;
 use crate::services::Secret;
-use crate::services::{DocumentSettings, HouseholdService, ServiceConfig};
+use crate::services::{DocumentSettings, HouseholdService, HubSettings, ServiceConfig};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -24,11 +24,23 @@ pub fn configure() -> ApplicationBuilder {
             app.singleton(async |app| {
                 let documents = DocumentSettings::from(app.config().section::<Documents>());
                 let key = app.config().section::<Secrets>().key.trim().to_owned();
+                let hub = app.config().section::<Hub>();
+                let hub = HubSettings {
+                    enabled: hub.enabled,
+                    default_url: hub.url.trim().trim_end_matches('/').to_owned(),
+                    allow_http: hub.allow_http,
+                    app_url: app
+                        .config()
+                        .section::<laravel::config::app::App>()
+                        .url
+                        .clone(),
+                };
                 HouseholdService::new(ServiceConfig {
                     documents,
                     secrets_key: (!key.is_empty()).then(|| Secret::new(key)),
                     import_allow_loopback: app.config().section::<Imports>().allow_loopback,
                     video_tools: VideoPrograms::from(app.config().section::<VideoTools>()),
+                    hub,
                     ..ServiceConfig::default()
                 })
                 .await

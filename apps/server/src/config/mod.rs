@@ -7,12 +7,14 @@ mod app;
 mod cors;
 mod database;
 mod documents;
+mod hub;
 mod imports;
 mod secrets;
 mod server;
 
 pub use api::{ApiLimits, TrustedProxies};
 pub use documents::Documents;
+pub use hub::Hub;
 pub use imports::{Imports, VideoTools};
 pub use secrets::Secrets;
 pub use server::DEFAULT_PORT;
