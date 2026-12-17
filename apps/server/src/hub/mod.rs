@@ -5,4 +5,4 @@
 pub mod pvp;
 pub mod raid;
 pub mod season;
-pub mod signing;
+pub use hub_protocol::signing;

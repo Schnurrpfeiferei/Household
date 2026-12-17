@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 laravel-rust.workspace = true
+game = { path = "../../crates/game" }
+hub-protocol = { path = "../../crates/hub-protocol" }
 
 base64.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -29,7 +31,6 @@ url = "2"
 tracing.workspace = true
 zeroize = "1"
 uuid = { workspace = true, features = ["v4"] }
-ed25519-dalek = "2"
 getrandom = "0.3"
 
 [dev-dependencies]

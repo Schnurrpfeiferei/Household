@@ -87,13 +87,7 @@ impl NewRepeat {
     }
 }
 
-/// Whose a task is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
-pub enum TaskSpace {
-    Personal,
-    Household(u64),
-}
+pub use game::protocol::task::TaskSpace;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {

@@ -5,16 +5,11 @@
 //! compiles to every target, including wasm.
 
 pub mod ai;
-pub mod avatar;
-pub mod battle;
-pub mod boost;
 pub mod calendar;
 pub mod contact;
 pub mod document;
 pub mod error;
-pub mod house;
 pub mod household;
-pub mod hub;
 pub mod import;
 pub mod inventory;
 pub mod meal;
@@ -23,15 +18,16 @@ pub mod note;
 pub mod online;
 pub mod pantry;
 pub mod profile;
-pub mod quest;
-pub mod recipe;
 pub mod rest;
 pub mod secret;
 pub mod shopping;
 pub mod task;
 pub mod types;
 pub mod wishlist;
-pub mod world;
+
+// The game's wire types and the Hub's live in crates both apps share (#297).
+pub use game::protocol::{avatar, battle, boost, house, quest, recipe, world};
+pub use hub_protocol::hub;
 
 pub use error::{ApiError, ErrorCode};
 pub use types::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId};

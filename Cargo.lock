@@ -1129,6 +1129,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "game"
+version = "0.1.0"
+dependencies = [
+ "jiff 0.2.46",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1294,6 +1305,19 @@ name = "httpdate"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
+name = "hub-protocol"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "game",
+ "getrandom 0.3.4",
+ "serde",
+ "sha2 0.11.2",
+ "zeroize",
+]
 
 [[package]]
 name = "hybrid-array"
@@ -3301,9 +3325,10 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "ed25519-dalek",
  "futures",
+ "game",
  "getrandom 0.3.4",
+ "hub-protocol",
  "image",
  "jiff 0.2.46",
  "laravel-rust",

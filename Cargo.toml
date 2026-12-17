@@ -2,6 +2,8 @@
 resolver = "3"
 members = [
     "apps/server",
+    "crates/game",
+    "crates/hub-protocol",
     "xtask",
 ]
 

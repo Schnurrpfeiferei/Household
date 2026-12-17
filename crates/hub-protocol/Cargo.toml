@@ -1,0 +1,20 @@
+[package]
+name = "hub-protocol"
+description = "The Hub's wire types and the signing of its calls, shared by the household server and the Hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+game = { path = "../game" }
+
+base64.workspace = true
+ed25519-dalek = "2"
+getrandom = "0.3"
+serde.workspace = true
+sha2 = "0.11"
+zeroize = "1"
+
+[lints]
+workspace = true
