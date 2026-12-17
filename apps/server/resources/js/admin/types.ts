@@ -88,3 +88,64 @@ export interface Flash {
     error?: string;
     invite_token?: string;
 }
+
+// ---- Online play through a Hub (#281 to #287) ----
+
+export interface InstanceStatus {
+    instance: number;
+    domain: string;
+    name: string;
+    verified: boolean;
+    probation_until_ms: number | null;
+    ranked: boolean;
+}
+
+export interface HubConnection {
+    connected: boolean;
+    url: string | null;
+    default_url: string;
+    can_be_own_hub: boolean;
+    status: InstanceStatus | null;
+}
+
+export interface HubInstance {
+    id: number;
+    domain: string;
+    name: string;
+    email: string;
+    created_at_ms: number;
+    verified_at_ms: number | null;
+    probation_until_ms: number | null;
+    banned: boolean;
+    ban_reason: string | null;
+    flags: number;
+    local: boolean;
+}
+
+export type HubReward = {
+    kind: 'chest' | 'piece';
+    key: string;
+};
+
+export interface HubEvent {
+    id: number;
+    title: string;
+    metric: 'tasks_done' | 'meals_cooked' | 'quests_done';
+    goal: number;
+    starts_on: string;
+    ends_on: string;
+    progress: number;
+    reward: HubReward;
+}
+
+export interface HubRaid {
+    id: number;
+    title: string;
+    species: string;
+    level: number;
+    health: number;
+    remaining: number;
+    starts_on: string;
+    ends_on: string;
+    reward: HubReward;
+}

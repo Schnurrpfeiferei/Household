@@ -382,7 +382,7 @@ challenge at `/.well-known/household-hub` and then spends 7 days in probation wi
 ranked play, and the Hub admin can ban an instance as a whole
 (`/api/admin/hub/instances`).
 
-An instance's admin connects it under `/api/admin/hub` (Hub URL, domain, contact
+An instance's admin connects it on the admin panel's Online page (`/admin/online`), or under `/api/admin/hub` (Hub URL, domain, contact
 email; `SECRETS_KEY` must be set, because the signing key is kept as a secret), or,
 with `HUB_ENABLED`, makes the server its own Hub for a group of friends. People opt in
 under `/api/online` with a public name and get a friend code; opting out makes the Hub
@@ -421,6 +421,9 @@ In the app, all of this is under "Online" in the avatar menu: joining with a cle
 on what is shared, the arena, boards (unverified ones marked), the league, the season,
 friends with visits, gifts and trades, events, the raid and shared recipes. Checked in
 a web build against a server that is its own Hub. See decision 239.
+
+On a server that is a Hub, the same admin page lists the servers at the Hub (with ban
+and lift ban), creates global events and starts ghost raids.
 
 ## Quick add
 

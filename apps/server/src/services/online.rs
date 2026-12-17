@@ -156,6 +156,11 @@ impl HouseholdService {
         self.connection_view().await
     }
 
+    /// Whether `SECRETS_KEY` is set, which connecting needs.
+    pub fn secrets_key_set(&self) -> bool {
+        self.secrets.is_some()
+    }
+
     /// Runs the domain check again. Its failure is the answer.
     pub async fn verify_hub(&self, token: &str) -> Result<HubConnection> {
         self.require_admin(token).await?;
