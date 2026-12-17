@@ -1860,3 +1860,22 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      day (UTC) per person keep farming slow. The defender's team fights by the
      computer's choices, as every async duel does; live duels inside a household stay
      with #263.
+231. **Self-reported numbers are shown, never trusted** (#284). Tasks done, meals cooked
+     and quests done come from the instance, which counts them from its own records for
+     people who opted in to sharing; the Hub only refuses a week that nobody could do
+     (more than 100 tasks a day, 21 daily quests) and marks every such board
+     `verified: false`. Turning sharing off makes the Hub delete the numbers. The
+     instance reports hourly and before the person looks at a board.
+232. **Household leagues are weekly divisions of ten** (#284). A household takes part
+     when a member shares their numbers; its points are its members' daily (10) and
+     weekly (30) quests. Five divisions; each closed week moves the top two of a group
+     up and the bottom two down (groups below five stay put) and gives the first three
+     season points. The Hub closes weeks hourly and before a league is read. A
+     household is shown by its sharing members' public names, never its own name,
+     which stays on the instance.
+233. **Seasons are calendar quarters with one reward track** (#284). Season points come
+     from duels (3 a win, 2 a draw, 1 a loss) and league places, later from raids,
+     events and shared recipes. The track gives chests and furniture the catalogs
+     already have, because a seasonal look needs models first (#279). The Hub records a
+     claim once, then the instance gives the reward; if the instance fails between the
+     two, the reward is lost rather than given twice.

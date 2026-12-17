@@ -147,6 +147,10 @@ pub const MAX_PUBLIC_NAME_CHARS: usize = 30;
 pub struct LinkPlayer {
     pub player: u64,
     pub name: String,
+    /// The person shares self-reported numbers (#284). Turning it off makes
+    /// the Hub forget the numbers it has.
+    #[serde(default)]
+    pub share_stats: bool,
 }
 
 /// A call about one person of the instance.
@@ -252,12 +256,21 @@ pub struct Duel {
 pub enum Board {
     /// PvP rating. Verified.
     Pvp,
+    /// Tasks and routines done this week, as instances say. Unverified.
+    TasksDone,
+    /// Meals cooked to the end of cook mode this week. Unverified.
+    MealsCooked,
+    /// Daily and weekly quests done this week. Unverified.
+    QuestsDone,
+    /// Season points. Unverified, because league places count.
+    Season,
 }
 
 impl Board {
     pub fn verified(self) -> bool {
         match self {
             Self::Pvp => true,
+            Self::TasksDone | Self::MealsCooked | Self::QuestsDone | Self::Season => false,
         }
     }
 }
@@ -300,3 +313,118 @@ pub struct Leaderboard {
 
 /// The longest leaderboard.
 pub const LEADERBOARD_SIZE: u32 = 50;
+
+// ---- Stats, leagues and seasons (#284) ----
+
+/// Reports this week's numbers of people who share them ([`StatsReport`]).
+pub const STATS: &str = "stats";
+/// The person's household league ([`PlayerRef`] → [`League`]).
+pub const LEAGUE: &str = "league";
+/// The person's season ([`PlayerRef`] → [`Season`]).
+pub const SEASON: &str = "season";
+/// Claims a tier of the reward track ([`ClaimTier`] → [`Reward`]).
+pub const SEASON_CLAIM: &str = "season_claim";
+
+/// The most a person can plausibly do in a week. More is refused.
+pub const MAX_WEEK_TASKS: u32 = 700;
+pub const MAX_WEEK_MEALS: u32 = 70;
+/// 21 daily quests and 2 weekly ones.
+pub const MAX_WEEK_QUESTS: u32 = 23;
+/// Points of a daily quest and of a weekly one, for leagues.
+pub const DAILY_QUEST_POINTS: u32 = 10;
+pub const WEEKLY_QUEST_POINTS: u32 = 30;
+
+/// One person's numbers of a week (Monday to Sunday, UTC).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WeekStats {
+    pub player: u64,
+    /// The Monday, `YYYY-MM-DD`.
+    pub week: String,
+    pub tasks_done: u32,
+    pub meals_cooked: u32,
+    pub daily_quests: u32,
+    pub weekly_quests: u32,
+    /// The person's household on the instance, by its id there, for leagues.
+    pub household: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StatsReport {
+    pub stats: Vec<WeekStats>,
+}
+
+/// Divisions of the league, 1 the best.
+pub const DIVISIONS: u32 = 5;
+/// Households per league group.
+pub const GROUP_SIZE: usize = 10;
+/// How many go up and down each week.
+pub const MOVERS: usize = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeagueRow {
+    pub rank: u32,
+    /// The public names of the members who share their numbers.
+    pub name: String,
+    pub points: u32,
+    pub you: bool,
+}
+
+/// How the household's last closed week went.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeagueResult {
+    pub week: String,
+    pub division: u32,
+    pub rank: u32,
+    /// -1 went down, 1 went up.
+    pub moved: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct League {
+    pub week: String,
+    /// None while the person's household is in no league: nobody in it
+    /// shares their numbers yet.
+    pub division: Option<u32>,
+    pub divisions: u32,
+    pub group: Vec<LeagueRow>,
+    pub last: Option<LeagueResult>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RewardKind {
+    /// A chest of the quest catalog, by key.
+    Chest,
+    /// A furniture piece for the house, by key.
+    Piece,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reward {
+    pub kind: RewardKind,
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeasonTier {
+    pub tier: u32,
+    pub points: u32,
+    pub reward: Reward,
+    pub claimed: bool,
+}
+
+/// A season is a calendar quarter, such as `2027-Q1`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Season {
+    pub key: String,
+    /// The last day, `YYYY-MM-DD`.
+    pub ends_on: String,
+    pub points: u32,
+    pub tiers: Vec<SeasonTier>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimTier {
+    pub player: u64,
+    pub tier: u32,
+}

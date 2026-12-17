@@ -83,3 +83,12 @@ pub struct SetTeam {
 pub struct ScopeQuery {
     pub scope: Option<super::hub::Scope>,
 }
+
+// ---- Leagues and seasons (#284) ----
+
+/// `GET`: the household league ([`super::hub::League`]).
+pub const ONLINE_LEAGUE_PATH: &str = "/api/online/league";
+/// `GET`: the season and its reward track ([`super::hub::Season`]).
+/// `POST /api/online/season/tiers/{tier}`: claim a tier; the reward is given
+/// at once ([`super::hub::Reward`]).
+pub const ONLINE_SEASON_PATH: &str = "/api/online/season";

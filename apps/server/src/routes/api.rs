@@ -106,6 +106,18 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             "/online/leaderboards/{board}",
             crate::http::handlers::hub::leaderboard,
         );
+        route.get(
+            path(online::ONLINE_LEAGUE_PATH),
+            crate::http::handlers::hub::league,
+        );
+        route.get(
+            path(online::ONLINE_SEASON_PATH),
+            crate::http::handlers::hub::season,
+        );
+        route.post(
+            "/online/season/tiers/{tier}",
+            crate::http::handlers::hub::claim_tier,
+        );
         route.get(path(rest::SESSION_PATH), h::session);
         route.get(path(rest::CHANNELS_PATH), h::channels);
         route.post(path(rest::LOGOUT_PATH), h::logout);

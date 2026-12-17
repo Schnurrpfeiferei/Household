@@ -3,7 +3,8 @@
 
 use crate::battle;
 use crate::hub::pvp::{check_growth, check_team, fighters, flip, rating_change};
-use crate::protocol::battle::BattleEvent;
+use crate::hub::season::{POINTS_DUEL_DRAW, POINTS_DUEL_LOSS, POINTS_DUEL_WIN};
+use crate::protocol::battle::{BattleEvent, Outcome};
 use crate::protocol::hub::{
     Arena, Board, DUELS_PER_DAY, Duel, DuelRef, DuelSummary, LEADERBOARD_SIZE, Leaderboard,
     LeaderboardEntry, LeaderboardQuery, PlayerRef, Scope, TeamSnapshot,
@@ -271,9 +272,7 @@ impl HouseholdService {
         let you = fighters(&mine.team);
         let foe = fighters(&theirs.team);
         let (state, events) = battle::simulate(you.clone(), foe.clone(), seed());
-        let outcome = state
-            .outcome
-            .unwrap_or(crate::protocol::battle::Outcome::Draw);
+        let outcome = state.outcome.unwrap_or(Outcome::Draw);
         let (attacker_change, defender_change) = if ranked {
             let theirs = self.store.hub_rating(defender).await?.rating;
             (
@@ -297,6 +296,13 @@ impl HouseholdService {
                 events: &events,
             })
             .await?;
+        let points = match outcome {
+            Outcome::Won => POINTS_DUEL_WIN,
+            Outcome::Draw => POINTS_DUEL_DRAW,
+            Outcome::Lost | Outcome::Fled => POINTS_DUEL_LOSS,
+        };
+        self.hub_award(player, "duel", &id.to_string(), points)
+            .await;
         let duel = self
             .store
             .hub_duel(id)
@@ -314,6 +320,15 @@ impl HouseholdService {
         let instance = (query.scope == Scope::Instance).then_some(caller.instance.id);
         let rows = match query.board {
             Board::Pvp => self.store.hub_pvp_board(instance).await?,
+            Board::TasksDone | Board::MealsCooked | Board::QuestsDone => {
+                self.store
+                    .hub_stat_board(query.board, &super::hub_league::this_week(), instance)
+                    .await?
+            }
+            Board::Season => {
+                let (season, _) = super::hub_league::this_season();
+                self.store.hub_season_board(&season, instance).await?
+            }
         };
         Ok(ranked_board(query.board, query.scope, rows, player))
     }

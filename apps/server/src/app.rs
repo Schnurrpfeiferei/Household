@@ -55,6 +55,12 @@ pub fn configure() -> ApplicationBuilder {
                 .name("run-imports")
                 .immediately()
                 .when(|host| host.is_server());
+            // The Hub (#284): instances report who shares their numbers, and
+            // a Hub closes the weeks of its leagues.
+            ticks
+                .every(1.hours(), hub_hourly)
+                .name("hub-hourly")
+                .when(|host| host.is_server());
         })
         .with_routing(|routing, config| {
             let limits = config.section::<ApiLimits>().clone();
@@ -94,6 +100,17 @@ pub fn configure() -> ApplicationBuilder {
 async fn run_imports(service: Inject<HouseholdService>) -> laravel::Result<()> {
     service
         .run_imports()
+        .await
+        .map(drop)
+        .map_err(|error| laravel::Error::msg(error.to_string()))
+}
+
+async fn hub_hourly(service: Inject<HouseholdService>) -> laravel::Result<()> {
+    if let Err(error) = service.report_online_stats().await {
+        tracing::info!(%error, "could not report this week's numbers to the Hub");
+    }
+    service
+        .hub_close_weeks()
         .await
         .map(drop)
         .map_err(|error| laravel::Error::msg(error.to_string()))

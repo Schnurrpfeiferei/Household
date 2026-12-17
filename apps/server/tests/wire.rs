@@ -1446,3 +1446,25 @@ fn pvp_shapes() {
                "rating_change": 16})
     );
 }
+
+#[test]
+fn league_shapes() {
+    use app::protocol::hub::{Board, Reward, RewardKind};
+    for (board, text) in [
+        (Board::TasksDone, "tasks_done"),
+        (Board::MealsCooked, "meals_cooked"),
+        (Board::QuestsDone, "quests_done"),
+        (Board::Season, "season"),
+    ] {
+        assert_eq!(serde_json::to_value(board).unwrap(), json!(text));
+        assert!(!board.verified());
+    }
+    let reward = Reward {
+        kind: RewardKind::Piece,
+        key: "fireplace".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(reward).unwrap(),
+        json!({"kind": "piece", "key": "fireplace"})
+    );
+}
