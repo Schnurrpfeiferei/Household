@@ -1482,7 +1482,7 @@ mod tests {
         // The 3D avatar's manifest is the source of the ids, the slots and the
         // free colours; faces are in it but never part of the wardrobe.
         let manifest: serde_json::Value = serde_json::from_str(include_str!(
-            "../../mobile/assets/avatar3d/export/manifest.json"
+            "../../../apps/mobile/assets/avatar3d/export/manifest.json"
         ))
         .unwrap();
         let mut from_manifest: Vec<(String, String)> = manifest["items"]

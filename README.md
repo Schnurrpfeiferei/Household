@@ -460,6 +460,9 @@ apps/server             Laravel for Rust application, laid out as `laravel new` 
                         `database/migrations` (Postgres schema), and the server's own
                         frontend (Inertia, React, Tailwind) in `resources/`
 apps/mobile             React Native (Expo, TypeScript) app for iOS and Android
+crates/game             game rules both Rust apps share: battles, the quest and creature
+                        catalog, house pieces, world items, recipe fields, and their wire types
+crates/hub-protocol     the Hub's wire types and the signing of its calls
 xtask/                  `cargo xtask ci`, `rules` and `mobile`
 ```
 

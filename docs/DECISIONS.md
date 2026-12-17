@@ -1923,3 +1923,10 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      /api/online/friends/{id}/accept`), because the person asked does not know the
      asker's code. Trades in the app offer pocket items for pocket items; furniture
      and creatures can move through the API but have no form yet.
+240. **The game rules and the Hub's wire types are shared crates** (#297). The Hub moves
+     into an app of its own, and it must judge a team, a house or a recipe exactly as
+     the household server does. So the rules and their wire types (`crates/game`) and
+     the Hub's calls with their signing (`crates/hub-protocol`) are libraries both apps
+     build on, rather than copies that drift. The server re-exports them under the old
+     paths (`crate::battle`, `crate::protocol::quest`, `crate::protocol::hub`, ...), so
+     nothing else in it changed. `TaskSpace` went with the recipes that name it.

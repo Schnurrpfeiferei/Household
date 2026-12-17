@@ -20,6 +20,9 @@ Nothing is deployed.
   its services and repositories inside it. The REST API is for the app; the
   Inertia pages are the server's own and are not an app.
 - `apps/`: `server`, `mobile`.
+- `crates/`: `game` (game rules and their wire types) and `hub-protocol` (the
+  Hub's wire types and call signing), shared by the Rust apps. The server
+  re-exports them under its own `protocol` and crate paths.
 - `xtask/`: `cargo xtask ci`, `rules` and `mobile`.
 - Docs: `README.md` (how to run, what is verified),
   `docs/ARCHITECTURE.md` (design), `docs/DECISIONS.md` (choices and deviations).
