@@ -7,13 +7,16 @@ use crate::protocol::hub::{
 };
 use laravel::axum::Json;
 use laravel::axum::body::Bytes;
-use laravel::axum::extract::Path;
-use laravel::axum::extract::rejection::{JsonRejection, PathRejection};
+use laravel::axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use laravel::axum::extract::{Path, Query};
 use laravel::axum::http::HeaderMap;
 use laravel::container::Inject;
 use laravel::http::{IntoResponse, Response, StatusCode};
 
-use crate::protocol::online::{ConnectHub, HubConnection, JoinOnline, OnlineResponse};
+use crate::protocol::hub::{Arena, Board, Duel, Leaderboard, Scope};
+use crate::protocol::online::{
+    ConnectHub, HubConnection, JoinOnline, OnlineResponse, ScopeQuery, SetTeam,
+};
 
 use crate::http::error::ApiFailure;
 use crate::http::extract::{Bearer, Maybe};
@@ -141,4 +144,48 @@ pub async fn leave_online(
     Bearer(token): Bearer,
 ) -> Result<Json<OnlineResponse>, ApiFailure> {
     Ok(Json(chat.leave_online(&token).await?))
+}
+
+pub async fn set_team(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<SetTeam>, JsonRejection>,
+) -> Result<Json<Arena>, ApiFailure> {
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.set_online_team(&token, request).await?))
+}
+
+pub async fn arena(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Arena>, ApiFailure> {
+    Ok(Json(chat.online_arena(&token).await?))
+}
+
+pub async fn fight(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Duel>, ApiFailure> {
+    Ok(Json(chat.online_fight(&token).await?))
+}
+
+pub async fn duel(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    id: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Duel>, ApiFailure> {
+    let Path(id) = id.map_err(|_| ServiceError::NotFound)?;
+    Ok(Json(chat.online_duel(&token, id).await?))
+}
+
+pub async fn leaderboard(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    board: Result<Path<Board>, PathRejection>,
+    query: Result<Query<ScopeQuery>, QueryRejection>,
+) -> Result<Json<Leaderboard>, ApiFailure> {
+    let Path(board) = board.map_err(|_| ServiceError::NotFound)?;
+    let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
+    let scope = query.scope.unwrap_or(Scope::Global);
+    Ok(Json(chat.online_leaderboard(&token, board, scope).await?))
 }

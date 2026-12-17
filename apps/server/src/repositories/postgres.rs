@@ -26,6 +26,7 @@ mod boosts;
 mod documents;
 mod house;
 mod hub;
+mod hub_pvp;
 mod imports;
 mod meals;
 mod money;
@@ -40,6 +41,7 @@ mod world;
 
 pub use battles::{PlayedTurn, StoredBattle};
 pub use hub::StoredInstance;
+pub use hub_pvp::{BoardRow, NewDuel, Rating, StoredDuel, StoredTeam};
 pub use imports::ClaimedImport;
 pub use online::{HubPlayer, OnlinePerson, StoredConnection};
 pub use receipts::ReceiptToRead;

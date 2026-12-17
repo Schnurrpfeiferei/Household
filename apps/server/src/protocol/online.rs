@@ -59,3 +59,27 @@ pub struct OnlineResponse {
     pub share_stats: bool,
     pub friend_code: Option<String>,
 }
+
+// ---- Async PvP (#283) ----
+
+/// `PUT` ([`SetTeam`]): the team others fight. `GET /api/online/arena`: the
+/// arena ([`super::hub::Arena`]).
+pub const ONLINE_TEAM_PATH: &str = "/api/online/team";
+pub const ONLINE_ARENA_PATH: &str = "/api/online/arena";
+/// `POST`: fight someone ([`super::hub::Duel`]). `GET /api/online/duels/{id}`:
+/// one duel again.
+pub const ONLINE_DUELS_PATH: &str = "/api/online/duels";
+/// `GET /api/online/leaderboards/{board}?scope=global|instance`.
+pub const ONLINE_LEADERBOARDS_PATH: &str = "/api/online/leaderboards";
+
+/// The species of the team, from the person's own collection. The server
+/// sends the Hub their level and stats as it has them; the app sends none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetTeam {
+    pub species: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopeQuery {
+    pub scope: Option<super::hub::Scope>,
+}
