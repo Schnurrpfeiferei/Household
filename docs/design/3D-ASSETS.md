@@ -1,7 +1,7 @@
 # 3D assets: what exists and what is missing
 
-The chest opening (#232) draws the chest and a piece of clothing as live 3D models on
-the web. This page lists, for everything a chest can hold or show, whether a 3D model
+The chest opening (#232), the battle arena, the island and the houses draw live 3D
+models on the web. This page lists, for everything a chest can hold or show, whether a 3D model
 exists. Anything without a model is still drawn flat (SVG) on top of the 3D scene.
 Update it when a model is added.
 
@@ -11,10 +11,10 @@ Update it when a model is added.
 | Clothing and hair | all 18 models, every colour | none |
 | Faces | all 6 | none |
 | Creatures | all 21 species (#306), 16 of them rigged | battle clips; rigs for the 5 still ones |
-| Boost items | none | all 9 items |
-| Battles and dungeons (#262) | none (placeholders) | 5 entrances, 5 arenas, 5 guardian looks, 5 hit effects, creature battle clips |
-| The island (#254, #256, #279) | houses (`house`, `farm_house`), fence | 12 nature props, fountain, bridge, pier, dig mark, 2 more house exteriors, 31 item icons, 6 avatar clips |
-| Houses (#257, #279) | none (placeholders) | room shell, 8 floors, 8 wallpapers, 24 furniture pieces |
+| Boost items | all 9 (#311) | none |
+| Battles and dungeons (#262, #311) | 5 entrances; a 3D arena per dungeon built in code around its entrance; hit effects in code | 5 guardian looks, per-move creature battle clips |
+| The island (#254, #256, #279, #311) | 4 houses, fence, 13 nature props, fountain, bridge, pier, dig spot | 31 item icons, 6 avatar clips |
+| Houses (#257, #279, #311) | all 24 furniture pieces | room shell, 8 floors, 8 wallpapers (tinted in code) |
 | Opening background | built in code (sky, stars, podium, rays, motes) | none needed |
 
 ## Chests
@@ -87,50 +87,44 @@ it sets off; the chest opening plays the idle and one jump.
 Still missing: battle clips (see Battles), and rigs for kettlefox, mossling and sprouty,
 whose automatic rigs bent them out of shape.
 
-## Boost items: all missing
+## Boost items (#311)
 
-Drawn in code by kind (`BoostArt`). None has a 3D model; a still model each is enough,
-the opening turns it.
+Each of the 9 items is a still Tripo model (Smart Mesh P1.0, about 1k triangles, 256 px
+texture) in `assets/world/export/`, keyed like the item. The chest opening raises and
+turns it like clothing (`loadBoost` in `ChestScene.tsx`); `BoostArt` stays for the flat
+stage and the lists.
 
-| Item | Kind |
+## Battles and dungeons (#262, #311)
+
+The battle screen is a 3D arena on the web (`src/battle3d/`): the ground and the two
+standing rings are built in code in the dungeon's colours, its entrance model stands
+behind, and both creatures are their 3D models. Every move plays in 3D: a strike
+lunges and hops at the foe and throws sparks; an element burst throws a glowing orb in
+the element's colour; brace raises a shield bubble; the heart move sends up hearts; a
+hit flashes red and shakes; a faint topples and fades; a creature sent in lands in a
+puff. The effects are meshes made in code, so they need no files. Phones keep the flat
+pictures until native 3D is measured (#160).
+
+| Asset | State |
 | --- | --- |
-| berry_snack | food |
-| hearty_stew | food |
-| xp_potion | potion |
-| great_xp_potion | potion |
-| grand_xp_elixir | potion |
-| health_tonic | booster |
-| attack_tonic | booster |
-| defense_tonic | booster |
-| speed_tonic | booster |
-
-## Battles and dungeons: placeholders (#262)
-
-Battles (#258 to #261) ship with placeholders: the arena is a gradient drawn in code
-(`ARENA` in `src/screens/BattleScreen.tsx`), creatures are the flat `CreatureArt`, a
-guardian is the same species drawn bigger, and the world's dungeon entrances are plain
-stone arches from the world map. Ticket #262 replaces them. Style: the same soft, round,
-low-poly look as the chests and avatar; flat colours with a little gradient, no
-realistic textures. Budgets are for phones.
-
-| Asset | Count | Where it is used | Needs | Budget |
-| --- | --- | --- | --- | --- |
-| Dungeon entrance | 5: `mossy_burrow` (rooty burrow in a mossy hill), `tide_cave` (sea cave with shells and a tide pool), `ember_hollow` (glowing cracked rock arch), `sky_spire` (thin tower foot with floating stones), `night_garden` (hedge gate with lanterns) | world map, one per dungeon site | still model; a locked and an open look (e.g. lanterns or glow on); about 3 × 3 world units | 3k triangles, 300 KB |
-| Battle arena | 5, one per dungeon, matching its entrance | background of the battle screen | still scene seen from one fixed camera, two standing spots (foe back right, you front left) | 8k triangles, 600 KB |
-| Guardian look | 5: `mossling`, `saltwhale`, `hearthdrake`, `aurora_stag`, `hearthkeeper` as bosses | last floor of each dungeon | crown, armour or aura added to the creature model (attachment, not a new creature) | 1.5k triangles each |
-| Creature battle clips | every species (21, see Creatures) | battle screen | on top of idle and hop: `Attack`, `Burst`, `Brace`, `Hit`, `Faint`, `Heart` | in the creature's GLB |
-| Hit effects | strike, burst (fire, water, plant), heart move | battle screen | particle sprite sheets or small meshes, 0.5 s each | 128 KB each |
-| Element and focus icons | fire, water, plant; focus pip | battle HUD | flat SVG is fine; listed only so the 3D style matches | — |
-
-Until then the placeholders stay. When a model lands, delete its row here and change
-the table at the top.
+| Dungeon entrances | all 5 (`mossy_burrow`, `tide_cave`, `ember_hollow`, `sky_spire`, `night_garden`), used on the island and behind each arena |
+| Battle arenas | built in code from the entrance; no model needed |
+| Hit effects | built in code |
+| Guardian looks | missing: a guardian is its species drawn 1.35 times bigger |
+| Creature battle clips | missing: moves use the idle, walk and hop clips and code motion |
 
 ## The island and houses (#279)
 
-Everything below is drawn from placeholder shapes in code today: nature in
-`src/world/Props.tsx` (one instanced mesh per part), built things in
-`src/world/Landmarks.tsx`, and furniture in `Shape` of `src/world/HouseScene.tsx`. Same
-low-poly, flat-colour style as the avatar and chests. Sizes are metres; the avatar is
+Everything below has a Tripo model (Smart Mesh P1.0) in `assets/world/export/`, made
+from the prompts in `assets/world/prompts.json` and shrunk by
+`scripts/world-models.mjs`, which also keeps the list in `src/world/modelFiles.ts`.
+Nature is drawn by `src/world/Props.tsx` (one instanced mesh per mesh of a model),
+built things by `src/world/Landmarks.tsx` and furniture by `Piece` in
+`src/world/HouseScene.tsx`; the placeholder shapes stay for while a model loads. A fruit
+tree is the oak's model with the placeholder's fruit, because its own model looked
+wrong. Most of Tripo's furniture, the houses and the gates face +x; `src/world/models.ts`
+turns those a quarter (`FRONT_ALONG_X`). The room shell, floors and wallpapers stay
+coloured in code. Sizes are metres; the avatar is
 about 1.6 m tall. Nature is drawn hundreds of times, so its budgets are small and each
 model should be one mesh with vertex colours (instancing needs one geometry per part).
 
@@ -186,5 +180,7 @@ Furniture keys: `bed_single`, `bed_double`, `table_round`, `table_long`, `chair`
 
 Export a GLB next to the others, add it to the `require` list the app loads it from
 (`src/chest3d/ChestScene.tsx` for chests, `src/avatar3d/models.ts` for clothing), and
-draw it in `Reward` of `ChestScene.tsx` instead of the flat picture. Phones show
+draw it in `Reward` of `ChestScene.tsx` instead of the flat picture. World models (nature,
+landmarks, gates, furniture, boost items) go through `node scripts/world-models.mjs
+<folder of raw Tripo GLBs>`, named by their key in `assets/world/prompts.json`. Phones show
 pictures rendered from the models until native 3D is measured on a device (#160).

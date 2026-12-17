@@ -2002,3 +2002,23 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      right in a render; three that Tripo's automatic rig bent (kettlefox, mossling,
      sprouty) ship as still models and hop in code. Tripo's models, still or rigged,
      face +x; the app turns them a quarter to face +z.
+250. **The battle arena and its effects are built in code** (#311). The asset list asked
+     for a modelled arena per dungeon, sprite-sheet hit effects and per-move creature
+     clips. Instead the arena is a ground, two rings and the dungeon's entrance model in
+     the dungeon's colours, and every move is code motion (lunge, cast, shake, topple)
+     with effects made of a few glowing meshes (sparks, an orb with a trail, a shield,
+     hearts, a puff). That needs no extra files or Tripo credits, keeps one look across
+     all 21 creatures, rigged or not, and the effects follow the element's colour. A
+     tall phone screen gets its own camera over the shoulder, so the cards drawn over
+     the arena do not hide the creatures. As with the rest of the 3D, phones keep the
+     flat battle until native 3D is measured (#160).
+251. **World models are fitted where they are used, not baked to size** (#311). Tripo
+     returns each model in its own size and facing. `placed` in `src/world/models.ts`
+     scales a copy to the height or footprint the placeholder had, stands it on the
+     ground and turns the models that face +x. So the island's layout, the furniture
+     footprints from the server and the collision radii did not change. Nature keeps its
+     instancing: each mesh of a model becomes one instanced geometry, so about 1,300
+     trees, rocks and flowers still cost a few draw calls. The fruit tree reuses the oak
+     model with the placeholder fruit (its own model looked thin and odd), and the room
+     shell, floors and wallpapers stay coloured in code, since the layout picks their
+     colours.

@@ -20,6 +20,8 @@ export interface ChestStageProps {
   item: string | null;
   /** A creature that dropped and has a 3D model (`hasCreatureModel`), drawn as that model; null otherwise. */
   creature?: string | null;
+  /** A boost item that dropped and has a 3D model (`hasWorldModel`), drawn as that model; null otherwise. */
+  boost?: string | null;
   /** What the burst throws, once the server answered. */
   burst: { seed: number; rarity: Rarity; color: string } | null;
   /** Told whether the flat stage is shown (no 3D), so the screen draws the reward itself. */

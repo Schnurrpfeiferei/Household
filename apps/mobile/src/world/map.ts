@@ -5,7 +5,7 @@
 import type { Spot, Water } from './gather';
 import type { Vec } from './motion';
 
-export type Building = 'house' | 'farm_house';
+export type Building = 'house' | 'farm_house' | 'house_cottage' | 'house_cabin';
 
 export type RegionKey =
   | 'village'
@@ -119,9 +119,9 @@ export const ISLAND: WorldMap = {
     { at: v(-9, -9), turn: 0.25, model: 'house' },
     { at: v(9, -9), turn: -0.25, model: 'farm_house' },
     { at: v(-15, 3), turn: 0.9, model: 'house' },
-    { at: v(15, 3), turn: -0.9, model: 'house' },
+    { at: v(15, 3), turn: -0.9, model: 'house_cottage' },
     { at: v(0, -17), turn: 0, model: 'farm_house' },
-    { at: v(-8, 14), turn: 2.6, model: 'house' },
+    { at: v(-8, 14), turn: 2.6, model: 'house_cabin' },
   ],
   plaza: { at: v(0, 0), radius: 6 },
   dungeons: [

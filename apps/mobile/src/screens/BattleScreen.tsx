@@ -1,8 +1,9 @@
 // A creature battle (#260), on a full screen of its own. The foe stands at the
 // top, the person's creature at the bottom, the actions sit in thumb reach.
 // Each turn the server answers with what happened; the screen plays it back
-// one event at a time (at once with "reduce motion"). The arena is a
-// placeholder until the dungeon backdrops exist (#262).
+// one event at a time (at once with "reduce motion"). On the web the arena is
+// 3D (battle3d): the dungeon's gate, both creatures as animated models, and an
+// attack with effects for every event; phones draw the creatures flat.
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,7 @@ import { Pressable, View } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ApiError } from '../api/client';
+import { BattleStage } from '../battle3d/stage';
 import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import {
@@ -55,6 +57,8 @@ export function BattleScreen({ battleId, initial, onLeave, onChest }: { battleId
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [swap, setSwap] = useState(false);
+  // On the web the arena is 3D and the creatures are drawn there; the flat pictures stand in until it is ready.
+  const [flat, setFlat] = useState(true);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
@@ -133,6 +137,16 @@ export function BattleScreen({ battleId, initial, onLeave, onChest }: { battleId
         <Ellipse cx="70%" cy="34%" rx="28%" ry="4%" fill="#000" opacity={0.18} />
         <Ellipse cx="30%" cy="66%" rx="32%" ry="5%" fill="#000" opacity={0.2} />
       </Svg>
+      {shown ? (
+        <BattleStage
+          dungeon={shown.dungeon}
+          you={arenaFighter(shown.you)}
+          foe={arenaFighter(shown.foe)}
+          event={last ? { at: shown.events.length, event: last } : null}
+          still={reduced}
+          onFlat={setFlat}
+        />
+      ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2, padding: space.s3 }}>
         <IconButton icon="close" label={t('battle-flee')} onPress={() => void flee()} />
@@ -144,11 +158,11 @@ export function BattleScreen({ battleId, initial, onLeave, onChest }: { battleId
 
       {shown ? (
         <View style={{ flex: 1, justifyContent: 'space-between', paddingHorizontal: space.s4 }}>
-          <Side side={shown.foe} align="right" hit={hitOn(last, 1)} />
+          <Side side={shown.foe} align="right" hit={hitOn(last, 1)} pictures={flat} />
           <View accessibilityLiveRegion="polite" style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
             {log ? <Text style={{ color: LIGHT, textAlign: 'center', fontWeight: '600' }}>{log}</Text> : null}
           </View>
-          <Side side={shown.you} align="left" hit={hitOn(last, 0)} />
+          <Side side={shown.you} align="left" hit={hitOn(last, 0)} pictures={flat} />
         </View>
       ) : (
         <View style={{ flex: 1 }} />
@@ -204,15 +218,27 @@ export function BattleScreen({ battleId, initial, onLeave, onChest }: { battleId
 /** Whether the last event hit the creature in front on `side`. */
 const hitOn = (e: Battle['events'][number] | undefined, side: number) => !!e && e.target !== null && e.side !== side && e.damage > 0;
 
-function Side({ side, align, hit }: { side: Battle['you']; align: 'left' | 'right'; hit: boolean }) {
+/** The creature in front on a side, as the 3D arena draws it. */
+const arenaFighter = (side: Battle['you']) => {
+  const f = activeOf(side);
+  return { species: f.species, element: f.element, boss: f.boss, down: f.health === 0 };
+};
+
+/** A side's card: name, health and focus, and the creature's picture when the arena is flat. */
+function Side({ side, align, hit, pictures }: { side: Battle['you']; align: 'left' | 'right'; hit: boolean; pictures: boolean }) {
   const { t } = useTranslation();
   const f = activeOf(side);
   const right = align === 'right';
   return (
     <View style={{ flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center', gap: space.s3 }}>
-      <View style={{ opacity: f.health === 0 ? 0.3 : 1, transform: [{ scale: f.boss ? 1.25 : 1 }, { translateX: hit ? (right ? 6 : -6) : 0 }] }}>
-        <CreatureArt species={f.species} rarity={f.boss ? 'legendary' : 'common'} size={right ? 96 : 112} />
-      </View>
+      {pictures ? (
+        <View style={{ opacity: f.health === 0 ? 0.3 : 1, transform: [{ scale: f.boss ? 1.25 : 1 }, { translateX: hit ? (right ? 6 : -6) : 0 }] }}>
+          <CreatureArt species={f.species} rarity={f.boss ? 'legendary' : 'common'} size={right ? 96 : 112} />
+        </View>
+      ) : (
+        // The 3D creature stands on this side of the card.
+        <View style={{ width: right ? 96 : 112 }} />
+      )}
       <View style={{ flex: 1, gap: 6, padding: space.s2, borderRadius: radius.medium, backgroundColor: '#00000066' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
           <ElementIcon element={f.element} size={16} />
