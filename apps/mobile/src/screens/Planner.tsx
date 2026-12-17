@@ -233,7 +233,7 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={meal !== null} title={meal?.of ? t('plan-leftover-add') : meal?.row === null ? t('plan-add-meal') : t('plan-change')} error={error} onClose={close}>
+      <Dialog visible={meal !== null} title={meal?.of ? t('plan-leftover-add') : meal?.row === null ? t('plan-add-meal') : t('plan-change')} error={error} onClose={close} footer={<Button primary label={meal?.row == null ? t('plan-add') : t('plan-save')} onPress={saveMeal} />}>
         {meal ? (
           <>
             <Field label={t('plan-field-day')} value={meal.day} autoCapitalize="none" onChangeText={(day) => setMeal({ ...meal, day })} />
@@ -244,21 +244,13 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
               <Choice label={t('plan-field-recipe')} value={meal.recipe} options={recipes.map((r) => ({ value: r.id, label: r.title }))} onChange={(recipe) => setMeal({ ...meal, recipe })} />
             )}
             <Field label={t('plan-field-servings')} value={meal.servings} keyboardType="number-pad" onChangeText={(servings) => setMeal({ ...meal, servings })} />
-            <View style={styles.row}>
-              <Button primary label={meal.row === null ? t('plan-add') : t('plan-save')} onPress={saveMeal} />
-              <Button outline label={t('plan-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
-      <Dialog visible={plan !== null} title={plan?.row === null ? t('plan-add-plan') : t('plan-rename')} error={error} onClose={close}>
+      <Dialog visible={plan !== null} title={plan?.row === null ? t('plan-add-plan') : t('plan-rename')} error={error} onClose={close} footer={<Button primary label={plan?.row == null ? t('plan-add') : t('plan-save')} onPress={savePlan} />}>
         {plan ? (
           <>
             <Field label={t('plan-field-name')} value={plan.name} onChangeText={(name) => setPlan({ ...plan, name })} />
-            <View style={styles.row}>
-              <Button primary label={plan.row === null ? t('plan-add') : t('plan-save')} onPress={savePlan} />
-              <Button outline label={t('plan-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -289,7 +281,7 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
         }}
         onClose={() => setAsking(false)}
       />
-      <Dialog visible={shopping !== null} title={t('plan-shopping-heading')} error={error} onClose={() => { setShopping(null); setError(null); }}>
+      <Dialog visible={shopping !== null} title={t('plan-shopping-heading')} error={error} onClose={() => { setShopping(null); setError(null); }} footer={<Button primary disabled={planned.length === 0 || lists.length === 0} label={t('shopping-recipe-add')} onPress={() => void send()} />}>
         {shopping ? (
           <>
             <Choice
@@ -312,10 +304,6 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
             ) : (
               <Text style={styles.note}>{t('shopping-recipe-no-list')}</Text>
             )}
-            <View style={styles.row}>
-              <Button primary disabled={planned.length === 0 || lists.length === 0} label={t('shopping-recipe-add')} onPress={() => void send()} />
-              <Button outline label={t('plan-cancel')} onPress={() => { setShopping(null); setError(null); }} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -330,7 +318,7 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
       </Dialog>
 
       {all.length === 0 ? (
-        <EmptyCard title={t('plan-empty-title')} note={t('plan-empty-note')} />
+        <EmptyCard icon="plan" title={t('plan-empty-title')} note={t('plan-empty-note')} />
       ) : (
         <>
           {/* The plan's name opens the plans: choose, add, rename or delete (#196). */}
@@ -339,7 +327,9 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
               accessibilityRole="button"
               accessibilityLabel={t('plan-plans-named', { name: current?.name ?? '' })}
               onPress={() => setManaging(true)}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s1, minHeight: 36, paddingHorizontal: gap.s3, borderRadius: radius.pill, backgroundColor: colors.sunken, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+              // Both pills of the bar look alike and reach 48 points with their touch area (#308).
+              hitSlop={{ top: 6, bottom: 6 }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s1, minHeight: 36, paddingHorizontal: gap.s3, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.control, transform: [{ scale: pressed ? 0.97 : 1 }] })}
             >
               <Icon name="plan" size={16} color={colors.ink} />
               <Text style={styles.label}>{current?.name}</Text>
@@ -350,6 +340,7 @@ export function PlannerScreen({ space, initialRecipe }: { space: Space; initialR
               accessibilityRole="button"
               accessibilityLabel={t('plan-to-shopping')}
               onPress={openShopping}
+              hitSlop={{ top: 6, bottom: 6 }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: gap.s1, minHeight: 36, paddingHorizontal: gap.s3, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.control, transform: [{ scale: pressed ? 0.97 : 1 }] })}
             >
               <Icon name="cart" size={16} color={colors.ink} />

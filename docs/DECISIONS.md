@@ -1973,7 +1973,27 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      and every page needs the signed-in admin. The players list pages by 25 and
      searches names, friend codes and domains; the overview offers 7, 30 or 90 days and
      falls back to 30.
-246. **New creature designs keep the old keys** (#306). The 21 creatures were redesigned
+246. **Every sheet's main action is in its footer, without a Cancel button** (#308). Half
+     the add and edit sheets put Save and Cancel inside the scrolling form, so on a long
+     form Save scrolled away and sat under the keyboard. `Dialog` now takes a `footer`,
+     like `BottomSheet`, and every sheet puts its one main action there. Cancel is gone:
+     the close button, Back, a drag down and a tap outside already cancel. Delete
+     confirmations keep Cancel beside Delete in the footer, because the choice is the
+     whole point of them.
+247. **Entries open their editor on tap; Edit and Delete are not buttons under each row**
+     (#308). Notes and shopping items had a row of Edit / Delete buttons under every
+     entry. Notes now open their editor when tapped and have a trash icon
+     (`EntryRow`); shopping items keep the tap for ticking and get edit and trash icons.
+     Check boxes are round everywhere, as on Today. A shopping list opened from the
+     lists is a screen of its own, so the header's back arrow returns to the lists; one
+     opened from Kitchen shows an "All lists" button instead.
+248. **Pantry adds through a sheet, and secondary actions sit at the bottom** (#308). This
+     replaces the inline field and round + of decision 219: the tab bar's + stays the
+     only round add button (#190), and "Add staple" and "Reset to default" are the
+     Pantry's bottom actions. Wishlists ("Add person"), Documents ("New folder", the
+     camera) and Today ("All tasks", "Calendar") moved their extra actions to the bottom
+     too.
+249. **New creature designs keep the old keys** (#306). The 21 creatures were redesigned
      as Tripo models (Smart Mesh P1.0) and renamed in all five languages, but their keys
      (`mossling`, `kettlefox` and so on) stay: they are stored in the creatures, chests
      and companions tables, in saved PvP teams and in Hub trades, so a new key would need

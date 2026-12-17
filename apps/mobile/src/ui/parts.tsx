@@ -23,16 +23,22 @@ export function Dialog({
   error,
   onClose,
   children,
+  footer,
 }: {
   visible: boolean;
   title: string;
   error?: string | null;
   onClose: () => void;
   children: ReactNode;
+  /**
+   * The sheet's main action, pinned under the form and above the keyboard, so it never
+   * scrolls out of reach (#308). Close, Back and a tap outside cancel, so no Cancel button.
+   */
+  footer?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
-    <BottomSheet visible={visible} title={title} error={error} closeLabel={t('action-close')} onClose={onClose}>
+    <BottomSheet visible={visible} title={title} error={error} closeLabel={t('action-close')} onClose={onClose} footer={footer}>
       {children}
     </BottomSheet>
   );
@@ -57,12 +63,22 @@ export function Confirm({
   onClose: () => void;
 }) {
   return (
-    <Dialog visible={visible} title={title} onClose={onClose}>
+    <Dialog
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      footer={
+        <View style={{ flexDirection: 'row', gap: space.s2 }}>
+          <View style={{ flex: 1 }}>
+            <Button outline label={cancel} onPress={onClose} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <DangerButton label={confirm} onPress={onConfirm} />
+          </View>
+        </View>
+      }
+    >
       <Text style={styles.note}>{note}</Text>
-      <View style={styles.row}>
-        <DangerButton label={confirm} onPress={onConfirm} />
-        <Button outline label={cancel} onPress={onClose} />
-      </View>
     </Dialog>
   );
 }
@@ -71,17 +87,19 @@ export function DangerButton({ label, onPress }: { label: string; onPress: () =>
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       onPress={onPress}
-      style={{
+      style={({ pressed }) => ({
         minHeight: size.control,
         borderRadius: radius.pill,
         backgroundColor: colors.danger,
         paddingHorizontal: space.s5,
         alignItems: 'center',
         justifyContent: 'center',
-      }}
+        transform: [{ scale: pressed ? 0.97 : 1 }],
+      })}
     >
-      <Text style={{ color: colors.paper, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ color: colors.paper, fontWeight: '600', textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -153,7 +171,7 @@ export function CheckRow({
       onPress={() => press(onPress)}
       style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s3, minHeight: size.row - space.s4 }}
     >
-      <TickBox fill={fill} pop={pop} size={space.s5} round={space.s2} border={1.5} open={colors.control} on={colors.inverse} tick={colors['on-inverse']} tickSize={16} />
+      <TickBox fill={fill} pop={pop} size={space.s5} round={space.s5 / 2} border={1.5} open={colors.control} on={colors.inverse} tick={colors['on-inverse']} tickSize={16} />
       <Animated.View style={{ flex: 1, opacity: fill.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] }) }}>
         <Text style={checked ? { textDecorationLine: 'line-through', color: colors['ink-soft'] } : undefined}>{title}</Text>
       </Animated.View>
@@ -178,6 +196,27 @@ export function Round({ done, tone, label, onPress }: { done: boolean; tone: str
   );
 }
 
+/**
+ * An entry of a list that opens its editor when tapped, with its other actions as icons at the
+ * end (a trash can to remove it). Replaces a row of Edit and Delete buttons under each entry,
+ * which doubled every row's height (#308).
+ */
+export function EntryRow({ label, onPress, children, actions }: { label: string; onPress: () => void; children: ReactNode; actions?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s2 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={({ pressed }) => ({ flex: 1, gap: space.s1, minHeight: size.touch, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+      >
+        {children}
+      </Pressable>
+      {actions}
+    </View>
+  );
+}
+
 /** A round icon without a background, for a card's actions. */
 export function IconAction({
   icon,
@@ -185,7 +224,7 @@ export function IconAction({
   danger,
   onPress,
 }: {
-  icon: 'edit' | 'trash' | 'tick';
+  icon: keyof typeof tokens.icons;
   label: string;
   danger?: boolean;
   onPress: () => void;
@@ -195,7 +234,7 @@ export function IconAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={{ width: size.control, height: size.control, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
+      style={({ pressed }) => ({ width: size.control, height: size.control, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.sunken : 'transparent' })}
     >
       <Icon name={icon} color={danger ? colors.danger : colors.ink} />
     </Pressable>

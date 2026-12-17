@@ -8,7 +8,7 @@ import type { Refusal } from '../features/notes';
 import type { Space } from '../offline/collection';
 import { Button, Field, Text, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
-import { EmptyCard, RowsCard } from '../ui/parts';
+import { EmptyCard, EntryRow, IconAction, RowsCard } from '../ui/parts';
 import { BottomSheet } from '../ui/design';
 import { SyncNotice } from '../ui/SyncNotice';
 
@@ -89,7 +89,24 @@ export function NotesScreen({ space, open }: { space: Space; open?: string }) {
       ) : (
         <RowsCard>
           {rows.map((item) => (
-            <View key={item.id} style={{ gap: gap.s2 }}>
+            <EntryRow
+              key={item.id}
+              label={t('notes-edit-label', { heading: item.heading })}
+              onPress={() => setDraft({ row: item.id, title: item.title ?? '', text: item.text ?? '' })}
+              actions={
+                <IconAction
+                  icon="trash"
+                  label={t('notes-delete-label', { heading: item.heading })}
+                  onPress={() => {
+                    const target = notes.target(item.id);
+                    if (target) {
+                      notes.remove(target);
+                      hub.save();
+                    }
+                  }}
+                />
+              }
+            >
               <Text style={styles.subheading}>{item.heading}</Text>
               {item.snippet ? <Text style={styles.note}>{item.snippet}</Text> : null}
               <Text style={styles.meta}>
@@ -100,27 +117,7 @@ export function NotesScreen({ space, open }: { space: Space; open?: string }) {
                   .filter(Boolean)
                   .join(' · ')}
               </Text>
-              <View style={styles.row}>
-                <Button
-                  small
-                  label={t('notes-edit')}
-                  a11y={t('notes-edit-label', { heading: item.heading })}
-                  onPress={() => setDraft({ row: item.id, title: item.title ?? '', text: item.text ?? '' })}
-                />
-                <Button
-                  small
-                  label={t('notes-delete')}
-                  a11y={t('notes-delete-label', { heading: item.heading })}
-                  onPress={() => {
-                    const target = notes.target(item.id);
-                    if (target) {
-                      notes.remove(target);
-                      hub.save();
-                    }
-                  }}
-                />
-              </View>
-            </View>
+            </EntryRow>
           ))}
         </RowsCard>
       )}

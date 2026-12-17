@@ -53,7 +53,7 @@ export function RecipeDetail({
       : [],
   });
 
-  if (!shown) return <EmptyCard title={t('recipes-gone-title')} note={t('recipes-gone-note')} />;
+  if (!shown) return <EmptyCard icon="recipes" title={t('recipes-gone-title')} note={t('recipes-gone-note')} />;
   const servings = count ?? shown.servings ?? 0;
   const shownServings = count === null ? null : { row: open, count };
   const starts = stepStarts(shown.step_groups);
@@ -111,7 +111,7 @@ export function RecipeDetail({
         }}
         onClose={() => setAsking(false)}
       />
-      <Dialog visible={exporting} title={t('recipes-export-heading')} onClose={() => setExporting(false)}>
+      <Dialog visible={exporting} title={t('recipes-export-heading')} onClose={() => setExporting(false)} footer={<Button primary label={t('recipes-export')} onPress={() => void doExport()} />}>
         <Choice
           label={t('recipes-export-format')}
           value={format}
@@ -122,12 +122,8 @@ export function RecipeDetail({
           ]}
           onChange={setFormat}
         />
-        <View style={styles.row}>
-          <Button primary label={t('recipes-export')} onPress={() => void doExport()} />
-          <Button outline label={t('recipes-cancel')} onPress={() => setExporting(false)} />
-        </View>
       </Dialog>
-      <Dialog visible={listing !== null} title={t('shopping-recipe-heading')} onClose={() => setListing(null)}>
+      <Dialog visible={listing !== null} title={t('shopping-recipe-heading')} onClose={() => setListing(null)} footer={<Button primary label={t('shopping-recipe-add')} onPress={() => void doList()} />}>
         {listing ? (
           <>
             <Choice
@@ -136,10 +132,6 @@ export function RecipeDetail({
               options={hub.shoppingLists.inSpace(space).map((l) => ({ value: l.id, label: l.name }))}
               onChange={(list) => setListing({ ...listing, list })}
             />
-            <View style={styles.row}>
-              <Button primary label={t('shopping-recipe-add')} onPress={() => void doList()} />
-              <Button outline label={t('shopping-cancel')} onPress={() => setListing(null)} />
-            </View>
           </>
         ) : null}
       </Dialog>

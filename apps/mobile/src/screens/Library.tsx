@@ -85,8 +85,8 @@ export function LibraryScreen({ space, onOpen }: { space: Space; onOpen: (route:
             accessibilityLabel={count === undefined ? t(l.title) : `${t(l.title)}, ${count}`}
             onPress={() => onOpen(l.route)}
             style={({ pressed }) => ({
-              flexBasis: `${100 / columns - 4}%`,
-              flexGrow: 1,
+              // Every tile has the same width, also the last one of an odd row (#308).
+              width: `${100 / columns - 3}%`,
               minHeight: 112,
               padding: gap.s4,
               gap: gap.s2,
@@ -98,7 +98,7 @@ export function LibraryScreen({ space, onOpen }: { space: Space; onOpen: (route:
           >
             <Icon name={l.icon} color={colors.home} />
             <Text style={styles.subheading}>{t(l.title)}</Text>
-            {count !== undefined ? <Text style={styles.meta}>{t('library-count', { count })}</Text> : null}
+            <Text style={styles.meta}>{count !== undefined ? t('library-count', { count }) : t('library-documents-note')}</Text>
           </Pressable>
         );
       })}

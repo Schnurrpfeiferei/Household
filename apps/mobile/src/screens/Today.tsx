@@ -8,7 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useHub, type Hub } from '../data/hub';
 import { routineOf } from '../features/tasks';
@@ -19,6 +19,7 @@ import { rowId, type Space } from '../offline/collection';
 import { BottomSheet, EmptyState, SpaceChip, TimelineRow, useToast } from '../ui/design';
 import { Button, Icon, Text, colors, radius, size, space, styles } from '../ui/kit';
 import { glideNextLayout, useReducedMotion } from '../ui/motion';
+import { useDock } from '../ui/dock';
 import { SyncNotice } from '../ui/SyncNotice';
 import { Cooking } from './Cooking';
 
@@ -78,6 +79,14 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
     setPlaces(next);
     void AsyncStorage.setItem(PLACES_KEY, JSON.stringify(next));
   };
+
+  // All tasks and the calendar sit with the screen's other actions at the bottom, in thumb reach (#308).
+  useDock({
+    actions: [
+      ...(onTasks ? [{ key: 'tasks', label: t('screen-all-tasks'), icon: 'tasks', onPress: onTasks }] : []),
+      ...(onCalendar ? [{ key: 'calendar', label: t('home-section-calendar'), icon: 'calendar', onPress: onCalendar }] : []),
+    ],
+  });
 
   const items = buildDay(dayInput(hub, day, today), day, today, places, doneNow);
   const week = useMemo(() => weekDays(weekStart(today)), [today]);
@@ -199,7 +208,8 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
   return (
     <View style={{ gap: space.s4 }}>
       <SyncNotice />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={t('today-week')} contentContainerStyle={{ gap: space.s2 }}>
+      {/* Seven equal columns instead of a sideways scroll, so a narrow phone shows the whole week (#308). */}
+      <View accessibilityLabel={t('today-week')} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.s1 }}>
         {week.map((d) => {
           const selected = d === day;
           const date = new Date(`${d}T12:00:00`);
@@ -210,7 +220,7 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
               accessibilityState={{ selected }}
               accessibilityLabel={`${formatDay(d, i18n.language)}${busy.has(d) ? `, ${t('today-has-items')}` : ''}`}
               onPress={() => setDay(d)}
-              style={{ width: 44, minHeight: 64, borderRadius: radius.medium, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: selected ? colors.inverse : d === today ? colors.surface : 'transparent', borderWidth: d === today && !selected ? 1.5 : 0, borderColor: colors.control }}
+              style={{ flex: 1, maxWidth: 56, minHeight: 64, borderRadius: radius.medium, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: selected ? colors.inverse : d === today ? colors.surface : 'transparent', borderWidth: d === today && !selected ? 1.5 : 0, borderColor: colors.control }}
             >
               <Text style={[styles.meta, { color: selected ? colors['on-inverse'] : colors['ink-soft'] }]}>{new Intl.DateTimeFormat(i18n.language, { weekday: 'narrow' }).format(date)}</Text>
               <Text style={{ fontWeight: '700', color: selected ? colors['on-inverse'] : colors.ink }}>{date.getDate()}</Text>
@@ -218,7 +228,7 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
       {day !== today ? <Text style={styles.label}>{formatDay(day, i18n.language)}</Text> : null}
 
       {empty ? (
@@ -255,11 +265,6 @@ export function TodayScreen({ onAdd, onBills, onTasks, onCalendar }: { onAdd?: (
           );
         })
       )}
-
-      <View style={[styles.row, { justifyContent: 'center' }]}>
-        {onTasks ? <Button small outline label={t('screen-all-tasks')} onPress={onTasks} /> : null}
-        {onCalendar ? <Button small outline label={t('home-section-calendar')} onPress={onCalendar} /> : null}
-      </View>
 
       <BottomSheet visible={moving !== null} title={moving ? t('today-move-title', { title: moving.title }) : ''} closeLabel={t('action-close')} onClose={() => setMoving(null)}>
         {moving ? (

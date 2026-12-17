@@ -49,7 +49,7 @@ own, turning, from these models.
 
 Every species has a model made with Tripo (Smart Mesh P1.0, #306) from the prompt in
 `apps/mobile/assets/creatures/prompts.json`. The designs are new, so the names shown
-changed too; the keys did not (decision 246). `node apps/mobile/scripts/creatures.mjs
+changed too; the keys did not (decision 249). `node apps/mobile/scripts/creatures.mjs
 <folder>` shrinks Tripo's GLBs into `assets/creatures/export` (512 px JPEG texture, about
 4.8 MB for all 21), and `node apps/mobile/scripts/render-creature-sprites.mjs` draws the
 pictures that phones and every flat place show (`assets/creatures/sprites`).

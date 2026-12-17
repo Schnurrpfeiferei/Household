@@ -21,7 +21,7 @@ const PLACES: { route: RouteName; icon: keyof typeof tokens.icons; label: string
   { route: 'creatures', icon: 'paw', label: 'rewards-tab-creatures' },
   { route: 'chests', icon: 'chest', label: 'rewards-tab-chests' },
   { route: 'dungeons', icon: 'dungeon', label: 'screen-dungeons' },
-  { route: 'online', icon: 'world', label: 'screen-online' },
+  { route: 'online', icon: 'people', label: 'screen-online' },
   { route: 'settings', icon: 'settings', label: 'screen-settings' },
 ];
 

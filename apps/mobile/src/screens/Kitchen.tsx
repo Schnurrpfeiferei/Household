@@ -60,7 +60,7 @@ export function KitchenScreen({ space, onOpen }: { space: Space; onOpen: (place:
   const recipe = cooking ? hub.recipes.find(cooking) : null;
 
   return (
-    <View style={{ gap: gap.s3 }}>
+    <View style={{ gap: gap.s4 }}>
       <SyncNotice />
       <SummaryCard
         icon="plan"

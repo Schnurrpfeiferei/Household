@@ -39,7 +39,7 @@ export function CalendarScreen() {
   const calendar = hub.calendar;
   const today = todayDay();
   const [first, setFirst] = useState(() => today.slice(0, 8) + '01');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(today);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   useDock({
@@ -130,6 +130,7 @@ export function CalendarScreen() {
         title={draft?.row === null ? t('calendar-add-heading') : t('calendar-edit-heading')}
         error={error}
         onClose={close}
+        footer={<Button primary label={t(draft?.row == null ? 'calendar-add' : 'calendar-save')} onPress={save} />}
       >
         {draft ? (
           <>
@@ -156,10 +157,6 @@ export function CalendarScreen() {
               />
             ) : null}
             <Text style={styles.meta}>{t('calendar-space-fixed')}</Text>
-            <View style={styles.row}>
-              <Button primary label={t(draft.row === null ? 'calendar-add' : 'calendar-save')} onPress={save} />
-              <Button outline label={t('calendar-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -208,31 +205,31 @@ export function CalendarScreen() {
                   accessibilityState={{ selected: chosen }}
                   accessibilityLabel={t('calendar-day-label', { date: long(c.day), count: c.count })}
                   onPress={() => setSelected(c.day)}
+                  // The chosen day is filled and today outlined, as in Today's week strip (#308).
                   style={{
                     minHeight: size.control,
                     alignItems: 'center',
                     gap: gap.s1,
                     padding: gap.s1,
                     borderWidth: 1.5,
-                    borderColor: chosen ? colors.ink : 'transparent',
-                    borderRadius: radius.small,
-                    backgroundColor: chosen ? colors.sunken : 'transparent',
+                    borderColor: !chosen && c.today ? colors.control : 'transparent',
+                    borderRadius: radius.medium,
+                    backgroundColor: chosen ? colors.inverse : 'transparent',
                   }}
                 >
                   <Text
                     style={{
-                      color: c.inMonth ? colors.ink : colors['ink-soft'],
-                      fontWeight: c.today ? '700' : '400',
-                      textDecorationLine: c.today ? 'underline' : 'none',
+                      color: chosen ? colors['on-inverse'] : c.inMonth ? colors.ink : colors['ink-soft'],
+                      fontWeight: c.today || chosen ? '700' : '400',
                     }}
                   >
                     {c.number}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 2, minHeight: 8, alignItems: 'center' }}>
                     {c.markers.map((m, i) => (
-                      <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot(m) }} />
+                      <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot(m), borderWidth: chosen ? 1 : 0, borderColor: colors['on-inverse'] }} />
                     ))}
-                    {c.more > 0 ? <Text style={{ fontSize: 11, lineHeight: 12 }}>+{c.more}</Text> : null}
+                    {c.more > 0 ? <Text style={{ fontSize: 11, lineHeight: 12, color: chosen ? colors['on-inverse'] : colors.ink }}>+{c.more}</Text> : null}
                   </View>
                 </Pressable>
               </View>

@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Pressable, View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import { api, type Profile } from '../api/client';
 import { describe } from '../api/errors';
@@ -12,6 +12,8 @@ import { RegionForm } from './RegionForm';
 import { HouseholdsPage } from './Households';
 import { Gallery } from './Gallery';
 import { WorldPrototype } from '../world/Prototype';
+import { ListRow } from '../ui/design';
+import { RowsCard } from '../ui/parts';
 import { useWorldMode } from '../world/mode';
 
 export type Appearance = 'system' | Scheme;
@@ -37,17 +39,20 @@ export function SettingsScreen({
   const { t } = useTranslation();
 
   if (page === null) {
-    const items: { page: SettingsPage; title: string; note: string }[] = [
-      { page: 'profile', title: t('screen-profile'), note: t('settings-profile-note') },
-      { page: 'households', title: t('screen-household'), note: t('settings-households-note') },
-      { page: 'appearance', title: t('screen-appearance'), note: t('settings-appearance-note') },
-      { page: 'about', title: t('screen-about'), note: t('settings-about-note') },
+    const items: { page: SettingsPage; icon: 'profile' | 'household' | 'idea' | 'note'; title: string; note: string }[] = [
+      { page: 'profile', icon: 'profile', title: t('screen-profile'), note: t('settings-profile-note') },
+      { page: 'households', icon: 'household', title: t('screen-household'), note: t('settings-households-note') },
+      { page: 'appearance', icon: 'idea', title: t('screen-appearance'), note: t('settings-appearance-note') },
+      { page: 'about', icon: 'note', title: t('screen-about'), note: t('settings-about-note') },
     ];
+    // One card of rows with chevrons, like the lists of Money and the menu (#308).
     return (
-      <View accessibilityLabel={t('screen-settings')} style={{ gap: space.s3 }}>
-        {items.map((item) => (
-          <MenuCard key={item.page} title={item.title} note={item.note} onPress={() => onPage(item.page)} />
-        ))}
+      <View accessibilityLabel={t('screen-settings')}>
+        <RowsCard>
+          {items.map((item) => (
+            <ListRow key={item.page} icon={item.icon} title={item.title} meta={item.note} onPress={() => onPage(item.page)} />
+          ))}
+        </RowsCard>
       </View>
     );
   }
@@ -78,9 +83,13 @@ export function SettingsScreen({
           <Text style={styles.meta}>
             {t('settings-fonts')} {t('licence-newsreader')}, {t('licence-figtree')}
           </Text>
-          {__DEV__ ? <Button outline label={t('settings-gallery')} onPress={() => onPage('gallery')} /> : null}
-          {__DEV__ ? <Button outline label={t('settings-world')} onPress={() => onPage('world')} /> : null}
         </Card>
+      ) : null}
+      {page === 'about' && __DEV__ ? (
+        <RowsCard>
+          <ListRow icon="more" title={t('settings-gallery')} onPress={() => onPage('gallery')} />
+          <ListRow icon="world" title={t('settings-world')} onPress={() => onPage('world')} />
+        </RowsCard>
       ) : null}
       {page === 'gallery' && __DEV__ ? <Gallery /> : null}
       {page === 'world' && __DEV__ ? <WorldPrototype /> : null}
@@ -106,28 +115,6 @@ function WorldModeCard() {
       />
       <Text style={styles.meta}>{t('world-mode-note')}</Text>
     </Card>
-  );
-}
-
-/** One entry of a menu: a card with a title, a line about it, and an arrow. */
-export function MenuCard({ title, note, onPress }: { title: string; note?: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.sheet,
-        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s3 },
-        pressed && { transform: [{ scale: 0.98 }] },
-      ]}
-    >
-      <View style={{ flex: 1, gap: space.s1 }}>
-        <Text style={styles.subheading}>{title}</Text>
-        {note ? <Text style={styles.meta}>{note}</Text> : null}
-      </View>
-      <Text style={[styles.heading, { color: colors['ink-soft'] }]}>›</Text>
-    </Pressable>
   );
 }
 

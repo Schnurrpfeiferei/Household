@@ -18,7 +18,7 @@ import { sameSpace, type Space } from '../offline/collection';
 import { useListening } from '../platform/speech';
 import type { SpaceOption } from '../shell/spaces';
 import { BottomSheet, SpaceChip, useToast } from '../ui/design';
-import { Icon, Text, TextInput, colors, focusBorder, radius, size, space, styles, useFocusRing } from '../ui/kit';
+import { Button, Icon, Text, TextInput, colors, focusBorder, radius, size, space, styles, useFocusRing } from '../ui/kit';
 
 const ICONS: Record<SheetKind | 'scan', 'tasks' | 'cart' | 'coin' | 'recipes' | 'note' | 'scan'> = { task: 'tasks', shopping: 'cart', expense: 'coin', recipe: 'recipes', note: 'note', scan: 'scan' };
 const LOCALES: Record<string, string> = { en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', it: 'it-IT' };
@@ -167,14 +167,8 @@ export function AddSheet({
       onClose={onClose}
       error={error}
       footer={
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => save(guess)}
-          disabled={!text.trim()}
-          style={[styles.button, styles.primary, { minHeight: size.touch, opacity: text.trim() ? 1 : 0.5 }]}
-        >
-          <Text style={[styles.buttonText, styles.primaryText]}>{t('add-as', { kind: t(`add-kind-${guess}`) })}</Text>
-        </Pressable>
+        // The shared button, so its disabled look and state match every other one (#308).
+        <Button primary disabled={!text.trim()} label={t('add-as', { kind: t(`add-kind-${guess}`) })} onPress={() => save(guess)} />
       }
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s2 }} accessibilityLabel={t('add-space')}>
