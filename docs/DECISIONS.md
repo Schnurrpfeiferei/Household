@@ -1895,3 +1895,21 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      person has more than one of; it arrives as one more of that species) can move.
      The Hub cannot see an instance's database, so a cheating instance could still give
      away things it made up; trades are only between friends, who chose each other.
+236. **Global events count shared numbers, so they are unverified** (#286). The Hub admin
+     sets an event (`/api/admin/hub/events`): a goal of tasks done, meals cooked or
+     quests done that everyone reaches together within one to four weeks from a Monday.
+     Progress is the sum of the weekly numbers people share, so only people who share
+     count, and the reward (a chest or a piece) goes to those who added something once
+     the goal is met. A cheating instance can only push a shared goal, capped per week
+     like the boards.
+237. **The ghost raid is fought by the Hub, one hit a day** (#286). The Hub admin starts
+     one raid at a time: a catalog creature as a boss and a health pool. Each person
+     fights it once a UTC day with their saved team, rechecked like a duel snapshot; the
+     damage is what the boss lost in that fight and comes off the pool in one
+     transaction, so two hits cannot overspend it. Damage is a verified board
+     (`raid`). When the pool is empty everyone who hit claims the reward.
+238. **Shared recipes are copies, and a cook counts once** (#286). Sharing sends the
+     recipe's fields under the public name; the Hub checks them like any recipe and
+     takes ten a day. A copy is an ordinary recipe of the person that remembers where it
+     came from, so cooking it to the end tells the Hub once per person, and the author
+     gets season points for it. Cooking one's own recipe counts for nothing.

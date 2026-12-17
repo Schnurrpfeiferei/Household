@@ -46,6 +46,7 @@ impl HouseholdService {
         }
         self.quest_event(user.id, QuestKind::MealCooked, recipe)
             .await;
+        self.report_recipe_cooked(user.id, recipe).await;
         Ok(())
     }
 

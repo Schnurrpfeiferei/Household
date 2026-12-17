@@ -264,12 +264,14 @@ pub enum Board {
     QuestsDone,
     /// Season points. Unverified, because league places count.
     Season,
+    /// Damage to the current ghost raid. Verified: the Hub fought every hit.
+    Raid,
 }
 
 impl Board {
     pub fn verified(self) -> bool {
         match self {
-            Self::Pvp => true,
+            Self::Pvp | Self::Raid => true,
             Self::TasksDone | Self::MealsCooked | Self::QuestsDone | Self::Season => false,
         }
     }
@@ -629,4 +631,204 @@ pub struct Inbox {
     /// Trades that are open or that the person still has to claim.
     pub trades: Vec<Trade>,
     pub likes_today: u32,
+}
+
+// ---- Global events, the ghost raid and the recipe exchange (#286) ----
+
+/// The events of now, soon and the last two weeks ([`PlayerRef`] → [`Events`]).
+pub const EVENTS: &str = "events";
+/// Take the reward of an event whose goal was met ([`EventRef`] → [`Reward`]).
+pub const EVENT_CLAIM: &str = "event_claim";
+/// The current ghost raid ([`PlayerRef`] → [`RaidView`]).
+pub const RAID: &str = "raid";
+/// Fight the raid boss with the saved team, once a UTC day ([`PlayerRef`] →
+/// [`RaidHit`]).
+pub const RAID_ATTACK: &str = "raid_attack";
+/// Take the reward of a defeated raid one hit ([`RaidRef`] → [`Reward`]).
+pub const RAID_CLAIM: &str = "raid_claim";
+/// Share a recipe ([`ShareRecipe`] → [`SharedRecipeSummary`]).
+pub const RECIPE_SHARE: &str = "recipe_share";
+/// Shared recipes, most cooked first ([`RecipeSearch`] → [`SharedRecipes`]).
+pub const RECIPES: &str = "recipes";
+/// One shared recipe ([`SharedRecipeRef`] → [`SharedRecipe`]).
+pub const RECIPE_GET: &str = "recipe_get";
+/// A copy of a shared recipe was cooked ([`SharedRecipeRef`]).
+pub const RECIPE_COOKED: &str = "recipe_cooked";
+
+/// Hub admin only. `GET`: every event ([`Events`]). `POST` ([`NewEvent`]).
+pub const ADMIN_EVENTS_PATH: &str = "/api/admin/hub/events";
+/// Hub admin only. `GET`: every raid ([`Raids`]). `POST` ([`NewRaid`]).
+pub const ADMIN_RAIDS_PATH: &str = "/api/admin/hub/raids";
+
+pub const MAX_EVENT_TITLE_CHARS: usize = 80;
+pub const MAX_EVENT_WEEKS: u32 = 4;
+pub const MAX_EVENT_GOAL: u64 = 100_000_000;
+pub const MAX_RAID_DAYS: u32 = 31;
+pub const MAX_RAID_HEALTH: u64 = 1_000_000_000;
+/// Recipes a person may share in a UTC day.
+pub const RECIPES_PER_DAY: u32 = 10;
+/// How many recipes a list holds.
+pub const RECIPE_LIST_SIZE: u32 = 50;
+
+/// What everyone counts together in an event, from the weekly numbers
+/// people share (so an event counts only those who share them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EventMetric {
+    TasksDone,
+    MealsCooked,
+    QuestsDone,
+}
+
+impl EventMetric {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TasksDone => "tasks_done",
+            Self::MealsCooked => "meals_cooked",
+            Self::QuestsDone => "quests_done",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::TasksDone, Self::MealsCooked, Self::QuestsDone]
+            .into_iter()
+            .find(|m| m.as_str() == text)
+    }
+}
+
+/// An event the Hub admin sets: everyone together reaches `goal` within
+/// `weeks` weeks from the Monday `starts_on`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewEvent {
+    pub title: String,
+    pub metric: EventMetric,
+    pub goal: u64,
+    pub starts_on: String,
+    pub weeks: u32,
+    pub reward: Reward,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GlobalEvent {
+    pub id: u64,
+    pub title: String,
+    pub metric: EventMetric,
+    pub goal: u64,
+    pub starts_on: String,
+    /// The last day, a Sunday.
+    pub ends_on: String,
+    pub progress: u64,
+    /// What the person added.
+    pub yours: u64,
+    pub reward: Reward,
+    pub claimed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Events {
+    pub events: Vec<GlobalEvent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventRef {
+    pub player: u64,
+    pub event: u64,
+}
+
+/// A raid the Hub admin starts today: one boss with a health pool everyone
+/// hits until `ends_on`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewRaid {
+    pub title: String,
+    pub species: String,
+    pub level: u32,
+    pub health: u64,
+    pub ends_on: String,
+    pub reward: Reward,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Raid {
+    pub id: u64,
+    pub title: String,
+    pub species: String,
+    pub level: u32,
+    pub health: u64,
+    pub remaining: u64,
+    pub starts_on: String,
+    pub ends_on: String,
+    pub reward: Reward,
+    pub your_damage: u64,
+    pub hit_today: bool,
+    pub claimed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RaidView {
+    /// None when there is no raid now or in the last two weeks.
+    pub raid: Option<Raid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Raids {
+    pub raids: Vec<Raid>,
+}
+
+/// A fight against the raid boss, as the Hub fought it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RaidHit {
+    pub damage: u64,
+    pub you: Vec<super::battle::Fighter>,
+    pub foe: Vec<super::battle::Fighter>,
+    pub events: Vec<super::battle::BattleEvent>,
+    pub raid: Raid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RaidRef {
+    pub player: u64,
+    pub raid: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareRecipe {
+    pub player: u64,
+    pub recipe: super::recipe::RecipeFields,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedRecipeSummary {
+    pub id: u64,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub author: String,
+    pub instance: String,
+    /// How many others cooked it.
+    pub cooks: u32,
+    pub mine: bool,
+    pub at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedRecipes {
+    pub recipes: Vec<SharedRecipeSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeSearch {
+    pub player: u64,
+    /// Words of the title; none lists the most cooked.
+    pub search: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SharedRecipeRef {
+    pub player: u64,
+    pub recipe: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedRecipe {
+    pub summary: SharedRecipeSummary,
+    pub recipe: super::recipe::RecipeFields,
 }

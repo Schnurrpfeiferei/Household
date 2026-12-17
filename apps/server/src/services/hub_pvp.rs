@@ -18,7 +18,7 @@ use super::{HouseholdService, Result, ServiceError};
 const RECENT_DUELS: u32 = 20;
 
 /// A random seed for a duel. The instance never sees or picks it.
-fn seed() -> u64 {
+pub(super) fn seed() -> u64 {
     let mut bytes = [0_u8; 8];
     if getrandom::fill(&mut bytes).is_err() {
         return crate::protocol::Uuid::new_v4().as_u64_pair().0;
@@ -329,6 +329,7 @@ impl HouseholdService {
                 let (season, _) = super::hub_league::this_season();
                 self.store.hub_season_board(&season, instance).await?
             }
+            Board::Raid => self.hub_raid_rows(instance).await?,
         };
         Ok(ranked_board(query.board, query.scope, rows, player))
     }

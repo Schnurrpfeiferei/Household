@@ -207,6 +207,9 @@ impl HouseholdService {
                 if let Some(answer) = self.hub_social_call(caller, method, body).await? {
                     return Ok(answer);
                 }
+                if let Some(answer) = self.hub_world_call(caller, method, body).await? {
+                    return Ok(answer);
+                }
                 Err(ServiceError::NotFound)
             }
         }

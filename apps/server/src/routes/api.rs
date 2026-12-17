@@ -59,6 +59,13 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         "/admin/hub/instances/{instance}/unban",
         crate::http::handlers::hub::unban,
     );
+    {
+        use crate::http::handlers::hub as hub_h;
+        route.get(path(hub::ADMIN_EVENTS_PATH), hub_h::admin_events);
+        route.post(path(hub::ADMIN_EVENTS_PATH), hub_h::create_event);
+        route.get(path(hub::ADMIN_RAIDS_PATH), hub_h::admin_raids);
+        route.post(path(hub::ADMIN_RAIDS_PATH), hub_h::create_raid);
+    }
     route.get(
         path(online::ADMIN_HUB_PATH),
         crate::http::handlers::hub::connection,
@@ -131,6 +138,15 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             route.post(path(online::ONLINE_TRADES_PATH), hub_h::offer_trade);
             route.post("/online/trades/{trade}", hub_h::act_trade);
             route.post("/online/trades/{trade}/claim", hub_h::claim_trade);
+            route.get(path(online::ONLINE_EVENTS_PATH), hub_h::events);
+            route.post("/online/events/{event}/claim", hub_h::claim_event);
+            route.get(path(online::ONLINE_RAID_PATH), hub_h::raid);
+            route.post("/online/raid/attack", hub_h::attack_raid);
+            route.post("/online/raid/{raid}/claim", hub_h::claim_raid);
+            route.get(path(online::ONLINE_RECIPES_PATH), hub_h::recipes);
+            route.post(path(online::ONLINE_RECIPES_PATH), hub_h::share_recipe);
+            route.get("/online/recipes/{recipe}", hub_h::shared_recipe);
+            route.post("/online/recipes/{recipe}/copy", hub_h::copy_recipe);
         }
         route.get(path(rest::SESSION_PATH), h::session);
         route.get(path(rest::CHANNELS_PATH), h::channels);

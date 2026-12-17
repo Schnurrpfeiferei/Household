@@ -14,13 +14,16 @@ use laravel::container::Inject;
 use laravel::http::{IntoResponse, Response, StatusCode};
 
 use crate::protocol::hub::{
-    Arena, Board, Duel, Friends, Inbox, Leaderboard, League, Reward, Scope, Season, Trade,
-    TradeItem, Visit,
+    Arena, Board, Duel, Events, Friends, GlobalEvent, Inbox, Leaderboard, League, NewEvent,
+    NewRaid, Raid, RaidHit, RaidView, Raids, Reward, Scope, Season, SharedRecipe,
+    SharedRecipeSummary, SharedRecipes, Trade, TradeItem, Visit,
 };
 use crate::protocol::online::{
-    AddFriend, ConnectHub, HubConnection, JoinOnline, OfferTradeRequest, OnlineResponse,
-    ScopeQuery, SendGiftRequest, SetTeam, TradeMoveRequest,
+    AddFriend, ConnectHub, CopyRecipe, HubConnection, JoinOnline, OfferTradeRequest,
+    OnlineResponse, RecipeSearchQuery, ScopeQuery, SendGiftRequest, SetTeam, ShareRecipeRequest,
+    TradeMoveRequest,
 };
+use crate::protocol::recipe::Recipe;
 
 use crate::http::error::ApiFailure;
 use crate::http::extract::{Bearer, Maybe};
@@ -317,4 +320,114 @@ pub async fn claim_trade(
     trade: Result<Path<u64>, PathRejection>,
 ) -> Result<Json<TradeItem>, ApiFailure> {
     Ok(Json(chat.claim_online_trade(&token, id(trade)?).await?))
+}
+
+// ---- Global events, the ghost raid and the recipe exchange (#286) ----
+
+pub async fn admin_events(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<Events>, ApiFailure> {
+    Ok(Json(chat.hub_admin_events(&token).await?))
+}
+
+pub async fn create_event(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    body: Result<Json<NewEvent>, JsonRejection>,
+) -> Result<Json<GlobalEvent>, ApiFailure> {
+    let Json(new) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.hub_create_event(&token, new).await?))
+}
+
+pub async fn admin_raids(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<Raids>, ApiFailure> {
+    Ok(Json(chat.hub_admin_raids(&token).await?))
+}
+
+pub async fn create_raid(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    body: Result<Json<NewRaid>, JsonRejection>,
+) -> Result<Json<Raid>, ApiFailure> {
+    let Json(new) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.hub_create_raid(&token, new).await?))
+}
+
+pub async fn events(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Events>, ApiFailure> {
+    Ok(Json(chat.online_events(&token).await?))
+}
+
+pub async fn claim_event(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    event: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Reward>, ApiFailure> {
+    Ok(Json(chat.claim_online_event(&token, id(event)?).await?))
+}
+
+pub async fn raid(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<RaidView>, ApiFailure> {
+    Ok(Json(chat.online_raid(&token).await?))
+}
+
+pub async fn attack_raid(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<RaidHit>, ApiFailure> {
+    Ok(Json(chat.attack_online_raid(&token).await?))
+}
+
+pub async fn claim_raid(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    raid: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Reward>, ApiFailure> {
+    Ok(Json(chat.claim_online_raid(&token, id(raid)?).await?))
+}
+
+pub async fn recipes(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<RecipeSearchQuery>, QueryRejection>,
+) -> Result<Json<SharedRecipes>, ApiFailure> {
+    let Query(query) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.online_recipes(&token, query.search).await?))
+}
+
+pub async fn share_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<ShareRecipeRequest>, JsonRejection>,
+) -> Result<Json<SharedRecipeSummary>, ApiFailure> {
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.share_online_recipe(&token, request).await?))
+}
+
+pub async fn shared_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    recipe: Result<Path<u64>, PathRejection>,
+) -> Result<Json<SharedRecipe>, ApiFailure> {
+    Ok(Json(chat.online_recipe(&token, id(recipe)?).await?))
+}
+
+pub async fn copy_recipe(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    recipe: Result<Path<u64>, PathRejection>,
+    body: Result<Json<CopyRecipe>, JsonRejection>,
+) -> Result<Json<Recipe>, ApiFailure> {
+    let recipe = id(recipe)?;
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(
+        chat.copy_online_recipe(&token, recipe, request).await?,
+    ))
 }

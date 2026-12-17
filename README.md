@@ -410,6 +410,13 @@ items, unplaced furniture or spare creatures. The Hub holds gifts and trades and
 records each claim once, so nothing arrives twice (`/api/online/inbox`,
 `/api/online/gifts/{id}/claim`, `/api/online/trades`). See decisions 234 and 235.
 
+The Hub admin sets global events (a goal of tasks, meals or quests everyone reaches
+together, `/api/admin/hub/events`) and starts a ghost raid (`/api/admin/hub/raids`): a
+boss with a shared health pool that each person fights once a day with their saved team
+(`/api/online/raid`). People share recipes, find others' by title, save a copy and,
+when they cook it, give its author season points (`/api/online/recipes`). See
+decisions 236 to 238.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs
