@@ -284,5 +284,6 @@ pub mod admin;
 mod postgres;
 
 pub use postgres::{
-    ClaimedImport, PlayedTurn, ReceiptToRead, Repository, StoredBattle, StoredInstance,
+    ClaimedImport, HubPlayer, OnlinePerson, PlayedTurn, ReceiptToRead, Repository, StoredBattle,
+    StoredConnection, StoredInstance,
 };

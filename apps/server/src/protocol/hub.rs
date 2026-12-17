@@ -132,3 +132,33 @@ pub fn admin_unban_path(instance: u64) -> String {
 pub const MAX_BAN_REASON_CHARS: usize = 500;
 /// The longest instance name.
 pub const MAX_INSTANCE_NAME_CHARS: usize = 60;
+
+/// Links a person of the instance to the Hub, or renames them. `player` is
+/// the person's id on the instance; the Hub never learns more about them
+/// than the public name.
+pub const PLAYER: &str = "player";
+/// Forgets a person and all the Hub keeps about them.
+pub const LEAVE: &str = "leave";
+
+/// The longest public name at the Hub.
+pub const MAX_PUBLIC_NAME_CHARS: usize = 30;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkPlayer {
+    pub player: u64,
+    pub name: String,
+}
+
+/// A call about one person of the instance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayerRef {
+    pub player: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkedPlayer {
+    /// The person's id at the Hub.
+    pub id: u64,
+    /// What friends type to find them.
+    pub friend_code: String,
+}

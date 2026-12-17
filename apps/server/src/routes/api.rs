@@ -3,8 +3,8 @@
 
 use crate::protocol::{
     ai, avatar, battle, boost, calendar, contact, document, house, household, hub, import,
-    inventory, meal, money, note, pantry, profile, quest, recipe, rest, secret, shopping, task,
-    wishlist, world,
+    inventory, meal, money, note, online, pantry, profile, quest, recipe, rest, secret, shopping,
+    task, wishlist, world,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -59,8 +59,36 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         "/admin/hub/instances/{instance}/unban",
         crate::http::handlers::hub::unban,
     );
+    route.get(
+        path(online::ADMIN_HUB_PATH),
+        crate::http::handlers::hub::connection,
+    );
+    route.put(
+        path(online::ADMIN_HUB_PATH),
+        crate::http::handlers::hub::connect,
+    );
+    route.delete(
+        path(online::ADMIN_HUB_PATH),
+        crate::http::handlers::hub::disconnect,
+    );
+    route.post(
+        path(online::ADMIN_HUB_VERIFY_PATH),
+        crate::http::handlers::hub::verify,
+    );
 
     route.middleware(authenticate).group(|route| {
+        route.get(
+            path(online::ONLINE_PATH),
+            crate::http::handlers::hub::online,
+        );
+        route.put(
+            path(online::ONLINE_PATH),
+            crate::http::handlers::hub::join_online,
+        );
+        route.delete(
+            path(online::ONLINE_PATH),
+            crate::http::handlers::hub::leave_online,
+        );
         route.get(path(rest::SESSION_PATH), h::session);
         route.get(path(rest::CHANNELS_PATH), h::channels);
         route.post(path(rest::LOGOUT_PATH), h::logout);

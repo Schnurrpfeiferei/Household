@@ -1,5 +1,6 @@
 //! The Hub's routes (#281): every call goes to one handler, which hands the
-//! method, the signature headers and the body as sent to the service.
+//! method, the signature headers and the body as sent to the service. Also
+//! the instance's side (#282): the admin's connection and people's opt-in.
 
 use crate::protocol::hub::{
     BanInstance, HEADER_INSTANCE, HEADER_NONCE, HEADER_SIGNATURE, HEADER_TIME, HubInstancesResponse,
@@ -10,10 +11,12 @@ use laravel::axum::extract::Path;
 use laravel::axum::extract::rejection::{JsonRejection, PathRejection};
 use laravel::axum::http::HeaderMap;
 use laravel::container::Inject;
-use laravel::http::StatusCode;
+use laravel::http::{IntoResponse, Response, StatusCode};
+
+use crate::protocol::online::{ConnectHub, HubConnection, JoinOnline, OnlineResponse};
 
 use crate::http::error::ApiFailure;
-use crate::http::extract::Maybe;
+use crate::http::extract::{Bearer, Maybe};
 use crate::services::{HouseholdService, HubCall, ServiceError};
 
 fn header(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -70,4 +73,72 @@ pub async fn unban(
     let Path(id) = id.map_err(|_| ServiceError::NotFound)?;
     chat.hub_set_ban(&token, id, None).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn connection(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<HubConnection>, ApiFailure> {
+    Ok(Json(chat.hub_connection(&token).await?))
+}
+
+pub async fn connect(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+    body: Result<Json<ConnectHub>, JsonRejection>,
+) -> Result<Json<HubConnection>, ApiFailure> {
+    chat.require_admin(&token).await?;
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.connect_hub(&token, request).await?))
+}
+
+pub async fn verify(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<HubConnection>, ApiFailure> {
+    Ok(Json(chat.verify_hub(&token).await?))
+}
+
+pub async fn disconnect(
+    chat: Inject<HouseholdService>,
+    Maybe(token): Maybe,
+) -> Result<Json<HubConnection>, ApiFailure> {
+    Ok(Json(chat.disconnect_hub(&token).await?))
+}
+
+/// The challenge of the Hub's domain check, as plain text; 404 without one.
+pub async fn well_known(chat: Inject<HouseholdService>) -> Response {
+    match chat.hub_challenge().await {
+        Ok(Some(challenge)) => (
+            StatusCode::OK,
+            [("content-type", "text/plain; charset=utf-8")],
+            challenge,
+        )
+            .into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => ApiFailure(error).into_response(),
+    }
+}
+
+pub async fn online(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<OnlineResponse>, ApiFailure> {
+    Ok(Json(chat.online(&token).await?))
+}
+
+pub async fn join_online(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<JoinOnline>, JsonRejection>,
+) -> Result<Json<OnlineResponse>, ApiFailure> {
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.join_online(&token, request).await?))
+}
+
+pub async fn leave_online(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<OnlineResponse>, ApiFailure> {
+    Ok(Json(chat.leave_online(&token).await?))
 }

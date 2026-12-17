@@ -380,8 +380,14 @@ person is sent unless they opt in. The Hub trusts no instance: every call is sig
 with the instance's Ed25519 key, a new instance proves its domain by serving a
 challenge at `/.well-known/household-hub` and then spends 7 days in probation without
 ranked play, and the Hub admin can ban an instance as a whole
-(`/api/admin/hub/instances`). Tested against Postgres over the REST API; no two real
-servers have talked to each other. See decisions 223 to 226.
+(`/api/admin/hub/instances`).
+
+An instance's admin connects it under `/api/admin/hub` (Hub URL, domain, contact
+email; `SECRETS_KEY` must be set, because the signing key is kept as a secret), or,
+with `HUB_ENABLED`, makes the server its own Hub for a group of friends. People opt in
+under `/api/online` with a public name and get a friend code; opting out makes the Hub
+forget them. Tested against Postgres over the REST API, with a faked remote Hub; no two
+real servers have talked to each other. See decisions 223 to 228.
 
 ## Quick add
 

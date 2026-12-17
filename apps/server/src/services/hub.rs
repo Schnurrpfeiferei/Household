@@ -12,9 +12,9 @@ use serde::de::DeserializeOwned;
 use crate::hub::signing;
 use crate::import::fetch::{Reach, fetch_text};
 use crate::protocol::hub::{
-    HubInstancesResponse, InstanceStatus, MAX_BAN_REASON_CHARS, MAX_CLOCK_SKEW_MS,
-    MAX_INSTANCE_NAME_CHARS, MAX_NONCE_CHARS, REGISTER, RegisterInstance, Registered, STATUS,
-    VERIFY, WELL_KNOWN_PATH,
+    HubInstancesResponse, InstanceStatus, LEAVE, LinkPlayer, LinkedPlayer, MAX_BAN_REASON_CHARS,
+    MAX_CLOCK_SKEW_MS, MAX_INSTANCE_NAME_CHARS, MAX_NONCE_CHARS, MAX_PUBLIC_NAME_CHARS, PLAYER,
+    PlayerRef, REGISTER, RegisterInstance, Registered, STATUS, VERIFY, WELL_KNOWN_PATH,
 };
 use crate::repositories::StoredInstance;
 
@@ -109,6 +109,33 @@ fn instance_name(name: &str) -> Result<String> {
     }
 }
 
+/// A public name: 1 to 30 characters, no control characters.
+pub(super) fn public_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    let length = name.chars().count();
+    if (1..=MAX_PUBLIC_NAME_CHARS).contains(&length) && !name.chars().any(char::is_control) {
+        Ok(name.to_owned())
+    } else {
+        Err(ServiceError::InvalidName)
+    }
+}
+
+/// Eight letters and digits that are easy to read out: no 0, O, 1 or I.
+fn friend_code() -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut bytes = [0_u8; 8];
+    if getrandom::fill(&mut bytes).is_err() {
+        bytes = *crate::protocol::Uuid::new_v4()
+            .as_bytes()
+            .first_chunk()
+            .unwrap_or(&[0; 8]);
+    }
+    bytes
+        .iter()
+        .map(|b| ALPHABET[usize::from(*b) % ALPHABET.len()] as char)
+        .collect()
+}
+
 pub(super) fn status_of(instance: &StoredInstance, now: u64) -> InstanceStatus {
     InstanceStatus {
         instance: instance.id,
@@ -144,10 +171,27 @@ impl HouseholdService {
         match method {
             VERIFY => answer(&self.hub_verify(caller).await?),
             STATUS => answer(&status_of(&caller.instance, caller.now_ms)),
-            _ => {
-                let _ = body;
-                Err(ServiceError::NotFound)
+            PLAYER => {
+                let request: LinkPlayer = parse(body)?;
+                let name = public_name(&request.name)?;
+                let code = friend_code();
+                let player = self
+                    .store
+                    .hub_link_player(caller.instance.id, request.player, &name, &code)
+                    .await?;
+                answer(&LinkedPlayer {
+                    id: player.id,
+                    friend_code: player.friend_code,
+                })
             }
+            LEAVE => {
+                let request: PlayerRef = parse(body)?;
+                self.store
+                    .hub_remove_player(caller.instance.id, request.player)
+                    .await?;
+                answer(&serde_json::json!({}))
+            }
+            _ => Err(ServiceError::NotFound),
         }
     }
 
@@ -259,6 +303,31 @@ impl HouseholdService {
             .await?
             .ok_or(ServiceError::Internal)?;
         Ok(status_of(&updated, now_ms()))
+    }
+
+    /// Registers this server with itself as the Hub's own instance, verified
+    /// and with no probation. For a friends-only server that is its own Hub.
+    pub(super) async fn hub_register_local(&self, name: &str, public_key: &str) -> Result<u64> {
+        if !self.config.hub.enabled {
+            return Err(ServiceError::HubUnavailable);
+        }
+        let domain = self.local_domain();
+        Ok(self
+            .store
+            .hub_register_local(&domain, &instance_name(name)?, public_key)
+            .await?)
+    }
+
+    /// This server's host, from `APP_URL`.
+    pub(super) fn local_domain(&self) -> String {
+        let url = &self.config.hub.app_url;
+        let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        if host.is_empty() {
+            "localhost".to_owned()
+        } else {
+            host.to_ascii_lowercase()
+        }
     }
 
     /// Every instance, for the Hub admin. Anyone else gets

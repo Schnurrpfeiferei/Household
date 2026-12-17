@@ -1,0 +1,195 @@
+//! Storage of the Hub connection (#282): the instance's side (its connection
+//! and who opted in) and the Hub's list of players.
+
+use super::*;
+
+/// The instance's connection to a Hub.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredConnection {
+    /// Empty when the server is its own Hub.
+    pub url: String,
+    pub instance_id: u64,
+    pub challenge: String,
+}
+
+/// A person of this instance who opted in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnlinePerson {
+    pub user: UserId,
+    pub public_name: String,
+    pub share_stats: bool,
+    pub hub_player: u64,
+    pub friend_code: String,
+}
+
+/// A person at the Hub.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubPlayer {
+    pub id: u64,
+    pub instance_id: u64,
+    pub local_user: u64,
+    pub name: String,
+    pub friend_code: String,
+}
+
+fn person(row: &PgRow) -> core::result::Result<OnlinePerson, laravel::db::sqlx::Error> {
+    Ok(OnlinePerson {
+        user: UserId(from_db(row.try_get("user_id")?)),
+        public_name: row.try_get("public_name")?,
+        share_stats: row.try_get("share_stats")?,
+        hub_player: from_db(row.try_get("hub_player")?),
+        friend_code: row.try_get("friend_code")?,
+    })
+}
+
+pub(super) fn hub_player(row: &PgRow) -> core::result::Result<HubPlayer, laravel::db::sqlx::Error> {
+    Ok(HubPlayer {
+        id: from_db(row.try_get("id")?),
+        instance_id: from_db(row.try_get("instance_id")?),
+        local_user: from_db(row.try_get("local_user")?),
+        name: row.try_get("name")?,
+        friend_code: row.try_get("friend_code")?,
+    })
+}
+
+impl Repository {
+    pub async fn online_connection(&self) -> Result<Option<StoredConnection>> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query("SELECT url, instance_id, challenge FROM online_connection WHERE id = 1")
+            .fetch_optional()
+            .await?;
+        Ok(match row {
+            Some(row) => Some(StoredConnection {
+                url: row.try_get("url")?,
+                instance_id: from_db(row.try_get("instance_id")?),
+                challenge: row.try_get("challenge")?,
+            }),
+            None => None,
+        })
+    }
+
+    pub async fn set_online_connection(&self, connection: &StoredConnection) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query(
+            "INSERT INTO online_connection (id, url, instance_id, challenge) VALUES (1, $1, $2, $3)
+             ON CONFLICT (id) DO UPDATE SET url = EXCLUDED.url,
+               instance_id = EXCLUDED.instance_id, challenge = EXCLUDED.challenge,
+               connected_at = now()",
+        )
+        .bind(&connection.url)
+        .bind(to_db(connection.instance_id))
+        .bind(&connection.challenge)
+        .execute()
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Ends the connection. The people who opted in are forgotten too: at
+    /// another Hub they would be other players.
+    pub async fn clear_online_connection(&self) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query("DELETE FROM online_connection").execute().await?;
+        tx.query("DELETE FROM online_people").execute().await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn online_person(&self, user: UserId) -> Result<Option<OnlinePerson>> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query(
+                "SELECT user_id, public_name, share_stats, hub_player, friend_code
+                 FROM online_people WHERE user_id = $1",
+            )
+            .bind(to_db(user.0))
+            .fetch_optional()
+            .await?;
+        Ok(row.as_ref().map(person).transpose()?)
+    }
+
+    pub async fn set_online_person(&self, person: &OnlinePerson) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query(
+            "INSERT INTO online_people (user_id, public_name, share_stats, hub_player, friend_code)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (user_id) DO UPDATE SET public_name = EXCLUDED.public_name,
+               share_stats = EXCLUDED.share_stats, hub_player = EXCLUDED.hub_player,
+               friend_code = EXCLUDED.friend_code",
+        )
+        .bind(to_db(person.user.0))
+        .bind(&person.public_name)
+        .bind(person.share_stats)
+        .bind(to_db(person.hub_player))
+        .bind(&person.friend_code)
+        .execute()
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn remove_online_person(&self, user: UserId) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query("DELETE FROM online_people WHERE user_id = $1")
+            .bind(to_db(user.0))
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Links a person of `instance` to the Hub, or renames them. A new player
+    /// gets `friend_code`.
+    pub async fn hub_link_player(
+        &self,
+        instance: u64,
+        local_user: u64,
+        name: &str,
+        friend_code: &str,
+    ) -> Result<HubPlayer> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query(
+                "INSERT INTO hub_players (instance_id, local_user, name, friend_code)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (instance_id, local_user) DO UPDATE SET name = EXCLUDED.name
+                 RETURNING id, instance_id, local_user, name, friend_code",
+            )
+            .bind(to_db(instance))
+            .bind(to_db(local_user))
+            .bind(name)
+            .bind(friend_code)
+            .fetch_one()
+            .await?;
+        tx.commit().await?;
+        Ok(hub_player(&row)?)
+    }
+
+    /// A person of `instance` at the Hub.
+    pub async fn hub_player_of(&self, instance: u64, local_user: u64) -> Result<Option<HubPlayer>> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query(
+                "SELECT id, instance_id, local_user, name, friend_code FROM hub_players
+                 WHERE instance_id = $1 AND local_user = $2",
+            )
+            .bind(to_db(instance))
+            .bind(to_db(local_user))
+            .fetch_optional()
+            .await?;
+        Ok(row.as_ref().map(hub_player).transpose()?)
+    }
+
+    /// Forgets a person at the Hub, and with them everything kept about them.
+    pub async fn hub_remove_player(&self, instance: u64, local_user: u64) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query("DELETE FROM hub_players WHERE instance_id = $1 AND local_user = $2")
+            .bind(to_db(instance))
+            .bind(to_db(local_user))
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
