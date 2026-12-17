@@ -29,6 +29,8 @@ services:
       # Encrypts the dashboard's cookies. Make one with `hub key:generate --show`.
       APP_KEY: ${HUB_APP_KEY:?set HUB_APP_KEY, see README}
       APP_URL: ${HUB_URL:?set HUB_URL to the Hub's public address, see README}
+      # Days a newly verified server waits before ranked play (0 for none).
+      HUB_PROBATION_DAYS: ${HUB_PROBATION_DAYS:-7}
     ports:
       - "127.0.0.1:8790:8090"
     depends_on:
