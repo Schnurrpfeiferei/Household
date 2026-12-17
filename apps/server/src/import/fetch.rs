@@ -263,6 +263,41 @@ async fn follow(mut url: Url, reach: Reach, started: Instant) -> Result<Page, Im
     Err(ImportFailure::FetchFailed)
 }
 
+/// Loads a short text, such as the domain check of the Hub (#281), with the
+/// same address checks as a page, no redirects and at most `max_bytes`.
+/// `None` for any failure.
+pub async fn fetch_text(text: &str, reach: Reach, max_bytes: usize) -> Option<String> {
+    let url = parse_url(text).ok()?;
+    let load = async {
+        let (host, addrs) = resolve(&url, reach).await.ok()?;
+        let client = reqwest::Client::builder()
+            .redirect(redirect::Policy::none())
+            .no_proxy()
+            .resolve_to_addrs(&host, &addrs)
+            .connect_timeout(CONNECT_TIME)
+            .timeout(Duration::from_secs(10))
+            .user_agent("Household Hub")
+            .build()
+            .ok()?;
+        let mut response = client.get(url.clone()).send().await.ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let mut body: Vec<u8> = Vec::new();
+        while let Some(chunk) = response.chunk().await.ok()? {
+            if body.len() + chunk.len() > max_bytes {
+                return None;
+            }
+            body.extend_from_slice(&chunk);
+        }
+        String::from_utf8(body).ok()
+    };
+    tokio::time::timeout(Duration::from_secs(15), load)
+        .await
+        .ok()
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

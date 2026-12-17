@@ -123,6 +123,26 @@ pub enum ErrorCode {
     DungeonLocked,
     /// A battle turn that was already played or is not the next one.
     StaleTurn,
+    /// The server is not a Hub, or an instance is not connected to one.
+    HubUnavailable,
+    /// A Hub call with no valid signature, an old time or a nonce used before.
+    BadSignature,
+    /// The Hub banned the instance.
+    InstanceBanned,
+    /// The domain check of an instance failed, or it has not passed yet.
+    DomainCheckFailed,
+    /// The instance is still in probation, so ranked play is closed to it.
+    NotRanked,
+    /// Data an instance sent that cannot be true, such as stats above a level.
+    Implausible,
+    /// The person has not opted in to the Hub, or to what the request shares.
+    NotOptedIn,
+    /// A reward or gift that was claimed already, or is not ready.
+    AlreadyClaimed,
+    /// Only friends at the Hub may do that.
+    NotFriends,
+    /// The daily limit of that action is reached.
+    DailyLimit,
     /// A code added by a newer peer.
     #[serde(other)]
     Unknown,

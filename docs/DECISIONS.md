@@ -1800,3 +1800,33 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      of a piece than owned). One room keeps decorating simple on a phone; more rooms can
      come as more rows. Wallpaper and floors are free; furniture comes from the starter set
      and from crafting with what the world gives, which is what makes gathering worth it.
+
+## The Hub (#281 to #287)
+
+223. **The Hub is a role of the same server** (#281). `HUB_ENABLED=true` turns a
+     Household server into a Hub; it is the same binary, image and database, with
+     tables of its own (`hub_*`) that stay empty elsewhere. A separate image can come
+     later without code changes. Any server can be a Hub, so friends can run their own
+     and the official one is only the default URL (`HUB_URL`).
+224. **Instances are never trusted** (#281). An instance's owner controls its
+     database, so the Hub only ranks what it computed itself (duel results, raid
+     damage) or checked against rules (snapshots). Self-reported numbers are shown,
+     but only on boards marked unverified that people opt in to.
+225. **Every Hub call is signed with Ed25519** (#281). The instance makes its key and
+     keeps the secret half, encrypted with `SECRETS_KEY`; the Hub stores only public
+     keys, so a leak of the Hub's database lets nobody speak for an instance. A call
+     signs its method, time, a nonce and the body's SHA-256; the Hub refuses times more
+     than 5 minutes off and nonces it saw in the last 10 minutes. The calls are one
+     route, `POST /api/hub/{method}`, so the same code takes them over HTTP and, on a
+     server that is its own Hub, straight from the instance side. We chose this over
+     HMAC (the Hub would have to keep every secret) and over mutual TLS (hard to set up
+     for self-hosters behind a proxy).
+226. **Bans are per instance, and registering costs a little** (#281). The admin of
+     an instance controls all its data, so banning one player would not stop them.
+     A ban shuts out the whole instance, and a banned domain or email cannot register
+     again. To register, an instance names a contact email and proves its domain by
+     serving a challenge at `/.well-known/household-hub` (fetched with the same
+     public-address checks as recipe imports). The first pass starts 7 days of
+     probation without ranked play. A new key for a domain that passed waits until it
+     passes the check too, so nobody can take over a domain they do not control. The
+     email is not confirmed by mail yet, because the server sends no mail.

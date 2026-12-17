@@ -7,6 +7,7 @@ pub mod config;
 pub mod dungeons;
 pub mod house;
 pub mod http;
+pub mod hub;
 pub mod import;
 pub mod protocol;
 pub mod quests;

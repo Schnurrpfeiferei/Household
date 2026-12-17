@@ -1357,3 +1357,45 @@ fn battle_shapes() {
         json!("stale_turn")
     );
 }
+
+#[test]
+fn hub_shapes() {
+    use app::protocol::hub::{InstanceStatus, RegisterInstance, signed_text};
+    let register: RegisterInstance = serde_json::from_value(json!({
+        "domain": "home.example.org", "email": "me@example.org",
+        "name": "Home", "public_key": "AAAA"
+    }))
+    .unwrap();
+    assert_eq!(register.domain, "home.example.org");
+    let status = InstanceStatus {
+        instance: 3,
+        domain: "home.example.org".into(),
+        name: "Home".into(),
+        verified: true,
+        probation_until_ms: Some(10),
+        ranked: false,
+    };
+    assert_eq!(
+        serde_json::to_value(status).unwrap(),
+        json!({"instance": 3, "domain": "home.example.org", "name": "Home",
+               "verified": true, "probation_until_ms": 10, "ranked": false})
+    );
+    assert_eq!(
+        signed_text("status", 5, "n", "ab"),
+        "household-hub/1\nstatus\n5\nn\nab"
+    );
+    for (code, text) in [
+        (ErrorCode::HubUnavailable, "hub_unavailable"),
+        (ErrorCode::BadSignature, "bad_signature"),
+        (ErrorCode::InstanceBanned, "instance_banned"),
+        (ErrorCode::DomainCheckFailed, "domain_check_failed"),
+        (ErrorCode::NotRanked, "not_ranked"),
+        (ErrorCode::Implausible, "implausible"),
+        (ErrorCode::NotOptedIn, "not_opted_in"),
+        (ErrorCode::AlreadyClaimed, "already_claimed"),
+        (ErrorCode::NotFriends, "not_friends"),
+        (ErrorCode::DailyLimit, "daily_limit"),
+    ] {
+        assert_eq!(serde_json::to_value(code).unwrap(), json!(text));
+    }
+}

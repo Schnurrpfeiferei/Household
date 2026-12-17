@@ -2,9 +2,9 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    ai, avatar, battle, boost, calendar, contact, document, house, household, import, inventory,
-    meal, money, note, pantry, profile, quest, recipe, rest, secret, shopping, task, wishlist,
-    world,
+    ai, avatar, battle, boost, calendar, contact, document, house, household, hub, import,
+    inventory, meal, money, note, pantry, profile, quest, recipe, rest, secret, shopping, task,
+    wishlist, world,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -43,6 +43,22 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
     route.get(path(rest::INVITES_PATH), h::invites);
     route.post(path(rest::INVITES_PATH), h::create_invite);
     route.delete("/admin/invites/{invite}", h::cancel_invite);
+
+    // The Hub (#281). Instances sign their calls, so these are not behind
+    // `authenticate`; a server that is not a Hub answers 404.
+    route.post("/hub/{method}", crate::http::handlers::hub::call);
+    route.get(
+        path(hub::ADMIN_INSTANCES_PATH),
+        crate::http::handlers::hub::instances,
+    );
+    route.post(
+        "/admin/hub/instances/{instance}/ban",
+        crate::http::handlers::hub::ban,
+    );
+    route.post(
+        "/admin/hub/instances/{instance}/unban",
+        crate::http::handlers::hub::unban,
+    );
 
     route.middleware(authenticate).group(|route| {
         route.get(path(rest::SESSION_PATH), h::session);

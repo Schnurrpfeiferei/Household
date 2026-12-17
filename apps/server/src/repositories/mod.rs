@@ -283,4 +283,6 @@ pub struct EntryChange {
 pub mod admin;
 mod postgres;
 
-pub use postgres::{ClaimedImport, PlayedTurn, ReceiptToRead, Repository, StoredBattle};
+pub use postgres::{
+    ClaimedImport, PlayedTurn, ReceiptToRead, Repository, StoredBattle, StoredInstance,
+};

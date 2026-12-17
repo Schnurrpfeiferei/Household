@@ -20,6 +20,24 @@ pub fn error_response(status: StatusCode, code: ErrorCode, message: String) -> R
     (status, Json(ApiError { code, message })).into_response()
 }
 
+/// The status for a Hub's refusal passed on to the app: the Hub's own meaning
+/// where the app can act on it, and a bad gateway for the rest.
+fn refused_status(code: ErrorCode) -> StatusCode {
+    match code {
+        ErrorCode::NotFound => StatusCode::NOT_FOUND,
+        ErrorCode::BadRequest => StatusCode::BAD_REQUEST,
+        ErrorCode::RateLimited | ErrorCode::DailyLimit => StatusCode::TOO_MANY_REQUESTS,
+        ErrorCode::AlreadyClaimed | ErrorCode::NotEnoughMaterials => StatusCode::CONFLICT,
+        ErrorCode::Implausible => StatusCode::UNPROCESSABLE_ENTITY,
+        ErrorCode::InstanceBanned
+        | ErrorCode::NotRanked
+        | ErrorCode::NotFriends
+        | ErrorCode::NotOptedIn
+        | ErrorCode::DomainCheckFailed => StatusCode::FORBIDDEN,
+        _ => StatusCode::BAD_GATEWAY,
+    }
+}
+
 impl IntoResponse for ApiFailure {
     fn into_response(self) -> Response {
         let status = match &self.0 {
@@ -127,7 +145,16 @@ impl IntoResponse for ApiFailure {
             ServiceError::Store(StoreError::InvalidAssignee) => StatusCode::BAD_REQUEST,
             ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
-            ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            ServiceError::RateLimited | ServiceError::DailyLimit => StatusCode::TOO_MANY_REQUESTS,
+            ServiceError::HubUnavailable | ServiceError::AlreadyClaimed => StatusCode::CONFLICT,
+            ServiceError::BadSignature => StatusCode::UNAUTHORIZED,
+            ServiceError::InstanceBanned
+            | ServiceError::NotRanked
+            | ServiceError::NotOptedIn
+            | ServiceError::NotFriends => StatusCode::FORBIDDEN,
+            ServiceError::DomainCheckFailed => StatusCode::BAD_REQUEST,
+            ServiceError::Implausible(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            ServiceError::HubRefused { code, .. } => refused_status(*code),
             ServiceError::AiNotSetUp => StatusCode::CONFLICT,
             ServiceError::AiFailed => StatusCode::BAD_GATEWAY,
             ServiceError::Store(StoreError::UnknownChannel) => StatusCode::NOT_FOUND,
