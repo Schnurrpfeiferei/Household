@@ -112,7 +112,16 @@ export function DocumentsScreen({ space }: { space: Space }) {
     await send({ name: a.fileName ?? `photo-${Date.now()}.jpg`, size: blob.size, type: a.mimeType ?? blob.type, blob: async () => blob }, null);
   };
 
-  const { search } = useDock({ onAdd: () => void pick(), searchLabel: t('documents-search'), addLabel: t('documents-upload') });
+  // A new folder and the camera sit beside the upload at the bottom, in thumb reach (#308).
+  const { search } = useDock({
+    onAdd: () => void pick(),
+    searchLabel: t('documents-search'),
+    addLabel: t('documents-upload'),
+    actions: [
+      ...(Platform.OS !== 'web' ? [{ key: 'camera', label: t('documents-camera'), icon: 'photo', onPress: () => void camera() }] : []),
+      { key: 'folder', label: t('documents-folder-add'), icon: 'file', onPress: () => setFolder({ id: null, name: '', color: 'home' }) },
+    ],
+  });
 
   const open = async (d: DocumentFile) => {
     setBusy(true);
@@ -188,7 +197,7 @@ export function DocumentsScreen({ space }: { space: Space }) {
           {message}
         </Text>
       ) : null}
-      <Dialog visible={file !== null} title={t('documents-edit-heading')} error={error} onClose={() => { setFile(null); setError(null); }}>
+      <Dialog visible={file !== null} title={t('documents-edit-heading')} error={error} onClose={() => { setFile(null); setError(null); }} footer={<Button primary label={t('documents-save')} onPress={() => void saveFile()} />}>
         {file ? (
           <>
             <Field label={t('documents-field-name')} value={file.name} onChangeText={(name) => setFile({ ...file, name })} />
@@ -200,10 +209,6 @@ export function DocumentsScreen({ space }: { space: Space }) {
                 onChange={(value) => setFile({ ...file, folder: value })}
               />
             ) : null}
-            <View style={styles.row}>
-              <Button primary label={t('documents-save')} onPress={() => void saveFile()} />
-              <Button outline label={t('documents-cancel')} onPress={() => { setFile(null); setError(null); }} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -212,6 +217,7 @@ export function DocumentsScreen({ space }: { space: Space }) {
         title={folder?.id === null ? t('documents-folder-add-heading') : t('documents-folder-edit-heading')}
         error={error}
         onClose={() => { setFolder(null); setError(null); }}
+        footer={<Button primary label={t('documents-save')} onPress={() => void saveFolder()} />}
       >
         {folder ? (
           <>
@@ -222,10 +228,6 @@ export function DocumentsScreen({ space }: { space: Space }) {
               options={COLORS.map((c) => ({ value: c, label: t(`calendar-color-${c}`) }))}
               onChange={(color) => setFolder({ ...folder, color })}
             />
-            <View style={styles.row}>
-              <Button primary label={t('documents-save')} onPress={() => void saveFolder()} />
-              <Button outline label={t('documents-cancel')} onPress={() => { setFolder(null); setError(null); }} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -243,12 +245,6 @@ export function DocumentsScreen({ space }: { space: Space }) {
         onClose={() => setAsking(null)}
       />
 
-      <View style={[styles.row, { justifyContent: 'flex-end' }]}>
-        <View style={styles.row}>
-          {Platform.OS !== 'web' ? <Button small outline label={t('documents-camera')} onPress={() => void camera()} /> : null}
-          <Button small outline label={t('documents-folder-add')} onPress={() => setFolder({ id: null, name: '', color: 'home' })} />
-        </View>
-      </View>
       {busy ? <Text style={styles.muted}>{t('documents-working')}</Text> : null}
       {!data ? null : list.length === 0 ? (
         nothing ? (

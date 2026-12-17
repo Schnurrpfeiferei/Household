@@ -332,7 +332,8 @@ const build = () => {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    buttonText: { color: colors.ink, fontWeight: '600' },
+    // A label that wraps stays centred in its pill (#308).
+    buttonText: { color: colors.ink, fontWeight: '600', textAlign: 'center' },
     primary: { backgroundColor: colors.inverse },
     primaryText: { color: colors['on-inverse'] },
     outline: { backgroundColor: 'transparent', borderColor: colors.control },

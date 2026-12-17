@@ -117,7 +117,7 @@ export function BillsView({ space, start }: { space: Space; start?: string }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={draft !== null} title={draft?.row === null ? t('bills-add') : t('money-change')} error={error} onClose={close}>
+      <Dialog visible={draft !== null} title={draft?.row === null ? t('bills-add') : t('money-change')} error={error} onClose={close} footer={<Button primary label={t('money-save')} onPress={save} />}>
         {draft ? (
           <>
             <Field label={t('bills-field-name')} value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
@@ -125,14 +125,10 @@ export function BillsView({ space, start }: { space: Space; start?: string }) {
             <Field label={t('bills-field-due')} value={draft.due} autoCapitalize="none" onChangeText={(due) => setDraft({ ...draft, due })} />
             <Choice label={t('bills-field-repeat')} value={draft.repeat} options={REPEATS.map((r) => ({ value: r as string, label: t(`bills-repeat-${r}`) }))} onChange={(repeat) => setDraft({ ...draft, repeat })} />
             <Choice label={t('money-field-category')} value={draft.category} options={[{ value: '', label: t('money-no-category') }, ...options.map((c) => ({ value: c.id, label: c.name }))]} onChange={(category) => setDraft({ ...draft, category })} />
-            <View style={styles.row}>
-              <Button primary label={t('money-save')} onPress={save} />
-              <Button outline label={t('money-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
-      <Dialog visible={paying !== null} title={t('bills-pay')} error={error} onClose={close}>
+      <Dialog visible={paying !== null} title={t('bills-pay')} error={error} onClose={close} footer={<Button primary label={t('bills-pay')} onPress={confirmPay} />}>
         {paying ? (
           <>
             <Field label={t('bills-field-paid-day')} value={paying.day} autoCapitalize="none" onChangeText={(day) => setPaying({ ...paying, day })} />
@@ -151,10 +147,6 @@ export function BillsView({ space, start }: { space: Space; start?: string }) {
                 />
               </>
             ) : null}
-            <View style={styles.row}>
-              <Button primary label={t('bills-pay')} onPress={confirmPay} />
-              <Button outline label={t('money-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>

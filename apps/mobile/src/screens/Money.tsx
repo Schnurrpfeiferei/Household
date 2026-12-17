@@ -70,6 +70,7 @@ export function MoneyScreen({ space, onOpen }: { space: Space; onOpen: (name: Ro
       />
       <SummaryCard
         icon="bill"
+        tone="money"
         title={t('money-card-bills')}
         value={due.length ? t('money-card-bills-due', { count: due.length }) : t('money-card-bills-none')}
         lines={due.map((b) => `${b.name} · ${money(b.amount)} · ${formatDay(b.due, i18n.language)}`)}
@@ -77,6 +78,7 @@ export function MoneyScreen({ space, onOpen }: { space: Space; onOpen: (name: Ro
       />
       <SummaryCard
         icon="savings"
+        tone="money"
         title={t('money-card-savings')}
         value={goals.length ? t('money-card-goals', { count: goals.length }) : t('money-card-goals-none')}
         lines={goals.map((g) => `${g.name} · ${g.percent} %`)}
@@ -85,6 +87,7 @@ export function MoneyScreen({ space, onOpen }: { space: Space; onOpen: (name: Ro
       {people.length > 1 ? (
         <SummaryCard
           icon="owes"
+          tone="money"
           title={t('money-owes')}
           lines={payments.length ? payments.map((p) => t('money-pays', { from: nameOf(p.from), to: nameOf(p.to), amount: money(p.cents) })) : [t('money-settled')]}
           onPress={() => onOpen('owes')}

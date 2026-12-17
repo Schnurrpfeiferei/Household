@@ -46,6 +46,8 @@ export function WishlistScreen({ space }: { space: Space }) {
     onAdd: () => setWish({ row: null, title: '', note: '', link: '', person: NONE, got: false }),
     searchLabel: t('wishlist-search'),
     addLabel: t('wishlist-add'),
+    // Adding a person sits beside adding a wish at the bottom, in thumb reach (#308).
+    actions: [{ key: 'person', label: t('wishlist-person-add'), icon: 'profile', onPress: () => setPerson({ row: null, name: '' }) }],
   });
   const sections = wishes.sections(space, search, hub.offline);
   const everyone = sections.length === 0 && search.trim() === '';
@@ -107,7 +109,7 @@ export function WishlistScreen({ space }: { space: Space }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={wish !== null} title={wish?.row === null ? t('wishlist-add-heading') : t('wishlist-edit-heading')} error={error} onClose={closeWish}>
+      <Dialog visible={wish !== null} title={wish?.row === null ? t('wishlist-add-heading') : t('wishlist-edit-heading')} error={error} onClose={closeWish} footer={<Button primary label={wish?.row == null ? t('wishlist-add') : t('wishlist-save')} onPress={saveWish} />}>
         {wish ? (
           <>
             <Field label={t('wishlist-field-title')} value={wish.title} onChangeText={(title) => setWish({ ...wish, title })} />
@@ -122,10 +124,6 @@ export function WishlistScreen({ space }: { space: Space }) {
             {choices.length > 1 ? (
               <Choice label={t('wishlist-field-person')} value={wish.person} options={choices} onChange={(who) => setWish({ ...wish, person: who })} />
             ) : null}
-            <View style={styles.row}>
-              <Button primary label={wish.row === null ? t('wishlist-add') : t('wishlist-save')} onPress={saveWish} />
-              <Button outline label={t('wishlist-cancel')} onPress={closeWish} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -134,14 +132,11 @@ export function WishlistScreen({ space }: { space: Space }) {
         title={person?.row === null ? t('wishlist-person-add-heading') : t('wishlist-person-edit-heading')}
         error={error}
         onClose={closePerson}
+        footer={<Button primary label={t('wishlist-save')} onPress={savePerson} />}
       >
         {person ? (
           <>
             <Field label={t('wishlist-person-name')} value={person.name} onChangeText={(name) => setPerson({ ...person, name })} />
-            <View style={styles.row}>
-              <Button primary label={t('wishlist-save')} onPress={savePerson} />
-              <Button outline label={t('wishlist-cancel')} onPress={closePerson} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -155,9 +150,6 @@ export function WishlistScreen({ space }: { space: Space }) {
         onClose={() => setAsking(null)}
       />
 
-      <View style={[styles.row, { justifyContent: 'flex-end' }]}>
-        <Button small outline label={t('wishlist-person-add')} onPress={() => setPerson({ row: null, name: '' })} />
-      </View>
       {sections.length === 0 ? (
         everyone ? (
           <EmptyCard icon="star" title={t('wishlist-empty-title')} note={t('wishlist-empty-note')} />

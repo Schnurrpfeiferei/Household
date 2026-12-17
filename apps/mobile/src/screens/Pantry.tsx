@@ -3,21 +3,23 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { request } from '../api/client';
 import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
 import { addStaple, loadPantry, removeStaple, resetPantry, sorted, tidyStaple, type Staple } from '../features/pantry';
 import type { Space } from '../offline/collection';
-import { Icon, Text, TextInput, colors, radius, size, space as gap, styles } from '../ui/kit';
-import { Confirm, EmptyCard, RowsCard } from '../ui/parts';
+import { useDock } from '../ui/dock';
+import { Button, Field, Text, space as gap, styles } from '../ui/kit';
+import { Confirm, Dialog, EmptyCard, IconAction, RowsCard } from '../ui/parts';
 
 export function PantryScreen({ space }: { space: Space }) {
   const { t, i18n } = useTranslation();
   const hub = useHub();
   const [staples, setStaples] = useState<Staple[] | null>(null);
   const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const language = i18n.language;
@@ -42,6 +44,18 @@ export function PantryScreen({ space }: { space: Space }) {
     if (!hub.offline) load();
   }, [load, hub.offline]);
 
+  // Adding and resetting are the screen's bottom actions, like on every other list; the tab
+  // bar's + stays the only round add button (#190, #308).
+  useDock(
+    hub.offline
+      ? {}
+      : {
+          onAdd: () => setAdding(true),
+          addLabel: t('pantry-add-staple'),
+          actions: [{ key: 'reset', label: t('pantry-reset'), icon: 'undo', onPress: () => setResetting(true) }],
+        },
+  );
+
   if (hub.offline) {
     return (
       <View style={{ gap: gap.s4 }}>
@@ -57,6 +71,7 @@ export function PantryScreen({ space }: { space: Space }) {
     addStaple(request, space, tidy, language)
       .then(() => {
         setName('');
+        setAdding(false);
         load();
       })
       .catch(fail);
@@ -76,30 +91,21 @@ export function PantryScreen({ space }: { space: Space }) {
         }}
         onClose={() => setResetting(false)}
       />
-      {/* One line of note, one field with its add button, a tidy list, reset at the end (#219). */}
+      <Dialog
+        visible={adding}
+        title={t('pantry-add-heading')}
+        error={adding ? message : null}
+        onClose={() => {
+          setAdding(false);
+          setMessage(null);
+        }}
+        footer={<Button primary label={t('pantry-add')} onPress={add} />}
+      >
+        <Field label={t('pantry-field-name')} value={name} autoFocus onChangeText={setName} onSubmitEditing={add} returnKeyType="done" />
+        <Text style={styles.note}>{t('pantry-intro')}</Text>
+      </Dialog>
       <Text style={styles.note}>{t('pantry-intro-short')}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
-        <View style={{ flex: 1 }}>
-          <TextInput
-            accessibilityLabel={t('pantry-field-name')}
-            placeholder={t('pantry-field-name')}
-            value={name}
-            onChangeText={setName}
-            onSubmitEditing={add}
-            returnKeyType="done"
-            style={styles.input}
-          />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('pantry-add')}
-          onPress={add}
-          style={({ pressed }) => ({ width: size.control, height: size.control, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.inverse, transform: [{ scale: pressed ? 0.94 : 1 }] })}
-        >
-          <Icon name="plus" size={22} color={colors['on-inverse']} />
-        </Pressable>
-      </View>
-      {message ? <Text accessibilityRole="alert" style={styles.note}>{message}</Text> : null}
+      {message && !adding ? <Text accessibilityRole="alert" style={styles.note}>{message}</Text> : null}
       {staples === null ? null : staples.length === 0 ? (
         <EmptyCard icon="pantry" title={t('pantry-empty-title')} note={t('pantry-empty-note')} />
       ) : (
@@ -107,23 +113,11 @@ export function PantryScreen({ space }: { space: Space }) {
           {sorted(staples).map((s) => (
             <View key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s2 }}>
               <Text style={{ flex: 1 }}>{s.name}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('pantry-remove-named', { name: s.name })}
-                onPress={() => removeStaple(request, s.id).then(load).catch(fail)}
-                hitSlop={6}
-                style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? colors.sunken : 'transparent' })}
-              >
-                <Icon name="close" size={16} color={colors['ink-soft']} />
-              </Pressable>
+              <IconAction icon="trash" label={t('pantry-remove-named', { name: s.name })} onPress={() => void removeStaple(request, s.id).then(load).catch(fail)} />
             </View>
           ))}
         </RowsCard>
       )}
-      <Pressable accessibilityRole="button" onPress={() => setResetting(true)} hitSlop={10} style={{ alignSelf: 'center', paddingVertical: gap.s2 }}>
-        <Text style={[styles.label, { color: colors['ink-soft'], textDecorationLine: 'underline' }]}>{t('pantry-reset')}</Text>
-      </Pressable>
-      <Text style={[styles.meta, { textAlign: 'center' }]}>{t('pantry-intro')}</Text>
     </View>
   );
 }

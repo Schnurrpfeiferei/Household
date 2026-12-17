@@ -14,7 +14,8 @@ import { ALL, STANDARD, find, group, loadChoice, saveChoice, search as searchSho
 import type { Space } from '../offline/collection';
 import { Button, Choice, Field, Text, space as gap, styles } from '../ui/kit';
 import { useDock } from '../ui/dock';
-import { CheckRow, Confirm, Dialog, EmptyCard, RowsCard } from '../ui/parts';
+import { ListRow } from '../ui/design';
+import { CheckRow, Confirm, Dialog, EmptyCard, IconAction, RowsCard } from '../ui/parts';
 import { SyncNotice } from '../ui/SyncNotice';
 
 export const refusalKeys: Record<Refusal, string> = {
@@ -31,7 +32,22 @@ interface LineDraft {
   unit: string;
 }
 
-export function ShoppingScreen({ space, initialList }: { space: Space; initialList?: string }) {
+export function ShoppingScreen({
+  space,
+  initialList,
+  onOpenList,
+  onLeave,
+  fromLists,
+}: {
+  space: Space;
+  initialList?: string;
+  /** The list was opened from the lists of this screen, so the header's back arrow leads to them. */
+  fromLists?: boolean;
+  /** Opens a list as a screen of its own, so the header's back arrow returns to the lists (#308). */
+  onOpenList?: (id: string) => void;
+  /** Leaves the open list's screen, after the list was deleted. */
+  onLeave?: () => void;
+}) {
   const { t } = useTranslation();
   const hub = useHub();
   const { shoppingLists: lists, shoppingItems: items } = hub;
@@ -52,10 +68,16 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
   const all = lists.inSpace(space);
   const shown = open ? all.find((l) => l.id === open) : null;
   if (open && !shown) setOpen(null);
+  const tickedCount = shown ? items.lines(shown.id, hub.offline).filter((r) => r.ticked).length : 0;
 
   useDock({
     onAdd: () => (shown ? setLine({ row: null, name: '', amount: '', unit: '' }) : setList({ row: null, name: '' })),
     addLabel: shown ? t('shopping-add-line') : t('shopping-add-list'),
+    // Clearing the ticked items sits with the add button at the bottom, not under the list (#308).
+    actions:
+      shown && tickedCount > 0 && !selecting
+        ? [{ key: 'clear', label: t('shopping-clear', { count: tickedCount }), icon: 'tick', onPress: () => { items.clearTicked(shown.id); hub.save(); } }]
+        : [],
   });
 
   const close = () => {
@@ -100,6 +122,7 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
     setAsking(null);
     setOpen(null);
     hub.save();
+    if (fromLists && onLeave) onLeave();
   };
 
   const text = (l: { amount: number | null; unit: string | null; name: string }) =>
@@ -107,7 +130,7 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
 
   const dialogs = (
     <>
-      <Dialog visible={line !== null} title={line?.row === null ? t('shopping-add-line') : t('shopping-edit-line')} error={error} onClose={close}>
+      <Dialog visible={line !== null} title={line?.row === null ? t('shopping-add-line') : t('shopping-edit-line')} error={error} onClose={close} footer={<Button primary label={line?.row == null ? t('shopping-add') : t('shopping-save')} onPress={saveLine} />}>
         {line ? (
           <>
             <Field label={t('shopping-field-name')} value={line.name} onChangeText={(name) => setLine({ ...line, name })} />
@@ -118,21 +141,13 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
               options={[{ value: '', label: t('recipes-no-unit') }, ...UNITS.map((u) => ({ value: u, label: t(`unit-${u}`) }))]}
               onChange={(unit) => setLine({ ...line, unit })}
             />
-            <View style={styles.row}>
-              <Button primary label={line.row === null ? t('shopping-add') : t('shopping-save')} onPress={saveLine} />
-              <Button outline label={t('shopping-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
-      <Dialog visible={list !== null} title={list?.row === null ? t('shopping-add-list') : t('shopping-rename-list')} error={error} onClose={close}>
+      <Dialog visible={list !== null} title={list?.row === null ? t('shopping-add-list') : t('shopping-rename-list')} error={error} onClose={close} footer={<Button primary label={list?.row == null ? t('shopping-add') : t('shopping-save')} onPress={saveList} />}>
         {list ? (
           <>
             <Field label={t('shopping-list-name')} value={list.name} onChangeText={(name) => setList({ ...list, name })} />
-            <View style={styles.row}>
-              <Button primary label={list.row === null ? t('shopping-add') : t('shopping-save')} onPress={saveList} />
-              <Button outline label={t('shopping-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
@@ -150,7 +165,6 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
 
   if (shown) {
     const rows = items.lines(shown.id, hub.offline);
-    const ticked = rows.filter((r) => r.ticked).length;
     const used = items.shopsOn(shown.id);
     const filter = view === 'all' || view === 'default' || used.includes(view) ? view : 'all';
     const blocks: { shop: string | null; route: Supermarket; rows: ItemRow[] }[] = [];
@@ -160,33 +174,36 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
     const toggle = (id: string) => setSelecting(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
     const name = (id: string | null) => (id === null ? t('shopping-shop-default') : (find(id)?.name ?? id));
 
+    // The whole row ticks; editing and removing are icons at its end, instead of a row of
+    // buttons under every item (#308).
     const line = (r: ItemRow) => (
-      <View key={r.id} style={{ gap: gap.s2 }}>
-        <CheckRow
-          checked={selecting ? selected.includes(r.id) : r.ticked}
-          title={text(r)}
-          label={
-            selecting
-              ? t(selected.includes(r.id) ? 'shopping-unselect' : 'shopping-select', { title: text(r) })
-              : t(r.ticked ? 'shopping-untick' : 'shopping-tick', { title: text(r) })
-          }
-          meta={r.waiting ? t('tasks-waiting') : undefined}
-          onPress={() => {
-            if (selecting) return toggle(r.id);
-            const target = items.target(r.id);
-            if (target) {
-              items.tick(target, !r.ticked);
-              hub.save();
+      <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s1 }}>
+        <View style={{ flex: 1 }}>
+          <CheckRow
+            checked={selecting ? selected.includes(r.id) : r.ticked}
+            title={text(r)}
+            label={
+              selecting
+                ? t(selected.includes(r.id) ? 'shopping-unselect' : 'shopping-select', { title: text(r) })
+                : t(r.ticked ? 'shopping-untick' : 'shopping-tick', { title: text(r) })
             }
-          }}
-        />
+            meta={r.waiting ? t('tasks-waiting') : undefined}
+            onPress={() => {
+              if (selecting) return toggle(r.id);
+              const target = items.target(r.id);
+              if (target) {
+                items.tick(target, !r.ticked);
+                hub.save();
+              }
+            }}
+          />
+        </View>
         {!selecting ? (
-          <View style={styles.row}>
-            <Button small label={t('shopping-edit')} a11y={t('shopping-edit-named', { title: text(r) })} onPress={() => setLine({ row: r.id, name: r.name, amount: r.amount != null ? formatAmount(r.amount) : '', unit: r.unit ?? '' })} />
-            <Button
-              small
-              label={t('shopping-remove')}
-              a11y={t('shopping-remove-named', { title: text(r) })}
+          <>
+            <IconAction icon="edit" label={t('shopping-edit-named', { title: text(r) })} onPress={() => setLine({ row: r.id, name: r.name, amount: r.amount != null ? formatAmount(r.amount) : '', unit: r.unit ?? '' })} />
+            <IconAction
+              icon="trash"
+              label={t('shopping-remove-named', { title: text(r) })}
               onPress={() => {
                 const target = items.target(r.id);
                 if (target) {
@@ -195,7 +212,7 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
                 }
               }}
             />
-          </View>
+          </>
         ) : null}
       </View>
     );
@@ -222,15 +239,15 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
             </View>
           ))}
         </Dialog>
-        <View style={styles.row}>
-          <Button small outline label={t('shopping-back')} onPress={() => setOpen(null)} />
-          <Button small outline label={t('shopping-rename')} a11y={t('shopping-rename-named', { name: shown.name })} onPress={() => setList({ row: shown.id, name: shown.name })} />
-          {shown.canDelete ? (
-            <Button small label={t('shopping-delete')} a11y={t('shopping-delete-named', { name: shown.name })} onPress={() => setAsking({ row: shown.id, name: shown.name })} />
-          ) : null}
+        {/* The list's name once, with renaming and deleting beside it; back to the lists is the header's arrow (#308). */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap.s1 }}>
+          <Text accessibilityRole="header" style={[styles.heading, { flex: 1 }]}>{shown.name}</Text>
+          <IconAction icon="edit" label={t('shopping-rename-named', { name: shown.name })} onPress={() => setList({ row: shown.id, name: shown.name })} />
+          {shown.canDelete ? <IconAction icon="trash" label={t('shopping-delete-named', { name: shown.name })} onPress={() => setAsking({ row: shown.id, name: shown.name })} /> : null}
         </View>
-        <Text accessibilityRole="header" style={styles.heading}>{shown.name}</Text>
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          {/* Opened from Kitchen, the header's arrow goes back there; this shows every list. */}
+          {fromLists ? null : <Button small outline label={t('shopping-back')} onPress={() => setOpen(null)} />}
           <Button
             small
             outline
@@ -297,16 +314,6 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
             ),
           )
         )}
-        {ticked > 0 && !selecting ? (
-          <Button
-            outline
-            label={t('shopping-clear', { count: ticked })}
-            onPress={() => {
-              items.clearTicked(shown.id);
-              hub.save();
-            }}
-          />
-        ) : null}
       </View>
     );
   }
@@ -320,13 +327,7 @@ export function ShoppingScreen({ space, initialList }: { space: Space; initialLi
       ) : (
         <RowsCard>
           {all.map((l) => (
-            <View key={l.id} style={[styles.row, { justifyContent: 'space-between' }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{l.name}</Text>
-                <Text style={styles.meta}>{t('shopping-open-count', { count: items.open(l.id) })}</Text>
-              </View>
-              <Button small label={t('shopping-open')} a11y={t('shopping-open-named', { name: l.name })} onPress={() => setOpen(l.id)} />
-            </View>
+            <ListRow key={l.id} icon="cart" title={l.name} meta={t('shopping-open-count', { count: items.open(l.id) })} onPress={() => (onOpenList ? onOpenList(l.id) : setOpen(l.id))} />
           ))}
         </RowsCard>
       )}

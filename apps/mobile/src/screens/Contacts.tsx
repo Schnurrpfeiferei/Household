@@ -68,6 +68,7 @@ export function ContactsScreen({ space }: { space: Space }) {
         title={draft?.row === null ? t('contacts-add-heading') : t('contacts-edit-heading')}
         error={error}
         onClose={close}
+        footer={<Button primary label={draft?.row == null ? t('contacts-add') : t('contacts-save')} onPress={save} />}
       >
         {draft ? (
           <>
@@ -82,10 +83,6 @@ export function ContactsScreen({ space }: { space: Space }) {
               onChangeText={(email) => set({ email })}
             />
             <Field label={optional('contacts-field-note')} value={draft.note} onChangeText={(note) => set({ note })} />
-            <View style={styles.row}>
-              <Button primary label={draft.row === null ? t('contacts-add') : t('contacts-save')} onPress={save} />
-              <Button outline label={t('contacts-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>

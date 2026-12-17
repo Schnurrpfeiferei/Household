@@ -91,7 +91,7 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
           }}
         />
       ) : null}
-      <Dialog visible={exporting} title={t('recipes-export-heading')} onClose={() => setExporting(false)}>
+      <Dialog visible={exporting} title={t('recipes-export-heading')} onClose={() => setExporting(false)} footer={<Button primary label={t('recipes-export')} onPress={() => void doExport()} />}>
         <Choice
           label={t('recipes-export-format')}
           value={format}
@@ -102,10 +102,6 @@ export function RecipesScreen({ space, onOpen, onEdit }: { space: Space; onOpen:
           ]}
           onChange={setFormat}
         />
-        <View style={styles.row}>
-          <Button primary label={t('recipes-export')} onPress={() => void doExport()} />
-          <Button outline label={t('recipes-cancel')} onPress={() => setExporting(false)} />
-        </View>
       </Dialog>
       {report ? <Text accessibilityRole="alert" style={styles.note}>{report}</Text> : null}
       {/* One line: how many, and the sort as a single chip that cycles (#218). */}

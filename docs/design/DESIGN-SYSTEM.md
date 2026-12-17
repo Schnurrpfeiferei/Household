@@ -119,10 +119,13 @@ the colour is never the only sign.
 | `EmptyState` | Icon, title, note and at most one suggested action. |
 | `ToastProvider`, `useToast` | A message above the tab bar with an optional Undo, gone after 5 s; announced politely. |
 | `Fab` | A floating round button. Screens do not use it: their own add is a labelled main action in `BottomActions`, so the tab bar's + is the only round add button (#190). |
-| `BottomActions` | A row of up to three actions at the bottom of a screen; one may be primary. |
+| `BottomActions` | A row of up to three actions at the bottom of a screen; one may be primary. A screen's secondary actions go here too, never at the top right (#308). |
 | `SummaryCard` | An overview card that opens its own screen: icon, title, a value and at most three lines. |
 | `ListRow` | A row that opens something, with a chevron. |
 | `SpaceChip` | The space's dot and name. |
+| `Dialog` (`ui/parts.tsx`) | A `BottomSheet` for one form. Its main action goes in `footer`, above the keyboard; no Cancel button, since close, Back and a tap outside cancel. `Confirm` puts Cancel and Delete in the footer (#308). |
+| `EntryRow`, `IconAction` | An entry that opens its editor on tap, with icon actions (trash) at its end, instead of a row of Edit and Delete buttons (#308). |
+| `CheckRow` | A round tick, like the timeline's, that ticks the whole row. |
 
 ### Motion (`ui/motion.ts`)
 
@@ -138,7 +141,7 @@ the colour is never the only sign.
 New line icons on the same 24-point grid and 1.7 stroke: `world`, `library`,
 `calendar`, `routine`, `tasks`, `scan`, `cook`, `morning`, `afternoon`,
 `evening`, `chevron`, `chevron-down`, `close`, `mic`, `bag`, `coin`, `star`,
-`note`, `cart`, `bill`, `savings`, `pantry`, `plan`,
+`note`, `cart`, `bill`, `savings`, `pantry`, `plan`, `people` (Online, #308),
 `owes`, `category`, `budget`, `link`, `photo`, `file`, `undo`, `more`, `chest`, `paw`. The four
 areas and the world are `today`, `kitchen`, `money`, `home` and `world`.
 

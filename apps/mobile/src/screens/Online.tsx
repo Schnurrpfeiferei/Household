@@ -359,7 +359,7 @@ function LeaguePage() {
   if (league.error) return <Failed code={league.error} />;
   const l = league.data;
   if (!l) return <Text style={styles.note}>{t('online-loading')}</Text>;
-  if (l.division === null) return <EmptyCard title={t('online-league-none-title')} note={t('online-league-none-note')} />;
+  if (l.division === null) return <EmptyCard icon="star" title={t('online-league-none-title')} note={t('online-league-none-note')} />;
   return (
     <View style={{ gap: space.s3 }}>
       <Text style={styles.subheading}>{t('online-division', { division: l.division, divisions: l.divisions })}</Text>

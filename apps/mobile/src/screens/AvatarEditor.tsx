@@ -99,7 +99,7 @@ export function AvatarEditor({ lookOnly }: { lookOnly?: boolean }) {
   };
 
   if (!data) {
-    return <EmptyCard title={t('avatar-offline-title')} note={t('avatar-offline-note')} />;
+    return <EmptyCard icon="warn" title={t('avatar-offline-title')} note={t('avatar-offline-note')} />;
   }
 
   const wear = (which: Slot, item: string | null) => void run(() => hub.avatar.wear(which, item));

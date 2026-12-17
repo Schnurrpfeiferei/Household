@@ -1,10 +1,14 @@
 // The Home tab (#181): the household's own things, Tasks, Calendar, Routines and the Library, each one tap away.
+// Each card shows where it stands, like the cards of Kitchen and Money (#308).
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
+import { useHub } from '../data/hub';
+import { today } from '../features/text';
 import type { RouteName } from '../nav';
+import { sameSpace, type Space } from '../offline/collection';
 import { SummaryCard } from '../ui/design';
-import { space } from '../ui/kit';
+import { space as gap } from '../ui/kit';
 
 const SECTIONS: { route: RouteName; icon: 'tasks' | 'calendar' | 'routine' | 'library'; title: string; note: string }[] = [
   { route: 'tasks', icon: 'tasks', title: 'screen-all-tasks', note: 'home-tab-tasks-note' },
@@ -13,12 +17,31 @@ const SECTIONS: { route: RouteName; icon: 'tasks' | 'calendar' | 'routine' | 'li
   { route: 'library', icon: 'library', title: 'screen-library', note: 'home-tab-library-note' },
 ];
 
-export function HomeTab({ onOpen }: { onOpen: (route: RouteName) => void }) {
+export function HomeTab({ space, onOpen }: { space: Space; onOpen: (route: RouteName) => void }) {
   const { t } = useTranslation();
+  const hub = useHub();
+  const day = today();
+
+  const open = hub.tasks.rows(space, day).filter((r) => !r.task.done).length;
+  const events = hub.calendar.entries().filter((e) => e.data.day === day && sameSpace(e.data.space, space)).length;
+  const due = hub.tasks.routines(space, day).filter((r) => r.dueNow).length;
+  const kept =
+    hub.notes.rows(space, '', false).length +
+    hub.contacts.rows(space, '', false).total +
+    hub.inventory.rows(space, '', false).total +
+    hub.wishes.sections(space, '', false).reduce((n, s) => n + s.wishes.length, 0);
+
+  const values: Record<string, string> = {
+    tasks: open ? t('today-open', { count: open }) : t('home-tab-tasks-none'),
+    calendar: events ? t('home-tab-calendar-today', { count: events }) : t('home-tab-calendar-none'),
+    routines: due ? t('home-tab-routines-due', { count: due }) : t('home-tab-routines-none'),
+    library: t('library-count', { count: kept }),
+  };
+
   return (
-    <View style={{ gap: space.s4 }}>
+    <View style={{ gap: gap.s4 }}>
       {SECTIONS.map((s) => (
-        <SummaryCard key={s.route} icon={s.icon} tone="home" title={t(s.title)} lines={[t(s.note)]} onPress={() => onOpen(s.route)} />
+        <SummaryCard key={s.route} icon={s.icon} tone="home" title={t(s.title)} value={values[s.route]} lines={[t(s.note)]} onPress={() => onOpen(s.route)} />
       ))}
     </View>
   );

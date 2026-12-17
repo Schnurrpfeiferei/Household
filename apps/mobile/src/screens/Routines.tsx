@@ -182,6 +182,7 @@ export function RoutinesScreen({ space: where }: { space: Space }) {
         title={draft?.row === null ? t('routine-add-heading') : t('routine-edit-heading')}
         error={error}
         onClose={close}
+        footer={<Button primary label={draft?.row == null ? t('routine-add') : t('routine-save')} onPress={save} />}
       >
         {draft ? (
           <>
@@ -200,10 +201,6 @@ export function RoutinesScreen({ space: where }: { space: Space }) {
               value={draft.every}
               onChangeText={(every) => setDraft({ ...draft, every })}
             />
-            <View style={styles.row}>
-              <Button primary label={draft.row === null ? t('routine-add') : t('routine-save')} onPress={save} />
-              <Button outline label={t('routine-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
