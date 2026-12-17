@@ -315,6 +315,7 @@ async fn the_pages_are_closed_to_everyone_but_the_admin(app: Application) {
         "/admin/users",
         "/admin/households",
         "/admin/households/1",
+        "/admin/online",
     ] {
         let reply = app.get(path).await;
         reply.assert_status(302);
@@ -338,6 +339,22 @@ async fn the_pages_are_closed_to_everyone_but_the_admin(app: Application) {
         .assert_status(404);
     app.post("/admin/invites")
         .json(json!({}))
+        .await
+        .assert_status(404);
+    app.put("/admin/online")
+        .json(json!({"url": null, "domain": null, "email": null, "name": "Mine"}))
+        .await
+        .assert_status(404);
+    app.delete("/admin/online").await.assert_status(404);
+    app.put("/admin/online/instances/1/ban")
+        .json(json!({"reason": "x"}))
+        .await
+        .assert_status(404);
+    app.post("/admin/online/raids")
+        .json(
+            json!({"title": "Ghost", "species": "mossling", "level": 5, "health": 10,
+                     "ends_on": "2099-01-01", "reward": {"kind": "chest", "key": "wooden"}}),
+        )
         .await
         .assert_status(404);
 }
