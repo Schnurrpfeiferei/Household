@@ -191,7 +191,10 @@ impl HouseholdService {
                     .await?;
                 answer(&serde_json::json!({}))
             }
-            _ => Err(ServiceError::NotFound),
+            _ => match self.hub_pvp_call(caller, method, body).await? {
+                Some(answer) => Ok(answer),
+                None => Err(ServiceError::NotFound),
+            },
         }
     }
 

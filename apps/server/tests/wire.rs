@@ -1419,3 +1419,30 @@ fn online_shapes() {
                "share_stats": false, "friend_code": "ABCD2345"})
     );
 }
+
+#[test]
+fn pvp_shapes() {
+    use app::protocol::battle::Outcome;
+    use app::protocol::hub::{Board, DuelSummary, Scope};
+    assert_eq!(serde_json::to_value(Board::Pvp).unwrap(), json!("pvp"));
+    assert_eq!(
+        serde_json::to_value(Scope::Instance).unwrap(),
+        json!("instance")
+    );
+    let summary = DuelSummary {
+        id: 1,
+        at_ms: 2,
+        attacked: true,
+        opponent: "Bea".into(),
+        opponent_instance: "Friends".into(),
+        outcome: Outcome::Won,
+        ranked: true,
+        rating_change: 16,
+    };
+    assert_eq!(
+        serde_json::to_value(summary).unwrap(),
+        json!({"id": 1, "at_ms": 2, "attacked": true, "opponent": "Bea",
+               "opponent_instance": "Friends", "outcome": "won", "ranked": true,
+               "rating_change": 16})
+    );
+}

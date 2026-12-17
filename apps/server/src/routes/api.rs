@@ -89,6 +89,23 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             path(online::ONLINE_PATH),
             crate::http::handlers::hub::leave_online,
         );
+        route.put(
+            path(online::ONLINE_TEAM_PATH),
+            crate::http::handlers::hub::set_team,
+        );
+        route.get(
+            path(online::ONLINE_ARENA_PATH),
+            crate::http::handlers::hub::arena,
+        );
+        route.post(
+            path(online::ONLINE_DUELS_PATH),
+            crate::http::handlers::hub::fight,
+        );
+        route.get("/online/duels/{duel}", crate::http::handlers::hub::duel);
+        route.get(
+            "/online/leaderboards/{board}",
+            crate::http::handlers::hub::leaderboard,
+        );
         route.get(path(rest::SESSION_PATH), h::session);
         route.get(path(rest::CHANNELS_PATH), h::channels);
         route.post(path(rest::LOGOUT_PATH), h::logout);

@@ -389,6 +389,14 @@ under `/api/online` with a public name and get a friend code; opting out makes t
 forget them. Tested against Postgres over the REST API, with a faked remote Hub; no two
 real servers have talked to each other. See decisions 223 to 228.
 
+Async PvP (#283): a person who opted in saves a team of up to three creatures
+(`PUT /api/online/team`); their server builds the snapshot and the Hub checks it
+against the catalog and how fast experience can grow. A duel (`POST /api/online/duels`,
+ten a day) fights the saved team of someone near the person's rating on the Hub with
+the shared battle engine; both sides see the same events, and Elo ratings move only
+between instances out of probation. `GET /api/online/leaderboards/pvp` ranks them,
+globally or per instance. See decisions 229 and 230.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs

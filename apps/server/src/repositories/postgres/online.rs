@@ -193,3 +193,31 @@ impl Repository {
         Ok(())
     }
 }
+
+impl Repository {
+    /// The species a person picked for their duel team.
+    pub async fn online_team(&self, user: UserId) -> Result<Vec<String>> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query("SELECT team FROM online_people WHERE user_id = $1")
+            .bind(to_db(user.0))
+            .fetch_optional()
+            .await?;
+        let Some(row) = row else {
+            return Ok(Vec::new());
+        };
+        let team: String = row.try_get("team")?;
+        Ok(serde_json::from_str(&team).unwrap_or_default())
+    }
+
+    pub async fn set_online_team(&self, user: UserId, species: &[String]) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query("UPDATE online_people SET team = $2 WHERE user_id = $1")
+            .bind(to_db(user.0))
+            .bind(serde_json::to_string(species).unwrap_or_else(|_| "[]".to_owned()))
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

@@ -1842,3 +1842,21 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      registers the server with itself, verified at once and with no probation, and its
      calls skip HTTP but take the same signature checks. A group of friends needs one
      server, not two.
+229. **Async duels run on the Hub from checked snapshots** (#283). The person picks up
+     to three species; their own server builds the snapshot (level, stat bonus, stats,
+     and the experience of the whole collection) from its data, and the app sends no
+     numbers. The Hub recomputes every creature from the catalog and refuses a snapshot
+     whose stats do not match level and bonus, whose bonus is above the cap, or whose
+     collection gained more than 600 experience a day (three daily quests, a share of
+     the weekly ones, a duplicate from each chest and boost items, with room) since the
+     last one; each refusal is noted against the instance for the Hub admin. The first
+     snapshot only gets the static checks, because an old instance's people really are
+     strong; probation covers new instances instead. The Hub picks the opponent (one of
+     the five nearest ratings, at random), the seed, and fights with its own numbers
+     through `battle::simulate`, so nothing an instance sends decides a result.
+230. **Ratings are Elo, and only between ranked instances** (#283). K is 32. A duel
+     with a player of an instance in probation is fought and shown but changes no
+     rating, and only players of ranked instances are on the PvP board. Ten duels a
+     day (UTC) per person keep farming slow. The defender's team fights by the
+     computer's choices, as every async duel does; live duels inside a household stay
+     with #263.
