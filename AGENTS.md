@@ -19,7 +19,10 @@ Nothing is deployed.
   `database/migrations`, `resources/` for its Inertia and React frontend), with
   its services and repositories inside it. The REST API is for the app; the
   Inertia pages are the server's own and are not an app.
-- `apps/`: `server`, `mobile`.
+- `apps/hub`: the Hub, a Laravel for Rust application of its own made with
+  `laravel new hub --rust`, on its own database (`household_hub`), with its
+  admin dashboard in `resources/`.
+- `apps/`: `server`, `hub`, `mobile`.
 - `crates/`: `game` (game rules and their wire types) and `hub-protocol` (the
   Hub's wire types and call signing), shared by the Rust apps. The server
   re-exports them under its own `protocol` and crate paths.
@@ -68,6 +71,9 @@ tests). Documentation-only changes need none. Also, when they apply:
 - `apps/server` (services, repositories, routes, migrations):
   `cargo test -p server` with `TEST_DATABASE_URL` set to a Postgres role that
   may create databases
+- `apps/hub`: `cargo test -p hub` with `TEST_DATABASE_URL` (or
+  `TEST_HUB_DATABASE_URL`); its frontend like the server's, with
+  `npm --prefix apps/hub`
 - `apps/server/resources` (its frontend): `npm --prefix apps/server install`
   once, then `npm --prefix apps/server run check`, `run types:check` and
   `run build`

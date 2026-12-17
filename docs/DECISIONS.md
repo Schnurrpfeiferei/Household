@@ -1930,3 +1930,16 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      build on, rather than copies that drift. The server re-exports them under the old
      paths (`crate::battle`, `crate::protocol::quest`, `crate::protocol::hub`, ...), so
      nothing else in it changed. `TaskSpace` went with the recipes that name it.
+241. **The Hub is an app of its own, made with `laravel new`** (#298). The operator wants
+     the Hub apart from the household server, so that it can be hosted alone. `apps/hub`
+     was made with `laravel new hub --rust`, the same command as the server (decision
+     108). The sandbox that made it could not let the Laravel CLI download the starter
+     from GitHub's API, so the starter came from the same repository (`laravel/rust`) by
+     git at tag `v0.1.3`, the last release on `laravel-rust` 0.1, which the workspace
+     uses; newer starters need 0.4. It was trimmed as the server was (no Redis, SQS,
+     queues, cache table, sample event and command, welcome page, agent files,
+     `mimalloc`), but keeps the starter's `User` model and `users` table with Laravel's
+     session sign-in for the dashboard, with sessions in encrypted cookies. Its database
+     is `household_hub`, never the server's. The first account that signs up is the
+     admin and sign-up closes after it (operator, 2026-12-17); a second admin would be
+     added later by the admin, not by an open form.

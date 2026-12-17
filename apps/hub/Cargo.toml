@@ -1,0 +1,23 @@
+[package]
+name = "hub"
+description = "The Household Hub: the central server that self-hosted instances connect to, built on Laravel for Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Laravel and its tests find the application's code by the library name `app`.
+[lib]
+name = "app"
+
+[[bin]]
+name = "hub"
+path = "src/main.rs"
+
+[dependencies]
+laravel-rust.workspace = true
+
+serde.workspace = true
+
+[lints]
+workspace = true

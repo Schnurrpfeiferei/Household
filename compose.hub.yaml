@@ -1,0 +1,40 @@
+# The Hub on its own (#298): a central server that household servers connect to
+# for online play. It has its own database and shares nothing with a household
+# server, so it runs anywhere. Start it with
+#   docker compose -f compose.hub.yaml up -d
+# The first account that signs up on its dashboard is the admin. The Hub speaks
+# plain HTTP and is published on loopback only: put HTTPS in front of it, because
+# household servers only connect to a Hub over HTTPS.
+services:
+  hub-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_HUB_POSTGRES:?set SERVICE_PASSWORD_HUB_POSTGRES}
+      POSTGRES_DB: household_hub
+    volumes:
+      - hub-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hub"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+  hub:
+    build:
+      context: .
+      dockerfile: apps/hub/Dockerfile
+    environment:
+      DATABASE_URL: postgres://hub:${SERVICE_PASSWORD_HUB_POSTGRES}@hub-postgres:5432/household_hub
+      # Encrypts the dashboard's cookies. Make one with `hub key:generate --show`.
+      APP_KEY: ${HUB_APP_KEY:?set HUB_APP_KEY, see README}
+      APP_URL: ${HUB_URL:?set HUB_URL to the Hub's public address, see README}
+    ports:
+      - "127.0.0.1:8790:8090"
+    depends_on:
+      hub-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  hub-db:
