@@ -324,3 +324,95 @@ impl Repository {
         Ok(())
     }
 }
+
+impl Repository {
+    /// Takes `count` of a pocket item. `false`, taking nothing, when short.
+    pub async fn take_pocket(&self, user: UserId, item: &str, count: u32) -> Result<bool> {
+        let mut tx = conn()?.begin().await?;
+        let done = tx
+            .query(
+                "UPDATE world_pocket SET count = count - $3
+                 WHERE user_id = $1 AND item = $2 AND count >= $3",
+            )
+            .bind(to_db(user.0))
+            .bind(item)
+            .bind(i32::try_from(count).unwrap_or(i32::MAX))
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    pub async fn give_pocket(&self, user: UserId, item: &str, count: u32) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query(
+            "INSERT INTO world_pocket (user_id, item, count) VALUES ($1, $2, $3)
+             ON CONFLICT (user_id, item) DO UPDATE SET count = world_pocket.count + $3",
+        )
+        .bind(to_db(user.0))
+        .bind(item)
+        .bind(i32::try_from(count).unwrap_or(i32::MAX))
+        .execute()
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Takes `count` of a furniture piece, leaving at least `keep` (the ones
+    /// placed in the house). `false`, taking nothing, when short.
+    pub async fn take_piece(
+        &self,
+        user: UserId,
+        piece: &str,
+        count: u32,
+        keep: u32,
+    ) -> Result<bool> {
+        let mut tx = conn()?.begin().await?;
+        let done = tx
+            .query(
+                "UPDATE house_furniture SET count = count - $3
+                 WHERE user_id = $1 AND piece = $2 AND count >= $3 + $4",
+            )
+            .bind(to_db(user.0))
+            .bind(piece)
+            .bind(i32::try_from(count).unwrap_or(i32::MAX))
+            .bind(i32::try_from(keep).unwrap_or(i32::MAX))
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Takes one creature of a species the person has more than one of.
+    pub async fn take_creature(&self, user: UserId, species: &str) -> Result<bool> {
+        let mut tx = conn()?.begin().await?;
+        let done = tx
+            .query(
+                "UPDATE creatures SET count = count - 1
+                 WHERE user_id = $1 AND species = $2 AND count >= 2",
+            )
+            .bind(to_db(user.0))
+            .bind(species)
+            .execute()
+            .await?;
+        tx.commit().await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// Gives one creature of `species`: a new one at level 1, or one more of
+    /// a species the person has.
+    pub async fn give_creature(&self, user: UserId, species: &str, rarity: &str) -> Result<()> {
+        let mut tx = conn()?.begin().await?;
+        tx.query(
+            "INSERT INTO creatures (user_id, species, rarity, count) VALUES ($1, $2, $3, 1)
+             ON CONFLICT (user_id, species) DO UPDATE SET count = creatures.count + 1",
+        )
+        .bind(to_db(user.0))
+        .bind(species)
+        .bind(rarity)
+        .execute()
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

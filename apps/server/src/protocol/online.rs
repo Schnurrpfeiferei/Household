@@ -92,3 +92,44 @@ pub const ONLINE_LEAGUE_PATH: &str = "/api/online/league";
 /// `POST /api/online/season/tiers/{tier}`: claim a tier; the reward is given
 /// at once ([`super::hub::Reward`]).
 pub const ONLINE_SEASON_PATH: &str = "/api/online/season";
+
+// ---- Friends, visits, gifts and trades (#285) ----
+
+/// `GET`: friends and requests ([`super::hub::Friends`]). `POST`
+/// ([`AddFriend`]): ask someone by friend code, or accept. `DELETE
+/// /api/online/friends/{id}`: end a friendship or a request.
+/// `GET /api/online/friends/{id}/visit`, `POST .../like`, `POST .../gift`
+/// ([`SendGiftRequest`]).
+pub const ONLINE_FRIENDS_PATH: &str = "/api/online/friends";
+/// `GET`: gifts to take and trades ([`super::hub::Inbox`]).
+pub const ONLINE_INBOX_PATH: &str = "/api/online/inbox";
+/// `POST /api/online/gifts/{id}/claim`: take a gift into the pocket.
+pub const ONLINE_GIFTS_PATH: &str = "/api/online/gifts";
+/// `POST` ([`OfferTradeRequest`]): offer a trade. `POST
+/// /api/online/trades/{id}` ([`TradeMoveRequest`]): accept, decline or
+/// cancel. `POST /api/online/trades/{id}/claim`: take what it gives back.
+pub const ONLINE_TRADES_PATH: &str = "/api/online/trades";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddFriend {
+    pub code: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendGiftRequest {
+    pub item: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfferTradeRequest {
+    /// The friend's id at the Hub.
+    pub friend: u64,
+    pub give: super::hub::TradeItem,
+    pub want: super::hub::TradeItem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradeMoveRequest {
+    pub action: super::hub::TradeMove,
+}

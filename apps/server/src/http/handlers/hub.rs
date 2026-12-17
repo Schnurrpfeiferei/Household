@@ -13,9 +13,13 @@ use laravel::axum::http::HeaderMap;
 use laravel::container::Inject;
 use laravel::http::{IntoResponse, Response, StatusCode};
 
-use crate::protocol::hub::{Arena, Board, Duel, Leaderboard, League, Reward, Scope, Season};
+use crate::protocol::hub::{
+    Arena, Board, Duel, Friends, Inbox, Leaderboard, League, Reward, Scope, Season, Trade,
+    TradeItem, Visit,
+};
 use crate::protocol::online::{
-    ConnectHub, HubConnection, JoinOnline, OnlineResponse, ScopeQuery, SetTeam,
+    AddFriend, ConnectHub, HubConnection, JoinOnline, OfferTradeRequest, OnlineResponse,
+    ScopeQuery, SendGiftRequest, SetTeam, TradeMoveRequest,
 };
 
 use crate::http::error::ApiFailure;
@@ -211,4 +215,106 @@ pub async fn claim_tier(
 ) -> Result<Json<Reward>, ApiFailure> {
     let Path(tier) = tier.map_err(|_| ServiceError::NotFound)?;
     Ok(Json(chat.claim_season_tier(&token, tier).await?))
+}
+
+pub async fn friends(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Friends>, ApiFailure> {
+    Ok(Json(chat.online_friends(&token).await?))
+}
+
+pub async fn add_friend(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<AddFriend>, JsonRejection>,
+) -> Result<Json<Friends>, ApiFailure> {
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.add_online_friend(&token, request).await?))
+}
+
+fn id(path: Result<Path<u64>, PathRejection>) -> Result<u64, ServiceError> {
+    path.map(|Path(id)| id).map_err(|_| ServiceError::NotFound)
+}
+
+pub async fn remove_friend(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    friend: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Friends>, ApiFailure> {
+    Ok(Json(chat.remove_online_friend(&token, id(friend)?).await?))
+}
+
+pub async fn visit(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    friend: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Visit>, ApiFailure> {
+    Ok(Json(chat.visit_online_friend(&token, id(friend)?).await?))
+}
+
+pub async fn like(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    friend: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Visit>, ApiFailure> {
+    Ok(Json(chat.like_online_friend(&token, id(friend)?).await?))
+}
+
+pub async fn gift(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    friend: Result<Path<u64>, PathRejection>,
+    body: Result<Json<SendGiftRequest>, JsonRejection>,
+) -> Result<Json<Inbox>, ApiFailure> {
+    let friend = id(friend)?;
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(
+        chat.gift_online_friend(&token, friend, request).await?,
+    ))
+}
+
+pub async fn inbox(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<Inbox>, ApiFailure> {
+    Ok(Json(chat.online_inbox(&token).await?))
+}
+
+pub async fn claim_gift(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    gift: Result<Path<u64>, PathRejection>,
+) -> Result<Json<TradeItem>, ApiFailure> {
+    Ok(Json(chat.claim_online_gift(&token, id(gift)?).await?))
+}
+
+pub async fn offer_trade(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<OfferTradeRequest>, JsonRejection>,
+) -> Result<Json<Trade>, ApiFailure> {
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.offer_online_trade(&token, request).await?))
+}
+
+pub async fn act_trade(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    trade: Result<Path<u64>, PathRejection>,
+    body: Result<Json<TradeMoveRequest>, JsonRejection>,
+) -> Result<Json<Trade>, ApiFailure> {
+    let trade = id(trade)?;
+    let Json(request) = body.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(
+        chat.act_online_trade(&token, trade, request.action).await?,
+    ))
+}
+
+pub async fn claim_trade(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    trade: Result<Path<u64>, PathRejection>,
+) -> Result<Json<TradeItem>, ApiFailure> {
+    Ok(Json(chat.claim_online_trade(&token, id(trade)?).await?))
 }

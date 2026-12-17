@@ -1879,3 +1879,19 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      already have, because a seasonal look needs models first (#279). The Hub records a
      claim once, then the instance gives the reward; if the instance fails between the
      two, the reward is lost rather than given twice.
+234. **Friends by code, and only friends see each other** (#285). Each person gets an
+     eight-letter friend code when they opt in; adding a code asks, adding back
+     accepts. Visits, likes (one a day per friend), gifts and trades need a friendship,
+     across instances. What friends see is a showcase: the house layout and the
+     creatures with their levels, sent when the person opens their friend list. The Hub
+     checks that it fits the room and names things that exist.
+235. **Gifts and trades pass through the Hub once** (#285). The sender's instance takes
+     the items first and gives them back if the Hub refuses; the receiver's instance
+     gives them only after the Hub records the claim, and a claim works once. A trade is
+     held at the Hub: the other side's accept takes what was asked for and gives what
+     was offered in one step, the offerer claims their side later, a decline returns the
+     offer on claim and a cancel returns it at once. Of two moves that race, the Hub
+     takes the first. Pocket items, unplaced furniture and spare creatures (a species the
+     person has more than one of; it arrives as one more of that species) can move.
+     The Hub cannot see an instance's database, so a cheating instance could still give
+     away things it made up; trades are only between friends, who chose each other.

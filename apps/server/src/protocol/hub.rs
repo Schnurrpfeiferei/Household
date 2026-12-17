@@ -428,3 +428,205 @@ pub struct ClaimTier {
     pub player: u64,
     pub tier: u32,
 }
+
+// ---- Friends, visits, gifts and trades (#285) ----
+
+pub const FRIENDS: &str = "friends";
+pub const FRIEND_ADD: &str = "friend_add";
+pub const FRIEND_REMOVE: &str = "friend_remove";
+pub const SHOWCASE: &str = "showcase";
+pub const VISIT: &str = "visit";
+pub const LIKE: &str = "like";
+pub const GIFT: &str = "gift";
+pub const INBOX: &str = "inbox";
+pub const GIFT_CLAIM: &str = "gift_claim";
+pub const TRADE_OFFER: &str = "trade_offer";
+/// Accept, decline or cancel a trade ([`TradeAction`]).
+pub const TRADE_ACT: &str = "trade_act";
+/// The offerer takes what a finished trade gives them, or gets their own
+/// part back from a declined one ([`TradeRef`] → [`TradeItem`]).
+pub const TRADE_CLAIM: &str = "trade_claim";
+
+/// Gifts a person may send in a UTC day.
+pub const GIFTS_PER_DAY: u32 = 10;
+/// The most of one item in a gift or a trade.
+pub const MAX_GIFT_COUNT: u32 = 20;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FriendCode {
+    pub player: u64,
+    pub code: String,
+}
+
+/// A call about the person and one other player, by their id at the Hub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FriendRef {
+    pub player: u64,
+    pub friend: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Friend {
+    pub id: u64,
+    pub name: String,
+    pub instance: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Friends {
+    pub friends: Vec<Friend>,
+    /// Asked to be the person's friend; adding their code accepts.
+    pub incoming: Vec<Friend>,
+    /// The person asked; waits for them.
+    pub outgoing: Vec<Friend>,
+}
+
+/// A creature as friends see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShowcaseCreature {
+    pub species: String,
+    pub level: u32,
+}
+
+/// What friends see of the person: the house and the creatures.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Showcase {
+    pub player: u64,
+    pub house: super::house::HouseLayout,
+    pub creatures: Vec<ShowcaseCreature>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Visit {
+    pub friend: Friend,
+    /// None until the friend's house was shared once.
+    pub house: Option<super::house::HouseLayout>,
+    pub creatures: Vec<ShowcaseCreature>,
+    pub likes: u32,
+    pub liked_today: bool,
+}
+
+/// A pocket item sent to a friend.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SendGift {
+    pub player: u64,
+    pub friend: u64,
+    pub item: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gift {
+    pub id: u64,
+    pub from: Friend,
+    pub item: String,
+    pub count: u32,
+    pub at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GiftRef {
+    pub player: u64,
+    pub gift: u64,
+}
+
+/// What can change hands in a trade.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TradeKind {
+    /// A furniture piece that is not placed in the house.
+    Piece,
+    /// A creature of a species the person has more than one of; the other
+    /// side gets it as if from a chest.
+    Creature,
+    /// A pocket item.
+    Item,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradeItem {
+    pub kind: TradeKind,
+    pub key: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TradeStatus {
+    Open,
+    Done,
+    Declined,
+    Cancelled,
+}
+
+impl TradeStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Done => "done",
+            Self::Declined => "declined",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Open, Self::Done, Self::Declined, Self::Cancelled]
+            .into_iter()
+            .find(|s| s.as_str() == text)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfferTrade {
+    pub player: u64,
+    pub friend: u64,
+    /// What the person gives. Their instance holds it back from now on.
+    pub give: TradeItem,
+    pub want: TradeItem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trade {
+    pub id: u64,
+    /// The person made the offer.
+    pub mine: bool,
+    pub other: Friend,
+    pub give: TradeItem,
+    pub want: TradeItem,
+    pub status: TradeStatus,
+    /// For the offerer: what the trade gives back has been taken.
+    pub claimed: bool,
+    pub at_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TradeMove {
+    /// The other side takes the offer; their instance has taken `want`.
+    Accept,
+    Decline,
+    /// The offerer takes it back while it is open.
+    Cancel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradeAction {
+    pub player: u64,
+    pub trade: u64,
+    pub action: TradeMove,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradeRef {
+    pub player: u64,
+    pub trade: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Inbox {
+    /// Gifts not taken yet.
+    pub gifts: Vec<Gift>,
+    /// Trades that are open or that the person still has to claim.
+    pub trades: Vec<Trade>,
+    pub likes_today: u32,
+}

@@ -1468,3 +1468,19 @@ fn league_shapes() {
         json!({"kind": "piece", "key": "fireplace"})
     );
 }
+
+#[test]
+fn social_shapes() {
+    use app::protocol::hub::{TradeItem, TradeKind, TradeMove, TradeStatus};
+    let item: TradeItem =
+        serde_json::from_value(json!({"kind": "creature", "key": "mossling", "count": 1})).unwrap();
+    assert_eq!(item.kind, TradeKind::Creature);
+    assert_eq!(
+        serde_json::to_value(TradeStatus::Declined).unwrap(),
+        json!("declined")
+    );
+    assert_eq!(
+        serde_json::to_value(TradeMove::Cancel).unwrap(),
+        json!("cancel")
+    );
+}
