@@ -404,6 +404,12 @@ and two down (`GET /api/online/league`). Each quarter is a season with a reward 
 chests and furniture (`GET /api/online/season`, `POST /api/online/season/tiers/{tier}`).
 See decisions 231 to 233.
 
+Friends find each other by friend code (`/api/online/friends`), visit each other's
+house and creatures, leave one like a day, send pocket items as gifts and trade
+items, unplaced furniture or spare creatures. The Hub holds gifts and trades and
+records each claim once, so nothing arrives twice (`/api/online/inbox`,
+`/api/online/gifts/{id}/claim`, `/api/online/trades`). See decisions 234 and 235.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs

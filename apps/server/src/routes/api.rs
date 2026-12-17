@@ -118,6 +118,20 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             "/online/season/tiers/{tier}",
             crate::http::handlers::hub::claim_tier,
         );
+        {
+            use crate::http::handlers::hub as hub_h;
+            route.get(path(online::ONLINE_FRIENDS_PATH), hub_h::friends);
+            route.post(path(online::ONLINE_FRIENDS_PATH), hub_h::add_friend);
+            route.delete("/online/friends/{friend}", hub_h::remove_friend);
+            route.get("/online/friends/{friend}/visit", hub_h::visit);
+            route.post("/online/friends/{friend}/like", hub_h::like);
+            route.post("/online/friends/{friend}/gift", hub_h::gift);
+            route.get(path(online::ONLINE_INBOX_PATH), hub_h::inbox);
+            route.post("/online/gifts/{gift}/claim", hub_h::claim_gift);
+            route.post(path(online::ONLINE_TRADES_PATH), hub_h::offer_trade);
+            route.post("/online/trades/{trade}", hub_h::act_trade);
+            route.post("/online/trades/{trade}/claim", hub_h::claim_trade);
+        }
         route.get(path(rest::SESSION_PATH), h::session);
         route.get(path(rest::CHANNELS_PATH), h::channels);
         route.post(path(rest::LOGOUT_PATH), h::logout);

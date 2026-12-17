@@ -286,5 +286,5 @@ mod postgres;
 pub use postgres::{
     BoardRow, ClaimedImport, ClosedHousehold, HubPlayer, LeagueEntry, NewDuel, OnlinePerson,
     PlayedTurn, Rating, ReceiptToRead, Repository, StoredBattle, StoredConnection, StoredDuel,
-    StoredInstance, StoredTeam, WeekCounts,
+    StoredInstance, StoredTeam, StoredTrade, WeekCounts,
 };
