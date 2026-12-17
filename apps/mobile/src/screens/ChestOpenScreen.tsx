@@ -22,6 +22,7 @@ import { BoostArt } from '../ui/BoostArt';
 import { ErrorText, IconButton, Text, radius, space } from '../ui/kit';
 import { CreatureArt } from '../ui/CreatureArt';
 import { hasCreatureModel } from '../creatures3d/models';
+import { hasWorldModel } from '../world/modelFiles';
 import { ElementIcon } from '../ui/ElementIcon';
 
 type Waiting = { id: number; key: string };
@@ -181,6 +182,7 @@ function Opening({
   const duplicate = !!result && !clothing && !boost && !result.is_new;
   // A creature with a model rises out of the chest in 3D; the others are drawn flat on top.
   const creature3d = result && !clothing && !boost && hasCreatureModel(result.species) ? result.species : null;
+  const boost3d = boost && hasWorldModel(boost) ? boost : null;
   const name = result ? (clothing ? itemName(clothing.key) : boost ? t(boostTextKey(boost)) : t(creatureTextKey(result.species))) : '';
   const rarityName = result ? t(`rarity-${result.rarity}`) : '';
   const burst = result ? { seed: result.chest * 7919 + result.species.length, rarity, color } : null;
@@ -194,11 +196,11 @@ function Opening({
         accessibilityRole="image"
         accessibilityLabel={result && frame.phase === 'reveal' ? t('creature-a11y', { name, rarity: rarityName }) : t(chestTextKey(chestKey))}
       >
-        <ChestStage kind={chestKey} clock={clock} item={clothing?.key ?? null} creature={creature3d} burst={burst} onFlat={onFlat} />
+        <ChestStage kind={chestKey} clock={clock} item={clothing?.key ?? null} creature={creature3d} boost={boost3d} burst={burst} onFlat={onFlat} />
       </View>
 
       {/* The reward the stage does not draw in 3D: boost items and creatures without a model, and all on a flat stage. */}
-      {result && frame.phase === 'reveal' && (flat || (!clothing && !creature3d)) ? (
+      {result && frame.phase === 'reveal' && (flat || (!clothing && !creature3d && !boost3d)) ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: height * 0.46, alignItems: 'center', justifyContent: 'center' }}>
           <View
             style={{ opacity: frame.creature.opacity, transform: [{ scale: frame.creature.scale }, { translateY: finished && !reduced ? Math.sin(now / 420) * 3 : 0 }] }}

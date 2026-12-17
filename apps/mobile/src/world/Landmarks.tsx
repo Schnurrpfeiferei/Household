@@ -1,24 +1,26 @@
 // The island's built things (#254): the houses on the village plots, the plaza fountain, the bridges and the pier,
-// and the dungeon gates. Houses are the existing models; the rest are placeholder shapes until the models of
-// docs/design/3D-ASSETS.md exist.
+// and the dungeon gates. Each uses its Tripo model (docs/design/3D-ASSETS.md), with a placeholder shape while it
+// loads or if it fails.
 import { useEffect, useMemo, useState } from 'react';
 import { Box3, Vector3, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+import { placed, worldModel, type Fit } from './models';
 import { groundAt, standAt, type Building, type Deck, type DungeonGate, type Plot, type WorldMap } from './map';
 
 type Source = number | string | { uri: string };
-const MODELS: Record<Building, Source> = {
+const MODELS: Partial<Record<Building, Source>> = {
   house: require('../../assets/world/export/house.glb'),
   farm_house: require('../../assets/world/export/farm_house.glb'),
 };
 export const uri = (m: Source) => (typeof m === 'string' ? m : typeof m === 'number' ? String(m) : m.uri);
 
-/** A model loaded once, scaled to `height` metres and standing on the ground. */
+/** A model loaded once, scaled to `height` metres and standing on the ground; nothing for an empty source. */
 export function useModel(source: Source, height: number): Object3D | null {
   const [model, setModel] = useState<Object3D | null>(null);
   useEffect(() => {
     let gone = false;
+    if (source === '') return;
     new GLTFLoader().loadAsync(uri(source)).then(
       (gltf) => {
         if (gone) return;
@@ -38,16 +40,44 @@ export function useModel(source: Source, height: number): Object3D | null {
   return model;
 }
 
+/**
+ * A world model fitted by `fit`, or null until it has loaded. With `lengthwise`, a model longer across than deep is
+ * turned a quarter first, so a bridge or pier runs along its deck.
+ */
+export function useWorldModel(key: string, fit: Fit, stretch = false, lengthwise = false): Object3D | null {
+  const [model, setModel] = useState<Object3D | null>(null);
+  const shape = JSON.stringify(fit);
+  useEffect(() => {
+    let gone = false;
+    worldModel(key)?.then(
+      (m) => {
+        if (gone) return;
+        const size = new Box3().setFromObject(m).getSize(new Vector3());
+        setModel(placed(m, JSON.parse(shape) as Fit, lengthwise && size.x > size.z ? Math.PI / 2 : 0, stretch));
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [key, shape, stretch, lengthwise]);
+  return model;
+}
+
 function House({ plot, y }: { plot: Plot; y: number }) {
-  const model = useModel(MODELS[plot.model], 3);
-  const copy = useMemo(() => model?.clone(true) ?? null, [model]);
+  const source = MODELS[plot.model];
+  const model = useModel(source ?? '', 3);
+  const made = useWorldModel(source ? '' : plot.model, { height: 3.4 });
+  const copy = useMemo(() => (source ? (model?.clone(true) ?? null) : made), [source, model, made]);
   return copy ? <primitive object={copy} position={[plot.at.x, y, plot.at.z]} rotation={[0, plot.turn, 0]} /> : null;
 }
 
 const WOOD = '#a8774e';
 const DARK_WOOD = '#7d5636';
 
-function Planks({ deck }: { deck: Deck }) {
+function Planks({ deck, model: key }: { deck: Deck; model: 'bridge' | 'pier' }) {
+  const model = useWorldModel(key, { width: deck.width, depth: deck.length, height: 1.2 }, true, true);
+  if (model) return <primitive object={model} position={[deck.at.x, 0, deck.at.z]} rotation={[0, deck.turn, 0]} />;
   const posts = [-1, 1].flatMap((side) => [-0.5, 0, 0.5].map((t) => [side * (deck.width / 2), t * deck.length] as const));
   return (
     <group position={[deck.at.x, 0, deck.at.z]} rotation={[0, deck.turn, 0]}>
@@ -81,6 +111,8 @@ const RUNES: Record<string, string> = {
 };
 
 function Gate({ gate, y }: { gate: DungeonGate; y: number }) {
+  const model = useWorldModel(gate.key, { width: 5.5, depth: 5.5, height: 5.5 });
+  if (model) return <primitive object={model} position={[gate.at.x, y, gate.at.z]} rotation={[0, gate.turn, 0]} />;
   return (
     <group position={[gate.at.x, y, gate.at.z]} rotation={[0, gate.turn, 0]}>
       <mesh position={[0, 0.6, -1.4]}>
@@ -112,12 +144,23 @@ function Gate({ gate, y }: { gate: DungeonGate; y: number }) {
 function Fountain({ map }: { map: WorldMap }) {
   const { at } = map.plaza;
   const y = groundAt(map, at);
+  const model = useWorldModel('plaza_fountain', { width: 3.6, depth: 3.6, height: 2.4 });
+  const paving = (
+    <mesh position={[0, 0.04, 0]}>
+      <cylinderGeometry args={[map.plaza.radius, map.plaza.radius + 0.2, 0.3, 24]} />
+      <meshToonMaterial color="#d6ccb8" />
+    </mesh>
+  );
+  if (model)
+    return (
+      <group position={[at.x, y, at.z]}>
+        {paving}
+        <primitive object={model} position={[0, 0.19, 0]} />
+      </group>
+    );
   return (
     <group position={[at.x, y, at.z]}>
-      <mesh position={[0, 0.04, 0]}>
-        <cylinderGeometry args={[map.plaza.radius, map.plaza.radius + 0.2, 0.3, 24]} />
-        <meshToonMaterial color="#d6ccb8" />
-      </mesh>
+      {paving}
       <mesh position={[0, 0.25, 0]}>
         <cylinderGeometry args={[1.6, 1.7, 0.5, 14]} />
         <meshToonMaterial color="#c9c1b2" />
@@ -145,9 +188,10 @@ export function Landmarks({ map }: { map: WorldMap }) {
       {map.plots.map((p, i) => (
         <House key={i} plot={p} y={groundAt(map, p.at)} />
       ))}
-      {[...map.bridges, map.pier].map((d, i) => (
-        <Planks key={i} deck={d} />
+      {map.bridges.map((d, i) => (
+        <Planks key={i} deck={d} model="bridge" />
       ))}
+      <Planks deck={map.pier} model="pier" />
       {map.dungeons.map((g) => (
         <Gate key={g.key} gate={g} y={standAt(map, g.at)} />
       ))}

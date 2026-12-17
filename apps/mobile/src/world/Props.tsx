@@ -1,7 +1,7 @@
 // The island's growth drawn in bulk (#254): one instanced mesh per part of each kind (a pine's trunk, its two cones),
-// so hundreds of trees, rocks and flowers cost a few draw calls. Placeholder shapes until the models of
-// docs/design/3D-ASSETS.md exist.
-import { useLayoutEffect, useMemo, useRef } from 'react';
+// so hundreds of trees, rocks and flowers cost a few draw calls. Each kind uses its Tripo model
+// (docs/design/3D-ASSETS.md), with a placeholder shape while it loads or if it fails.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BufferGeometry,
   Color,
@@ -11,7 +11,9 @@ import {
   IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
+  type MeshStandardMaterial,
   MeshToonMaterial,
   Quaternion,
   SphereGeometry,
@@ -20,6 +22,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { placed, worldModel } from './models';
 import type { Prop, PropKind } from './scatter';
 
 interface Part {
@@ -30,6 +33,8 @@ interface Part {
   color: string | string[];
   /** Unlit, so it glows at night. */
   glow?: boolean;
+  /** A model's own material; `color` is then ignored. */
+  material?: Material;
 }
 
 const at = (g: BufferGeometry, y: number, x = 0, z = 0) => g.translate(x, y, z);
@@ -84,7 +89,7 @@ const PARTS: Record<PropKind, () => Part[]> = {
 function Instances({ part, props }: { part: Part; props: Prop[] }) {
   const ref = useRef<InstancedMesh>(null);
   const material = useMemo<Material>(
-    () => (part.glow ? new MeshBasicMaterial({ color: '#ffffff' }) : new MeshToonMaterial({ color: Array.isArray(part.color) ? '#ffffff' : part.color })),
+    () => part.material ?? (part.glow ? new MeshBasicMaterial({ color: '#ffffff' }) : new MeshToonMaterial({ color: Array.isArray(part.color) ? '#ffffff' : part.color })),
     [part],
   );
   useLayoutEffect(() => {
@@ -98,7 +103,7 @@ function Instances({ part, props }: { part: Part; props: Prop[] }) {
       q.setFromAxisAngle(up, p.turn);
       m.compose(new Vector3(p.at.x, p.y, p.at.z), q, new Vector3(p.scale, p.scale, p.scale));
       mesh.setMatrixAt(i, m);
-      if (Array.isArray(part.color)) mesh.setColorAt(i, c.set(part.color[p.tint % part.color.length]));
+      if (Array.isArray(part.color) && !part.material) mesh.setColorAt(i, c.set(part.color[p.tint % part.color.length]));
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -109,23 +114,25 @@ function Instances({ part, props }: { part: Part; props: Prop[] }) {
 
 /** All props of the island, grouped by kind. Props whose index is in `picked` lose their pickable parts. */
 export function Props({ props, picked }: { props: Prop[]; picked: ReadonlySet<number> }) {
+  const models = useModelParts();
   const groups = useMemo(() => {
-    const by = new Map<PropKind, { all: Prop[]; left: Prop[] }>();
+    const by = new Map<string, { all: Prop[]; left: Prop[]; parts: Part[] }>();
     props.forEach((p, i) => {
-      const group = by.get(p.kind) ?? { all: [], left: [] };
-      by.set(p.kind, group);
+      const key = modelKey(p);
+      const group = by.get(key) ?? { all: [], left: [], parts: models.get(key) ?? parts(p.kind) };
+      by.set(key, group);
       group.all.push(p);
       if (!picked.has(i)) group.left.push(p);
     });
-    return [...by.entries()].map(([kind, lists]) => ({ kind, lists, parts: parts(kind) }));
-  }, [props, picked]);
+    return [...by.entries()].map(([kind, { parts: list, ...lists }]) => ({ kind, lists, parts: list }));
+  }, [props, picked, models]);
   return (
     <>
       {groups.flatMap(({ kind, lists, parts: list }) =>
         list.map((part, i) => {
           const shown = part.pickable ? lists.left : lists.all;
           // A new count needs a new instanced mesh, so the key changes with it.
-          return <Instances key={`${kind}-${i}-${shown.length}`} part={part} props={shown} />;
+          return <Instances key={`${kind}-${i}-${shown.length}-${part.material ? "model" : "shape"}`} part={part} props={shown} />;
         }),
       )}
     </>
@@ -141,4 +148,87 @@ function parts(kind: PropKind): Part[] {
     made.set(kind, list);
   }
   return list;
+}
+
+// ---------------------------------------------------------------- models
+
+/** How tall each model stands at scale 1, matching the placeholder it replaces. */
+const MODEL_HEIGHT: Record<string, number> = {
+  pine: 3.7,
+  oak: 3.4,
+  fruit_tree: 3,
+  palm: 3.3,
+  rock: 0.75,
+  boulder: 2,
+  bush: 1,
+  flower: 0.45,
+  mushroom: 0.45,
+  reed: 1.2,
+  shell: 0.16,
+  conch: 0.2,
+  sand_dollar: 0.06,
+  coral: 0.35,
+};
+const SHELLS = ['shell', 'conch', 'sand_dollar', 'coral'];
+const PICKABLE = new Set(['flower', 'mushroom', 'shell', 'conch', 'sand_dollar', 'coral']);
+
+/** The model a prop is drawn with: a shell's tint picks among four beach finds. */
+const modelKey = (p: Prop) => (p.kind === 'shell' ? SHELLS[p.tint % SHELLS.length] : p.kind);
+
+/**
+ * The parts of each model once loaded: every mesh of it, scaled and centred into one geometry each, so the
+ * instancing above draws them like the placeholders. A fruit tree is the oak's model with the placeholder's fruit,
+ * which can be picked.
+ */
+function useModelParts(): ReadonlyMap<string, Part[]> {
+  const [ready, setReady] = useState<ReadonlyMap<string, Part[]>>(new Map());
+  useEffect(() => {
+    let gone = false;
+    const keys = Object.keys(MODEL_HEIGHT).filter((k) => k !== 'fruit_tree');
+    Promise.all(
+      keys.map((key) =>
+        (worldModel(key) ?? Promise.reject(new Error(key))).then(
+          (model) => [key, modelParts(model, MODEL_HEIGHT[key], PICKABLE.has(key), key === 'mushroom')] as const,
+          () => null,
+        ),
+      ),
+    ).then((loaded) => {
+      if (gone) return;
+      const out = new Map<string, Part[]>();
+      for (const entry of loaded) if (entry) out.set(entry[0], entry[1]);
+      const oak = out.get('oak');
+      if (oak) {
+        const scale = MODEL_HEIGHT.fruit_tree / MODEL_HEIGHT.oak;
+        out.set('fruit_tree', [
+          ...oak.map((part) => ({ ...part, geometry: part.geometry.clone().scale(scale, scale, scale) })),
+          parts('fruit_tree')[2],
+        ]);
+      }
+      setReady(out);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return ready;
+}
+
+function modelParts(model: Parameters<typeof placed>[0], height: number, pickable: boolean, glow: boolean): Part[] {
+  const fitted = placed(model, { height });
+  fitted.updateMatrixWorld(true);
+  const out: Part[] = [];
+  fitted.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    let material = mesh.material as MeshStandardMaterial;
+    if (glow && material.isMeshStandardMaterial) {
+      // Glowcaps light up the night, as the placeholders did.
+      material = material.clone();
+      material.emissive.set('#ffffff');
+      material.emissiveMap = material.map;
+      material.emissiveIntensity = 0.3;
+    }
+    out.push({ geometry: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), color: '#ffffff', material, pickable });
+  });
+  return out;
 }

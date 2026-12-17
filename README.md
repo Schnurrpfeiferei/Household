@@ -578,7 +578,11 @@ and Postgres. The redesigned screens (#150 to #160) were clicked through in a br
 at phone size against the real server and Postgres; the world's frame rate on phones is
 not measured (no device), see `docs/design/WORLD.md`. Dungeons and battles (#260) were
 played in a browser at phone size against the real server and Postgres: the dungeon list,
-a dungeon with its floors and team, three won floors and their chests.
+a dungeon with its floors and team, three won floors and their chests. The 3D battle
+arena (#311) was played the same way: the arena with the dungeon's entrance, strikes,
+element bursts, braces, a faint and a send-in. The island's Tripo models (trees, rocks,
+flowers, glowcaps, the fountain) were seen while walking; the furniture and boost item
+models were checked as renders, not in a decorated house or a boost chest on screen.
 
 ### 3D avatar
 

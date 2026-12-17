@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
 import { creatureAnimator, loadCreature } from '../creatures3d/load';
-import { Landmarks, uri } from './Landmarks';
+import { Landmarks, uri, useWorldModel } from './Landmarks';
 import { fishingSpot, nearSpot, waterNear, type Spot } from './gather';
 import { nearPlace, regionAt, samePlace, standAt, type Place, type RegionKey, type WorldMap } from './map';
 import { ease, follow, skyAt, step, towards, type Vec } from './motion';
@@ -287,8 +287,19 @@ function gatherable(map: WorldMap, at: Vec, spots: Spot[], picked: ReadonlySet<s
   return water && key ? { key: 'fish', at: FISHING, water, spot: key } : null;
 }
 
-/** Today's dig spots: a cross in the ground. */
+/** Today's dig spots: the dig spot model, or a cross in the ground while it loads. */
 function DigMarks({ map, spots, picked }: { map: WorldMap; spots: Spot[]; picked: ReadonlySet<string> }) {
+  const model = useWorldModel('dig_spot', { width: 1.1, depth: 1.1, height: 0.35 });
+  if (model)
+    return (
+      <>
+        {spots
+          .filter((s) => s.kind === 'fossil' && !picked.has(s.key))
+          .map((s) => (
+            <primitive key={s.key} object={model.clone(true)} position={[s.at.x, standAt(map, s.at), s.at.z]} />
+          ))}
+      </>
+    );
   return (
     <>
       {spots

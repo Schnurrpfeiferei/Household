@@ -1,13 +1,14 @@
 // Inside a house (#257): a square room of tiles with two walls, the furniture of the layout and the avatar at the
-// door. Furniture is drawn from placeholder shapes until the models of docs/design/3D-ASSETS.md exist. Tapping the
-// floor or a piece reports the tile, for decorating.
+// door. Furniture uses its Tripo model (docs/design/3D-ASSETS.md), fitted to its tiles, with a placeholder shape
+// while it loads or when a piece has none. Tapping the floor or a piece reports the tile, for decorating.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useState, type ReactNode } from 'react';
-import { LoopRepeat, type Bone } from 'three';
+import { LoopRepeat, type Bone, type Object3D } from 'three';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
 import { footprint, type CatalogPiece, type HouseLayout } from '../features/house';
+import { placed, worldModel } from './models';
 import { idleClip } from './walk';
 
 /** Metres per tile. */
@@ -38,6 +39,53 @@ export const FLOOR_COLOURS: Record<string, string> = {
 const WOOD = '#a8774e';
 const DARK = '#6f4a2f';
 const CLOTH: Record<string, string> = { bed_single: '#7fb2e5', bed_double: '#e58f9e', sofa: '#e8c05a', armchair: '#9b7fd4' };
+
+/** The tallest each model may stand, in metres; the footprint bounds it too. Rugs lie flat. */
+const TALLEST: Record<string, number> = {
+  bed_single: 0.9,
+  bed_double: 0.9,
+  table_round: 0.8,
+  table_long: 0.8,
+  chair: 1,
+  stool: 0.5,
+  armchair: 1,
+  sofa: 1,
+  workbench: 1,
+  dresser: 1.1,
+  bookshelf: 1.9,
+  lamp_floor: 1.6,
+  glowcap_lamp: 1.3,
+  moon_lamp: 1.1,
+  shell_lamp: 0.9,
+  plant_pot: 1,
+  flower_vase: 0.6,
+  fruit_bowl: 0.35,
+  fish_tank: 1.2,
+  fossil_display: 1.4,
+  fireplace: 1.5,
+  stove: 1.1,
+};
+const FLAT = new Set(['rug_round', 'rug_long']);
+
+/** A piece of furniture: its model fitted to `w` by `d` metres, or the placeholder shape until it has loaded. */
+function Piece({ piece, w, d }: { piece: string; w: number; d: number }): ReactNode {
+  const [model, setModel] = useState<Object3D | null>(null);
+  useEffect(() => {
+    let gone = false;
+    setModel(null);
+    worldModel(piece)?.then(
+      (m) => {
+        if (gone) return;
+        setModel(FLAT.has(piece) ? placed(m, { width: w * 0.95, depth: d * 0.95, height: 0.03 }, 0, true) : placed(m, { width: w, depth: d, height: TALLEST[piece] ?? 1.2 }));
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [piece, w, d]);
+  return model ? <primitive object={model} /> : <Shape piece={piece} w={w} d={d} />;
+}
 
 /** Placeholder furniture, `w` by `d` metres, centred on the origin, standing on y = 0. */
 function Shape({ piece, w, d }: { piece: string; w: number; d: number }): ReactNode {
@@ -290,7 +338,7 @@ export function HouseScene({ room, layout, catalog, look, grid, selected = -1, o
           const cz = tileCentre(room, p.z) + ((d - 1) * TILE) / 2;
           return (
             <group key={i} position={[cx, 0, cz]} rotation={[0, (-p.turn * Math.PI) / 2, 0]}>
-              <Shape piece={p.piece} w={def.width * TILE} d={def.depth * TILE} />
+              <Piece piece={p.piece} w={def.width * TILE} d={def.depth * TILE} />
               {i === selected ? (
                 <mesh position={[0, 0.02, 0]}>
                   <boxGeometry args={[def.width * TILE + 0.06, 0.04, def.depth * TILE + 0.06]} />
