@@ -1403,9 +1403,13 @@ fn hub_shapes() {
 #[test]
 fn online_shapes() {
     use app::protocol::online::{ConnectHub, OnlineResponse};
-    let own: ConnectHub = serde_json::from_value(json!({"url": null, "name": "Friends"})).unwrap();
-    assert_eq!(own.url, None);
-    assert_eq!(own.domain, None);
+    let connect: ConnectHub = serde_json::from_value(json!({
+        "url": "https://hub.example.org", "domain": "home.example.org",
+        "email": "admin@example.org", "name": "Friends"
+    }))
+    .unwrap();
+    assert_eq!(connect.url, "https://hub.example.org");
+    assert!(serde_json::from_value::<ConnectHub>(json!({"url": null, "name": "Friends"})).is_err());
     let online = OnlineResponse {
         available: true,
         opted_in: true,
@@ -1487,12 +1491,8 @@ fn social_shapes() {
 
 #[test]
 fn hub_world_shapes() {
-    use app::protocol::hub::{
-        ADMIN_EVENTS_PATH, ADMIN_RAIDS_PATH, Board, EventMetric, NewEvent, RewardKind,
-    };
+    use app::protocol::hub::{Board, EventMetric, NewEvent, RewardKind};
     use app::protocol::online::{ONLINE_EVENTS_PATH, ONLINE_RAID_PATH, ONLINE_RECIPES_PATH};
-    assert_eq!(ADMIN_EVENTS_PATH, "/api/admin/hub/events");
-    assert_eq!(ADMIN_RAIDS_PATH, "/api/admin/hub/raids");
     assert_eq!(ONLINE_EVENTS_PATH, "/api/online/events");
     assert_eq!(ONLINE_RAID_PATH, "/api/online/raid");
     assert_eq!(ONLINE_RECIPES_PATH, "/api/online/recipes");

@@ -1,6 +1,6 @@
 //! Seasons and household leagues (#284): pure rules.
 
-use crate::protocol::hub::{
+use crate::hub::{
     DAILY_QUEST_POINTS, GROUP_SIZE, MAX_WEEK_MEALS, MAX_WEEK_QUESTS, MAX_WEEK_TASKS, MOVERS,
     Reward, RewardKind, WEEKLY_QUEST_POINTS, WeekStats,
 };
@@ -59,7 +59,7 @@ pub fn season_of(day: &str) -> Option<(String, String)> {
 
 /// Why a week's numbers are refused.
 pub fn check_week(stats: &WeekStats) -> Result<(), &'static str> {
-    if crate::quests::week_of(&stats.week)
+    if game::quests::week_of(&stats.week)
         .map(|(monday, _)| monday)
         .as_deref()
         != Some(stats.week.as_str())
@@ -137,8 +137,8 @@ mod tests {
         assert!(reward(99).is_none());
         for (_, kind, key) in TRACK {
             match kind {
-                RewardKind::Chest => assert!(crate::quests::CATALOG.chest(key).is_some(), "{key}"),
-                RewardKind::Piece => assert!(crate::house::piece_def(key).is_some(), "{key}"),
+                RewardKind::Chest => assert!(game::quests::CATALOG.chest(key).is_some(), "{key}"),
+                RewardKind::Piece => assert!(game::house::piece_def(key).is_some(), "{key}"),
             }
         }
     }

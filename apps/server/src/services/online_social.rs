@@ -13,8 +13,8 @@ use crate::protocol::online::{AddFriend, OfferTradeRequest, SendGiftRequest};
 use crate::quests::CATALOG;
 
 use super::house::{starter_layout, starter_owned};
-use super::hub_social::valid_trade_item;
 use super::{HouseholdService, Result, ServiceError};
+use crate::hub::social::valid_trade_item;
 
 impl HouseholdService {
     /// Sends the person's house and creatures, so friends see them as they

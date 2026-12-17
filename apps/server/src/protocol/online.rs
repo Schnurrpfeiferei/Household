@@ -17,13 +17,13 @@ pub const ADMIN_HUB_PATH: &str = "/api/admin/hub";
 /// Admin only, `POST`: run the domain check again.
 pub const ADMIN_HUB_VERIFY_PATH: &str = "/api/admin/hub/verify";
 
-/// Connects the instance. With no `url` the server is its own Hub, which
-/// needs `HUB_ENABLED`; then `domain` and `email` are not needed.
+/// Connects the instance to the Hub at `url`, with this server's public
+/// `domain` and a contact `email` for the Hub's admin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectHub {
-    pub url: Option<String>,
-    pub domain: Option<String>,
-    pub email: Option<String>,
+    pub url: String,
+    pub domain: String,
+    pub email: String,
     /// The instance's name that others see.
     pub name: String,
 }
@@ -31,12 +31,10 @@ pub struct ConnectHub {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HubConnection {
     pub connected: bool,
-    /// The Hub's address; none when the server is its own Hub.
+    /// The Hub's address; none when not connected.
     pub url: Option<String>,
     /// The Hub the operator suggests (`HUB_URL`); empty for none.
     pub default_url: String,
-    /// This server is a Hub, so it can be its own.
-    pub can_be_own_hub: bool,
     /// What the Hub says about the instance; none when not connected or when
     /// the Hub did not answer.
     pub status: Option<InstanceStatus>,

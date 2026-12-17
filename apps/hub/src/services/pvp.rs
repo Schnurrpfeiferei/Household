@@ -11,8 +11,8 @@ use crate::protocol::hub::{
 };
 use crate::repositories::{BoardRow, HubPlayer, NewDuel, StoredDuel};
 
-use super::hub::{HubCaller, answer, parse};
-use super::{HouseholdService, Result, ServiceError};
+use super::instances::{HubCaller, answer, parse};
+use super::{HubService, Result, ServiceError};
 
 /// How many duels the arena lists.
 const RECENT_DUELS: u32 = 20;
@@ -21,7 +21,7 @@ const RECENT_DUELS: u32 = 20;
 pub(super) fn seed() -> u64 {
     let mut bytes = [0_u8; 8];
     if getrandom::fill(&mut bytes).is_err() {
-        return crate::protocol::Uuid::new_v4().as_u64_pair().0;
+        return uuid::Uuid::new_v4().as_u64_pair().0;
     }
     u64::from_le_bytes(bytes)
 }
@@ -117,7 +117,7 @@ pub(super) fn ranked_board(
     }
 }
 
-impl HouseholdService {
+impl HubService {
     /// The person of the calling instance at the Hub; they must have opted in.
     pub(super) async fn hub_player_for(&self, caller: &HubCaller, local: u64) -> Result<HubPlayer> {
         self.store
@@ -322,11 +322,11 @@ impl HouseholdService {
             Board::Pvp => self.store.hub_pvp_board(instance).await?,
             Board::TasksDone | Board::MealsCooked | Board::QuestsDone => {
                 self.store
-                    .hub_stat_board(query.board, &super::hub_league::this_week(), instance)
+                    .hub_stat_board(query.board, &super::league::this_week(), instance)
                     .await?
             }
             Board::Season => {
-                let (season, _) = super::hub_league::this_season();
+                let (season, _) = super::league::this_season();
                 self.store.hub_season_board(&season, instance).await?
             }
             Board::Raid => self.hub_raid_rows(instance).await?,

@@ -34,7 +34,8 @@ pub const HEADER_SIGNATURE: &str = "x-hub-signature";
 
 /// How far the time of a call may be from the Hub's clock.
 pub const MAX_CLOCK_SKEW_MS: u64 = 5 * 60 * 1000;
-/// Days after the domain check in which an instance has no ranked access.
+/// Days after the domain check in which an instance has no ranked access,
+/// unless the Hub is set up otherwise (`HUB_PROBATION_DAYS`).
 pub const PROBATION_DAYS: u64 = 7;
 /// The longest nonce.
 pub const MAX_NONCE_CHARS: usize = 64;
@@ -102,8 +103,6 @@ pub struct HubInstance {
     pub ban_reason: Option<String>,
     /// How often its data failed a plausibility check.
     pub flags: u32,
-    /// The Hub itself, as an instance of its own.
-    pub local: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,16 +115,6 @@ pub struct HubInstancesResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BanInstance {
     pub reason: String,
-}
-
-pub const ADMIN_INSTANCES_PATH: &str = "/api/admin/hub/instances";
-
-pub fn admin_ban_path(instance: u64) -> String {
-    format!("{ADMIN_INSTANCES_PATH}/{instance}/ban")
-}
-
-pub fn admin_unban_path(instance: u64) -> String {
-    format!("{ADMIN_INSTANCES_PATH}/{instance}/unban")
 }
 
 /// The longest ban reason.
@@ -657,11 +646,6 @@ pub const RECIPES: &str = "recipes";
 pub const RECIPE_GET: &str = "recipe_get";
 /// A copy of a shared recipe was cooked ([`SharedRecipeRef`]).
 pub const RECIPE_COOKED: &str = "recipe_cooked";
-
-/// Hub admin only. `GET`: every event ([`Events`]). `POST` ([`NewEvent`]).
-pub const ADMIN_EVENTS_PATH: &str = "/api/admin/hub/events";
-/// Hub admin only. `GET`: every raid ([`Raids`]). `POST` ([`NewRaid`]).
-pub const ADMIN_RAIDS_PATH: &str = "/api/admin/hub/raids";
 
 pub const MAX_EVENT_TITLE_CHARS: usize = 80;
 pub const MAX_EVENT_WEEKS: u32 = 4;

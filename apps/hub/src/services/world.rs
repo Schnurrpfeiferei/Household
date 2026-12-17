@@ -14,10 +14,10 @@ use crate::protocol::hub::{
 };
 use crate::repositories::{StoredEvent, StoredRaid};
 
-use super::hub::{HubCaller, answer, parse};
-use super::hub_pvp::seed;
-use super::quest::today;
-use super::{HouseholdService, Result, ServiceError};
+use super::instances::{HubCaller, answer, parse};
+use super::pvp::seed;
+use super::today;
+use super::{HubService, Result, ServiceError};
 
 /// How long an ended event or raid is still listed, to claim its reward.
 const CLAIM_DAYS: i64 = 14;
@@ -31,7 +31,7 @@ fn days_before(day: &str, days: i64) -> String {
         .unwrap_or_default()
 }
 
-impl HouseholdService {
+impl HubService {
     pub(super) async fn hub_world_call(
         &self,
         caller: &HubCaller,
@@ -249,18 +249,8 @@ impl HouseholdService {
         })
     }
 
-    fn require_hub(&self) -> Result<()> {
-        if self.config.hub.enabled {
-            Ok(())
-        } else {
-            Err(ServiceError::NotFound)
-        }
-    }
-
     /// Every event, for the Hub admin.
-    pub async fn hub_admin_events(&self, token: &str) -> Result<Events> {
-        self.require_admin(token).await?;
-        self.require_hub()?;
+    pub async fn hub_admin_events(&self) -> Result<Events> {
         let mut events = Vec::new();
         for event in self.store.hub_events("").await? {
             events.push(self.event_view(event, 0).await?);
@@ -268,9 +258,7 @@ impl HouseholdService {
         Ok(Events { events })
     }
 
-    pub async fn hub_create_event(&self, token: &str, new: NewEvent) -> Result<GlobalEvent> {
-        self.require_admin(token).await?;
-        self.require_hub()?;
+    pub async fn hub_create_event(&self, new: NewEvent) -> Result<GlobalEvent> {
         let ends_on = check_event(&new, &today()).map_err(|_| ServiceError::InvalidSetting)?;
         let id = self.store.hub_create_event(&new, &ends_on).await?;
         let event = self
@@ -282,9 +270,7 @@ impl HouseholdService {
     }
 
     /// Every raid, for the Hub admin.
-    pub async fn hub_admin_raids(&self, token: &str) -> Result<Raids> {
-        self.require_admin(token).await?;
-        self.require_hub()?;
+    pub async fn hub_admin_raids(&self) -> Result<Raids> {
         let mut raids = Vec::new();
         for raid in self.store.hub_raids().await? {
             raids.push(self.raid_view(raid, 0).await?);
@@ -293,9 +279,7 @@ impl HouseholdService {
     }
 
     /// Starts a raid today. Only one raid runs at a time.
-    pub async fn hub_create_raid(&self, token: &str, new: NewRaid) -> Result<Raid> {
-        self.require_admin(token).await?;
-        self.require_hub()?;
+    pub async fn hub_create_raid(&self, new: NewRaid) -> Result<Raid> {
         let day = today();
         check_raid(&new, &day).map_err(|_| ServiceError::InvalidSetting)?;
         if self

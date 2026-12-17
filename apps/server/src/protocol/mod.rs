@@ -8,7 +8,6 @@ pub mod ai;
 pub mod calendar;
 pub mod contact;
 pub mod document;
-pub mod error;
 pub mod household;
 pub mod import;
 pub mod inventory;
@@ -27,7 +26,7 @@ pub mod wishlist;
 
 // The game's wire types and the Hub's live in crates both apps share (#297).
 pub use game::protocol::{avatar, battle, boost, house, quest, recipe, world};
-pub use hub_protocol::hub;
+pub use hub_protocol::{error, hub};
 
 pub use error::{ApiError, ErrorCode};
 pub use types::{Channel, ChannelId, Message, MessageId, Sequenced, User, UserId};

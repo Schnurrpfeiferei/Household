@@ -9,9 +9,9 @@ use crate::protocol::hub::{
 use crate::quests::week_of;
 use crate::repositories::{ClosedHousehold, LeagueEntry};
 
-use super::hub::{HubCaller, answer, parse};
-use super::quest::today;
-use super::{HouseholdService, Result, ServiceError};
+use super::instances::{HubCaller, answer, parse};
+use super::today;
+use super::{HubService, Result, ServiceError};
 
 /// The Monday of this week, `YYYY-MM-DD`.
 pub(super) fn this_week() -> String {
@@ -35,7 +35,7 @@ fn week_before(monday: &str) -> String {
         .unwrap_or_default()
 }
 
-impl HouseholdService {
+impl HubService {
     pub(super) async fn hub_league_call(
         &self,
         caller: &HubCaller,
@@ -106,9 +106,6 @@ impl HouseholdService {
     /// Hub's tick and before a league is read, so a week closes once either
     /// way.
     pub async fn hub_close_weeks(&self) -> Result<u32> {
-        if !self.config.hub.enabled {
-            return Ok(0);
-        }
         let mut closed_weeks = 0;
         for week in self.store.hub_open_weeks(&this_week()).await? {
             let sunday = week_of(&week).map(|(_, sunday)| sunday).unwrap_or_default();

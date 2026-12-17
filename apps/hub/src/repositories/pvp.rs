@@ -6,8 +6,8 @@ use crate::protocol::hub::{START_RATING, SnapshotCreature};
 
 /// Instances whose people count on verified boards: verified, out of
 /// probation and not banned. `i` is `hub_instances`.
-pub(super) const RANKED_INSTANCE: &str = "i.banned_at IS NULL AND i.verified_at IS NOT NULL
-    AND (i.local OR i.verified_at <= now() - interval '7 days')";
+pub(super) const RANKED_INSTANCE: &str =
+    "i.banned_at IS NULL AND i.ranked_from IS NOT NULL AND i.ranked_from <= now()";
 
 /// A saved team.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -318,7 +318,7 @@ impl Repository {
             .bind(to_db(id))
             .fetch_optional()
             .await?;
-        Ok(row.as_ref().map(super::online::hub_player).transpose()?)
+        Ok(row.as_ref().map(super::instances::hub_player).transpose()?)
     }
 }
 

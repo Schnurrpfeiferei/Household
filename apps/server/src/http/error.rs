@@ -145,15 +145,9 @@ impl IntoResponse for ApiFailure {
             ServiceError::Store(StoreError::InvalidAssignee) => StatusCode::BAD_REQUEST,
             ServiceError::Store(StoreError::OwnerMustStay) => StatusCode::CONFLICT,
             ServiceError::Store(StoreError::Invite(_)) => StatusCode::GONE,
-            ServiceError::RateLimited | ServiceError::DailyLimit => StatusCode::TOO_MANY_REQUESTS,
-            ServiceError::HubUnavailable | ServiceError::AlreadyClaimed => StatusCode::CONFLICT,
-            ServiceError::BadSignature => StatusCode::UNAUTHORIZED,
-            ServiceError::InstanceBanned
-            | ServiceError::NotRanked
-            | ServiceError::NotOptedIn
-            | ServiceError::NotFriends => StatusCode::FORBIDDEN,
-            ServiceError::DomainCheckFailed => StatusCode::BAD_REQUEST,
-            ServiceError::Implausible(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            ServiceError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            ServiceError::HubUnavailable => StatusCode::CONFLICT,
+            ServiceError::NotOptedIn => StatusCode::FORBIDDEN,
             ServiceError::HubRefused { code, .. } => refused_status(*code),
             ServiceError::AiNotSetUp => StatusCode::CONFLICT,
             ServiceError::AiFailed => StatusCode::BAD_GATEWAY,

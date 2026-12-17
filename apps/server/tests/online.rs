@@ -7,12 +7,7 @@ use laravel::testing::prelude::*;
 
 use app::hub::signing;
 
-/// A server that is its own Hub, as for a friends-only group.
-fn own_hub() -> Application {
-    app::testing::configure()
-        .with_env("HUB_ENABLED", "true")
-        .create()
-}
+mod support;
 
 async fn register(app: &Application, email: &str) -> String {
     let reply = app
@@ -55,24 +50,18 @@ async fn without_a_connection_nothing_is_shared(app: Application) {
     let reply = app.get("/api/admin/hub").token(&token).await;
     reply.assert_ok();
     assert_eq!(reply.json()["connected"], false);
-    assert_eq!(reply.json()["can_be_own_hub"], false);
 }
 
-#[laravel::test(app = own_hub)]
-async fn a_server_can_be_its_own_hub(app: Application) {
+#[laravel::test(app = support::server)]
+async fn a_server_joins_a_hub_app(app: Application) {
+    let hub = support::start_hub().await;
     let admin = register(&app, "admin@example.org").await;
     open_registration(&app, &admin).await;
-    let reply = app
-        .put("/api/admin/hub")
-        .token(&admin)
-        .json(json!({"url": null, "name": "Our friends"}))
-        .await;
-    reply.assert_ok();
-    let body = reply.json();
+    let body = support::connect(&app, &hub, &admin).await;
     assert_eq!(body["connected"], true);
-    assert_eq!(body["url"], serde_json::Value::Null);
+    assert_eq!(body["url"], hub.url.as_str());
     assert_eq!(body["status"]["verified"], true);
-    // The Hub itself has no probation.
+    // The test Hub has no probation.
     assert_eq!(body["status"]["ranked"], true);
 
     // Someone who did not opt in is unknown to the Hub.
@@ -223,11 +212,11 @@ async fn only_https_hubs(app: Application) {
         )
         .await;
     assert_eq!(reply.status().as_u16(), 400);
-    // Being its own Hub needs HUB_ENABLED.
+    // A Hub address is required: a server is never its own Hub.
     let reply = app
         .put("/api/admin/hub")
         .token(&admin)
         .json(json!({"url": null, "name": "Home"}))
         .await;
-    assert_eq!(reply.status().as_u16(), 409);
+    assert_eq!(reply.status().as_u16(), 400);
 }

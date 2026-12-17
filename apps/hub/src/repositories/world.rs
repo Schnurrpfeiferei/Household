@@ -1,7 +1,7 @@
 //! Storage of global events, the ghost raid and the recipe exchange at the
 //! Hub (#286), and of an instance's copies of shared recipes.
 
-use super::hub_pvp::{BoardRow, RANKED_INSTANCE, board_rows};
+use super::pvp::{BoardRow, RANKED_INSTANCE, board_rows};
 use super::*;
 use crate::protocol::hub::{
     EventMetric, NewEvent, NewRaid, Reward, RewardKind, SharedRecipeSummary,
@@ -475,35 +475,5 @@ impl Repository {
         }
         tx.commit().await?;
         Ok(done.rows_affected() == 1)
-    }
-
-    pub async fn save_recipe_copy(&self, user: UserId, recipe: u64, hub_recipe: u64) -> Result<()> {
-        let mut tx = conn()?.begin().await?;
-        tx.query(
-            "INSERT INTO online_recipe_copies (recipe_id, user_id, hub_recipe)
-             VALUES ($1, $2, $3) ON CONFLICT (recipe_id) DO UPDATE SET hub_recipe = $3",
-        )
-        .bind(to_db(recipe))
-        .bind(to_db(user.0))
-        .bind(to_db(hub_recipe))
-        .execute()
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    /// The shared recipe a recipe of the person was copied from.
-    pub async fn recipe_copy_of(&self, user: UserId, recipe: u64) -> Result<Option<u64>> {
-        let mut tx = conn()?.begin().await?;
-        let row = tx
-            .query(
-                "SELECT hub_recipe FROM online_recipe_copies WHERE recipe_id = $1 AND user_id = $2",
-            )
-            .bind(to_db(recipe))
-            .bind(to_db(user.0))
-            .fetch_optional()
-            .await?;
-        row.map(|row| Ok(from_db(row.try_get("hub_recipe")?)))
-            .transpose()
     }
 }

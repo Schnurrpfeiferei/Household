@@ -18,8 +18,16 @@ use sha2::{Digest, Sha256};
 
 use crate::rate_limit::{RateLimit, RateLimiter};
 use crate::repositories::{Account, Inserted, InviteProblem, NewMessage, Repository, StoreError};
-pub use hub::{HubCall, HubCaller, HubSettings};
 pub use secret::Secret;
+
+/// What the server knows about the Hub from its settings (#282).
+#[derive(Debug, Clone, Default)]
+pub struct HubSettings {
+    /// The Hub an admin is offered when connecting; may be empty.
+    pub default_url: String,
+    /// A Hub may be reached over plain `http`. Tests and development only.
+    pub allow_http: bool,
+}
 
 /// Where documents are kept and which the server takes.
 #[derive(Debug, Clone)]
@@ -81,7 +89,7 @@ pub struct ServiceConfig {
     pub import_allow_loopback: bool,
     /// The programs that download and read short videos (#28).
     pub video_tools: crate::import::video::VideoPrograms,
-    /// Whether this server is a Hub, and which Hub instances connect to (#281).
+    /// Which Hub the admin is offered (#282).
     pub hub: HubSettings,
 }
 
@@ -242,24 +250,8 @@ pub enum ServiceError {
     StaleTurn,
     #[error("this server is not connected to a Hub")]
     HubUnavailable,
-    #[error("the call is not signed by the instance, or was sent before")]
-    BadSignature,
-    #[error("the Hub banned this instance")]
-    InstanceBanned,
-    #[error("the domain check did not pass")]
-    DomainCheckFailed,
-    #[error("ranked play opens once the instance is out of probation")]
-    NotRanked,
-    #[error("that cannot be true: {0}")]
-    Implausible(&'static str),
     #[error("the person has not opted in to that")]
     NotOptedIn,
-    #[error("that was claimed already, or is not ready to claim")]
-    AlreadyClaimed,
-    #[error("only friends at the Hub may do that")]
-    NotFriends,
-    #[error("the daily limit of that is reached")]
-    DailyLimit,
     /// The Hub refused a call of this instance, with its own code.
     #[error("the Hub said: {message}")]
     HubRefused { code: ErrorCode, message: String },
@@ -324,15 +316,7 @@ impl ServiceError {
             Self::DungeonLocked => ErrorCode::DungeonLocked,
             Self::StaleTurn => ErrorCode::StaleTurn,
             Self::HubUnavailable => ErrorCode::HubUnavailable,
-            Self::BadSignature => ErrorCode::BadSignature,
-            Self::InstanceBanned => ErrorCode::InstanceBanned,
-            Self::DomainCheckFailed => ErrorCode::DomainCheckFailed,
-            Self::NotRanked => ErrorCode::NotRanked,
-            Self::Implausible(_) => ErrorCode::Implausible,
             Self::NotOptedIn => ErrorCode::NotOptedIn,
-            Self::AlreadyClaimed => ErrorCode::AlreadyClaimed,
-            Self::NotFriends => ErrorCode::NotFriends,
-            Self::DailyLimit => ErrorCode::DailyLimit,
             Self::HubRefused { code, .. } => *code,
             Self::Store(StoreError::InvalidExpense) | Self::InvalidExpenseFields => {
                 ErrorCode::InvalidExpense
@@ -421,11 +405,6 @@ mod contact;
 mod document;
 mod house;
 mod household;
-mod hub;
-mod hub_league;
-mod hub_pvp;
-mod hub_social;
-mod hub_world;
 mod imports;
 mod item;
 mod meal;
@@ -467,10 +446,6 @@ pub struct HouseholdService {
     decoy_hash: String,
     /// Encrypts secret settings; absent when the operator gave no key.
     secrets: Option<laravel::crypt::Encrypter>,
-    /// Calls per instance to this server as a Hub.
-    hub_calls: RateLimiter<u64>,
-    /// Registrations per domain at this server as a Hub.
-    hub_registrations: RateLimiter<String>,
 }
 
 fn token_hash(token: &str) -> String {
@@ -534,14 +509,6 @@ impl HouseholdService {
             secrets,
             sends: RateLimiter::new(config.send_limit),
             logins: RateLimiter::new(config.login_limit),
-            hub_calls: RateLimiter::new(RateLimit {
-                burst: 120,
-                per_second: 5.0,
-            }),
-            hub_registrations: RateLimiter::new(RateLimit {
-                burst: 5,
-                per_second: 1.0 / 60.0,
-            }),
             decoy_hash: hash_password(&Uuid::new_v4().to_string())
                 .await
                 .ok_or(ServiceError::Internal)?,

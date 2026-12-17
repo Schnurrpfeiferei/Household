@@ -1,14 +1,10 @@
-//! Async PvP at the Hub (#283), on a server that is its own Hub, over the
+//! Async PvP at the Hub (#283), on a server connected to a Hub app, over the
 //! REST API on the real application.
 
 use laravel::Application;
 use laravel::testing::prelude::*;
 
-fn own_hub() -> Application {
-    app::testing::configure()
-        .with_env("HUB_ENABLED", "true")
-        .create()
-}
+mod support;
 
 async fn register(app: &Application, email: &str) -> String {
     let reply = app
@@ -37,19 +33,15 @@ async fn give(email: &str, species: &str, level: i32) {
         .unwrap();
 }
 
-/// The admin connects the server to itself; Ada and Bea opt in with a team.
-async fn arena(app: &Application) -> (String, String, String) {
+/// The admin connects the server to the Hub; Ada and Bea opt in with a team.
+async fn arena(app: &Application, hub: &support::TestHub) -> (String, String, String) {
     let admin = register(app, "admin@example.org").await;
     app.put("/api/admin/settings")
         .token(&admin)
         .json(json!({"registration": "open"}))
         .await
         .assert_ok();
-    app.put("/api/admin/hub")
-        .token(&admin)
-        .json(json!({"url": null, "name": "Friends"}))
-        .await
-        .assert_ok();
+    support::connect(app, hub, &admin).await;
     let ada = register(app, "ada@example.org").await;
     let bea = register(app, "bea@example.org").await;
     for (token, email, name) in [
@@ -76,9 +68,10 @@ async fn set_team(app: &Application, token: &str, species: &[&str]) -> (u16, ser
     (reply.status().as_u16(), reply.json())
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn a_duel_reads_the_same_from_both_sides(app: Application) {
-    let (_, ada, bea) = arena(&app).await;
+    let hub = support::start_hub().await;
+    let (_, ada, bea) = arena(&app, &hub).await;
     let (status, saved) = set_team(&app, &ada, &["mossling", "wickling"]).await;
     assert_eq!(status, 200, "{saved}");
     assert_eq!(saved["team"][0]["level"], 3);
@@ -170,21 +163,21 @@ async fn a_duel_reads_the_same_from_both_sides(app: Application) {
     );
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn experience_that_grows_too_fast_is_refused(app: Application) {
-    let (admin, ada, _) = arena(&app).await;
+    let hub = support::start_hub().await;
+    let (_, ada, _) = arena(&app, &hub).await;
     assert_eq!(set_team(&app, &ada, &["mossling"]).await.0, 200);
     // Overnight, the database says the creature is at the cap.
     give("ada@example.org", "mossling", 30).await;
     let (status, body) = set_team(&app, &ada, &["mossling"]).await;
     assert_eq!(status, 422);
     assert_eq!(body["code"], "implausible");
-    let instances = app
-        .get("/api/admin/hub/instances")
-        .token(&admin)
-        .await
-        .json();
-    assert_eq!(instances["instances"][0]["flags"], 1);
+    // The Hub flagged the server.
+    assert_eq!(
+        hub.number("SELECT flags::bigint FROM hub_instances").await,
+        1
+    );
     // The team the person does not own cannot be picked.
     assert_eq!(
         set_team(&app, &ada, &["emberfox_that_is_not_there"])
@@ -195,9 +188,10 @@ async fn experience_that_grows_too_fast_is_refused(app: Application) {
     assert_eq!(set_team(&app, &ada, &[]).await.0, 400);
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn ten_duels_a_day(app: Application) {
-    let (_, ada, bea) = arena(&app).await;
+    let hub = support::start_hub().await;
+    let (_, ada, bea) = arena(&app, &hub).await;
     set_team(&app, &ada, &["mossling"]).await;
     set_team(&app, &bea, &["mossling"]).await;
     for _ in 0..10 {
@@ -214,9 +208,10 @@ async fn ten_duels_a_day(app: Application) {
     assert_eq!(total, 10);
 }
 
-#[laravel::test(app = own_hub)]
+#[laravel::test(app = support::server)]
 async fn only_people_who_opted_in_play(app: Application) {
-    let (_, _, _) = arena(&app).await;
+    let hub = support::start_hub().await;
+    let (_, _, _) = arena(&app, &hub).await;
     let cy = register(&app, "cy@example.org").await;
     give("cy@example.org", "mossling", 1).await;
     let (status, body) = set_team(&app, &cy, &["mossling"]).await;

@@ -2,9 +2,9 @@
 //! `protocol`, which spells it out, so it is taken off here.
 
 use crate::protocol::{
-    ai, avatar, battle, boost, calendar, contact, document, house, household, hub, import,
-    inventory, meal, money, note, online, pantry, profile, quest, recipe, rest, secret, shopping,
-    task, wishlist, world,
+    ai, avatar, battle, boost, calendar, contact, document, house, household, import, inventory,
+    meal, money, note, online, pantry, profile, quest, recipe, rest, secret, shopping, task,
+    wishlist, world,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::routing::Router;
@@ -44,89 +44,68 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
     route.post(path(rest::INVITES_PATH), h::create_invite);
     route.delete("/admin/invites/{invite}", h::cancel_invite);
 
-    // The Hub (#281). Instances sign their calls, so these are not behind
-    // `authenticate`; a server that is not a Hub answers 404.
-    route.post("/hub/{method}", crate::http::handlers::hub::call);
-    route.get(
-        path(hub::ADMIN_INSTANCES_PATH),
-        crate::http::handlers::hub::instances,
-    );
-    route.post(
-        "/admin/hub/instances/{instance}/ban",
-        crate::http::handlers::hub::ban,
-    );
-    route.post(
-        "/admin/hub/instances/{instance}/unban",
-        crate::http::handlers::hub::unban,
-    );
-    {
-        use crate::http::handlers::hub as hub_h;
-        route.get(path(hub::ADMIN_EVENTS_PATH), hub_h::admin_events);
-        route.post(path(hub::ADMIN_EVENTS_PATH), hub_h::create_event);
-        route.get(path(hub::ADMIN_RAIDS_PATH), hub_h::admin_raids);
-        route.post(path(hub::ADMIN_RAIDS_PATH), hub_h::create_raid);
-    }
+    // Connecting to a Hub (#282). The Hub itself is `apps/hub`.
     route.get(
         path(online::ADMIN_HUB_PATH),
-        crate::http::handlers::hub::connection,
+        crate::http::handlers::online::connection,
     );
     route.put(
         path(online::ADMIN_HUB_PATH),
-        crate::http::handlers::hub::connect,
+        crate::http::handlers::online::connect,
     );
     route.delete(
         path(online::ADMIN_HUB_PATH),
-        crate::http::handlers::hub::disconnect,
+        crate::http::handlers::online::disconnect,
     );
     route.post(
         path(online::ADMIN_HUB_VERIFY_PATH),
-        crate::http::handlers::hub::verify,
+        crate::http::handlers::online::verify,
     );
 
     route.middleware(authenticate).group(|route| {
         route.get(
             path(online::ONLINE_PATH),
-            crate::http::handlers::hub::online,
+            crate::http::handlers::online::online,
         );
         route.put(
             path(online::ONLINE_PATH),
-            crate::http::handlers::hub::join_online,
+            crate::http::handlers::online::join_online,
         );
         route.delete(
             path(online::ONLINE_PATH),
-            crate::http::handlers::hub::leave_online,
+            crate::http::handlers::online::leave_online,
         );
         route.put(
             path(online::ONLINE_TEAM_PATH),
-            crate::http::handlers::hub::set_team,
+            crate::http::handlers::online::set_team,
         );
         route.get(
             path(online::ONLINE_ARENA_PATH),
-            crate::http::handlers::hub::arena,
+            crate::http::handlers::online::arena,
         );
         route.post(
             path(online::ONLINE_DUELS_PATH),
-            crate::http::handlers::hub::fight,
+            crate::http::handlers::online::fight,
         );
-        route.get("/online/duels/{duel}", crate::http::handlers::hub::duel);
+        route.get("/online/duels/{duel}", crate::http::handlers::online::duel);
         route.get(
             "/online/leaderboards/{board}",
-            crate::http::handlers::hub::leaderboard,
+            crate::http::handlers::online::leaderboard,
         );
         route.get(
             path(online::ONLINE_LEAGUE_PATH),
-            crate::http::handlers::hub::league,
+            crate::http::handlers::online::league,
         );
         route.get(
             path(online::ONLINE_SEASON_PATH),
-            crate::http::handlers::hub::season,
+            crate::http::handlers::online::season,
         );
         route.post(
             "/online/season/tiers/{tier}",
-            crate::http::handlers::hub::claim_tier,
+            crate::http::handlers::online::claim_tier,
         );
         {
-            use crate::http::handlers::hub as hub_h;
+            use crate::http::handlers::online as hub_h;
             route.get(path(online::ONLINE_FRIENDS_PATH), hub_h::friends);
             route.post(path(online::ONLINE_FRIENDS_PATH), hub_h::add_friend);
             route.delete("/online/friends/{friend}", hub_h::remove_friend);

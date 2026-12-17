@@ -14,7 +14,6 @@ use laravel::session::Session;
 use serde::Deserialize;
 
 use crate::protocol::ai::AiJobSettings;
-use crate::protocol::hub::{NewEvent, NewRaid};
 use crate::protocol::online::ConnectHub;
 use crate::protocol::rest::{RegistrationMode, ServerSettings};
 use crate::protocol::secret::SecretChange;
@@ -404,26 +403,20 @@ pub async fn online_page(
 ) -> laravel::Result<Response> {
     let token = guard!(session, chat);
     let connection = chat.hub_connection(&token).await.map_err(failure)?;
-    let is_hub = connection.can_be_own_hub;
-    let (instances, events, raids) = if is_hub {
-        (
-            chat.hub_instances(&token).await.map_err(failure)?.instances,
-            chat.hub_admin_events(&token).await.map_err(failure)?.events,
-            chat.hub_admin_raids(&token).await.map_err(failure)?.raids,
-        )
-    } else {
-        (Vec::new(), Vec::new(), Vec::new())
-    };
     let secrets_key = chat.secrets_key_set();
-    // What events and raids can name, from the catalogs.
-    let catalog = serde_json::json!({
-        "species": crate::quests::CATALOG.creatures.iter().map(|c| c.key).collect::<Vec<_>>(),
-        "chests": crate::quests::CATALOG.chests.iter().map(|c| c.key).collect::<Vec<_>>(),
-        "pieces": crate::house::PIECES.iter().map(|p| p.key).collect::<Vec<_>>(),
-    });
+    // The address this server is reached at, as the domain to offer.
+    let domain = url::Url::parse(&laravel::config().app.url)
+        .ok()
+        .and_then(|url| {
+            url.host_str().map(|host| match url.port() {
+                Some(port) => format!("{host}:{port}"),
+                None => host.to_owned(),
+            })
+        })
+        .unwrap_or_default();
     Ok(Response::new(inertia::render(
         "Admin/Online",
-        props! { connection, is_hub, instances, events, raids, secrets_key, catalog },
+        props! { connection, secrets_key, domain },
     )))
 }
 
@@ -456,51 +449,6 @@ pub async fn disconnect_online(
 ) -> laravel::Result<Redirect> {
     let token = admin(&session, &chat).await?;
     match chat.disconnect_hub(&token).await {
-        Ok(_) => Ok(Redirect::back()),
-        Err(error) => refused(error),
-    }
-}
-
-#[derive(Deserialize)]
-pub struct InstanceBan {
-    /// A reason bans; none lifts the ban.
-    #[serde(default)]
-    pub reason: Option<String>,
-}
-
-pub async fn ban_instance(
-    session: Session,
-    chat: Inject<HouseholdService>,
-    id: Result<Path<u64>, laravel::axum::extract::rejection::PathRejection>,
-    Json(form): Json<InstanceBan>,
-) -> laravel::Result<Redirect> {
-    let token = admin(&session, &chat).await?;
-    let Path(id) = id.map_err(|_| missing())?;
-    match chat.hub_set_ban(&token, id, form.reason.as_deref()).await {
-        Ok(()) => Ok(Redirect::back()),
-        Err(error) => refused(error),
-    }
-}
-
-pub async fn create_event(
-    session: Session,
-    chat: Inject<HouseholdService>,
-    Json(form): Json<NewEvent>,
-) -> laravel::Result<Redirect> {
-    let token = admin(&session, &chat).await?;
-    match chat.hub_create_event(&token, form).await {
-        Ok(_) => Ok(Redirect::back()),
-        Err(error) => refused(error),
-    }
-}
-
-pub async fn create_raid(
-    session: Session,
-    chat: Inject<HouseholdService>,
-    Json(form): Json<NewRaid>,
-) -> laravel::Result<Redirect> {
-    let token = admin(&session, &chat).await?;
-    match chat.hub_create_raid(&token, form).await {
         Ok(_) => Ok(Redirect::back()),
         Err(error) => refused(error),
     }

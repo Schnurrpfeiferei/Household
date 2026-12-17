@@ -23,12 +23,6 @@ pub fn routes(route: &mut Router) {
     route.put("/admin/online", admin::connect_online);
     route.post("/admin/online/verify", admin::verify_online);
     route.delete("/admin/online", admin::disconnect_online);
-    route.put(
-        "/admin/online/instances/{instance}/ban",
-        admin::ban_instance,
-    );
-    route.post("/admin/online/events", admin::create_event);
-    route.post("/admin/online/raids", admin::create_raid);
     route.get("/admin/users", admin::users_page);
     route.put("/admin/users/{user}/ban", admin::ban_user);
     route.delete("/admin/users/{user}", admin::delete_user);

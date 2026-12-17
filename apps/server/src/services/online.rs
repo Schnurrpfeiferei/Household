@@ -1,8 +1,7 @@
 //! The instance's side of the Hub (#282): the admin connects the server to a
 //! Hub, and people opt in one by one. Every call to the Hub goes through
-//! [`HouseholdService::hub_send`], which signs it with the instance's key.
-//! When the server is its own Hub the call skips HTTP and takes the Hub's
-//! checks straight away.
+//! [`HouseholdService::hub_send`], which signs it with the instance's key. The
+//! Hub is an app of its own (`apps/hub`), always reached over HTTP.
 
 use std::time::Duration;
 
@@ -11,6 +10,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::hub::signing;
+use crate::protocol::hub::MAX_PUBLIC_NAME_CHARS;
 use crate::protocol::hub::{
     HEADER_INSTANCE, HEADER_NONCE, HEADER_SIGNATURE, HEADER_TIME, InstanceStatus, LEAVE,
     LinkPlayer, LinkedPlayer, PLAYER, PlayerRef, REGISTER, RegisterInstance, Registered, STATUS,
@@ -20,8 +20,7 @@ use crate::protocol::online::{ConnectHub, HubConnection, JoinOnline, OnlineRespo
 use crate::protocol::{ApiError, Uuid};
 use crate::repositories::{OnlinePerson, StoredConnection};
 
-use super::hub::public_name;
-use super::{HouseholdService, HubCall, Result, Secret, ServiceError, now_ms};
+use super::{HouseholdService, Result, Secret, ServiceError, now_ms};
 
 /// The name of the instance's signing key among the server's secrets.
 const KEY_SECRET: &str = "hub_signing_key";
@@ -30,8 +29,7 @@ const HUB_TIME: Duration = Duration::from_secs(20);
 
 impl HouseholdService {
     /// Sends a signed call to the Hub and reads its answer. A refusal of the
-    /// Hub comes back as [`ServiceError::HubRefused`] with the Hub's code, or
-    /// as the Hub's own error when the server is its own Hub.
+    /// Hub comes back as [`ServiceError::HubRefused`] with the Hub's code.
     pub(super) async fn hub_send<B: Serialize, R: DeserializeOwned>(
         &self,
         method: &str,
@@ -51,19 +49,6 @@ impl HouseholdService {
         let nonce = Uuid::new_v4().simple().to_string();
         let signature = signing::sign(key.expose(), method, time, &nonce, &body)
             .ok_or(ServiceError::HubUnavailable)?;
-        if connection.url.is_empty() {
-            let answer = self
-                .hub_call(HubCall {
-                    method: method.to_owned(),
-                    instance: Some(connection.instance_id.to_string()),
-                    time: Some(time.to_string()),
-                    nonce: Some(nonce),
-                    signature: Some(signature),
-                    body,
-                })
-                .await?;
-            return serde_json::from_value(answer).map_err(|_| ServiceError::Internal);
-        }
         let request = client::post(format!("{}{}", connection.url, hub_call_path(method)))
             .header(HEADER_INSTANCE, connection.instance_id.to_string())
             .header(HEADER_TIME, time.to_string())
@@ -91,18 +76,14 @@ impl HouseholdService {
         };
         Ok(HubConnection {
             connected: connection.is_some(),
-            url: connection
-                .as_ref()
-                .map(|c| c.url.clone())
-                .filter(|url| !url.is_empty()),
+            url: connection.as_ref().map(|c| c.url.clone()),
             default_url: self.config.hub.default_url.clone(),
-            can_be_own_hub: self.config.hub.enabled,
             status,
         })
     }
 
-    /// Connects the server to a Hub with a new key, and runs the domain check
-    /// once. A check that does not pass yet leaves the server connected but
+    /// Connects the server to the Hub at the given address with a new key, and
+    /// runs the domain check once. A check that does not pass yet leaves the server connected but
     /// unverified; the admin runs it again with [`Self::verify_hub`].
     pub async fn connect_hub(&self, token: &str, request: ConnectHub) -> Result<HubConnection> {
         self.require_admin(token).await?;
@@ -110,38 +91,21 @@ impl HouseholdService {
             return Err(ServiceError::SecretsKeyMissing);
         }
         let (secret, public) = signing::new_key_pair().ok_or(ServiceError::Internal)?;
-        let url = request
-            .url
-            .as_deref()
-            .map(str::trim)
-            .filter(|url| !url.is_empty());
-        let connection = match url {
-            None => {
-                let instance = self.hub_register_local(&request.name, &public).await?;
-                StoredConnection {
-                    url: String::new(),
-                    instance_id: instance,
-                    challenge: String::new(),
-                }
-            }
-            Some(url) => {
-                let url = self.hub_url(url)?;
-                let register = RegisterInstance {
-                    domain: request.domain.clone().unwrap_or_default(),
-                    email: request.email.clone().unwrap_or_default(),
-                    name: request.name.clone(),
-                    public_key: public,
-                };
-                let request = client::post(format!("{url}{}", hub_call_path(REGISTER)))
-                    .json(&register)
-                    .timeout(HUB_TIME);
-                let registered: Registered = read_answer(request.await).await?;
-                StoredConnection {
-                    url,
-                    instance_id: registered.instance,
-                    challenge: registered.challenge,
-                }
-            }
+        let url = self.hub_url(request.url.trim())?;
+        let register = RegisterInstance {
+            domain: request.domain.trim().to_owned(),
+            email: request.email.trim().to_owned(),
+            name: request.name.clone(),
+            public_key: public,
+        };
+        let sent = client::post(format!("{url}{}", hub_call_path(REGISTER)))
+            .json(&register)
+            .timeout(HUB_TIME);
+        let registered: Registered = read_answer(sent.await).await?;
+        let connection = StoredConnection {
+            url,
+            instance_id: registered.instance,
+            challenge: registered.challenge,
         };
         self.store_secret(KEY_SECRET, Secret::new(secret.to_string()))
             .await?;
@@ -278,5 +242,17 @@ async fn read_answer<R: DeserializeOwned>(
             message: error.message,
         }),
         Err(_) => Err(ServiceError::HubUnavailable),
+    }
+}
+
+/// A public name: 1 to 30 characters, no control characters. The Hub checks
+/// it too.
+fn public_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    let length = name.chars().count();
+    if (1..=MAX_PUBLIC_NAME_CHARS).contains(&length) && !name.chars().any(char::is_control) {
+        Ok(name.to_owned())
+    } else {
+        Err(ServiceError::InvalidName)
     }
 }

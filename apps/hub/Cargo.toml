@@ -16,8 +16,21 @@ path = "src/main.rs"
 
 [dependencies]
 laravel-rust.workspace = true
+game = { path = "../../crates/game" }
+hub-protocol = { path = "../../crates/hub-protocol" }
 
+getrandom = "0.3"
+jiff.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "time"] }
+tracing.workspace = true
+url = "2"
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time", "io-util"] }
 
 [lints]
 workspace = true

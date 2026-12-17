@@ -7,10 +7,10 @@
 
 use std::collections::HashSet;
 
-use crate::protocol::battle::{Fighter, Outcome, TEAM_SIZE};
-use crate::protocol::hub::SnapshotCreature;
-use crate::protocol::quest::Stats;
-use crate::quests::{CATALOG, LEVEL_CAP, STAT_BONUS_CAP, experience_to_next};
+use crate::hub::SnapshotCreature;
+use game::protocol::battle::{Fighter, Outcome, TEAM_SIZE};
+use game::protocol::quest::Stats;
+use game::quests::{CATALOG, LEVEL_CAP, STAT_BONUS_CAP, experience_to_next};
 
 /// The most experience a person's whole collection can gain in a day:
 /// three daily quests (at most 40 each), a share of the weekly quests, a
