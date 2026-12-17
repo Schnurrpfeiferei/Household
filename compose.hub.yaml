@@ -15,7 +15,7 @@ services:
     volumes:
       - hub-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "hub"]
+      test: ["CMD", "pg_isready", "-U", "hub", "-d", "household_hub"]
       interval: 5s
       retries: 30
     restart: unless-stopped
