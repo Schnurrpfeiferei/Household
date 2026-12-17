@@ -115,6 +115,18 @@ impl Repository {
     }
 
     /// Asks `to` to be friends, or accepts when `to` asked first.
+    /// Whether `from` asked `to` to be friends.
+    pub async fn hub_friend_requested(&self, from: u64, to: u64) -> Result<bool> {
+        let mut tx = conn()?.begin().await?;
+        let row = tx
+            .query("SELECT 1 FROM hub_friend_requests WHERE from_player = $1 AND to_player = $2")
+            .bind(to_db(from))
+            .bind(to_db(to))
+            .fetch_optional()
+            .await?;
+        Ok(row.is_some())
+    }
+
     pub async fn hub_request_friend(&self, from: u64, to: u64) -> Result<()> {
         let mut tx = conn()?.begin().await?;
         let asked = tx

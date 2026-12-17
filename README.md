@@ -417,6 +417,11 @@ boss with a shared health pool that each person fights once a day with their sav
 when they cook it, give its author season points (`/api/online/recipes`). See
 decisions 236 to 238.
 
+In the app, all of this is under "Online" in the avatar menu: joining with a clear note
+on what is shared, the arena, boards (unverified ones marked), the league, the season,
+friends with visits, gifts and trades, events, the raid and shared recipes. Checked in
+a web build against a server that is its own Hub. See decision 239.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs

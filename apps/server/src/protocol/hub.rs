@@ -436,6 +436,9 @@ pub struct ClaimTier {
 pub const FRIENDS: &str = "friends";
 pub const FRIEND_ADD: &str = "friend_add";
 pub const FRIEND_REMOVE: &str = "friend_remove";
+/// Accept a request of someone who asked the person ([`FriendRef`] →
+/// [`Friends`]), without their code.
+pub const FRIEND_ACCEPT: &str = "friend_accept";
 pub const SHOWCASE: &str = "showcase";
 pub const VISIT: &str = "visit";
 pub const LIKE: &str = "like";

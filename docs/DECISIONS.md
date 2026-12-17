@@ -1913,3 +1913,13 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      takes ten a day. A copy is an ordinary recipe of the person that remembers where it
      came from, so cooking it to the end tells the Hub once per person, and the author
      gets season points for it. Cooking one's own recipe counts for nothing.
+239. **The app's Online area is one route with pages** (#287). Online play lives under
+     the avatar menu as "Online", one route whose `page` parameter picks the arena,
+     boards, league, season, friends, a visit, events, the raid or shared recipes, so
+     navigation and titles stay in one place. Every page asks the person's own server
+     and shows the Hub's answer; nothing is cached for offline use, because nothing
+     online works offline. Without a Hub the area says so and offers nothing else. A
+     friend request can be accepted from the list (`POST
+     /api/online/friends/{id}/accept`), because the person asked does not know the
+     asker's code. Trades in the app offer pocket items for pocket items; furniture
+     and creatures can move through the API but have no form yet.

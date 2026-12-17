@@ -4,10 +4,10 @@
 
 use crate::protocol::UserId;
 use crate::protocol::hub::{
-    FRIEND_ADD, FRIEND_REMOVE, FRIENDS, FriendCode, FriendRef, Friends, GIFT, GIFT_CLAIM, GiftRef,
-    INBOX, Inbox, LIKE, OfferTrade, PlayerRef, SHOWCASE, SendGift, Showcase, ShowcaseCreature,
-    TRADE_ACT, TRADE_CLAIM, TRADE_OFFER, Trade, TradeAction, TradeItem, TradeKind, TradeMove,
-    TradeRef, VISIT, Visit,
+    FRIEND_ACCEPT, FRIEND_ADD, FRIEND_REMOVE, FRIENDS, FriendCode, FriendRef, Friends, GIFT,
+    GIFT_CLAIM, GiftRef, INBOX, Inbox, LIKE, OfferTrade, PlayerRef, SHOWCASE, SendGift, Showcase,
+    ShowcaseCreature, TRADE_ACT, TRADE_CLAIM, TRADE_OFFER, Trade, TradeAction, TradeItem,
+    TradeKind, TradeMove, TradeRef, VISIT, Visit,
 };
 use crate::protocol::online::{AddFriend, OfferTradeRequest, SendGiftRequest};
 use crate::quests::CATALOG;
@@ -69,6 +69,20 @@ impl HouseholdService {
             &FriendCode {
                 player: user.id.0,
                 code: request.code,
+            },
+        )
+        .await
+    }
+
+    /// Accepts a request of someone who asked the person.
+    pub async fn accept_online_friend(&self, token: &str, friend: u64) -> Result<Friends> {
+        let user = self.authenticate(token).await?;
+        self.online_person_of(user.id).await?;
+        self.hub_send(
+            FRIEND_ACCEPT,
+            &FriendRef {
+                player: user.id.0,
+                friend,
             },
         )
         .await

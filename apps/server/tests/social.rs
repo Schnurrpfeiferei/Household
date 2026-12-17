@@ -167,6 +167,33 @@ async fn friends_visit_and_like(app: Application) {
         .json(json!({"code": "NOPE0000"}))
         .await;
     assert_eq!(reply.status().as_u16(), 404);
+
+    // Cy asks Ada by code; Ada accepts by Cy's id, which only works once
+    // Cy asked.
+    let ada_code = app.get("/api/online").token(&p.ada).await.json()["friend_code"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let cy_list = app
+        .post("/api/online/friends")
+        .token(&p.cy)
+        .json(json!({"code": ada_code}))
+        .await
+        .json();
+    assert_eq!(cy_list["outgoing"][0]["name"], "Ada");
+    let ada_list = app.get("/api/online/friends").token(&p.ada).await.json();
+    let cy_id = ada_list["incoming"][0]["id"].as_u64().unwrap();
+    let accepted = app
+        .post(format!("/api/online/friends/{cy_id}/accept"))
+        .token(&p.ada)
+        .await;
+    accepted.assert_ok();
+    assert_eq!(accepted.json()["friends"][0]["name"], "Cy");
+    let unasked = app
+        .post(format!("/api/online/friends/{}/accept", p.bea_id))
+        .token(&p.ada)
+        .await;
+    assert_eq!(unasked.status().as_u16(), 404);
 }
 
 #[laravel::test(app = own_hub)]

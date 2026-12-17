@@ -18,6 +18,7 @@ export type RouteName =
   | 'dungeons'
   | 'dungeon'
   | 'battle'
+  | 'online'
   | 'tasks'
   | 'routines'
   | 'calendar'

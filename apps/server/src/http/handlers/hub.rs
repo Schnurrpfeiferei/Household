@@ -240,6 +240,14 @@ fn id(path: Result<Path<u64>, PathRejection>) -> Result<u64, ServiceError> {
     path.map(|Path(id)| id).map_err(|_| ServiceError::NotFound)
 }
 
+pub async fn accept_friend(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    friend: Result<Path<u64>, PathRejection>,
+) -> Result<Json<Friends>, ApiFailure> {
+    Ok(Json(chat.accept_online_friend(&token, id(friend)?).await?))
+}
+
 pub async fn remove_friend(
     chat: Inject<HouseholdService>,
     Bearer(token): Bearer,

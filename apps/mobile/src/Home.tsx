@@ -35,6 +35,7 @@ import { RewardsScreen } from './screens/Rewards';
 import { ChestOpenScreen } from './screens/ChestOpenScreen';
 import { BattleScreen } from './screens/BattleScreen';
 import { DungeonScreen, DungeonsScreen } from './screens/Dungeons';
+import { OnlineScreen, onlinePageTitle, type OnlinePage } from './screens/Online';
 import { LibraryScreen } from './screens/Library';
 import { BillsView } from './screens/Bills';
 import { ReceiptsView } from './screens/Receipts';
@@ -117,6 +118,7 @@ const TITLES: Record<RouteName, string> = {
   dungeons: 'screen-dungeons',
   dungeon: 'screen-dungeons',
   battle: 'screen-dungeons',
+  online: 'screen-online',
   home: 'area-home',
   tasks: 'screen-all-tasks',
   routines: 'home-section-routines',
@@ -360,6 +362,19 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
           ),
           bare: true,
         };
+      }
+      case 'online': {
+        const page = (route.params?.page ?? 'main') as OnlinePage;
+        return titled(
+          <OnlineScreen
+            key={route.key}
+            page={page}
+            id={Number(route.params?.id ?? 0)}
+            onPage={(next, id) => go('online', id === undefined ? { page: next } : { page: next, id: String(id) })}
+            onRecipe={(row) => go('recipe', { id: row })}
+          />,
+          t(onlinePageTitle(page)),
+        );
       }
       case 'tasks':
         return titled(<TasksScreen space={current} />);
