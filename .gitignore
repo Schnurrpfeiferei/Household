@@ -28,3 +28,7 @@ graft-out/
 /apps/mobile/.expo
 # Blender's backup copies
 *.blend[0-9]
+/apps/hub/public/build/
+/apps/hub/public/hot
+/apps/hub/bootstrap/ssr/
+/apps/hub/.vite/

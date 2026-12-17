@@ -425,6 +425,27 @@ a web build against a server that is its own Hub. See decision 239.
 On a server that is a Hub, the same admin page lists the servers at the Hub (with ban
 and lift ban), creates global events and starts ghost raids.
 
+### Running the Hub app (#298)
+
+The Hub is becoming an app of its own in `apps/hub`, made with `laravel new hub --rust`
+like the server, on a Postgres database of its own (`household_hub`), so it can run on
+another machine. Its dashboard is at its root: the first account that signs up is the
+admin, and sign-up closes after it. To run it next to the server:
+
+```powershell
+createdb -O household household_hub   # once
+cd apps/hub
+copy .env.example .env; cargo run -p hub -- key:generate
+npm install; npm run build
+cargo run -p hub -- migrate
+cargo run -p hub                      # http://localhost:8090
+```
+
+`compose.hub.yaml` runs the Hub alone with its own Postgres. Its tests run with
+`cargo test -p hub` and use `TEST_HUB_DATABASE_URL`, or the server's `TEST_DATABASE_URL`
+with the database `household_hub`. Verified: sign-up, sign-in and the closed pages by
+`apps/hub/tests/account.rs`, and in a browser.
+
 ## Quick add
 
 "Add" on the Today screen, and Alt+N on the web from any screen (Ctrl/Cmd+N belongs
@@ -459,6 +480,8 @@ apps/server             Laravel for Rust application, laid out as `laravel new` 
                         `src/{protocol,routes,http,config,services,repositories}`,
                         `database/migrations` (Postgres schema), and the server's own
                         frontend (Inertia, React, Tailwind) in `resources/`
+apps/hub                the Hub, a Laravel for Rust application of its own (`laravel new hub
+                        --rust`), on its own database, with its admin dashboard in `resources/`
 apps/mobile             React Native (Expo, TypeScript) app for iOS and Android
 crates/game             game rules both Rust apps share: battles, the quest and creature
                         catalog, house pieces, world items, recipe fields, and their wire types
