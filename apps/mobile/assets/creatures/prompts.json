@@ -1,0 +1,152 @@
+{
+  "tool": "Tripo text to model, Smart Mesh P1.0 (Nexus-v1.0-20260214), textured",
+  "species": {
+    "mossling": {
+      "name": "Turnipad",
+      "rarity": "common",
+      "element": "plant",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant type. A small round frog-like critter whose body is a plump white-and-purple turnip, with big glossy black eyes, a tiny smile, stubby little legs, and a bright green fern frond sprouting from the top of its head like a tuft. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Standing in a neutral front-facing pose on a flat base, full body, single character, no background."
+    },
+    "puddlefin": {
+      "name": "Axobloop",
+      "rarity": "common",
+      "element": "water",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, water type. A small pastel-blue baby axolotl standing upright on its hind legs, with a big round head, three frilly coral-pink gill fronds on each side of its head, big sparkly dark eyes, a happy open smile, a short paddle tail with a single floating water bubble at its tip, and a pale cream belly. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "crumbbug": {
+      "name": "Acornet",
+      "rarity": "common",
+      "element": "plant",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant type. A small round beetle bug whose shell is a shiny brown acorn with a textured acorn cap on top like a helmet, a chubby leaf-green face with big friendly eyes and rosy cheeks, two short curly antennae ending in tiny leaves, and six stubby little legs. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "dustbunny": {
+      "name": "Dandelop",
+      "rarity": "common",
+      "element": "plant",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant type. A small fluffy cream-yellow bunny sitting upright, with long ears whose tips are fluffy white dandelion seed puffs, a big round white dandelion puffball tail, a little green leaf collar around its neck, big shiny dark eyes and pink cheeks. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "sprouty": {
+      "name": "Tulipip",
+      "rarity": "common",
+      "element": "plant",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant type. A round little lime-green baby bird chick with tiny stubby wings shaped like leaves, small orange feet and beak, big sparkly eyes, and a closed pink tulip flower bud growing out of the top of its head on a short stem. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "pebblet": {
+      "name": "Pebbadillo",
+      "rarity": "common",
+      "element": "plant",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant and earth type. A small chubby armadillo-like critter standing on four stubby legs, its back covered in smooth grey river-pebble plates with patches of bright green moss and a tiny white clover flower growing on top, a soft tan face with big round eyes and a little snout, short rounded tail. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "drizzlet": {
+      "name": "Drizzpurr",
+      "rarity": "common",
+      "element": "water",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, water type. A tiny floating kitten made of a fluffy white-and-pale-blue rain cloud, with small pointed cat ears, big sleepy blue eyes, a little smile, a curly cloud tail, and three blue teardrop-shaped raindrops dangling beneath its round cloud body like little feet. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "wickling": {
+      "name": "Coalpup",
+      "rarity": "common",
+      "element": "fire",
+      "face_limit": 4000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, fire type. A small round puppy-like critter made of a dark charcoal-grey lump of coal with glowing orange lava cracks across its body, big bright amber eyes, a cheeky grin with a tiny fang, short stubby legs, floppy ears, and a small flickering orange-yellow flame tuft on top of its head and at the tip of its short tail. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "kettlefox": {
+      "name": "Pandember",
+      "rarity": "rare",
+      "element": "fire",
+      "face_limit": 5000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, fire type. A young red panda standing on all fours with russet-red fur, a cream face mask, big determined golden eyes, dark legs, and a very large bushy tail ringed with bands of glowing orange ember and yellow flame, little flame wisps at its ear tips. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "ladlepup": {
+      "name": "Shelloo",
+      "rarity": "rare",
+      "element": "water",
+      "face_limit": 5000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, water type. A chubby baby seal pup with smooth sky-blue skin and white speckles, wearing a pink spiral seashell on its head like a helmet, big round glossy eyes, little whiskers, a happy smile, two front flippers propping it up and a split tail fin with turquoise tips. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "breadwing": {
+      "name": "Frondmoth",
+      "rarity": "rare",
+      "element": "plant",
+      "face_limit": 5000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant type. A plump fuzzy moth creature with a round cream-white fluffy body, big black shiny eyes, two feathery antennae, and four large wings shaped like bright green maple and monstera leaves with visible leaf veins, wings spread open, tiny little legs. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "thimbleowl": {
+      "name": "Hootbloom",
+      "rarity": "rare",
+      "element": "plant",
+      "face_limit": 5000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, plant type. A round little owl whose feathers are soft layered rose-pink and white flower petals, a crown of small yellow daisies on its head, big wise amber eyes with leaf-shaped eyebrows, a tiny orange beak, wings folded like green leaves, and small brown twig feet. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "pantrycat": {
+      "name": "Smolynx",
+      "rarity": "rare",
+      "element": "fire",
+      "face_limit": 5000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, fire type. A young lynx kitten sitting upright with warm orange fur and dark smoky-grey stripes, tall pointed ears ending in tufts of flickering red flame, glowing yellow eyes, a confident little smirk, a white chest ruff, and a short tail tipped with a small ember glow. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral front-facing pose, full body, single character, no background."
+    },
+    "saltwhale": {
+      "name": "Coralune",
+      "rarity": "rare",
+      "element": "water",
+      "face_limit": 5000,
+      "prompt": "Cute chibi collectible monster creature for a cozy mobile game, water type. A small round baby whale floating in the air, deep teal-blue back and pale aqua belly with soft grooves, a branching pink coral horn growing on its forehead, big gentle dark eyes, a wide happy smile, little side flippers and a curled tail fluke, a small water spout fountain shooting up from its blowhole. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Three-quarter front view, full body, single character, no background."
+    },
+    "hearthdrake": {
+      "name": "Basaltor",
+      "rarity": "epic",
+      "element": "fire",
+      "face_limit": 6000,
+      "prompt": "Cute but strong chibi collectible monster creature for a cozy mobile game, fire type, epic rarity. A stout young dragon standing on two sturdy legs, with a body covered in dark basalt volcanic rock armour plates separated by glowing orange magma seams, a round belly of warm cream scales, small stubby wings, two short curved horns, fierce friendly golden eyes, and a thick tail ending in a crackling volcano-shaped club with a lava glow. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "cinderkit": {
+      "name": "Phoenip",
+      "rarity": "epic",
+      "element": "fire",
+      "face_limit": 6000,
+      "prompt": "Cute but strong chibi collectible monster creature for a cozy mobile game, fire type, epic rarity. A plump young phoenix chick with fluffy scarlet and gold feathers, a tall crest of three curling flame feathers on its head, wings tipped with flickering orange fire spread slightly open, big bright golden eyes, a small yellow beak, and a long tail of fiery ribbon-like plumes curling upward. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "tidelantern": {
+      "name": "Glimmerfin",
+      "rarity": "epic",
+      "element": "water",
+      "face_limit": 6000,
+      "prompt": "Cute but strong chibi collectible monster creature for a cozy mobile game, water type, epic rarity. A round deep-sea anglerfish creature floating in the air, smooth navy-blue and violet body with glowing turquoise spots along its sides, big friendly round eyes, a wide smile with tiny rounded teeth, flowing translucent fins like silk, and a curved stalk on its head holding a glowing pale-yellow lantern orb. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Three-quarter front view, full body, single character, no background."
+    },
+    "gildedstag": {
+      "name": "Grovetoise",
+      "rarity": "epic",
+      "element": "plant",
+      "face_limit": 6000,
+      "prompt": "Cute but strong chibi collectible monster creature for a cozy mobile game, plant type, epic rarity. A sturdy friendly tortoise with a high domed shell that carries a tiny grove: three small round green trees, a mossy hill and a few golden flowers, chunky stone-grey legs, a calm wise face with big kind eyes, and small golden leaf markings on its cheeks. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "ember_wyrm": {
+      "name": "Solwyrm",
+      "rarity": "legendary",
+      "element": "fire",
+      "face_limit": 8000,
+      "prompt": "Majestic but cute chibi legendary collectible monster for a cozy mobile game, fire type. A long graceful serpent dragon coiled in a spiral, with glossy crimson and gold scales, a radiant mane of golden sun-flame around its head like a sun disc, small ornate horns, wise glowing amber eyes, tiny clawed forelegs, and a tail ending in a flame plume. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Three-quarter front view, full body, single character, no background."
+    },
+    "aurora_stag": {
+      "name": "Borealune",
+      "rarity": "legendary",
+      "element": "water",
+      "face_limit": 8000,
+      "prompt": "Majestic but cute chibi legendary collectible monster for a cozy mobile game, water type. A graceful young deer with pale icy-blue fur and snowflake-white spots, tall branching antlers made of clear ice crystal glowing with flowing ribbons of green, pink and violet aurora light, big gentle sapphire eyes, a frosty mane, and small hooves leaving glittering frost. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    },
+    "hearthkeeper": {
+      "name": "Magmane",
+      "rarity": "legendary",
+      "element": "fire",
+      "face_limit": 8000,
+      "prompt": "Majestic but cute chibi legendary collectible monster for a cozy mobile game, fire type. A proud young lion guardian standing on four strong legs, its body made of smooth dark volcanic stone with glowing molten orange cracks, a huge flowing mane of living flame in red, orange and gold, a glowing ember gem on its forehead, fierce but kind golden eyes, and a tail tipped with a blazing fire tuft. Soft rounded stylized shapes, smooth low-poly toon style, flat vibrant colours with gentle gradients, no realistic textures. Neutral three-quarter front view, full body, single character, no background."
+    }
+  }
+}

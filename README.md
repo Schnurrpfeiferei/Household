@@ -607,6 +607,13 @@ household members' houses. See `docs/design/WORLD.md`. Verified: the web build a
 size against the real server and Postgres (walking, shaking a fruit tree, fishing from the
 pier, decorating the house); phones show a flat plan of the house and a still world.
 
+Creatures are 3D models (#306, `docs/design/3D-ASSETS.md`): on the web the chest opening
+and the world's companion show the model, animated where it is rigged; phones and the
+collection show pictures rendered from the models. Verified: the web build against the
+real server and Postgres (a creature rising out of a chest, the companion idling,
+walking and stopping in the world), the
+pictures of all 21, and the clips in renders. Not verified on a device.
+
 ## Languages
 
 The app starts in the device's language if it is one of English, German,

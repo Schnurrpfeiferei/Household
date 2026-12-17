@@ -10,7 +10,7 @@ Update it when a model is added.
 | Chests | 3 models for all 5 kinds | a silver and a golden chest of their own (optional) |
 | Clothing and hair | all 18 models, every colour | none |
 | Faces | all 6 | none |
-| Creatures | none | all 21 species |
+| Creatures | all 21 species (#306), 16 of them rigged | battle clips; rigs for the 5 still ones |
 | Boost items | none | all 9 items |
 | Battles and dungeons (#262) | none (placeholders) | 5 entrances, 5 arenas, 5 guardian looks, 5 hit effects, creature battle clips |
 | The island (#254, #256, #279) | houses (`house`, `farm_house`), fence | 12 nature props, fountain, bridge, pier, dig mark, 2 more house exteriors, 31 item icons, 6 avatar clips |
@@ -45,36 +45,47 @@ own, turning, from these models.
 | shoes | `shoes_baby`, `shoes_sneakers` (4 each) |
 | face | `face_friendly`, `face_laughing`, `face_curious`, `face_sleepy`, `face_cheeky`, `face_determined` |
 
-## Creatures: all missing
+## Creatures
 
-Creatures are drawn in code from their key (`CreatureArt`, `creatureLook` in
-`features/quests.ts`). None has a 3D model. Each needs a small rigged model with at
-least an idle and a hop (the world's companion uses the same), ideally a "reveal" pose
-for the chest. Rarity and element from the server's catalog (`apps/server/src/quests.rs`):
+Every species has a model made with Tripo (Smart Mesh P1.0, #306) from the prompt in
+`apps/mobile/assets/creatures/prompts.json`. The designs are new, so the names shown
+changed too; the keys did not (decision 249). `node apps/mobile/scripts/creatures.mjs
+<folder>` shrinks Tripo's GLBs into `assets/creatures/export` (512 px JPEG texture, about
+4.8 MB for all 21), and `node apps/mobile/scripts/render-creature-sprites.mjs` draws the
+pictures that phones and every flat place show (`assets/creatures/sprites`).
 
-| Species | Rarity | Element |
-| --- | --- | --- |
-| mossling | common | plant |
-| puddlefin | common | water |
-| crumbbug | common | plant |
-| dustbunny | common | plant |
-| sprouty | common | plant |
-| pebblet | common | plant |
-| drizzlet | common | water |
-| wickling | common | fire |
-| kettlefox | rare | fire |
-| ladlepup | rare | water |
-| breadwing | rare | plant |
-| thimbleowl | rare | plant |
-| pantrycat | rare | fire |
-| saltwhale | rare | water |
-| hearthdrake | epic | fire |
-| cinderkit | epic | fire |
-| tidelantern | epic | water |
-| gildedstag | epic | plant |
-| ember_wyrm | legendary | fire |
-| aurora_stag | legendary | water |
-| hearthkeeper | legendary | fire |
+Rigged models carry Tripo's preset clips. The app names them `idle`, `walk` and `jump`
+whatever Tripo called them (`src/creatures3d/clips.ts`) and plays walks on the spot. A
+model without an idle stands with a slowed walk; one without a jump, or without any
+clip, hops in code. The world's companion idles, walks while it catches up and jumps when
+it sets off; the chest opening plays the idle and one jump.
+
+| Species | Name (en) | Rarity | Element | Rig and clips |
+| --- | --- | --- | --- | --- |
+| mossling | Turnipad | common | plant | none (rig broke: still model) |
+| puddlefin | Axobloop | common | water | biped: idle, walk, jump |
+| crumbbug | Acornet | common | plant | hexapod: walk |
+| dustbunny | Dandelop | common | plant | biped: idle, walk, jump |
+| sprouty | Tulipip | common | plant | none (rig broke: still model) |
+| pebblet | Pebbadillo | common | plant | quadruped: walk |
+| drizzlet | Drizzpurr | common | water | none (floats) |
+| wickling | Coalpup | common | fire | quadruped: walk |
+| kettlefox | Pandember | rare | fire | none (rig broke: still model) |
+| ladlepup | Shelloo | rare | water | aquatic: swim |
+| breadwing | Frondmoth | rare | plant | none (flies) |
+| thimbleowl | Hootbloom | rare | plant | biped: idle, walk, jump |
+| pantrycat | Smolynx | rare | fire | quadruped: walk |
+| saltwhale | Coralune | rare | water | aquatic: swim |
+| hearthdrake | Basaltor | epic | fire | biped: idle, walk, jump |
+| cinderkit | Phoenip | epic | fire | biped: idle, walk, jump |
+| tidelantern | Glimmerfin | epic | water | aquatic: swim |
+| gildedstag | Grovetoise | epic | plant | quadruped: walk |
+| ember_wyrm | Solwyrm | legendary | fire | serpentine: slither |
+| aurora_stag | Borealune | legendary | water | quadruped: walk |
+| hearthkeeper | Magmane | legendary | fire | quadruped: walk |
+
+Still missing: battle clips (see Battles), and rigs for kettlefox, mossling and sprouty,
+whose automatic rigs bent them out of shape.
 
 ## Boost items: all missing
 

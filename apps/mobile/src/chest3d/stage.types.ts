@@ -18,6 +18,8 @@ export interface ChestStageProps {
   clock: MutableRefObject<ChestClock>;
   /** A piece of clothing that dropped, drawn as its own 3D model; null for creatures and boost items. */
   item: string | null;
+  /** A creature that dropped and has a 3D model (`hasCreatureModel`), drawn as that model; null otherwise. */
+  creature?: string | null;
   /** What the burst throws, once the server answered. */
   burst: { seed: number; rarity: Rarity; color: string } | null;
   /** Told whether the flat stage is shown (no 3D), so the screen draws the reward itself. */

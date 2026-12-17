@@ -40,6 +40,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { confettiPalette, openClipTime, openingFrame, particleAt, particles, type Frame } from '../features/chestOpening';
 import type { Rarity } from '../features/quests';
 import { manifest, urlOf } from '../avatar3d/models';
+import { creatureAnimator, loadCreature } from '../creatures3d/load';
 import { chestKind, RAIL_MATERIAL, type ChestFile } from './kinds';
 import type { ChestClock, ChestStageProps } from './stage.types';
 
@@ -417,25 +418,46 @@ async function loadItem(id: string): Promise<Group | null> {
   return holder;
 }
 
-/** The clothing rises out of the chest, turns and floats. */
-function Reward({ item, clock }: { item: string; clock: MutableRefObject<ChestClock> }) {
+/** A creature on its own, standing on a point just under its middle so it turns around itself. */
+async function loadCreatureReward(species: string): Promise<Group | null> {
+  const model = await loadCreature(species, 0.85);
+  if (!model) return null;
+  const holder = new Group();
+  model.position.y = -0.4;
+  holder.add(model);
+  holder.userData.animator = creatureAnimator(model);
+  return holder;
+}
+
+/** The clothing or the creature rises out of the chest, turns and floats. */
+function Reward({ item, creature, clock }: { item: string | null; creature: string | null; clock: MutableRefObject<ChestClock> }) {
   const [model, setModel] = useState<Group | null>(null);
   useEffect(() => {
     let gone = false;
-    loadItem(item).then(
+    const load = creature ? loadCreatureReward(creature) : item ? loadItem(item) : Promise.resolve(null);
+    load.then(
       (loaded) => !gone && setModel(loaded),
       (error) => console.error(error),
     );
     return () => {
       gone = true;
     };
-  }, [item]);
+  }, [item, creature]);
+  useEffect(() => () => creatureAnimator(model)?.dispose(), [model]);
+  // A rigged creature breathes while it turns, and jumps for joy once it is out.
+  const jumped = useRef(false);
   useFrame(({ clock: time }, dt) => {
     if (!model) return;
     const c = clock.current;
     const f = frameOf(c);
     const s = f.creature.scale;
     model.visible = c.t !== null && f.phase === 'reveal' && s > 0.01;
+    const animator = creatureAnimator(model);
+    if (animator && model.visible && s >= 0.98 && !jumped.current) {
+      jumped.current = true;
+      animator.jump();
+    }
+    if (animator && !c.still) animator.update(dt);
     model.scale.setScalar(Math.max(0.001, s));
     const bob = c.still ? 0 : Math.sin(time.elapsedTime * 1.6) * 0.04;
     model.position.set(0, 0.55 + 0.85 * Math.min(1, s) + bob, 0.45);
@@ -459,7 +481,7 @@ function Camera({ clock }: { clock: MutableRefObject<ChestClock> }) {
   return null;
 }
 
-export function ChestScene({ kind, clock, item, burst, onReady, onError }: ChestSceneProps) {
+export function ChestScene({ kind, clock, item, creature = null, burst, onReady, onError }: ChestSceneProps) {
   return (
     // `flat` turns tone mapping off, so the chest has the colours of its pictures.
     <Canvas flat camera={{ position: [0, 1.5, 5.6], fov: 38 }} style={{ position: 'absolute', inset: 0 }}>
@@ -476,7 +498,7 @@ export function ChestScene({ kind, clock, item, burst, onReady, onError }: Chest
       <Chest kind={kind} clock={clock} onReady={onReady} onError={onError} />
       <Burst clock={clock} />
       {burst ? <Confetti clock={clock} {...burst} /> : null}
-      {item ? <Reward item={item} clock={clock} /> : null}
+      {item || creature ? <Reward item={item} creature={creature} clock={clock} /> : null}
       <Camera clock={clock} />
     </Canvas>
   );

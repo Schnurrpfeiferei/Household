@@ -1993,3 +1993,12 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      Pantry's bottom actions. Wishlists ("Add person"), Documents ("New folder", the
      camera) and Today ("All tasks", "Calendar") moved their extra actions to the bottom
      too.
+249. **New creature designs keep the old keys** (#306). The 21 creatures were redesigned
+     as Tripo models (Smart Mesh P1.0) and renamed in all five languages, but their keys
+     (`mossling`, `kettlefox` and so on) stay: they are stored in the creatures, chests
+     and companions tables, in saved PvP teams and in Hub trades, so a new key would need
+     a migration on the server and the Hub for no visible gain. Only
+     `creature-<key>` texts changed. Rigged models are used only when the rig looked
+     right in a render; three that Tripo's automatic rig bent (kettlefox, mossling,
+     sprouty) ship as still models and hop in code. Tripo's models, still or rigged,
+     face +x; the app turns them a quarter to face +z.

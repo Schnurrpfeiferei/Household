@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
+import { creatureAnimator, loadCreature } from '../creatures3d/load';
 import { Landmarks, uri } from './Landmarks';
 import { fishingSpot, nearSpot, waterNear, type Spot } from './gather';
 import { nearPlace, regionAt, samePlace, standAt, type Place, type RegionKey, type WorldMap } from './map';
@@ -41,8 +42,10 @@ export interface SceneProps {
   onFps?: (fps: number) => void;
   /** "Reduce motion": the camera jumps instead of gliding and nobody bobs. */
   still?: boolean;
-  /** The creature's colour. */
+  /** The creature's colour, for a companion without a model. */
   creature: string;
+  /** The companion's species; drawn as its 3D model when it has one. */
+  companion?: string | null;
   /** The hour of the day, for the light. */
   hour: number;
   /** Battery saver: 30 frames a second and no extra pixels. */
@@ -87,11 +90,11 @@ function Chest({ kind, at, y, still }: { kind: string; at: Vec; y: number; still
 }
 
 /** The avatar, the creature and the camera, moved every frame. */
-function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, chest, aerial, spots = [], picked = NONE, neighbours = 0, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
+function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, companion = null, chest, aerial, spots = [], picked = NONE, neighbours = 0, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
   const camera = useThree((s) => s.camera);
   const avatar = useRef<Group>(null);
   const pet = useRef<Group>(null);
-  const state = useRef({ at: map.start, heading: 0, petAt: { x: map.start.x + 1, z: map.start.z + 1 }, near: null as Place | null, region: null as RegionKey | null, t: 0 });
+  const state = useRef({ at: map.start, heading: 0, petAt: { x: map.start.x + 1, z: map.start.z + 1 }, near: null as Place | null, region: null as RegionKey | null, t: 0, petWalking: false });
   const { solid } = island(map);
   const frames = useRef<number[]>([]);
   const [figure, setFigure] = useState<Figure | null>(null);
@@ -120,6 +123,26 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
   useEffect(() => {
     if (figure) dress(figure, look);
   }, [figure, look]);
+
+  // The companion's model, about knee high to the avatar; the coloured shapes stand in until then.
+  const [petModel, setPetModel] = useState<Group | null>(null);
+  useEffect(() => {
+    let gone = false;
+    setPetModel(null);
+    if (companion)
+      loadCreature(companion, 0.7).then(
+        (loaded) => !gone && setPetModel(loaded),
+        () => undefined,
+      );
+    return () => {
+      gone = true;
+    };
+  }, [companion]);
+  useEffect(() => {
+    // A new model starts standing; its clips stop when it goes.
+    state.current.petWalking = false;
+    return () => creatureAnimator(petModel)?.dispose();
+  }, [petModel]);
 
   // Development builds on the web: a way for scripted checks to jump somewhere on the island.
   useEffect(() => {
@@ -164,8 +187,18 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
     const spot = follow(s.petAt, s.at, 1.1);
     const moved = Math.hypot(spot.x - s.petAt.x, spot.z - s.petAt.z) > 0.01;
     s.petAt = { x: ease(s.petAt.x, spot.x, 6, dt), z: ease(s.petAt.z, spot.z, 6, dt) };
+    // A rigged creature walks while it catches up and hops when it sets off; one without clips hops all the way.
+    const animator = creatureAnimator(petModel);
+    const petWalking = moved && !still;
+    if (animator && petWalking !== s.petWalking) {
+      animator.loop(petWalking ? 'walk' : 'idle');
+      if (petWalking) animator.jump();
+    }
+    s.petWalking = petWalking;
+    if (animator && !still) animator.update(dt);
+    const hops = !animator?.has('walk');
     if (pet.current) {
-      pet.current.position.set(s.petAt.x, standAt(map, s.petAt) + (moved && !still ? Math.abs(Math.sin(s.t * 12)) * 0.15 : 0), s.petAt.z);
+      pet.current.position.set(s.petAt.x, standAt(map, s.petAt) + (petWalking && hops ? Math.abs(Math.sin(s.t * 12)) * 0.15 : 0), s.petAt.z);
       pet.current.rotation.y = Math.atan2(s.at.x - s.petAt.x, s.at.z - s.petAt.z);
     }
     // A fixed angle that follows, as in a village game: no turning, so the stick always means the same direction.
@@ -206,26 +239,32 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, ch
     <>
       <group ref={avatar}>{figure ? <primitive object={figure.root} scale={0.9} /> : null}</group>
       <group ref={pet}>
-        <mesh position={[0, 0.35, 0]}>
-          <icosahedronGeometry args={[0.35, 1]} />
-          <meshToonMaterial color={creature} />
-        </mesh>
-        <mesh position={[0.15, 0.75, 0]}>
-          <coneGeometry args={[0.09, 0.25, 5]} />
-          <meshToonMaterial color={creature} />
-        </mesh>
-        <mesh position={[-0.15, 0.75, 0]}>
-          <coneGeometry args={[0.09, 0.25, 5]} />
-          <meshToonMaterial color={creature} />
-        </mesh>
-        <mesh position={[0.12, 0.42, 0.3]}>
-          <sphereGeometry args={[0.05, 6, 6]} />
-          <meshBasicMaterial color="#222" />
-        </mesh>
-        <mesh position={[-0.12, 0.42, 0.3]}>
-          <sphereGeometry args={[0.05, 6, 6]} />
-          <meshBasicMaterial color="#222" />
-        </mesh>
+        {petModel ? (
+          <primitive object={petModel} />
+        ) : (
+          <>
+            <mesh position={[0, 0.35, 0]}>
+              <icosahedronGeometry args={[0.35, 1]} />
+              <meshToonMaterial color={creature} />
+            </mesh>
+            <mesh position={[0.15, 0.75, 0]}>
+              <coneGeometry args={[0.09, 0.25, 5]} />
+              <meshToonMaterial color={creature} />
+            </mesh>
+            <mesh position={[-0.15, 0.75, 0]}>
+              <coneGeometry args={[0.09, 0.25, 5]} />
+              <meshToonMaterial color={creature} />
+            </mesh>
+            <mesh position={[0.12, 0.42, 0.3]}>
+              <sphereGeometry args={[0.05, 6, 6]} />
+              <meshBasicMaterial color="#222" />
+            </mesh>
+            <mesh position={[-0.12, 0.42, 0.3]}>
+              <sphereGeometry args={[0.05, 6, 6]} />
+              <meshBasicMaterial color="#222" />
+            </mesh>
+          </>
+        )}
       </group>
     </>
   );
