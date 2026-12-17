@@ -427,6 +427,7 @@ mod item;
 mod meal;
 mod money;
 mod note;
+mod online;
 mod pantry;
 mod profile;
 mod quest;

@@ -1399,3 +1399,23 @@ fn hub_shapes() {
         assert_eq!(serde_json::to_value(code).unwrap(), json!(text));
     }
 }
+
+#[test]
+fn online_shapes() {
+    use app::protocol::online::{ConnectHub, OnlineResponse};
+    let own: ConnectHub = serde_json::from_value(json!({"url": null, "name": "Friends"})).unwrap();
+    assert_eq!(own.url, None);
+    assert_eq!(own.domain, None);
+    let online = OnlineResponse {
+        available: true,
+        opted_in: true,
+        public_name: Some("Bea".into()),
+        share_stats: false,
+        friend_code: Some("ABCD2345".into()),
+    };
+    assert_eq!(
+        serde_json::to_value(online).unwrap(),
+        json!({"available": true, "opted_in": true, "public_name": "Bea",
+               "share_stats": false, "friend_code": "ABCD2345"})
+    );
+}

@@ -20,6 +20,7 @@ pub mod inventory;
 pub mod meal;
 pub mod money;
 pub mod note;
+pub mod online;
 pub mod pantry;
 pub mod profile;
 pub mod quest;

@@ -1,0 +1,61 @@
+//! The app's side of the Hub (#282). The app talks only to its own server,
+//! which talks to the Hub for it, so the app never holds the instance's key.
+//! An instance is offline unless its admin connects it, and a person shares
+//! nothing unless they opt in.
+
+use serde::{Deserialize, Serialize};
+
+use super::hub::InstanceStatus;
+
+/// `GET`: what the person shares. `PUT` ([`JoinOnline`]): opt in or change
+/// the public name. `DELETE`: opt out; the Hub forgets the person.
+pub const ONLINE_PATH: &str = "/api/online";
+
+/// Admin only. `GET`: the connection. `PUT` ([`ConnectHub`]): connect.
+/// `DELETE`: disconnect.
+pub const ADMIN_HUB_PATH: &str = "/api/admin/hub";
+/// Admin only, `POST`: run the domain check again.
+pub const ADMIN_HUB_VERIFY_PATH: &str = "/api/admin/hub/verify";
+
+/// Connects the instance. With no `url` the server is its own Hub, which
+/// needs `HUB_ENABLED`; then `domain` and `email` are not needed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConnectHub {
+    pub url: Option<String>,
+    pub domain: Option<String>,
+    pub email: Option<String>,
+    /// The instance's name that others see.
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HubConnection {
+    pub connected: bool,
+    /// The Hub's address; none when the server is its own Hub.
+    pub url: Option<String>,
+    /// The Hub the operator suggests (`HUB_URL`); empty for none.
+    pub default_url: String,
+    /// This server is a Hub, so it can be its own.
+    pub can_be_own_hub: bool,
+    /// What the Hub says about the instance; none when not connected or when
+    /// the Hub did not answer.
+    pub status: Option<InstanceStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinOnline {
+    pub public_name: String,
+    /// Also share self-reported numbers, such as tasks done, on boards
+    /// marked unverified.
+    pub share_stats: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnlineResponse {
+    /// The instance is connected to a Hub.
+    pub available: bool,
+    pub opted_in: bool,
+    pub public_name: Option<String>,
+    pub share_stats: bool,
+    pub friend_code: Option<String>,
+}

@@ -29,6 +29,7 @@ mod hub;
 mod imports;
 mod meals;
 mod money;
+mod online;
 mod pantry;
 mod quests;
 mod receipts;
@@ -40,6 +41,7 @@ mod world;
 pub use battles::{PlayedTurn, StoredBattle};
 pub use hub::StoredInstance;
 pub use imports::ClaimedImport;
+pub use online::{HubPlayer, OnlinePerson, StoredConnection};
 pub use receipts::ReceiptToRead;
 
 /// Storage in Postgres, through Laravel's default connection, so that every

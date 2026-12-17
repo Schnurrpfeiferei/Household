@@ -1830,3 +1830,15 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      probation without ranked play. A new key for a domain that passed waits until it
      passes the check too, so nobody can take over a domain they do not control. The
      email is not confirmed by mail yet, because the server sends no mail.
+227. **Connecting is the admin's choice, sharing each person's** (#282). With no
+     connection the server sends nothing anywhere. The admin connects in
+     `/api/admin/hub` with the Hub's URL (offered from `HUB_URL`), the domain and an
+     email; the server makes its key, keeps it as a secret (so connecting needs
+     `SECRETS_KEY`), registers and serves the challenge. People then opt in under a
+     public name, and separately to sharing self-reported numbers; the Hub learns their
+     id on the instance and that name, nothing else. Opting out, or the admin
+     disconnecting, makes the Hub forget them.
+228. **A server can be its own Hub** (#282). With `HUB_ENABLED`, connecting with no URL
+     registers the server with itself, verified at once and with no probation, and its
+     calls skip HTTP but take the same signature checks. A group of friends needs one
+     server, not two.

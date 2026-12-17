@@ -64,6 +64,10 @@ pub fn configure() -> ApplicationBuilder {
                 .api(move |route| routes::api::routes(route, &limits, &documents))
                 .routes(|route| {
                     route.get(crate::protocol::rest::HEALTH_PATH, handlers::health);
+                    route.get(
+                        crate::protocol::hub::WELL_KNOWN_PATH,
+                        crate::http::handlers::hub::well_known,
+                    );
                 })
                 .health("/up");
         })
