@@ -130,7 +130,7 @@ export function RewardsScreen({
           animate={!!greeting}
         />
       ) : rewards.quests.length === 0 ? (
-        <EmptyCard title={t(rewards.loaded ? 'quests-empty-title' : 'quests-offline-title')} note={t(rewards.loaded ? 'quests-empty-note' : 'quests-offline-note')} />
+        <EmptyCard icon="star" title={t(rewards.loaded ? 'quests-empty-title' : 'quests-offline-title')} note={t(rewards.loaded ? 'quests-empty-note' : 'quests-offline-note')} />
       ) : (
         <Card>
           <Text style={styles.label}>{t('quests-title')}</Text>
@@ -147,7 +147,7 @@ export function RewardsScreen({
   const groups = groupChests(rewards.chests);
   const chests =
     groups.length === 0 ? (
-      <EmptyCard title={t('chests-empty-title')} note={t('chests-empty-note')} />
+      <EmptyCard icon="chest" title={t('chests-empty-title')} note={t('chests-empty-note')} />
     ) : (
       <View style={{ gap: space.s3 }}>
         <Button primary label={t('chests-open-all', { count: rewards.chests.length })} onPress={() => onOpenChests?.('all')} />
@@ -169,7 +169,7 @@ export function RewardsScreen({
   const boosts = sortBoosts(hub.boosts.items);
   const items =
     boosts.length === 0 ? (
-      <EmptyCard title={t('boosts-empty-title')} note={t(hub.boosts.loaded ? 'boosts-empty-note' : 'quests-offline-note')} />
+      <EmptyCard icon="bag" title={t('boosts-empty-title')} note={t(hub.boosts.loaded ? 'boosts-empty-note' : 'quests-offline-note')} />
     ) : (
       <View style={{ gap: space.s3 }}>
         <Text style={styles.note}>{t('boosts-hint')}</Text>
@@ -226,8 +226,8 @@ export function RewardsScreen({
           );
         })}
       </View>
-      {rewards.creatures !== null && list.length === 0 ? <EmptyCard title={t('creatures-filter-empty')} note={t('creatures-filter-empty-note')} /> : null}
-      {rewards.creatures === null ? <EmptyCard title={t('quests-offline-title')} note={t('quests-offline-note')} /> : null}
+      {rewards.creatures !== null && list.length === 0 ? <EmptyCard icon="paw" title={t('creatures-filter-empty')} note={t('creatures-filter-empty-note')} /> : null}
+      {rewards.creatures === null ? <EmptyCard icon="warn" title={t('quests-offline-title')} note={t('quests-offline-note')} /> : null}
     </View>
   );
 

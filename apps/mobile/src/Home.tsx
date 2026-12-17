@@ -246,7 +246,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'plan':
         return titled(<PlannerScreen space={current} initialRecipe={route.params?.recipe} />);
       case 'shopping':
-        return titled(<ShoppingScreen space={current} initialList={route.params?.list} />);
+        return titled(<ShoppingScreen key={route.key} space={current} initialList={route.params?.list} fromLists={route.params?.from === 'lists'} onOpenList={(list) => go('shopping', { list, from: 'lists' })} onLeave={back} />);
       case 'pantry':
         return titled(<PantryScreen space={current} />);
       case 'recipes':
@@ -297,7 +297,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'savings':
         return titled(<SavingsView space={current} />);
       case 'home':
-        return titled(<HomeTab onOpen={go} />);
+        return titled(<HomeTab space={current} onOpen={go} />);
       case 'world':
         // Full screen, without header or tab bar (#253).
         return { ...titled(<WorldScreen

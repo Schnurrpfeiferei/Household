@@ -81,29 +81,21 @@ export function SavingsView({ space }: { space: Space }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={goal !== null} title={goal?.row === null ? t('savings-add') : t('money-change')} error={error} onClose={close}>
+      <Dialog visible={goal !== null} title={goal?.row === null ? t('savings-add') : t('money-change')} error={error} onClose={close} footer={<Button primary label={t('money-save')} onPress={saveGoal} />}>
         {goal ? (
           <>
             <Field label={t('bills-field-name')} value={goal.name} onChangeText={(name) => setGoal({ ...goal, name })} />
             <Field label={t('savings-field-target', { currency })} value={goal.target} keyboardType="decimal-pad" onChangeText={(target) => setGoal({ ...goal, target })} />
             <Field label={t('savings-field-date')} value={goal.date} autoCapitalize="none" onChangeText={(date) => setGoal({ ...goal, date })} />
-            <View style={styles.row}>
-              <Button primary label={t('money-save')} onPress={saveGoal} />
-              <Button outline label={t('money-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
-      <Dialog visible={deposit !== null} title={deposit?.sign === -1 ? t('savings-withdraw') : t('savings-deposit')} error={error} onClose={close}>
+      <Dialog visible={deposit !== null} title={deposit?.sign === -1 ? t('savings-withdraw') : t('savings-deposit')} error={error} onClose={close} footer={<Button primary label={t('money-save')} onPress={saveDeposit} />}>
         {deposit ? (
           <>
             <Field label={t('money-field-amount', { currency })} value={deposit.amount} keyboardType="decimal-pad" onChangeText={(amount) => setDeposit({ ...deposit, amount })} />
             <DayField label={t('money-field-day')} value={deposit.day} onChange={(day) => setDeposit({ ...deposit, day })} />
             <Field label={t('money-field-note')} value={deposit.note} onChangeText={(note) => setDeposit({ ...deposit, note })} />
-            <View style={styles.row}>
-              <Button primary label={t('money-save')} onPress={saveDeposit} />
-              <Button outline label={t('money-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>

@@ -67,6 +67,7 @@ export function InventoryScreen({ space }: { space: Space }) {
         title={draft?.row === null ? t('inventory-add-heading') : t('inventory-edit-heading')}
         error={error}
         onClose={close}
+        footer={<Button primary label={draft?.row == null ? t('inventory-add') : t('inventory-save')} onPress={save} />}
       >
         {draft ? (
           <>
@@ -79,10 +80,6 @@ export function InventoryScreen({ space }: { space: Space }) {
               onChangeText={(quantity) => setDraft({ ...draft, quantity })}
             />
             <Field label={optional('inventory-field-note')} value={draft.note} onChangeText={(note) => setDraft({ ...draft, note })} />
-            <View style={styles.row}>
-              <Button primary label={draft.row === null ? t('inventory-add') : t('inventory-save')} onPress={save} />
-              <Button outline label={t('inventory-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>

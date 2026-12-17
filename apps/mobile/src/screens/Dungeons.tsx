@@ -40,7 +40,7 @@ export function DungeonsScreen({ onOpen, onBattle }: { onOpen: (key: string) => 
   const { t } = useTranslation();
   const hub = useDungeons();
   const { battles } = hub;
-  if (!battles.loaded) return <EmptyCard title={t('quests-offline-title')} note={t('quests-offline-note')} />;
+  if (!battles.loaded) return <EmptyCard icon="warn" title={t('quests-offline-title')} note={t('quests-offline-note')} />;
   return (
     <View style={{ gap: space.s3 }}>
       <Text style={styles.note}>{t('dungeons-intro')}</Text>
@@ -96,7 +96,7 @@ export function DungeonScreen({ dungeonKey, onBattle }: { dungeonKey: string; on
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!d) return <EmptyCard title={t(battles.loaded ? 'dungeon-unknown' : 'quests-offline-title')} note={t('quests-offline-note')} />;
+  if (!d) return <EmptyCard icon="dungeon" title={t(battles.loaded ? 'dungeon-unknown' : 'quests-offline-title')} note={t('quests-offline-note')} />;
   const lock = lockTextKey(d.locked);
   const shownFloor = floor ?? nextFloor(d);
   const allowed = eligible(rewards.creatures ?? [], d);

@@ -89,7 +89,7 @@ export function QuickAdd({ space, label, visible, onClose, initialKind, initialT
   const showAmount = kind === 'shopping' || kind === 'expense' || kind === 'receipt';
 
   return (
-    <Dialog visible={visible} title={t('quick-title')} error={error} onClose={onClose}>
+    <Dialog visible={visible} title={t('quick-title')} error={error} onClose={onClose} footer={<Button primary label={t('quick-save')} onPress={save} />}>
       <Text style={styles.meta}>{t('quick-goes-to', { space: label })}</Text>
       <Choice label={t('quick-kind')} value={kind} options={KINDS.map((k) => ({ value: k, label: t(`quick-kind-${k}`) }))} onChange={choose} />
       {kind === 'document' ? (
@@ -115,10 +115,6 @@ export function QuickAdd({ space, label, visible, onClose, initialKind, initialT
               <Field label={t('quick-field-servings')} value={f.servings} keyboardType="number-pad" onChangeText={(servings) => set({ servings })} onSubmitEditing={save} />
             </>
           ) : null}
-          <View style={styles.row}>
-            <Button primary label={t('quick-save')} onPress={save} />
-            <Button outline label={t('money-cancel')} onPress={onClose} />
-          </View>
         </>
       )}
     </Dialog>

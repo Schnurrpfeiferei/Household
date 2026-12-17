@@ -57,7 +57,7 @@ export function BudgetsScreen({ space }: { space: Space }) {
           <Text style={styles.note}>{t('money-budget-note')}</Text>
         </BottomSheet>
       ) : null}
-      {lines.length === 0 ? <EmptyCard icon="budget" title={t('money-budgets')} note={t('money-budget-none')} /> : null}
+      {lines.length === 0 ? <EmptyCard icon="budget" title={t('money-budget-empty-title')} note={t('money-budget-empty-note')} /> : null}
       {lines.length ? (
         <RowsCard>
           {lines.map((l) => (

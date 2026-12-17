@@ -166,7 +166,7 @@ export function ReceiptsView({ space, start }: { space: Space; start?: string })
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={draft !== null} title={draft?.row === null ? t('receipts-add') : t('money-change')} error={error} onClose={close}>
+      <Dialog visible={draft !== null} title={draft?.row === null ? t('receipts-add') : t('money-change')} error={error} onClose={close} footer={<Button primary label={t('money-save')} onPress={save} />}>
         {draft ? (
           <>
             {draft.read ? <Text accessibilityRole="alert" style={styles.note}>{t(draft.read === 'check' ? 'receipts-read-check' : 'receipts-read-type')}</Text> : null}
@@ -186,14 +186,10 @@ export function ReceiptsView({ space, start }: { space: Space; start?: string })
               <Button outline label={draft.photo === null ? t('receipts-photo-add') : t('receipts-photo-replace')} onPress={() => void attach()} />
             </View>
             {draft.photo !== null ? <Text style={styles.meta}>{t('receipts-photo-attached')}</Text> : null}
-            <View style={styles.row}>
-              <Button primary label={t('money-save')} onPress={save} />
-              <Button outline label={t('money-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>
-      <Dialog visible={converting !== null} title={t('receipts-convert')} error={error} onClose={close}>
+      <Dialog visible={converting !== null} title={t('receipts-convert')} error={error} onClose={close} footer={<Button primary label={t('receipts-convert')} onPress={confirmConvert} />}>
         {converting ? (
           <>
             <Text style={styles.meta}>{t('receipts-convert-note')}</Text>
@@ -213,10 +209,6 @@ export function ReceiptsView({ space, start }: { space: Space; start?: string })
                 />
               </>
             ) : null}
-            <View style={styles.row}>
-              <Button primary label={t('receipts-convert')} onPress={confirmConvert} />
-              <Button outline label={t('money-cancel')} onPress={close} />
-            </View>
           </>
         ) : null}
       </Dialog>

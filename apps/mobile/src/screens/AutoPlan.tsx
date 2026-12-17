@@ -81,7 +81,29 @@ export function AutoPlanDialog({ space, planRow, start, onClose }: { space: Spac
   };
 
   return (
-    <Dialog visible title={t('autoplan-title', { step: draft.step })} error={error} onClose={() => onClose(null)}>
+    <Dialog
+      visible
+      title={t('autoplan-title', { step: draft.step })}
+      error={error}
+      onClose={() => onClose(null)}
+      footer={
+        // Back on the left, the step's main action on the right; the sheet's close button cancels (#308).
+        <View style={{ flexDirection: 'row', gap: gap.s2 }}>
+          {draft.step > 1 ? (
+            <View style={{ flex: 1 }}>
+              <Button outline label={t('autoplan-back')} onPress={() => setDraft({ ...draft, step: (draft.step - 1) as 1 | 2 })} />
+            </View>
+          ) : null}
+          <View style={{ flex: 2 }}>
+            {draft.step < 3 ? (
+              <Button outline={draft.step === 1} primary={draft.step !== 1} label={t('autoplan-next')} onPress={next} />
+            ) : (
+              <Button primary disabled={!result || (result.place.length === 0 && result.clear.length === 0)} label={t('autoplan-apply')} onPress={apply} />
+            )}
+          </View>
+        </View>
+      }
+    >
       {draft.step === 1 ? (
         <>
           <Button primary label={t('autoplan-fill-and-shop')} onPress={fillAndShop} />
@@ -135,11 +157,6 @@ export function AutoPlanDialog({ space, planRow, start, onClose }: { space: Spac
           ))}
         </>
       ) : null}
-      <View style={styles.row}>
-        {draft.step < 3 ? <Button outline={draft.step === 1} primary={draft.step !== 1} label={t('autoplan-next')} onPress={next} /> : <Button primary disabled={!result || (result.place.length === 0 && result.clear.length === 0)} label={t('autoplan-apply')} onPress={apply} />}
-        {draft.step > 1 ? <Button outline label={t('autoplan-back')} onPress={() => setDraft({ ...draft, step: (draft.step - 1) as 1 | 2 })} /> : null}
-        <Button outline label={t('plan-cancel')} onPress={() => onClose(null)} />
-      </View>
     </Dialog>
   );
 }

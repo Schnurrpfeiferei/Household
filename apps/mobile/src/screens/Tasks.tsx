@@ -99,7 +99,7 @@ export function TasksScreen({ space }: { space: Space }) {
   return (
     <View style={{ gap: gap.s4 }}>
       <SyncNotice />
-      <Dialog visible={adding} title={t('tasks-add-heading')} error={error} onClose={close}>
+      <Dialog visible={adding} title={t('tasks-add-heading')} error={error} onClose={close} footer={<Button primary label={t('tasks-add')} onPress={add} />}>
         <Field label={t('tasks-field-title')} value={title} onChangeText={setTitle} />
         <Field label={optional('tasks-field-note')} value={note} onChangeText={setNote} />
         <Field label={optional('tasks-field-due')} hint={t('tasks-due-hint')} value={due} autoCapitalize="none" onChangeText={setDue} />
@@ -111,10 +111,6 @@ export function TasksScreen({ space }: { space: Space }) {
             onChange={(v) => setAssignee(v === 0 ? null : v)}
           />
         ) : null}
-        <View style={styles.row}>
-          <Button primary label={t('tasks-add')} onPress={add} />
-          <Button outline label={t('tasks-cancel')} onPress={close} />
-        </View>
       </Dialog>
 
       {rows.length === 0 ? (
