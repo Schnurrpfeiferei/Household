@@ -99,7 +99,7 @@ pub const ONLINE_SEASON_PATH: &str = "/api/online/season";
 /// ([`AddFriend`]): ask someone by friend code, or accept. `DELETE
 /// /api/online/friends/{id}`: end a friendship or a request.
 /// `GET /api/online/friends/{id}/visit`, `POST .../like`, `POST .../gift`
-/// ([`SendGiftRequest`]).
+/// ([`SendGiftRequest`]), `POST .../accept` (accept their request).
 pub const ONLINE_FRIENDS_PATH: &str = "/api/online/friends";
 /// `GET`: gifts to take and trades ([`super::hub::Inbox`]).
 pub const ONLINE_INBOX_PATH: &str = "/api/online/inbox";

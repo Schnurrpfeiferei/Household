@@ -4,10 +4,10 @@
 
 use crate::house::{FLOORS, Placement, WALLPAPERS, fits, piece_def};
 use crate::protocol::hub::{
-    FRIEND_ADD, FRIEND_REMOVE, FRIENDS, Friend, FriendCode, FriendRef, GIFT, GIFT_CLAIM,
-    GIFTS_PER_DAY, GiftRef, INBOX, Inbox, LIKE, MAX_GIFT_COUNT, OfferTrade, PlayerRef, SHOWCASE,
-    SendGift, Showcase, TRADE_ACT, TRADE_CLAIM, TRADE_OFFER, Trade, TradeAction, TradeItem,
-    TradeKind, TradeMove, TradeRef, TradeStatus, VISIT, Visit,
+    FRIEND_ACCEPT, FRIEND_ADD, FRIEND_REMOVE, FRIENDS, Friend, FriendCode, FriendRef, GIFT,
+    GIFT_CLAIM, GIFTS_PER_DAY, GiftRef, INBOX, Inbox, LIKE, MAX_GIFT_COUNT, OfferTrade, PlayerRef,
+    SHOWCASE, SendGift, Showcase, TRADE_ACT, TRADE_CLAIM, TRADE_OFFER, Trade, TradeAction,
+    TradeItem, TradeKind, TradeMove, TradeRef, TradeStatus, VISIT, Visit,
 };
 use crate::quests::{CATALOG, LEVEL_CAP};
 use crate::repositories::{HubPlayer, StoredTrade};
@@ -78,6 +78,19 @@ impl HouseholdService {
                     .await?
                     .ok_or(ServiceError::NotFound)?;
                 self.store.hub_request_friend(me.id, other.id).await?;
+                answer(&self.store.hub_friends_of(me.id).await?)?
+            }
+            FRIEND_ACCEPT => {
+                let request: FriendRef = parse(body)?;
+                let me = self.hub_player_for(caller, request.player).await?;
+                if !self
+                    .store
+                    .hub_friend_requested(request.friend, me.id)
+                    .await?
+                {
+                    return Err(ServiceError::NotFound);
+                }
+                self.store.hub_request_friend(me.id, request.friend).await?;
                 answer(&self.store.hub_friends_of(me.id).await?)?
             }
             FRIEND_REMOVE => {

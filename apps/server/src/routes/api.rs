@@ -130,6 +130,7 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
             route.get(path(online::ONLINE_FRIENDS_PATH), hub_h::friends);
             route.post(path(online::ONLINE_FRIENDS_PATH), hub_h::add_friend);
             route.delete("/online/friends/{friend}", hub_h::remove_friend);
+            route.post("/online/friends/{friend}/accept", hub_h::accept_friend);
             route.get("/online/friends/{friend}/visit", hub_h::visit);
             route.post("/online/friends/{friend}/like", hub_h::like);
             route.post("/online/friends/{friend}/gift", hub_h::gift);
