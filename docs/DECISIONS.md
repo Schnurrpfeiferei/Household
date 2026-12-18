@@ -2022,3 +2022,25 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      model with the placeholder fruit (its own model looked thin and odd), and the room
      shell, floors and wallpapers stay coloured in code, since the layout picks their
      colours.
+
+## A fuller island, a town to decorate and a house to walk into (#313 to #316)
+
+252. **A smaller island instead of more scattering** (#313). The island shrank from about
+     220 by 180 to 140 by 112 metres and nature is scattered denser, so a walk always
+     passes something. Depth comes from instanced grass tufts swaying in a vertex shader,
+     rolling ground outside the village and a sun that casts shadows around the player;
+     the village and the river banks stay flat so paths, plots and bridges sit right.
+253. **Each person decorates their own town** (#314). The town is a list of up to 300
+     pieces (key, position, a turn in eighths) saved whole per person in `towns`, like the
+     house. The server checks keys, the island's bounds and the count; overlap is the
+     app's job, since only the app knows the map. A shared, household-wide town would need
+     merging and permissions for little gain while nobody visits towns yet.
+254. **Furniture is free; crafting left the house** (#315). People asked to edit their
+     house freely, so any piece of the catalogue can be placed without owning it, and the
+     room grew from 8 by 8 to 12 by 12 tiles so the manor feels like a home. The pocket
+     still fills from gathering; what it buys can come later.
+255. **Nothing shows until everything is loaded** (#316). The world and the house preload
+     every model they will draw and keep a loading screen with progress and tips up until
+     two frames have rendered, so the flat placeholder shapes never flash on screen. The
+     placeholders stay for a model that fails to load.
+

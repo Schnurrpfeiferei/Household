@@ -176,6 +176,17 @@ Furniture keys: `bed_single`, `bed_double`, `table_round`, `table_long`, `chair`
 | Avatar clips | 6: `Shake`, `PickUp`, `Chop`, `Break`, `Dig`, `Cast` (with `Reel`) | world actions | on the avatar's skeleton, under 1.5 s each; a rod and a tool as small attachments |
 | Fishing bobber | 1 | water while fishing | bobs, dips on a bite |
 
+### Town pieces (#314)
+
+29 more Smart Mesh P1.0 models, placed by people in the town editor (`src/features/town.ts`
+lists their footprints, `crates/game/src/town.rs` the catalogue): houses `house_manor` (the
+player's own, enterable), `house_windmill`, `house_bakery`, `house_tower`,
+`house_treehouse`, `house_mushroom`, `house_lighthouse`; village `fence`, `lamp_post`,
+`bench`, `well`, `market_stall`, `mailbox`, `signpost`, `barrel`, `crate_stack`, `cart`,
+`campfire`, `creature_statue`, `picnic_table`; garden `flower_bed`, `hedge`, `haybale`,
+`garden_arch`, `scarecrow`, `pumpkin_patch`; nature `cherry_tree`, `birch`,
+`maple_autumn`. Those that face +x are in `FRONT_ALONG_X`.
+
 ## Adding a model
 
 Export a GLB next to the others, add it to the `require` list the app loads it from

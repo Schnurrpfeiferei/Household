@@ -1,8 +1,7 @@
-//! Houses (#257). A new person gets the starter furniture and a furnished
-//! room. Every layout is checked against the catalog and what the person
-//! owns; crafting takes the recipe's items from the pocket.
-
-use std::collections::HashMap;
+//! Houses (#257, #315). A new person gets the starter furniture and a
+//! furnished room. Every layout is checked against the catalog and the room;
+//! any piece may be placed, so the home is furnished freely. Crafting still
+//! takes the recipe's items from the pocket and adds to what is owned.
 
 use crate::house::{
     DEFAULT_FLOOR, DEFAULT_WALLPAPER, FLOORS, PIECES, Placement, ROOM, WALLPAPERS, fits, piece_def,
@@ -30,13 +29,25 @@ pub fn starter_layout() -> HouseLayout {
         wallpaper: DEFAULT_WALLPAPER.to_owned(),
         floor: DEFAULT_FLOOR.to_owned(),
         pieces: vec![
-            placed("bed_single", 0, 0, 0),
-            placed("workbench", 5, 0, 0),
-            placed("lamp_floor", 7, 0, 0),
-            placed("rug_round", 3, 3, 0),
-            placed("table_round", 3, 4, 0),
-            placed("chair", 5, 4, 0),
-            placed("chair", 2, 4, 0),
+            // A bedroom corner, a kitchen along the back wall and a sitting room by the fire.
+            placed("bed_double", 0, 0, 0),
+            placed("dresser", 3, 0, 0),
+            placed("lamp_floor", 5, 0, 0),
+            placed("stove", 7, 0, 0),
+            placed("workbench", 9, 0, 0),
+            placed("plant_pot", 11, 0, 0),
+            placed("rug_long", 8, 3, 0),
+            placed("table_long", 8, 4, 0),
+            placed("chair", 8, 6, 0),
+            placed("chair", 10, 6, 0),
+            placed("fruit_bowl", 11, 4, 0),
+            placed("fireplace", 0, 6, 1),
+            placed("rug_round", 2, 6, 0),
+            placed("table_round", 2, 7, 0),
+            placed("sofa", 2, 9, 0),
+            placed("armchair", 4, 6, 0),
+            placed("bookshelf", 0, 10, 0),
+            placed("flower_vase", 5, 11, 0),
         ],
     }
 }
@@ -69,8 +80,9 @@ fn catalog() -> Vec<CatalogPiece> {
         .collect()
 }
 
-/// Whether `layout` fits the room and uses only what `owned` holds.
-fn valid(layout: &HouseLayout, owned: &[(String, u32)]) -> bool {
+/// Whether `layout` fits the room. Every piece of the catalog may be placed
+/// (#315): the home is furnished freely, crafting only adds to what is owned.
+fn valid(layout: &HouseLayout) -> bool {
     if !WALLPAPERS.contains(&layout.wallpaper.as_str()) || !FLOORS.contains(&layout.floor.as_str())
     {
         return false;
@@ -85,19 +97,7 @@ fn valid(layout: &HouseLayout, owned: &[(String, u32)]) -> bool {
             turn: p.turn,
         })
         .collect();
-    if !fits(&placements) {
-        return false;
-    }
-    let mut used: HashMap<&str, u32> = HashMap::new();
-    for p in &layout.pieces {
-        *used.entry(p.piece.as_str()).or_default() += 1;
-    }
-    used.iter().all(|(piece, n)| {
-        owned
-            .iter()
-            .find(|(k, _)| k == piece)
-            .is_some_and(|(_, have)| have >= n)
-    })
+    fits(&placements)
 }
 
 impl HouseholdService {
@@ -126,19 +126,14 @@ impl HouseholdService {
     }
 
     /// Replaces the layout: wallpaper and floor of the lists, every piece inside
-    /// the room, none on top of another (except on a rug), and no more of a
-    /// piece than the person owns.
+    /// the room and none on top of another (except on a rug).
     pub async fn set_house(&self, token: &str, layout: HouseLayout) -> Result<HouseResponse> {
         let user = self.authenticate(token).await?;
-        let house = self.house_of(user.id).await?;
-        let owned: Vec<(String, u32)> = house
-            .owned
-            .into_iter()
-            .map(|o| (o.piece, o.count))
-            .collect();
-        if !valid(&layout, &owned) {
+        if !valid(&layout) {
             return Err(ServiceError::BadRequest);
         }
+        // Makes the house first, so a new person's layout has a row to go in.
+        self.house_of(user.id).await?;
         self.store.set_house_layout(user.id, &layout).await?;
         self.house_of(user.id).await
     }
@@ -179,22 +174,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_starter_room_fits_and_uses_the_starter_furniture() {
-        assert!(valid(&starter_layout(), &starter_owned()));
+    fn the_starter_room_fits() {
+        assert!(valid(&starter_layout()));
     }
 
     #[test]
-    fn a_layout_cannot_use_more_than_is_owned() {
+    fn any_piece_fits_but_not_outside_the_room_or_in_a_wrong_colour() {
         let mut layout = starter_layout();
         layout.pieces.push(Placed {
-            piece: "chair".to_owned(),
-            x: 7,
-            z: 7,
+            piece: "sofa".to_owned(),
+            x: 0,
+            z: 11,
             turn: 0,
         });
-        assert!(!valid(&layout, &starter_owned()));
+        assert!(valid(&layout));
+        layout.pieces.push(Placed {
+            piece: "chair".to_owned(),
+            x: 12,
+            z: 0,
+            turn: 0,
+        });
+        assert!(!valid(&layout));
         let mut colours = starter_layout();
         colours.wallpaper = "gold".to_owned();
-        assert!(!valid(&colours, &starter_owned()));
+        assert!(!valid(&colours));
     }
 }

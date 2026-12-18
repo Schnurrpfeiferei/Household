@@ -109,7 +109,7 @@ function Instances({ part, props }: { part: Part; props: Prop[] }) {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [props, part]);
-  return <instancedMesh ref={ref} args={[part.geometry, material, props.length]} frustumCulled={false} />;
+  return <instancedMesh ref={ref} args={[part.geometry, material, props.length]} castShadow receiveShadow frustumCulled={false} />;
 }
 
 /** All props of the island, grouped by kind. Props whose index is in `picked` lose their pickable parts. */
@@ -169,6 +169,8 @@ const MODEL_HEIGHT: Record<string, number> = {
   sand_dollar: 0.06,
   coral: 0.35,
 };
+/** Every model the island's growth uses, for the loading screen. */
+export const PROP_MODELS = Object.keys(MODEL_HEIGHT).filter((k) => k !== 'fruit_tree');
 const SHELLS = ['shell', 'conch', 'sand_dollar', 'coral'];
 const PICKABLE = new Set(['flower', 'mushroom', 'shell', 'conch', 'sand_dollar', 'coral']);
 

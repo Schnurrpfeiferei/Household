@@ -11,4 +11,5 @@ pub mod dungeons;
 pub mod house;
 pub mod protocol;
 pub mod quests;
+pub mod town;
 pub mod world;

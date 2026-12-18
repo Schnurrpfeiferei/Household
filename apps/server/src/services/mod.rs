@@ -422,6 +422,7 @@ mod recipe;
 mod secret;
 mod shopping;
 mod task;
+mod town;
 mod wishlist;
 mod world;
 

@@ -1,4 +1,4 @@
-// The island's ground and the water around it (#254): one mesh of the whole island, raised by `groundAt` and coloured
+// The island's ground and the water around it (#254, #313): one mesh of the whole island, raised by `groundAt` and coloured
 // per region, with sand along the coast, dirt paths and the stone plaza. The sea is one flat plane that also shows
 // through where the river and the ponds are cut below it.
 import { useMemo } from 'react';
@@ -35,14 +35,16 @@ export function groundColour(map: WorldMap, at: Vec, out = new Color()): Color {
   const path = Math.min(...map.paths.map((p) => toLine(at, p)));
   if (path < 1.6) out.lerp(DIRT, 0.85 * (1 - smooth(0.7, 1.6, path)));
   if (groundAt(map, at) < SEA + 0.1) out.lerp(WET_SAND, 0.7);
-  return out;
+  // A little patchiness, so the grass is not one flat colour.
+  const patch = 0.06 * Math.sin(at.x * 0.9 + Math.cos(at.z * 0.7) * 2) * Math.cos(at.z * 0.8 - at.x * 0.3);
+  return out.offsetHSL(0, 0, patch);
 }
 
 export function Terrain({ map, onTap }: { map: WorldMap; onTap: (at: Vec) => void }) {
   const geometry = useMemo(() => {
     const width = map.half.x * 2.6;
     const depth = map.half.z * 2.6;
-    const g = new PlaneGeometry(width, depth, Math.round(width / 2), Math.round(depth / 2));
+    const g = new PlaneGeometry(width, depth, Math.round(width), Math.round(depth));
     g.rotateX(-Math.PI / 2);
     const pos = g.getAttribute('position');
     const colours = new Float32Array(pos.count * 3);
@@ -58,7 +60,7 @@ export function Terrain({ map, onTap }: { map: WorldMap; onTap: (at: Vec) => voi
   }, [map]);
   return (
     <>
-      <mesh geometry={geometry} onClick={(e) => onTap({ x: e.point.x, z: e.point.z })}>
+      <mesh geometry={geometry} receiveShadow onClick={(e) => onTap({ x: e.point.x, z: e.point.z })}>
         <meshToonMaterial vertexColors />
       </mesh>
       <mesh position={[0, SEA, 0]} rotation={[-Math.PI / 2, 0, 0]}>

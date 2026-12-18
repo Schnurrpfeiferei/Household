@@ -1,20 +1,26 @@
-// The walkable world on the web (#159, #160, #254): the large island drawn live with three.js, the avatar walking with
-// the stick and around what is in the way, a fixed-angle camera that follows it, and a creature that trails behind.
-// Loaded lazily by WorldView.
+// The walkable world on the web (#159, #160, #254, #313, #314): the island drawn live with three.js, with grass,
+// shadows and the person's own town decorations, the avatar walking with the stick and around what is in the way, a
+// fixed-angle camera that follows it, and a creature that trails behind. Loaded lazily by WorldView, which covers it
+// with a loading screen until every model is in.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { AnimationMixer, Box3, Group, LoopRepeat, PerspectiveCamera, Vector3, type AnimationAction, type Bone, type Object3D } from 'three';
+import { AnimationMixer, Box3, Group, LoopRepeat, PerspectiveCamera, Vector3, type AnimationAction, type Bone, type DirectionalLight, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
 import { creatureAnimator, loadCreature } from '../creatures3d/load';
-import { Landmarks, uri, useWorldModel } from './Landmarks';
+import { townSize, type TownPiece } from '../features/town';
+import { Ambient } from './Ambient';
+import { Grass } from './Grass';
+import { Landmarks, preloadLandmarks, uri, useWorldModel } from './Landmarks';
+import { preloadWorld } from './models';
+import { Town } from './Town';
 import { fishingSpot, nearSpot, waterNear, type Spot } from './gather';
 import { nearPlace, regionAt, samePlace, standAt, type Place, type RegionKey, type WorldMap } from './map';
 import { ease, follow, skyAt, step, towards, type Vec } from './motion';
-import { Props } from './Props';
-import { island, slide } from './scatter';
+import { PROP_MODELS, Props } from './Props';
+import { island, obstaclesOf, slide } from './scatter';
 import { Terrain } from './Terrain';
 import { idleClip, walkClip } from './walk';
 
@@ -27,7 +33,10 @@ const CHESTS: Record<string, number | string | { uri: string }> = {
 export const chestModel = (kind: string) => CHESTS[Object.keys(CHESTS).find((k) => kind.includes(k)) ?? 'creature'];
 
 const SPEED = 4.2;
-const CAMERA = new Vector3(0, 13, 9);
+/** Lower and further back than straight down, so hills, trees and houses show their height. */
+const CAMERA = new Vector3(0, 9.5, 10.5);
+/** While decorating: higher, to see more of the town. */
+const EDITING_CAMERA = new Vector3(0, 17, 13);
 
 export interface SceneProps {
   map: WorldMap;
@@ -59,6 +68,17 @@ export interface SceneProps {
   /** Today's gathering spots and the ones already used. */
   spots?: Spot[];
   picked?: ReadonlySet<string>;
+  /** The person's town decorations. */
+  town?: TownPiece[];
+  /** Decorating: a tap on the ground is reported instead of walking there. */
+  editing?: boolean;
+  /** The decoration that is selected, by index. */
+  selected?: number;
+  /** False when the tap should walk there after all. */
+  onGround?: (at: Vec) => boolean;
+  /** How much has loaded, 0 to 1, and when everything has. */
+  onProgress?: (done: number) => void;
+  onReady?: () => void;
 }
 
 /** An earned chest, idling until it is opened. */
@@ -90,12 +110,17 @@ function Chest({ kind, at, y, still }: { kind: string; at: Vec; y: number; still
 }
 
 /** The avatar, the creature and the camera, moved every frame. */
-function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, companion = null, chest, aerial, spots = [], picked = NONE, neighbours = 0, target }: SceneProps & { target: MutableRefObject<Vec | null> }) {
+function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, companion = null, chest, aerial, spots = [], picked = NONE, neighbours = 0, target, town = NO_TOWN, editing, focus, onFigure }: SceneProps & { target: MutableRefObject<Vec | null>; focus: MutableRefObject<Vec>; onFigure: () => void }) {
   const camera = useThree((s) => s.camera);
   const avatar = useRef<Group>(null);
   const pet = useRef<Group>(null);
   const state = useRef({ at: map.start, heading: 0, petAt: { x: map.start.x + 1, z: map.start.z + 1 }, near: null as Place | null, region: null as RegionKey | null, t: 0, petWalking: false });
-  const { solid } = island(map);
+  const { props: growth } = island(map);
+  // Decorations are solid too: the avatar walks around a well as around a tree.
+  const solid = useMemo(
+    () => obstaclesOf(map, growth, town.filter((p) => townSize(p.piece).radius > 0).map((p) => ({ at: { x: p.x, z: p.z }, radius: townSize(p.piece).radius }))),
+    [map, growth, town],
+  );
   const frames = useRef<number[]>([]);
   const [figure, setFigure] = useState<Figure | null>(null);
   const actions = useRef<{ walk: AnimationAction; idle: AnimationAction } | null>(null);
@@ -112,8 +137,9 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, co
         idle.setLoop(LoopRepeat, Infinity).play();
         actions.current = { walk, idle };
         setFigure(loaded);
+        onFigure();
       },
-      () => undefined,
+      () => onFigure(),
     );
     return () => {
       gone = true;
@@ -202,8 +228,10 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, co
       pet.current.rotation.y = Math.atan2(s.at.x - s.petAt.x, s.at.z - s.petAt.z);
     }
     // A fixed angle that follows, as in a village game: no turning, so the stick always means the same direction.
+    focus.current = s.at;
     const ground = standAt(map, s.at);
-    const goal = new Vector3(s.at.x + CAMERA.x, ground + CAMERA.y, s.at.z + CAMERA.z);
+    const offset = editing ? EDITING_CAMERA : CAMERA;
+    const goal = new Vector3(s.at.x + offset.x, ground + offset.y, s.at.z + offset.z);
     if (aerial) {
       if (camera.far < 500) {
         camera.far = 500;
@@ -271,6 +299,7 @@ function Walker({ map, look, input, onNear, onRegion, onFps, still, creature, co
 }
 
 const NONE: ReadonlySet<string> = new Set();
+const NO_TOWN: TownPiece[] = [];
 const FISHING: Vec = { x: 0, z: 0 };
 
 /** The props whose spot was used today. */
@@ -328,26 +357,95 @@ function Throttle() {
   return null;
 }
 
+/** The sun: a light that follows the avatar so its shadows stay sharp nearby without a huge shadow map. */
+function Sun({ focus, intensity }: { focus: MutableRefObject<Vec>; intensity: number }) {
+  const light = useRef<DirectionalLight>(null);
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    const l = light.current;
+    if (!l) return;
+    scene.add(l.target);
+    return () => void scene.remove(l.target);
+  }, [scene]);
+  useFrame(() => {
+    const l = light.current;
+    if (!l) return;
+    const at = focus.current;
+    l.position.set(at.x + 9, 16, at.z + 7);
+    l.target.position.set(at.x, 0, at.z);
+  });
+  return (
+    <directionalLight
+      ref={light}
+      intensity={intensity}
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.04}
+      shadow-camera-left={-26}
+      shadow-camera-right={26}
+      shadow-camera-top={26}
+      shadow-camera-bottom={-26}
+      shadow-camera-near={1}
+      shadow-camera-far={60}
+    />
+  );
+}
+
 export function WorldScene(props: SceneProps) {
-  const { map, hour, saver, chest, still, aerial, spots = [], picked = NONE } = props;
+  const { map, hour, saver, chest, still, aerial, spots = [], picked = NONE, town = NO_TOWN, editing, selected, onGround, onProgress, onReady } = props;
   const target = useRef<Vec | null>(null);
+  const focus = useRef<Vec>(map.start);
   const sky = skyAt(hour);
   const { props: growth } = island(map);
   const hidden = useMemo(() => pickedProps(spots, picked), [spots, picked]);
+
+  // Everything the island draws loads first, so the loading screen lifts on a finished island.
+  const [figure, setFigure] = useState(false);
+  const [models, setModels] = useState(false);
+  const keys = useMemo(
+    () => [...PROP_MODELS, 'plaza_fountain', 'bridge', 'pier', 'dig_spot', ...map.plots.map((p) => p.model), ...map.dungeons.map((g) => g.key), ...town.map((p) => p.piece)],
+    // Only the first town counts: later changes load while decorating.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [map],
+  );
+  useEffect(() => {
+    let gone = false;
+    void Promise.all([preloadWorld(keys, (done) => !gone && onProgress?.(done * 0.9)), preloadLandmarks()]).then(() => !gone && setModels(true));
+    return () => {
+      gone = true;
+    };
+  }, [keys]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!figure || !models) return;
+    onProgress?.(1);
+    // Two frames, so the models that just arrived are drawn before the cover lifts.
+    let second = 0;
+    const first = requestAnimationFrame(() => (second = requestAnimationFrame(() => onReady?.())));
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [figure, models]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <Canvas flat dpr={saver ? 1 : [1, 2]} frameloop={saver ? 'demand' : 'always'} camera={{ position: [0, 13, 13], fov: 42, far: aerial ? 500 : 160 }}>
+    <Canvas shadows flat dpr={saver ? 1 : [1, 2]} frameloop={saver ? 'demand' : 'always'} camera={{ position: [0, 13, 13], fov: 42, far: aerial ? 500 : 160 }}>
       {saver ? <Throttle /> : null}
       <color attach="background" args={[sky.sky]} />
-      {aerial ? null : <fog attach="fog" args={[sky.sky, 45, 110]} />}
-      <ambientLight intensity={sky.ambient} />
-      <directionalLight position={[4, 8, 5]} intensity={sky.sun} />
+      {aerial ? null : <fog attach="fog" args={[sky.sky, 38, 95]} />}
+      <hemisphereLight args={[sky.sky, '#5d8a4a', sky.ambient * 0.45]} />
+      <ambientLight intensity={sky.ambient * 0.7} />
+      <Sun focus={focus} intensity={sky.sun * 1.25} />
       {sky.night ? <pointLight position={[0, 4, 0]} intensity={12} distance={22} color="#ffd27a" /> : null}
-      <Terrain map={map} onTap={(at) => (target.current = at)} />
+      <Terrain map={map} onTap={(at) => (editing && onGround?.(at) ? undefined : (target.current = at))} />
+      <Grass map={map} still={still} />
       <Props props={growth} picked={hidden} />
       <DigMarks map={map} spots={spots} picked={picked} />
       <Landmarks map={map} />
+      <Town map={map} pieces={town} selected={editing ? selected : -1} />
       {chest ? <Chest kind={chest} at={map.chest} y={standAt(map, map.chest)} still={still} /> : null}
-      <Walker {...props} target={target} />
+      {still || saver ? null : <Ambient map={map} focus={focus} night={sky.night} />}
+      <Walker {...props} target={target} focus={focus} onFigure={() => setFigure(true)} />
     </Canvas>
   );
 }

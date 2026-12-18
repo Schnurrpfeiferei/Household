@@ -3,7 +3,7 @@
 
 use crate::protocol::{
     ai, avatar, battle, boost, calendar, contact, document, house, household, import, inventory,
-    meal, money, note, online, pantry, profile, quest, recipe, rest, secret, shopping, task,
+    meal, money, note, online, pantry, profile, quest, recipe, rest, secret, shopping, task, town,
     wishlist, world,
 };
 use laravel::http::middleware::{LimitBody, Throttle};
@@ -305,6 +305,8 @@ pub fn routes(route: &mut Router, limits: &ApiLimits, documents: &Documents) {
         route.put(path(house::HOUSE_PATH), h::set_house);
         route.post(path(house::HOUSE_CRAFT_PATH), h::craft);
         route.get("/houses/{user}", h::visit_house);
+        route.get(path(town::TOWN_PATH), h::town);
+        route.put(path(town::TOWN_PATH), h::set_town);
         route.get(path(world::WORLD_POCKET_PATH), h::pocket);
         route.post(path(world::WORLD_GATHER_PATH), h::gather);
         route.get(path(battle::DUNGEONS_PATH), h::dungeons);

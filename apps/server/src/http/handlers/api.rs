@@ -58,6 +58,7 @@ use crate::protocol::shopping::{
 use crate::protocol::task::{
     CheckTask, CreateTask, SetTaskDone, Task, TasksQuery, TasksResponse, UpdateTask,
 };
+use crate::protocol::town::{TownLayout, TownResponse};
 use crate::protocol::wishlist::{
     CreatePerson, CreateWish, PeopleResponse, Person, SinceQuery, UpdatePerson, UpdateWish, Wish,
     WishesResponse,
@@ -1634,6 +1635,22 @@ pub async fn craft(
 ) -> Result<Json<CraftResponse>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.craft(&token, request).await?))
+}
+
+pub async fn town(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+) -> Result<Json<TownResponse>, ApiFailure> {
+    Ok(Json(chat.town(&token).await?))
+}
+
+pub async fn set_town(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    body: Result<Json<TownLayout>, JsonRejection>,
+) -> Result<Json<TownResponse>, ApiFailure> {
+    let Json(layout) = body.map_err(|rejection| unreadable(&rejection))?;
+    Ok(Json(chat.set_town(&token, layout).await?))
 }
 
 pub async fn visit_house(

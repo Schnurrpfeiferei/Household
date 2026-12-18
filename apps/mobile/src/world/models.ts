@@ -32,6 +32,24 @@ const FRONT_ALONG_X = new Set([
   'ember_hollow',
   'sky_spire',
   'night_garden',
+  'house_manor',
+  'house_windmill',
+  'house_bakery',
+  'house_tower',
+  'house_treehouse',
+  'house_mushroom',
+  'house_lighthouse',
+  'bench',
+  'fence',
+  'flower_bed',
+  'garden_arch',
+  'cart',
+  'market_stall',
+  'mailbox',
+  'signpost',
+  'scarecrow',
+  'creature_statue',
+  'picnic_table',
 ]);
 /** Models that Tripo stood on their edge: laid flat before anything else. */
 const ON_EDGE = new Set(['rug_round']);
@@ -67,6 +85,38 @@ export function worldModel(key: string): Promise<Object3D> | null {
     cache.set(key, found);
   }
   return found;
+}
+
+/**
+ * Loads every model of `keys` (each once), reporting the share done from 0 to 1. Resolves when all have loaded or
+ * failed, so a loading screen can cover the scene until nothing would pop in.
+ */
+export function preloadWorld(keys: string[], onProgress?: (done: number) => void): Promise<void> {
+  const list = [...new Set(keys)].filter((k) => hasWorldModel(k));
+  if (list.length === 0) {
+    onProgress?.(1);
+    return Promise.resolve();
+  }
+  let done = 0;
+  return Promise.all(
+    list.map((k) =>
+      worldModel(k)!.then(
+        () => undefined,
+        () => undefined,
+      ).finally(() => onProgress?.(++done / list.length)),
+    ),
+  ).then(() => undefined);
+}
+
+/** Lets every mesh of `model` cast and take shadows. */
+export function shadowed<T extends Object3D>(model: T, cast = true): T {
+  model.traverse((o) => {
+    if ((o as Mesh).isMesh) {
+      o.castShadow = cast;
+      o.receiveShadow = true;
+    }
+  });
+  return model;
 }
 
 /** How to size a model: to a height, or to fit a footprint (width along x, depth along z) and a height. */

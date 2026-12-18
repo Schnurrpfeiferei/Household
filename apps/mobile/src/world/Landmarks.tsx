@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Box3, Vector3, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-import { placed, worldModel, type Fit } from './models';
+import { placed, shadowed, worldModel, type Fit } from './models';
 import { groundAt, standAt, type Building, type Deck, type DungeonGate, type Plot, type WorldMap } from './map';
 
 type Source = number | string | { uri: string };
@@ -15,16 +15,32 @@ const MODELS: Partial<Record<Building, Source>> = {
 };
 export const uri = (m: Source) => (typeof m === 'string' ? m : typeof m === 'number' ? String(m) : m.uri);
 
+/** The two Blender houses, loaded once each. */
+const loaded = new Map<string, Promise<Object3D>>();
+function loadHouse(source: Source): Promise<Object3D> {
+  const key = uri(source);
+  let found = loaded.get(key);
+  if (!found) {
+    found = new GLTFLoader().loadAsync(key).then((gltf) => gltf.scene);
+    found.catch(() => loaded.delete(key));
+    loaded.set(key, found);
+  }
+  return found;
+}
+
+/** Loads the houses that are not Tripo models, for the loading screen. */
+export const preloadLandmarks = (): Promise<unknown> => Promise.allSettled(Object.values(MODELS).map((m) => loadHouse(m!)));
+
 /** A model loaded once, scaled to `height` metres and standing on the ground; nothing for an empty source. */
 export function useModel(source: Source, height: number): Object3D | null {
   const [model, setModel] = useState<Object3D | null>(null);
   useEffect(() => {
     let gone = false;
     if (source === '') return;
-    new GLTFLoader().loadAsync(uri(source)).then(
-      (gltf) => {
+    loadHouse(source).then(
+      (scene) => {
         if (gone) return;
-        const root = gltf.scene;
+        const root = shadowed(scene.clone(true));
         const size = new Box3().setFromObject(root).getSize(new Vector3());
         root.scale.setScalar(height / Math.max(size.y, 0.001));
         const scaled = new Box3().setFromObject(root);
@@ -53,7 +69,7 @@ export function useWorldModel(key: string, fit: Fit, stretch = false, lengthwise
       (m) => {
         if (gone) return;
         const size = new Box3().setFromObject(m).getSize(new Vector3());
-        setModel(placed(m, JSON.parse(shape) as Fit, lengthwise && size.x > size.z ? Math.PI / 2 : 0, stretch));
+        setModel(shadowed(placed(m, JSON.parse(shape) as Fit, lengthwise && size.x > size.z ? Math.PI / 2 : 0, stretch)));
       },
       () => undefined,
     );
@@ -67,7 +83,8 @@ export function useWorldModel(key: string, fit: Fit, stretch = false, lengthwise
 function House({ plot, y }: { plot: Plot; y: number }) {
   const source = MODELS[plot.model];
   const model = useModel(source ?? '', 3);
-  const made = useWorldModel(source ? '' : plot.model, { height: 3.4 });
+  // Our home, the manor, is the biggest house in the village.
+  const made = useWorldModel(source ? '' : plot.model, plot.model === 'house_manor' ? { width: 7.4, depth: 7.4, height: 6.2 } : { height: 3.4 });
   const copy = useMemo(() => (source ? (model?.clone(true) ?? null) : made), [source, model, made]);
   return copy ? <primitive object={copy} position={[plot.at.x, y, plot.at.z]} rotation={[0, plot.turn, 0]} /> : null;
 }

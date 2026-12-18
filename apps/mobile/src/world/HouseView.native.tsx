@@ -1,5 +1,6 @@
 // A house's room on a phone (#257): a flat plan seen from above, with each piece as a coloured block, until native
 // 3D is measured on a device. Tapping a tile decorates as on the web.
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 
@@ -7,8 +8,10 @@ import { footprint } from '../features/house';
 import { Text } from '../ui/kit';
 import { FLOOR_COLOURS, WALLPAPER_COLOURS, type HouseSceneProps } from './HouseScene';
 
-export function HouseView({ room, layout, catalog, grid, selected = -1, onTile }: HouseSceneProps) {
+export function HouseView({ room, layout, catalog, grid, selected = -1, onTile, onReady }: HouseSceneProps) {
   const { t } = useTranslation();
+  // The flat plan has nothing to load.
+  useEffect(() => onReady?.(), []); // eslint-disable-line react-hooks/exhaustive-deps
   const { width } = useWindowDimensions();
   const cell = Math.floor((Math.min(width, 480) - 48) / room);
   const size = cell * room;

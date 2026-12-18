@@ -15,6 +15,7 @@ import { Notes } from '../features/notes';
 import { AvatarStore } from '../features/avatar';
 import { BattleStore } from '../features/battle';
 import { HouseStore } from '../features/house';
+import { TownStore } from '../features/town';
 import { OnlineStore } from '../features/online';
 import { PocketStore } from '../features/pocket';
 import { BoostStore } from '../features/boosts';
@@ -64,6 +65,8 @@ export class Hub {
   readonly pocket = new PocketStore(request);
   /** The person's house. The server owns it, so it needs a connection. */
   readonly house = new HouseStore(request);
+  /** The person's town decorations. The server owns them, so they need a connection. */
+  readonly town = new TownStore(request);
   /** Online play through a Hub (#287). Only through the server, so it needs a connection. */
   readonly online = new OnlineStore(request);
 

@@ -25,7 +25,7 @@ pub mod types;
 pub mod wishlist;
 
 // The game's wire types and the Hub's live in crates both apps share (#297).
-pub use game::protocol::{avatar, battle, boost, house, quest, recipe, world};
+pub use game::protocol::{avatar, battle, boost, house, quest, recipe, town, world};
 pub use hub_protocol::{error, hub};
 
 pub use error::{ApiError, ErrorCode};

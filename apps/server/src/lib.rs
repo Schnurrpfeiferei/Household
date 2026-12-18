@@ -14,7 +14,7 @@ pub mod services;
 pub mod testing;
 
 // The game rules live in a crate the Hub shares (#297).
-pub use game::{battle, dungeons, house, quests, world};
+pub use game::{battle, dungeons, house, quests, town, world};
 
 pub use app::{configure, create};
 pub use services::{DocumentSettings, HouseholdService, Secret, ServiceConfig, ServiceError};

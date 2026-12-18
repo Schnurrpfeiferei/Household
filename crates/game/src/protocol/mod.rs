@@ -8,4 +8,5 @@ pub mod house;
 pub mod quest;
 pub mod recipe;
 pub mod task;
+pub mod town;
 pub mod world;
