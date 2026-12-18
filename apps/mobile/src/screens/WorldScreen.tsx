@@ -1,7 +1,7 @@
-// The World (#182, #187, #253, #256): a full-screen place to play, reached from the avatar menu. No header, no tab
+// The World (#182, #187, #253, #256, #314): a full-screen place to play, reached from the avatar menu. No header, no tab
 // bar and no shortcuts to the household's features: the app works without ever opening it. What is gathered goes
 // into the pocket on the server.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useHub } from '../data/hub';
 import { creatureLook, hsl } from '../features/quests';
@@ -29,6 +29,8 @@ export function WorldScreen({
 }) {
   const hub = useHub();
   const { rewards, pocket } = hub;
+  // The island waits for the town, so its decorations load behind the loading screen too.
+  const [townTried, setTownTried] = useState(hub.town.data !== null);
 
   // The village shows waiting chests and collected creatures, so they load here too.
   useEffect(() => {
@@ -36,6 +38,10 @@ export function WorldScreen({
     void rewards.loadCreatures().then(() => hub.changed());
     void hub.avatar.load().then(() => hub.changed());
     void pocket.load().then(() => hub.changed());
+    void hub.town.load().then(
+      () => hub.changed(),
+      () => undefined,
+    ).finally(() => setTownTried(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const day = pocket.data?.day ?? utcDay();
@@ -65,6 +71,17 @@ export function WorldScreen({
         }
       }}
       neighbours={neighbours}
+      town={hub.town.data}
+      townLoading={!townTried}
+      onSaveTown={async (layout) => {
+        try {
+          await hub.town.save(layout);
+          hub.changed();
+          return true;
+        } catch {
+          return false;
+        }
+      }}
       onClose={onClose}
       onEnter={(place) => {
         if (place.key === 'chest') onChest();

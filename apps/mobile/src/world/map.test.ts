@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { ISLAND, decks, doorstep, groundAt, inland, nearPlace, onDeck, regionAt, standAt, toLine, wet } from './map';
+import { ISLAND, decks, doorGap, doorstep, groundAt, inland, nearPlace, onDeck, regionAt, standAt, toLine, wet } from './map';
 import { BODY, Obstacles, island, random, scatter, slide, walkable } from './scatter';
 
 const map = ISLAND;
 const { props, solid } = island(map);
 
 describe('the island', () => {
-  it('is large', () => {
+  it('is compact: about 140 by 112 metres', () => {
     let minX = 0;
     let maxX = 0;
     let minZ = 0;
@@ -21,8 +21,10 @@ describe('the island', () => {
         maxZ = Math.max(maxZ, z);
       }
     }
-    expect(maxX - minX).toBeGreaterThanOrEqual(150);
-    expect(maxZ - minZ).toBeGreaterThanOrEqual(150);
+    expect(maxX - minX).toBeGreaterThanOrEqual(120);
+    expect(maxX - minX).toBeLessThanOrEqual(160);
+    expect(maxZ - minZ).toBeGreaterThanOrEqual(95);
+    expect(maxZ - minZ).toBeLessThanOrEqual(130);
   });
 
   it('has at least eight named regions, each found at its own heart', () => {
@@ -62,6 +64,15 @@ describe('the island', () => {
       expect(regionAt(map, g.at)).toBe(g.region);
       expect(walkable(map, solid, doorstep(g.at, g.turn, 2.2))).toBe(true);
     }
+  });
+});
+
+describe('the ground', () => {
+  it('rolls outside the village and stays flat in it', () => {
+    const heights: number[] = [];
+    for (let x = -50; x <= 50; x += 5) for (let z = -40; z <= 40; z += 5) if (!wet(map, { x, z }) && Math.hypot(x, z) > 32) heights.push(groundAt(map, { x, z }));
+    expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(2.5);
+    for (const plot of map.plots) expect(groundAt(map, plot.at)).toBeCloseTo(groundAt(map, map.plaza.at), 1);
   });
 });
 
@@ -137,9 +148,11 @@ describe('things in reach', () => {
     expect(place).toEqual({ key: 'dungeon', at: gate.at, dungeon: gate.key });
   });
 
-  it('finds your own front door', () => {
+  it('finds your own front door at the manor', () => {
     const home = map.plots[0];
-    expect(nearPlace(map, doorstep(home.at, home.turn, 2.8))?.key).toBe('home');
+    expect(home.model).toBe('house_manor');
+    expect(nearPlace(map, doorstep(home.at, home.turn, doorGap(home.model) + 0.2))?.key).toBe('home');
+    expect(walkable(map, solid, doorstep(home.at, home.turn, doorGap(home.model) + 0.2))).toBe(true);
     expect(nearPlace(map, map.start)).toBeNull();
   });
 });

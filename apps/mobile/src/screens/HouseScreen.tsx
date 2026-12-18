@@ -1,19 +1,22 @@
-// A house (#257), full screen: your own room to decorate, or a household member's to look around. Decorating places
-// owned furniture on the tiles, turns, moves and puts it away, crafts new pieces from the pocket and picks the
+// A house (#257, #315), full screen: your own home to walk around and furnish freely, or a household member's to
+// look around. Decorating places any piece of the catalog on the tiles, turns, moves and puts it away, and picks the
 // wallpaper and floor. Every change is saved on the server, which checks it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { lookOf } from '../avatar3d/look';
 import { useHub } from '../data/hub';
-import { missing, pieceAt, place, spare, type HouseLayout, type HouseResponse, type VisitResponse } from '../features/house';
+import { pieceAt, place, type HouseLayout, type HouseResponse, type VisitResponse } from '../features/house';
 import { Button, Icon, Text, colors, radius, space, styles } from '../ui/kit';
 import { FLOOR_COLOURS, WALLPAPER_COLOURS } from '../world/HouseScene';
 import { HouseView } from '../world/HouseView';
+import { LoadingScreen } from '../world/LoadingScreen';
+import type { Vec } from '../world/motion';
+import { Stick, useKeys } from '../world/Stick';
 
 const EDGE = Platform.OS === 'web' ? space.s4 : space.s4 + 28;
-type Tab = 'furniture' | 'craft' | 'walls';
+type Tab = 'furniture' | 'walls';
 
 export function HouseScreen({ owner, onClose }: { owner?: { id: number; name: string }; onClose: () => void }) {
   const { t } = useTranslation();
@@ -28,6 +31,10 @@ export function HouseScreen({ owner, onClose }: { owner?: { id: number; name: st
   // A piece waiting to be placed (from the tray, or one being moved), or a placed piece that is selected.
   const [placing, setPlacing] = useState<{ piece: string; turn: number } | null>(null);
   const [selected, setSelected] = useState(-1);
+  const input = useRef<Vec>({ x: 0, z: 0 });
+  useKeys(input);
+  const [loaded, setLoaded] = useState(0);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (mine) {
@@ -102,29 +109,29 @@ export function HouseScreen({ owner, onClose }: { owner?: { id: number; name: st
     setSelected(-1);
     void save({ ...layout, pieces: without(selected) });
   };
-  const craft = async (piece: string) => {
-    setError(null);
-    try {
-      const pocket = await hub.house.craft(piece);
-      hub.pocket.data = pocket;
-      setHouse(hub.house.data);
-      hub.changed();
-    } catch {
-      setError(t('house-error-craft'));
-    }
-  };
-
   const look = hub.avatar.data ? lookOf(hub.avatar.data.look, hub.avatar.data.worn) : undefined;
-  const left = house && layout ? spare(house, layout.pieces) : {};
-  const pocket = hub.pocket.data?.items ?? [];
   const title = mine ? t('house-title-mine') : t('house-title-of', { name: owner?.name ?? '' });
   const hint = placing ? t('house-place-hint', { piece: t(`house-piece-${placing.piece}`) }) : decorating ? t('house-select-hint') : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#2a2f3d' }}>
       <View style={{ flex: 1 }}>
-        {layout ? <HouseView room={room} layout={layout} catalog={catalog} look={mine ? look : undefined} grid={decorating} selected={selected} onTile={onTile} /> : null}
+        {layout ? (
+          <HouseView
+            room={room}
+            layout={layout}
+            catalog={catalog}
+            look={mine ? look : undefined}
+            grid={decorating}
+            selected={selected}
+            onTile={onTile}
+            input={input}
+            onProgress={setLoaded}
+            onReady={() => setReady(true)}
+          />
+        ) : null}
       </View>
+      {ready && !decorating ? <Stick input={input} left={space.s5} bottom={EDGE + space.s2} /> : null}
       <View pointerEvents="box-none" style={{ position: 'absolute', top: EDGE, left: space.s4, right: space.s4, flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
         <Pressable
           accessibilityRole="button"
@@ -157,7 +164,7 @@ export function HouseScreen({ owner, onClose }: { owner?: { id: number; name: st
               </View>
             ) : null}
             <View style={[styles.row, { gap: space.s2 }]}>
-              {(['furniture', 'craft', 'walls'] as Tab[]).map((k) => (
+              {(['furniture', 'walls'] as Tab[]).map((k) => (
                 <Pressable
                   key={k}
                   accessibilityRole="tab"
@@ -182,43 +189,23 @@ export function HouseScreen({ owner, onClose }: { owner?: { id: number; name: st
             </View>
             <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: space.s2 }}>
               {tab === 'furniture' ? (
-                Object.entries(left).some(([, n]) => n > 0) ? (
-                  <View style={[styles.row, { flexWrap: 'wrap', gap: space.s2 }]}>
-                    {Object.entries(left)
-                      .filter(([, n]) => n > 0)
-                      .map(([piece, n]) => (
-                        <Pressable
-                          key={piece}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: placing?.piece === piece }}
-                          onPress={() => {
-                            setSelected(-1);
-                            setPlacing({ piece, turn: 0 });
-                          }}
-                          style={{ paddingHorizontal: space.s3, minHeight: 40, justifyContent: 'center', borderRadius: 12, borderWidth: 2, borderColor: placing?.piece === piece ? '#ffcf4a' : 'transparent', backgroundColor: colors.paper }}
-                        >
-                          <Text style={styles.name}>{t('house-piece-count', { piece: t(`house-piece-${piece}`), count: n })}</Text>
-                        </Pressable>
-                      ))}
-                  </View>
-                ) : (
-                  <Text style={styles.meta}>{t('house-no-spare')}</Text>
-                )
+                <View style={[styles.row, { flexWrap: 'wrap', gap: space.s2 }]}>
+                  {catalog.map(({ key: piece }) => (
+                    <Pressable
+                      key={piece}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: placing?.piece === piece }}
+                      onPress={() => {
+                        setSelected(-1);
+                        setPlacing({ piece, turn: 0 });
+                      }}
+                      style={{ paddingHorizontal: space.s3, minHeight: 40, justifyContent: 'center', borderRadius: 12, borderWidth: 2, borderColor: placing?.piece === piece ? '#ffcf4a' : 'transparent', backgroundColor: colors.paper }}
+                    >
+                      <Text style={styles.name}>{t(`house-piece-${piece}`)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               ) : null}
-              {tab === 'craft'
-                ? house.catalog.map((piece) => {
-                    const short = missing(piece, pocket);
-                    return (
-                      <View key={piece.key} style={[styles.row, { justifyContent: 'space-between' }]}>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={styles.name}>{t(`house-piece-${piece.key}`)}</Text>
-                          <Text style={styles.meta}>{piece.recipe.map((r) => t('house-needs', { item: t(`world-item-${r.item}`), count: r.count })).join(' · ')}</Text>
-                        </View>
-                        <Button small outline={short.length > 0} primary={short.length === 0} disabled={short.length > 0} label={t('house-craft')} onPress={() => void craft(piece.key)} />
-                      </View>
-                    );
-                  })
-                : null}
               {tab === 'walls' ? (
                 <>
                   <Text style={styles.label}>{t('house-wallpaper')}</Text>
@@ -239,6 +226,7 @@ export function HouseScreen({ owner, onClose }: { owner?: { id: number; name: st
           </Pressable>
         )
       ) : null}
+      <LoadingScreen ready={ready || (!!error && !layout)} progress={loaded} title={title} tips="house" />
     </View>
   );
 }

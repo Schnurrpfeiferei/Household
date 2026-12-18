@@ -34,6 +34,7 @@ mod quests;
 mod receipts;
 mod recipes;
 mod shopping;
+mod town;
 mod wishlist;
 mod world;
 

@@ -17,7 +17,7 @@ company, and no pressure.
 | Avatar | The existing GLB figure from `src/avatar3d`, dressed by the same `dress` code; walk and idle clips are made in code on its skeleton (`src/world/walk.ts`) |
 | Creatures | Low-poly shapes coloured from the creature's look; a creature follows the avatar at a short distance |
 | Chests | The 3D chest models (Idle, Open, OpenIdle) replace the sprites in the world and in the opening screen; see "Chests" |
-| Map | A versioned JSON shape (`WorldMap` version 2 in `src/world/map.ts`, #254): a large island of about 220 by 180 metres with nine regions, a river with three bridges, a pier, six house plots and five dungeon gates. Trees, rocks and flowers are scattered from the map's seed (`src/world/scatter.ts`) |
+| Map | A versioned JSON shape (`WorldMap` version 2 in `src/world/map.ts`, #254): a compact island of about 140 by 112 metres (#313) with nine regions, a river with three bridges, a pier, six house plots and five dungeon gates. Trees, rocks and flowers are scattered from the map's seed (`src/world/scatter.ts`) |
 | Household members | Not live in the first version; see "Household" |
 | Size budget | The world may add at most **5 MB** to the app download. Today it adds 0.45 MB of building models and about 40 KB of code; three.js and the avatar models are already in the app |
 
@@ -124,12 +124,12 @@ bite catches the fish, too early or too late lets it go. The rules are in `src/w
 Every person has a house on plot 0 of the village; household members' houses stand on the next plots. Walking up to
 your door shows "Go inside", to a member's door "Visit (name)".
 
-- **The room:** 8 by 8 tiles of 0.8 m with two walls, seen from a fixed corner. A new person moves into a furnished
+- **The room:** 12 by 12 tiles (#315) of 0.8 m with two walls, seen from a fixed corner. A new person moves into a furnished
   room (single bed, workbench, floor lamp, round rug, round table, two chairs).
 - **Decorate:** tap a piece to turn, move or put it away; pick an owned piece from the tray and tap a tile to place
   it (a piece that would stick out is pulled back into the room). Pieces may stand on rugs but not on each other.
   Wallpaper (8) and floor (8) are free. Every change is saved at once; the server checks it and a refusal goes back.
-- **Craft:** 24 pieces, each from items of the pocket (`apps/server/src/house.rs`): wood and softwood from the forest,
+- **Craft (the app no longer shows it, decision 254):** 24 pieces, each from items of the pocket (`apps/server/src/house.rs`): wood and softwood from the forest,
   stone, clay and copper from the hills, flowers, fruit, shells, fish, fossils and glowcaps. A fish tank needs a koi,
   a fossil display one of each fossil, a moon lamp a moonfish, so the rarer finds matter.
 - **Visiting:** a member's house opens read-only. The server shows it only to someone who shares a household.

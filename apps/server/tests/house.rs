@@ -61,7 +61,7 @@ fn owned(house: &serde_json::Value, piece: &str) -> u64 {
 async fn a_new_person_moves_into_a_furnished_room(app: Application) {
     let token = register(&app, "ada@example.org").await;
     let first = house(&app, &token).await;
-    assert_eq!(first["room"], 8);
+    assert_eq!(first["room"], 12);
     assert_eq!(first["layout"]["wallpaper"], "cream");
     assert!(first["layout"]["pieces"].as_array().unwrap().len() >= 5);
     assert_eq!(owned(&first, "chair"), 2);
@@ -85,16 +85,32 @@ async fn a_layout_is_kept_and_checked(app: Application) {
     assert_eq!(put(&app, &token, layout.clone()).await, 200);
     assert_eq!(house(&app, &token).await["layout"], layout);
 
-    // Outside the room, on top of another piece, more than owned, an unknown colour.
+    // Outside the room, on top of another piece, an unknown colour.
     let bad = [
-        json!({"wallpaper": "mint", "floor": "birch", "pieces": [{"piece": "bed_single", "x": 7, "z": 0, "turn": 0}]}),
+        json!({"wallpaper": "mint", "floor": "birch", "pieces": [{"piece": "bed_single", "x": 11, "z": 0, "turn": 0}]}),
         json!({"wallpaper": "mint", "floor": "birch", "pieces": [{"piece": "chair", "x": 1, "z": 1, "turn": 0}, {"piece": "table_round", "x": 0, "z": 0, "turn": 0}]}),
-        json!({"wallpaper": "mint", "floor": "birch", "pieces": [{"piece": "sofa", "x": 0, "z": 0, "turn": 0}]}),
         json!({"wallpaper": "gold", "floor": "birch", "pieces": []}),
     ];
     for layout in bad {
         assert_eq!(put(&app, &token, layout).await, 400);
     }
+}
+
+#[laravel::test]
+async fn the_home_is_furnished_freely(app: Application) {
+    let token = register(&app, "ada@example.org").await;
+    // Nobody starts with a sofa or a fish tank, and they can be placed anyway.
+    let layout = json!({
+        "wallpaper": "sky",
+        "floor": "oak",
+        "pieces": [
+            {"piece": "sofa", "x": 0, "z": 0, "turn": 0},
+            {"piece": "sofa", "x": 0, "z": 1, "turn": 0},
+            {"piece": "fish_tank", "x": 10, "z": 11, "turn": 0}
+        ]
+    });
+    assert_eq!(put(&app, &token, layout.clone()).await, 200);
+    assert_eq!(house(&app, &token).await["layout"], layout);
 }
 
 #[laravel::test]

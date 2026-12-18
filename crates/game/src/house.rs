@@ -4,7 +4,7 @@
 //! world's pocket (`crate::world`). Wallpapers and floors are free.
 
 /// The room is a square of tiles; a piece covers `width` by `depth` of them.
-pub const ROOM: u32 = 8;
+pub const ROOM: u32 = 12;
 /// The most pieces one room holds.
 pub const MAX_PIECES: usize = 64;
 
@@ -216,12 +216,12 @@ mod tests {
 
     #[test]
     fn pieces_stay_in_the_room() {
-        assert!(fits(&[at("bed_single", 6, 5, 0)]));
-        assert!(!fits(&[at("bed_single", 7, 5, 0)]));
-        assert!(!fits(&[at("bed_single", 6, 6, 0)]));
+        assert!(fits(&[at("bed_single", 10, 9, 0)]));
+        assert!(!fits(&[at("bed_single", 11, 9, 0)]));
+        assert!(!fits(&[at("bed_single", 10, 10, 0)]));
         // Turned, the bed is three wide and two deep.
-        assert!(fits(&[at("bed_single", 5, 6, 1)]));
-        assert!(!fits(&[at("bed_single", 6, 6, 1)]));
+        assert!(fits(&[at("bed_single", 9, 10, 1)]));
+        assert!(!fits(&[at("bed_single", 10, 10, 1)]));
         assert!(!fits(&[at("chair", 0, 0, 4)]));
         assert!(!fits(&[at("throne", 0, 0, 0)]));
     }

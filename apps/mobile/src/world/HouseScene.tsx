@@ -1,15 +1,17 @@
-// Inside a house (#257): a square room of tiles with two walls, the furniture of the layout and the avatar at the
-// door. Furniture uses its Tripo model (docs/design/3D-ASSETS.md), fitted to its tiles, with a placeholder shape
-// while it loads or when a piece has none. Tapping the floor or a piece reports the tile, for decorating.
+// Inside a house (#257, #315): a square room of tiles with two walls, windows and a door, the furniture of the
+// layout and the avatar, who walks around it with the stick, the keys or a tap and around the furniture. Furniture
+// uses its Tripo model (docs/design/3D-ASSETS.md), fitted to its tiles; the loading screen covers the room until
+// every model is in. Tapping the floor or a piece while decorating reports the tile.
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useState, type ReactNode } from 'react';
-import { LoopRepeat, type Bone, type Object3D } from 'three';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { LoopRepeat, type AnimationAction, type Bone, type Group, type Object3D } from 'three';
 
 import { dress, loadFigure, type Figure, type Look } from '../avatar3d/figure';
 import { urlOf } from '../avatar3d/models';
 import { footprint, type CatalogPiece, type HouseLayout } from '../features/house';
-import { placed, worldModel } from './models';
-import { idleClip } from './walk';
+import { preloadWorld, placed, shadowed, worldModel } from './models';
+import { step, towards, type Vec } from './motion';
+import { idleClip, walkClip } from './walk';
 
 /** Metres per tile. */
 export const TILE = 0.8;
@@ -76,7 +78,7 @@ function Piece({ piece, w, d }: { piece: string; w: number; d: number }): ReactN
     worldModel(piece)?.then(
       (m) => {
         if (gone) return;
-        setModel(FLAT.has(piece) ? placed(m, { width: w * 0.95, depth: d * 0.95, height: 0.03 }, 0, true) : placed(m, { width: w, depth: d, height: TALLEST[piece] ?? 1.2 }));
+        setModel(shadowed(FLAT.has(piece) ? placed(m, { width: w * 0.95, depth: d * 0.95, height: 0.03 }, 0, true) : placed(m, { width: w, depth: d, height: TALLEST[piece] ?? 1.2 }), !FLAT.has(piece)));
       },
       () => undefined,
     );
@@ -257,28 +259,80 @@ export const tileCentre = (room: number, x: number) => (x + 0.5 - room / 2) * TI
 /** The tile under a point, in metres from the room's centre. */
 export const tileAt = (room: number, metres: number) => Math.floor(metres / TILE + room / 2);
 
-function Avatar({ look, room }: { look: Look; room: number }) {
+/** The avatar's radius, in metres. */
+const BODY = 0.22;
+const SPEED = 2.6;
+
+/** Whether the avatar may stand at `at` (metres from the room's centre): inside the walls and off the furniture. */
+export function free(room: number, blocked: ReadonlySet<string>, at: Vec): boolean {
+  const half = (room * TILE) / 2;
+  if (Math.abs(at.x) > half - BODY || at.z < -half + BODY || at.z > half + 0.6) return false;
+  for (const [dx, dz] of [[0, 0], [BODY, 0], [-BODY, 0], [0, BODY], [0, -BODY]]) {
+    if (blocked.has(`${tileAt(room, at.x + dx)},${tileAt(room, at.z + dz)}`)) return false;
+  }
+  return true;
+}
+
+function Avatar({ look, room, blocked, input, target, onFigure }: { look: Look; room: number; blocked: ReadonlySet<string>; input?: MutableRefObject<Vec>; target: MutableRefObject<Vec | null>; onFigure: () => void }) {
   const [figure, setFigure] = useState<Figure | null>(null);
+  const actions = useRef<{ walk: AnimationAction; idle: AnimationAction } | null>(null);
+  const holder = useRef<Group>(null);
+  // In at the door, at the front edge of the room.
+  const state = useRef({ at: { x: room * TILE * 0.3, z: (room * TILE) / 2 + 0.2 } as Vec, heading: Math.PI });
   useEffect(() => {
     let gone = false;
     loadFigure(urlOf, { wave: false }).then(
       (loaded) => {
         if (gone) return;
         const rest = (name: string) => (loaded.root.getObjectByName(name) as Bone | undefined)?.quaternion.clone();
-        loaded.mixer.clipAction(idleClip(rest)).setLoop(LoopRepeat, Infinity).play();
+        const walk = loaded.mixer.clipAction(walkClip(rest));
+        const idle = loaded.mixer.clipAction(idleClip(rest));
+        walk.setLoop(LoopRepeat, Infinity);
+        idle.setLoop(LoopRepeat, Infinity).play();
+        actions.current = { walk, idle };
+        shadowed(loaded.root);
         setFigure(loaded);
+        onFigure();
       },
-      () => undefined,
+      () => onFigure(),
     );
     return () => {
       gone = true;
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (figure) dress(figure, look);
   }, [figure, look]);
-  useFrame((_, dt) => figure?.mixer.update(Math.min(dt, 0.1)));
-  return figure ? <primitive object={figure.root} scale={0.9} position={[room * TILE * 0.32, 0, (room * TILE) / 2 + 0.4]} /> : null;
+  useFrame((_, raw) => {
+    const dt = Math.min(raw, 0.1);
+    const s = state.current;
+    const pushed = !!input && (input.current.x !== 0 || input.current.z !== 0);
+    if (pushed) target.current = null;
+    const drive = pushed && input ? input.current : towards(s.at, target.current, 0.12);
+    if (!pushed && target.current && drive.x === 0 && drive.z === 0) target.current = null;
+    const next = step(s.at, s.heading, drive, dt, SPEED, Infinity);
+    let to = next.at;
+    if (!free(room, blocked, to)) {
+      // Slide along a wall or a piece, one axis at a time.
+      const alongX = { x: to.x, z: s.at.z };
+      const alongZ = { x: s.at.x, z: to.z };
+      to = free(room, blocked, alongX) ? alongX : free(room, blocked, alongZ) ? alongZ : s.at;
+      if (to === s.at) target.current = null;
+    }
+    s.at = to;
+    s.heading = next.heading;
+    const a = actions.current;
+    if (a && next.moving !== a.walk.isRunning()) {
+      if (next.moving) a.walk.reset().fadeIn(0.15).play();
+      else a.walk.fadeOut(0.2);
+    }
+    figure?.mixer.update(dt);
+    if (holder.current) {
+      holder.current.position.set(s.at.x, 0, s.at.z);
+      holder.current.rotation.y = s.heading;
+    }
+  });
+  return <group ref={holder}>{figure ? <primitive object={figure.root} scale={0.9} /> : null}</group>;
 }
 
 /** Keeps the whole room in view: a narrow, tall screen moves the camera back. */
@@ -303,28 +357,81 @@ export interface HouseSceneProps {
   /** The placed piece that is selected, by index. */
   selected?: number;
   onTile?: (x: number, z: number) => void;
+  /** The stick, written by the screen and read every frame. */
+  input?: MutableRefObject<Vec>;
+  /** How much has loaded, 0 to 1, and when everything has. */
+  onProgress?: (done: number) => void;
+  onReady?: () => void;
 }
 
-export function HouseScene({ room, layout, catalog, look, grid, selected = -1, onTile }: HouseSceneProps) {
+export function HouseScene({ room, layout, catalog, look, grid, selected = -1, onTile, input, onProgress, onReady }: HouseSceneProps) {
   const size = room * TILE;
+  const target = useRef<Vec | null>(null);
+  // Tiles the avatar walks around: every piece but rugs.
+  const blocked = useMemo(() => {
+    const out = new Set<string>();
+    for (const p of layout.pieces) {
+      if (catalog.find((c) => c.key === p.piece)?.rug) continue;
+      for (const [x, z] of footprint(catalog, room, p) ?? []) out.add(`${x},${z}`);
+    }
+    return out;
+  }, [layout, catalog, room]);
+
+  // The furniture's models and the avatar load before the cover lifts.
+  const [figure, setFigure] = useState(!look);
+  const [models, setModels] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    void preloadWorld(
+      layout.pieces.map((p) => p.piece),
+      (done) => !gone && onProgress?.(done * 0.9),
+    ).then(() => !gone && setModels(true));
+    return () => {
+      gone = true;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!figure || !models) return;
+    onProgress?.(1);
+    let second = 0;
+    const first = requestAnimationFrame(() => (second = requestAnimationFrame(() => onReady?.())));
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [figure, models]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const wall = WALLPAPER_COLOURS[layout.wallpaper] ?? WALLPAPER_COLOURS.cream;
   const floor = FLOOR_COLOURS[layout.floor] ?? FLOOR_COLOURS.oak;
   return (
-    <Canvas flat dpr={[1, 2]} camera={{ position: [size * 0.95, size * 1.25, size * 1.25], fov: 40 }}>
+    <Canvas shadows flat dpr={[1, 2]} camera={{ position: [size * 0.95, size * 1.25, size * 1.25], fov: 40 }}>
       <Fit size={size} />
       <color attach="background" args={['#2a2f3d']} />
       <ambientLight intensity={1.5} />
-      <directionalLight position={[3, 6, 4]} intensity={1.2} />
+      <directionalLight
+        position={[3, 7, 4]}
+        intensity={1.2}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0005}
+        shadow-camera-left={-7}
+        shadow-camera-right={7}
+        shadow-camera-top={7}
+        shadow-camera-bottom={-7}
+      />
       <pointLight position={[0, 2.2, 0]} intensity={4} distance={8} color="#ffe2b0" />
       <group
         onClick={(e) => {
           e.stopPropagation();
           const x = tileAt(room, e.point.x);
           const z = tileAt(room, e.point.z);
-          if (x >= 0 && z >= 0 && x < room && z < room) onTile?.(x, z);
+          // While decorating a tap picks a tile; otherwise the avatar walks there.
+          if (grid) {
+            if (x >= 0 && z >= 0 && x < room && z < room) onTile?.(x, z);
+          } else target.current = { x: e.point.x, z: e.point.z };
         }}
       >
-        <mesh position={[0, -0.05, 0]}>
+        <mesh position={[0, -0.05, 0]} receiveShadow>
           <boxGeometry args={[size, 0.1, size]} />
           <meshToonMaterial color={floor} />
         </mesh>
@@ -357,13 +464,37 @@ export function HouseScene({ room, layout, catalog, look, grid, selected = -1, o
         <boxGeometry args={[0.1, WALL, size]} />
         <meshToonMaterial color={wall} />
       </mesh>
-      {/* A window on the back wall and the door's frame at the front. */}
-      <mesh position={[size * 0.2, WALL * 0.6, -size / 2]}>
-        <boxGeometry args={[0.9, 0.7, 0.04]} />
+      {/* Windows on both walls, a skirting board and the doormat where you came in. */}
+      {[-0.25, 0.25].map((k) => (
+        <group key={k} position={[size * k, WALL * 0.6, -size / 2 + 0.01]}>
+          <mesh>
+            <boxGeometry args={[1.1, 0.9, 0.06]} />
+            <meshBasicMaterial color="#bfe6f5" />
+          </mesh>
+          <mesh position={[0, 0, 0.03]}>
+            <boxGeometry args={[0.06, 0.9, 0.04]} />
+            <meshToonMaterial color="#ffffff" />
+          </mesh>
+          <mesh position={[0, -0.5, 0.06]}>
+            <boxGeometry args={[1.3, 0.08, 0.16]} />
+            <meshToonMaterial color="#ffffff" />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[-size / 2 + 0.01, WALL * 0.6, -size * 0.1]}>
+        <boxGeometry args={[0.06, 0.9, 1.4]} />
         <meshBasicMaterial color="#bfe6f5" />
       </mesh>
+      <mesh position={[0, 0.06, -size / 2 + 0.02]}>
+        <boxGeometry args={[size, 0.12, 0.04]} />
+        <meshToonMaterial color="#8a6a4c" />
+      </mesh>
+      <mesh position={[size * 0.3, 0.01, size / 2 - 0.3]} receiveShadow>
+        <boxGeometry args={[1, 0.02, 0.5]} />
+        <meshToonMaterial color="#b0563c" />
+      </mesh>
       {grid ? <gridHelper args={[size, room, '#ffffff', '#ffffff']} position={[0, 0.02, 0]} /> : null}
-      {look ? <Avatar look={look} room={room} /> : null}
+      {look ? <Avatar look={look} room={room} blocked={blocked} input={input} target={target} onFigure={() => setFigure(true)} /> : null}
     </Canvas>
   );
 }

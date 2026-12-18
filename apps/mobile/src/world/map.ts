@@ -1,11 +1,16 @@
-// The island (#159, #254): a large original island of about 220 by 180 metres with named regions, a river with
+// The island (#159, #254, #313): a compact original island of about 140 by 112 metres with named regions, a river with
 // bridges, a pier, house plots in the village and five dungeon gates. Plain data and plain functions, so the rules
 // (where land is, how high it is, which region a point is in) are tested without a screen, and a later map can come
 // from the server as JSON in the same shape.
 import type { Spot, Water } from './gather';
 import type { Vec } from './motion';
 
-export type Building = 'house' | 'farm_house' | 'house_cottage' | 'house_cabin';
+export type Building = 'house' | 'farm_house' | 'house_cottage' | 'house_cabin' | 'house_manor';
+
+/** How far a house's front step is from its middle: the manor is bigger than the rest. */
+export const doorGap = (model: Building) => (model === 'house_manor' ? 3.8 : 2.6);
+/** How wide a house is to walk around. */
+export const houseRadius = (model: Building) => (model === 'house_manor' ? 3.4 : 2.3);
 
 export type RegionKey =
   | 'village'
@@ -78,61 +83,61 @@ const v = (x: number, z: number): Vec => ({ x, z });
 export const ISLAND: WorldMap = {
   version: 2,
   seed: 2026,
-  half: v(112, 90),
+  half: v(70, 56),
   regions: [
     { key: 'village', at: v(0, 0), ground: '#9fd17f' },
-    { key: 'whisperwood', at: v(-62, -18), ground: '#6fae63' },
-    { key: 'bloom_meadow', at: v(-42, 38), ground: '#a8d878' },
-    { key: 'orchard', at: v(52, 34), ground: '#9ccf6e' },
-    { key: 'copper_hills', at: v(56, -36), ground: '#b9b277' },
-    { key: 'highland', at: v(-4, -64), ground: '#8fbf8a' },
-    { key: 'lantern_grove', at: v(92, 4), ground: '#5f9a7d' },
+    { key: 'whisperwood', at: v(-38, -12), ground: '#6fae63' },
+    { key: 'bloom_meadow', at: v(-26, 22), ground: '#a8d878' },
+    { key: 'orchard', at: v(42, 22), ground: '#9ccf6e' },
+    { key: 'copper_hills', at: v(39, -20), ground: '#b9b277' },
+    { key: 'highland', at: v(-4, -36), ground: '#8fbf8a' },
+    { key: 'lantern_grove', at: v(52, 0), ground: '#5f9a7d' },
     // Found by distance to the coast and the river, not by their hearts; listed for names and colours.
-    { key: 'sunfall_beach', at: v(0, 80), ground: '#ecd9a6' },
-    { key: 'mistbrook', at: v(26, -10), ground: '#93c97c' },
+    { key: 'sunfall_beach', at: v(0, 50), ground: '#ecd9a6' },
+    { key: 'mistbrook', at: v(26, -4), ground: '#93c97c' },
   ],
   river: {
-    path: [v(10, -78), v(16, -56), v(27, -34), v(27, -12), v(21, 8), v(27, 28), v(31, 52), v(36, 92)],
-    width: 5,
+    path: [v(16, -48), v(20, -35), v(27, -21), v(27, -7), v(23, 5), v(27, 17), v(29, 32), v(32, 62)],
+    width: 4.4,
   },
-  ponds: [{ at: v(-50, 44), radius: 6 }],
+  ponds: [{ at: v(-30, 28), radius: 4.5 }],
   paths: [
     // Village to the forest, the meadow, the beach and the highland.
-    [v(-6, 0), v(-30, -6), v(-56, -14), v(-68, -22)],
-    [v(-4, 6), v(-22, 24), v(-38, 32)],
-    [v(0, 8), v(2, 40), v(4, 70)],
-    [v(0, -8), v(-2, -36), v(-2, -60)],
+    [v(-4, 0), v(-20, -5), v(-34, -10), v(-42, -14)],
+    [v(-3, 5), v(-14, 15), v(-24, 21)],
+    [v(0, 6), v(1, 26), v(4, 44)],
+    [v(4, -4), v(5, -14), v(3, -24), v(-2, -34)],
     // East over the bridges: hills, orchard, grove and the pier.
-    [v(6, -2), v(18, -14), v(27, -20), v(36, -20), v(50, -32), v(60, -40)],
-    [v(6, 4), v(16, 16), v(24.9, 21), v(36, 26), v(50, 32)],
-    [v(36, -20), v(62, -6), v(88, 4)],
-    [v(-2, -50), v(17, -54), v(40, -48), v(60, -42)],
-    [v(4, 70), v(14, 80)],
+    [v(5, -2), v(14, -9), v(27, -12), v(36, -14), v(39, -20)],
+    [v(5, 4), v(14, 10), v(25, 11), v(34, 15), v(42, 21)],
+    [v(36, -14), v(46, -6), v(52, 0)],
+    [v(-2, -30), v(10, -33), v(20.5, -35), v(32, -30), v(38, -27)],
+    [v(4, 44), v(8, 47)],
   ],
   bridges: [
-    { at: v(27, -20), turn: Math.PI / 2, length: 9, width: 3.2 },
-    { at: v(24.9, 21), turn: 1.86, length: 9, width: 3.2 },
-    { at: v(17, -54), turn: 1.95, length: 9, width: 3.2 },
+    { at: v(27, -12), turn: Math.PI / 2, length: 8, width: 3.2 },
+    { at: v(25, 11), turn: 1.89, length: 8, width: 3.2 },
+    { at: v(20.5, -35), turn: 1.87, length: 8, width: 3.2 },
   ],
-  pier: { at: v(14, 86), turn: 0, length: 16, width: 3 },
+  pier: { at: v(8, 53), turn: 0, length: 14, width: 3 },
   plots: [
-    { at: v(-9, -9), turn: 0.25, model: 'house' },
-    { at: v(9, -9), turn: -0.25, model: 'farm_house' },
-    { at: v(-15, 3), turn: 0.9, model: 'house' },
-    { at: v(15, 3), turn: -0.9, model: 'house_cottage' },
-    { at: v(0, -17), turn: 0, model: 'farm_house' },
-    { at: v(-8, 14), turn: 2.6, model: 'house_cabin' },
+    { at: v(0, -15), turn: 0, model: 'house_manor' },
+    { at: v(-10, -8), turn: 0.35, model: 'house' },
+    { at: v(10, -8), turn: -0.35, model: 'farm_house' },
+    { at: v(-15, 4), turn: 1.1, model: 'house_cottage' },
+    { at: v(15, 4), turn: -1.1, model: 'house_cabin' },
+    { at: v(-8, 14), turn: 2.6, model: 'house' },
   ],
   plaza: { at: v(0, 0), radius: 6 },
   dungeons: [
-    { key: 'mossy_burrow', at: v(-72, -26), turn: 0.4, region: 'whisperwood' },
-    { key: 'ember_hollow', at: v(52, -46), turn: -0.5, region: 'copper_hills' },
-    { key: 'tide_cave', at: v(-34, 78), turn: 2.8, region: 'sunfall_beach' },
-    { key: 'sky_spire', at: v(-2, -72), turn: 0, region: 'highland' },
-    { key: 'night_garden', at: v(96, 6), turn: -1.4, region: 'lantern_grove' },
+    { key: 'mossy_burrow', at: v(-44, -16), turn: 0.4, region: 'whisperwood' },
+    { key: 'ember_hollow', at: v(37, -22), turn: -0.5, region: 'copper_hills' },
+    { key: 'tide_cave', at: v(-22, 46), turn: 2.8, region: 'sunfall_beach' },
+    { key: 'sky_spire', at: v(-4, -41), turn: 0, region: 'highland' },
+    { key: 'night_garden', at: v(56, 2), turn: -1.4, region: 'lantern_grove' },
   ],
   start: v(0, 4),
-  chest: v(-5.5, -6.5),
+  chest: v(-6.5, -10.5),
 };
 
 /** Linear interpolation and a smooth 0-to-1 step. */
@@ -192,22 +197,30 @@ export function wet(map: WorldMap, at: Vec): boolean {
 export const SEA = -0.3;
 const DECK = 0.35;
 
-/** Gentle bumps of the hills and the raised highland, in metres. */
+/** Rolling hills, the copper hills' lumps and the raised highland, in metres. The village stays flat. */
 function relief(map: WorldMap, at: Vec): number {
   const hills = map.regions.find((r) => r.key === 'copper_hills')!.at;
   const high = map.regions.find((r) => r.key === 'highland')!.at;
   const bump = (cx: number, cz: number, h: number, r: number) => h * Math.exp(-((at.x - cx) ** 2 + (at.z - cz) ** 2) / (r * r));
   const lumps =
-    bump(hills.x, hills.z, 3.2, 14) + bump(hills.x + 16, hills.z + 10, 2.4, 10) + bump(hills.x - 14, hills.z - 8, 2.8, 11) + bump(hills.x + 6, hills.z - 18, 2, 9);
-  const plateau = 2.6 * (1 - smooth(18, 34, Math.hypot(at.x - high.x, (at.z - high.z) * 1.4)));
-  const swell = 0.25 * Math.sin(at.x * 0.11) * Math.cos(at.z * 0.09);
-  return Math.max(lumps, plateau) + swell;
+    bump(hills.x, hills.z, 4.5, 9) + bump(hills.x + 10, hills.z + 7, 3.2, 7) + bump(hills.x - 9, hills.z - 5, 3.8, 7) + bump(hills.x + 4, hills.z - 11, 2.6, 6);
+  const plateau = 3.6 * (1 - smooth(11, 21, Math.hypot(at.x - high.x, (at.z - high.z) * 1.4)));
+  // Soft rolling ground everywhere else: a few waves of different sizes, kept low near the village square.
+  const roll =
+    0.9 * Math.sin(at.x * 0.13 + 0.7) * Math.cos(at.z * 0.11 - 0.4) +
+    0.55 * Math.sin(at.x * 0.27 - at.z * 0.19 + 1.9) +
+    0.3 * Math.cos(at.x * 0.41 + at.z * 0.37) +
+    0.6;
+  // Flat by the river too, so the bridges meet their banks.
+  const away = smooth(18, 30, Math.hypot(at.x - map.plaza.at.x, at.z - map.plaza.at.z)) * smooth(4, 14, toLine(at, map.river.path));
+  const banks = smooth(3, 10, toLine(at, map.river.path));
+  return Math.max(lumps, plateau) * banks + Math.max(0, roll) * away + 0.15 * Math.sin(at.x * 0.7) * Math.cos(at.z * 0.6) * away;
 }
 
 /** The height of the ground at `at`: beaches slope into the sea, the river and ponds are cut below the water. */
 export function groundAt(map: WorldMap, at: Vec): number {
   const coast = inland(map, at);
-  let h = coast < 0 ? lerp(0.1, -2.5, smooth(0, 8, -coast)) : lerp(0.1, 0.35, smooth(0, 10, coast)) + relief(map, at) * smooth(8, 22, coast);
+  let h = coast < 0 ? lerp(0.1, -2.5, smooth(0, 8, -coast)) : lerp(0.1, 0.35, smooth(0, 10, coast)) + relief(map, at) * smooth(6, 16, coast);
   const river = toLine(at, map.river.path) - map.river.width / 2;
   if (river < 3) h = lerp(-1.2, h, smooth(-map.river.width / 2, 3, river));
   for (const p of map.ponds) {
@@ -268,10 +281,10 @@ export function nearPlace(map: WorldMap, at: Vec, chest = false, neighbours = 0)
     if (near(step, 2)) return { key: 'dungeon', at: g.at, dungeon: g.key };
   }
   const home = map.plots[0];
-  if (home && near(doorstep(home.at, home.turn, 2.6), 1.8)) return { key: 'home', at: home.at, plot: 0 };
+  if (home && near(doorstep(home.at, home.turn, doorGap(home.model)), 1.8)) return { key: 'home', at: home.at, plot: 0 };
   for (let plot = 1; plot <= Math.min(neighbours, map.plots.length - 1); plot++) {
     const p = map.plots[plot];
-    if (near(doorstep(p.at, p.turn, 2.6), 1.8)) return { key: 'visit', at: p.at, plot };
+    if (near(doorstep(p.at, p.turn, doorGap(p.model)), 1.8)) return { key: 'visit', at: p.at, plot };
   }
   return null;
 }

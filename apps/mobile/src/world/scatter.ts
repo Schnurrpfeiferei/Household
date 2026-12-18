@@ -1,6 +1,6 @@
 // What grows and lies around the island (#254): trees, rocks, flowers and more, scattered from the map's seed so every
 // device sees the same island, and the obstacles the avatar walks around. Plain numbers, tested without a screen.
-import { ISLAND, decks, groundAt, inland, onDeck, regionAt, toLine, wet, type RegionKey, type WorldMap } from './map';
+import { ISLAND, decks, groundAt, houseRadius, inland, onDeck, regionAt, toLine, wet, type RegionKey, type WorldMap } from './map';
 import type { Vec } from './motion';
 
 export type PropKind = 'pine' | 'oak' | 'fruit_tree' | 'palm' | 'rock' | 'boulder' | 'bush' | 'flower' | 'mushroom' | 'reed' | 'shell';
@@ -43,20 +43,20 @@ export function random(seed: number): () => number {
   };
 }
 
-/** For each region, the chance per 3-metre cell that a kind grows there. */
+/** For each region, the chance per 2.4-metre cell that a kind grows there. */
 const GROWTH: Record<RegionKey, Partial<Record<PropKind, number>>> = {
-  village: { oak: 0.07, bush: 0.05, flower: 0.12, rock: 0.01 },
-  whisperwood: { pine: 0.42, oak: 0.2, bush: 0.12, mushroom: 0.08, rock: 0.03 },
-  bloom_meadow: { flower: 0.75, bush: 0.05, oak: 0.03 },
-  orchard: { flower: 0.12, bush: 0.04, oak: 0.03 },
-  copper_hills: { rock: 0.16, boulder: 0.05, pine: 0.05, bush: 0.05 },
-  highland: { pine: 0.18, rock: 0.08, flower: 0.12, bush: 0.04 },
-  lantern_grove: { oak: 0.18, mushroom: 0.35, flower: 0.06 },
-  sunfall_beach: { palm: 0.05, rock: 0.02, shell: 0.07 },
-  mistbrook: { oak: 0.08, bush: 0.08, flower: 0.1 },
+  village: { oak: 0.06, bush: 0.08, flower: 0.2, rock: 0.02 },
+  whisperwood: { pine: 0.42, oak: 0.22, bush: 0.14, mushroom: 0.1, rock: 0.04 },
+  bloom_meadow: { flower: 0.8, bush: 0.08, oak: 0.04 },
+  orchard: { flower: 0.2, bush: 0.08, oak: 0.04 },
+  copper_hills: { rock: 0.2, boulder: 0.06, pine: 0.1, bush: 0.08, flower: 0.06 },
+  highland: { pine: 0.28, rock: 0.1, flower: 0.18, bush: 0.08 },
+  lantern_grove: { oak: 0.22, mushroom: 0.38, flower: 0.08, bush: 0.06 },
+  sunfall_beach: { palm: 0.08, rock: 0.03, shell: 0.1 },
+  mistbrook: { oak: 0.12, bush: 0.12, flower: 0.18 },
 };
 
-const CELL = 3;
+const CELL = 2.4;
 const TREES: PropKind[] = ['pine', 'oak', 'fruit_tree', 'palm', 'boulder'];
 
 /** Whether a prop of `kind` may stand at `at`: on dry land, off the paths and clear of the map's landmarks. */
@@ -83,7 +83,7 @@ function orchard(map: WorldMap, rand: () => number): Prop[] {
   const out: Prop[] = [];
   for (let i = -3; i <= 3; i++) {
     for (let j = -3; j <= 3; j++) {
-      const at = { x: heart.x + i * 6 + (j % 2) * 3, z: heart.z + j * 5.5 };
+      const at = { x: heart.x + i * 4.6 + (j % 2) * 2.3, z: heart.z + j * 4.2 };
       if (Math.hypot(i, j) > 3.6 || !free(map, 'fruit_tree', at)) continue;
       out.push({ kind: 'fruit_tree', at, y: groundAt(map, at), scale: 0.9 + rand() * 0.2, turn: rand() * Math.PI * 2, tint: Math.floor(rand() * 3) });
     }
@@ -181,9 +181,9 @@ export class Obstacles {
 }
 
 /** Everything solid on the island: grown props, houses, the fountain and the dungeon gates' pillars. */
-export function obstaclesOf(map: WorldMap, props: Prop[]): Obstacles {
+export function obstaclesOf(map: WorldMap, props: Prop[], extra: Obstacle[] = []): Obstacles {
   const list: Obstacle[] = props.filter((p) => BLOCKS[p.kind] > 0).map((p) => ({ at: p.at, radius: BLOCKS[p.kind] * p.scale }));
-  for (const p of map.plots) list.push({ at: p.at, radius: 2.3 });
+  for (const p of map.plots) list.push({ at: p.at, radius: houseRadius(p.model) });
   list.push({ at: map.plaza.at, radius: 1.6 });
   for (const g of map.dungeons) {
     const side = { x: Math.cos(g.turn) * 1.5, z: -Math.sin(g.turn) * 1.5 };
@@ -191,7 +191,7 @@ export function obstaclesOf(map: WorldMap, props: Prop[]): Obstacles {
     // Behind the arch is rock: the gate is entered with the button, not walked through.
     list.push({ at: { x: g.at.x - Math.sin(g.turn) * 1.2, z: g.at.z - Math.cos(g.turn) * 1.2 }, radius: 1.4 });
   }
-  return new Obstacles(list);
+  return new Obstacles([...list, ...extra]);
 }
 
 /** The avatar's radius. */

@@ -295,6 +295,151 @@
       "group": "boost",
       "face_limit": 1000,
       "prompt": "A small glass tonic bottle with a cork, filled with glowing yellow liquid and a little lightning bolt label. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_manor": {
+      "group": "landmark",
+      "face_limit": 5000,
+      "prompt": "A big welcoming two-storey family home with warm honey-yellow plaster walls, a red tiled roof with two chimneys and a little round attic window, a wide wooden double front door under a small porch with two lanterns, many windows with green shutters and flower boxes, climbing ivy at one corner, on a stone base with three front steps. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_windmill": {
+      "group": "landmark",
+      "face_limit": 4000,
+      "prompt": "A small round stone windmill house with a cone-shaped wooden roof, four big white cloth sails on a wooden cross, a little arched blue door and one round window. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_bakery": {
+      "group": "landmark",
+      "face_limit": 4000,
+      "prompt": "A small village bakery house with pink plaster walls, a striped red and white awning over a big shop window full of bread loaves, a pretzel sign hanging over the door, a brown tiled roof with a smoking brick chimney. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_tower": {
+      "group": "landmark",
+      "face_limit": 4000,
+      "prompt": "A narrow crooked three-storey stone tower house with a pointy purple cone roof with a star on top, small round windows, a wooden balcony and an arched wooden door, whimsical like a storybook wizard home. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_treehouse": {
+      "group": "landmark",
+      "face_limit": 4000,
+      "prompt": "A treehouse built around a thick short tree trunk: a small wooden plank cabin with a green leaf roof sitting on the trunk, a rope ladder and a little railed porch, a round leafy crown above. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_mushroom": {
+      "group": "landmark",
+      "face_limit": 4000,
+      "prompt": "A cute house shaped like a giant red mushroom with white spots on the cap roof, a cream stalk with a round wooden door and two round windows, a tiny chimney poking from the cap. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "house_lighthouse": {
+      "group": "landmark",
+      "face_limit": 4000,
+      "prompt": "A small cheerful lighthouse with red and white stripes, a round glass lamp room with a yellow light at the top under a red dome, a little stone keeper hut attached at the base with a blue door. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "fence": {
+      "group": "decor",
+      "face_limit": 800,
+      "prompt": "A short straight section of white wooden picket fence with five rounded pickets and two rails, about twice as wide as tall. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "lamp_post": {
+      "group": "decor",
+      "face_limit": 1000,
+      "prompt": "A tall black iron village street lamp post with a curly top and a glowing warm yellow glass lantern. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "bench": {
+      "group": "decor",
+      "face_limit": 1200,
+      "prompt": "A wooden park bench with green iron legs and armrests, three wide planks for the seat and two for the back. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "well": {
+      "group": "decor",
+      "face_limit": 2000,
+      "prompt": "A round stone village wishing well with a small wooden roof on two posts, a crank and a hanging wooden bucket. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "market_stall": {
+      "group": "decor",
+      "face_limit": 2500,
+      "prompt": "A small wooden market stall with a striped yellow and white cloth canopy, a counter with crates of red apples, oranges and green vegetables, and a little chalk sign. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "mailbox": {
+      "group": "decor",
+      "face_limit": 800,
+      "prompt": "A cute round-topped blue mailbox on a wooden post with a little red flag raised. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "signpost": {
+      "group": "decor",
+      "face_limit": 800,
+      "prompt": "A wooden signpost with three arrow-shaped boards pointing in different directions on a single post, blank boards. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "flower_bed": {
+      "group": "decor",
+      "face_limit": 1500,
+      "prompt": "A long low rectangular wooden planter box full of colourful tulips and daisies in pink, yellow, white and purple. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "hedge": {
+      "group": "decor",
+      "face_limit": 800,
+      "prompt": "A neatly trimmed rectangular green hedge block, rounded edges, about twice as long as tall. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "barrel": {
+      "group": "decor",
+      "face_limit": 800,
+      "prompt": "A round wooden barrel with two dark iron hoops, standing upright with its lid on. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "crate_stack": {
+      "group": "decor",
+      "face_limit": 1000,
+      "prompt": "A stack of three wooden crates, two at the bottom and one on top, one crate holding a few red apples. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "haybale": {
+      "group": "decor",
+      "face_limit": 800,
+      "prompt": "A round golden hay bale lying on its side with a few loose straws. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "garden_arch": {
+      "group": "decor",
+      "face_limit": 1500,
+      "prompt": "A white wooden garden arch covered with climbing green vines and pink roses, open in the middle to walk through. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "creature_statue": {
+      "group": "decor",
+      "face_limit": 1500,
+      "prompt": "A small stone statue of a round cute fox-like creature sitting on a square stone pedestal, smooth grey stone with a little moss. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "picnic_table": {
+      "group": "decor",
+      "face_limit": 1500,
+      "prompt": "A wooden picnic table with two attached benches and a red and white checkered cloth on top with a basket. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "campfire": {
+      "group": "decor",
+      "face_limit": 1000,
+      "prompt": "A small campfire: a ring of round grey stones around crossed logs with bright orange and yellow flames. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "cart": {
+      "group": "decor",
+      "face_limit": 1500,
+      "prompt": "A small wooden hand cart with two big spoked wheels and two handles, loaded with pumpkins and a sack of flour. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "scarecrow": {
+      "group": "decor",
+      "face_limit": 1000,
+      "prompt": "A friendly scarecrow on a wooden pole with a straw hat, a patched blue shirt, a burlap face with a stitched smile, arms spread. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "pumpkin_patch": {
+      "group": "decor",
+      "face_limit": 1500,
+      "prompt": "A small square patch of dark soil with three round orange pumpkins of different sizes and curly green vines and leaves. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "cherry_tree": {
+      "group": "nature",
+      "face_limit": 600,
+      "prompt": "A small cute cherry blossom tree: a short curved brown trunk with a big round fluffy crown of soft pink blossoms. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "birch": {
+      "group": "nature",
+      "face_limit": 500,
+      "prompt": "A small cute slender birch tree: a thin white trunk with black marks and a tall oval crown of light yellow-green leaves. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
+    },
+    "maple_autumn": {
+      "group": "nature",
+      "face_limit": 500,
+      "prompt": "A small cute autumn maple tree: a short brown trunk and a big round fluffy crown of bright orange and red leaves. Stylized low-poly game asset for a cozy island life-sim, soft rounded chunky shapes, flat vibrant colours with gentle gradients, no realistic textures, single object, no ground plane, no background."
     }
   }
 }

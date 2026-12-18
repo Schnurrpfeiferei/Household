@@ -603,13 +603,17 @@ model). Verified: the web build at phone size against the real server and Postgr
 opening a creature, clothing and boost chest, "Open all" with Next, "Use now", and the
 flat stage with WebGL turned off. Not verified on a device.
 
-The World (avatar menu) is a full-screen island of about 220 by 180 metres with nine
+The World (avatar menu) is a full-screen island of about 140 by 112 metres with nine
 regions, five dungeon gates, gathering and fishing (finds go into a pocket on the server,
-`/api/world/pocket`) and a house per person (`/api/house`): place, turn and move
-furniture, craft new pieces from what you gathered, pick wallpaper and floor, and visit
-household members' houses. See `docs/design/WORLD.md`. Verified: the web build at phone
-size against the real server and Postgres (walking, shaking a fruit tree, fishing from the
-pier, decorating the house); phones show a flat plan of the house and a still world.
+`/api/world/pocket`), grass, rolling hills and sun shadows. Each person decorates their
+own town (#314, `/api/town`): the pencil opens an editor with 37 houses, village pieces,
+garden pieces and trees to place, turn, move and remove. The manor on the plaza is your
+house (`/api/house`, #315): walk in, walk around and place, turn and move any furniture
+freely, and pick wallpaper and floor; household members' houses can be visited. The
+world and the house open behind a loading screen until every model is in (#316). See
+`docs/design/WORLD.md`. Verified: the web build against the real server and Postgres
+(walking, placing and turning a windmill, entering the manor, walking and decorating
+inside, the loading screens); phones show a flat plan of the house and a still world.
 
 Creatures are 3D models (#306, `docs/design/3D-ASSETS.md`): on the web the chest opening
 and the world's companion show the model, animated where it is rigged; phones and the
