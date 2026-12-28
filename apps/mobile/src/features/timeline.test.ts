@@ -59,3 +59,15 @@ describe('buildDay', () => {
     expect([8, 12, 16, 17, 23].map(partOfHour)).toEqual(['morning', 'afternoon', 'afternoon', 'evening', 'evening']);
   });
 });
+
+describe('the household focus', () => {
+  it('shows open household tasks without a day on today, and no personal ones', () => {
+    const input: DayInput = { ...empty(), undatedHousehold: true };
+    input.tasks.push({ row: 'h', title: 'Bins', due: null, done: false, household: 3, waiting: false });
+    input.tasks.push({ row: 'p', title: 'Diary', due: null, done: false, household: null, waiting: false });
+    input.tasks.push({ row: 'd', title: 'Done', due: null, done: true, household: 3, waiting: false });
+    expect(buildDay(input, DAY, DAY, {}).map((i) => i.key)).toEqual(['task:h']);
+    expect(buildDay(input, '2026-12-11', DAY, {})).toEqual([]);
+    expect(buildDay({ ...input, undatedHousehold: false }, DAY, DAY, {})).toEqual([]);
+  });
+});

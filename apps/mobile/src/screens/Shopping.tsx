@@ -2,6 +2,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -61,6 +62,13 @@ export function ShoppingScreen({
   const [view, setView] = useState<string>('all');
   const [selecting, setSelecting] = useState<string[] | null>(null);
   const [target, setTarget] = useState<string>('');
+  // Store mode: big rows, nothing to edit, the screen stays on, what is in the basket sinks to the end.
+  const [store, setStore] = useState(false);
+  useEffect(() => {
+    if (!store) return;
+    void activateKeepAwakeAsync('shopping').catch(() => undefined);
+    return () => void deactivateKeepAwake('shopping').catch(() => undefined);
+  }, [store]);
   useEffect(() => {
     void loadChoice(AsyncStorage).then(setMarket);
   }, []);
@@ -181,6 +189,7 @@ export function ShoppingScreen({
         <View style={{ flex: 1 }}>
           <CheckRow
             checked={selecting ? selected.includes(r.id) : r.ticked}
+            big={store}
             title={text(r)}
             label={
               selecting
@@ -198,7 +207,7 @@ export function ShoppingScreen({
             }}
           />
         </View>
-        {!selecting ? (
+        {!selecting && !store ? (
           <>
             <IconAction icon="edit" label={t('shopping-edit-named', { title: text(r) })} onPress={() => setLine({ row: r.id, name: r.name, amount: r.amount != null ? formatAmount(r.amount) : '', unit: r.unit ?? '' })} />
             <IconAction
@@ -246,16 +255,17 @@ export function ShoppingScreen({
           {shown.canDelete ? <IconAction icon="trash" label={t('shopping-delete-named', { name: shown.name })} onPress={() => setAsking({ row: shown.id, name: shown.name })} /> : null}
         </View>
         <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          <Button small primary={!store} outline={store} label={store ? t('shopping-store-off') : t('shopping-store-on')} a11y={t('shopping-store-a11y')} onPress={() => setStore(!store)} />
           {/* Opened from Kitchen, the header's arrow goes back there; this shows every list. */}
-          {fromLists ? null : <Button small outline label={t('shopping-back')} onPress={() => setOpen(null)} />}
-          <Button
+          {fromLists || store ? null : <Button small outline label={t('shopping-back')} onPress={() => setOpen(null)} />}
+          {store ? null : <Button
             small
             outline
             label={t('shopping-market-button', { name: market.id === 'standard' ? t('shopping-market-standard') : market.name })}
             a11y={t('shopping-market-change')}
             onPress={() => setPicking('')}
-          />
-          {rows.length > 0 ? (
+          />}
+          {rows.length > 0 && !store ? (
             <Button
               small
               outline
@@ -264,7 +274,7 @@ export function ShoppingScreen({
             />
           ) : null}
         </View>
-        {used.length > 0 ? (
+        {used.length > 0 && !store ? (
           <Choice
             label={t('shopping-filter')}
             value={filter}
@@ -300,8 +310,10 @@ export function ShoppingScreen({
         {rows.length === 0 ? (
           <EmptyCard icon="cart" title={t('shopping-lines-empty-title')} note={t('shopping-lines-empty-note')} />
         ) : (
-          blocks.map((block) =>
-            block.rows.length === 0 && block.shop === null ? null : (
+          <>
+          {blocks.map((raw) => {
+            const block = store ? { ...raw, rows: raw.rows.filter((r) => !r.ticked) } : raw;
+            return block.rows.length === 0 && block.shop === null ? null : (
               <View key={block.shop ?? 'default'} style={{ gap: gap.s2 }}>
                 {filter === 'all' && used.length > 0 ? <Text accessibilityRole="header" style={styles.subheading}>{name(block.shop)}</Text> : null}
                 {group(block.rows, (r) => sectionOf(r.name), block.route).map((g) => (
@@ -311,8 +323,15 @@ export function ShoppingScreen({
                   </View>
                 ))}
               </View>
-            ),
-          )
+            );
+          })}
+          {store && tickedCount > 0 ? (
+            <View style={{ gap: gap.s2 }}>
+              <Text accessibilityRole="header" style={styles.label}>{t('shopping-basket', { count: tickedCount })}</Text>
+              <RowsCard>{rows.filter((r) => r.ticked).map(line)}</RowsCard>
+            </View>
+          ) : null}
+          </>
         )}
       </View>
     );

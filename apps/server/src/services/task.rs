@@ -63,10 +63,26 @@ impl HouseholdService {
         Ok(change.task)
     }
 
+    /// Keeps the log of who did what: a tick adds a row, taking it back removes one.
+    /// A failure is no reason to refuse the tick.
+    async fn note_chore(&self, user: crate::protocol::UserId, task: &Task, done: bool) {
+        let result = if done {
+            self.store.log_chore(user, task.id, &task.title).await
+        } else {
+            self.store.unlog_chore(user, task.id).await
+        };
+        if let Err(error) = result {
+            tracing::debug!(%error, "could not log the chore");
+        }
+    }
+
     /// Ticks a task off, or back to open.
     pub async fn set_task_done(&self, token: &str, task: u64, done: bool) -> Result<Task> {
         let user = self.authenticate(token).await?;
         let change = self.store.set_task_done(user.id, task, done).await?;
+        if change.changed {
+            self.note_chore(user.id, &change.task, done).await;
+        }
         if done {
             self.quest_event(user.id, QuestKind::TaskDone, change.task.id)
                 .await;
@@ -97,6 +113,9 @@ impl HouseholdService {
             return Err(ServiceError::InvalidDueDay);
         }
         let change = self.store.check_task(user.id, task, day.as_deref()).await?;
+        if change.changed {
+            self.note_chore(user.id, &change.task, day.is_some()).await;
+        }
         if day.is_some() {
             self.quest_event(user.id, QuestKind::RoutineDone, change.task.id)
                 .await;

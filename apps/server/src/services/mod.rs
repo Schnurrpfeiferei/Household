@@ -395,6 +395,7 @@ const DAY_MS: u64 = 24 * 3600 * 1000;
 
 type Result<T> = std::result::Result<T, ServiceError>;
 
+mod activity;
 mod admin;
 mod ai_settings;
 mod avatar;

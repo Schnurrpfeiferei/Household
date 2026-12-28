@@ -45,6 +45,8 @@ const SLOT_ORDER = ['breakfast', 'midday', 'afternoon'];
 export type Placements = Record<string, Part>;
 
 export interface DayInput {
+  /** Open tasks of a household without a due day show on today. */
+  undatedHousehold?: boolean;
   tasks: { row: string; title: string; due: string | null; done: boolean; household: number | null; waiting: boolean }[];
   routines: { row: string; title: string; due: string | null; lateDays: number; household: number | null; waiting: boolean }[];
   meals: { row: string; title: string; day: string; slot: string; recipe: string; servings: number; household: number | null; waiting: boolean }[];
@@ -67,7 +69,9 @@ export function buildDay(input: DayInput, day: string, today: string, placements
     const key = `task:${t.row}`;
     const shownDone = t.done && doneToday.has(key);
     if (!t.due) {
-      if (isToday && shownDone) items.push(task(t, key, place(key, 'morning'), day, false));
+      // The household's open chores without a day belong to today: they are the shared list (household focus).
+      if (isToday && input.undatedHousehold && t.household !== null && !t.done) items.push(task(t, key, place(key, 'morning'), day, false));
+      else if (isToday && shownDone) items.push(task(t, key, place(key, 'morning'), day, false));
       continue;
     }
     if (t.done && !shownDone) continue;

@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
+import { HOUSEHOLD_FOCUS } from '../nav';
 import { useHub, type Hub } from '../data/hub';
 import { routineOf } from '../features/tasks';
 import { formatDay, plusDays, today as todayOf } from '../features/text';
@@ -33,6 +34,7 @@ function dayInput(hub: Hub, day: string, today: string): DayInput {
   const planSpace = new Map(hub.mealPlans.entries().map((e) => [rowId(e.target), e.data.space]));
   const billSpace = new Map(hub.bills.entries().map((e) => [rowId(e.target), e.data.space]));
   return {
+    undatedHousehold: HOUSEHOLD_FOCUS,
     tasks: hub.tasks
       .entries()
       .filter((e) => !e.data.repeat)

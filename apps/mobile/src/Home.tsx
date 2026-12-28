@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { BackHandler, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { useHub } from './data/hub';
+import { useEveningReminder } from './shell/useEveningReminder';
 import { clearLink, offerLink, useSharedLink } from './features/sharedLink';
 import type { Kind } from './features/quickadd';
 import { dungeonTextKey, type Battle } from './features/battle';
@@ -170,6 +171,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
   // A battle that was just started, so its screen shows it without asking the server again.
   const battleCache = useRef(new Map<number, Battle>());
   const { spaces, current, currentLabel, me, peopleOf } = useSpaces(hub, chosen);
+  useEveningReminder();
 
   const go = useCallback((name: RouteName, params?: Record<string, string>) => setNav((s) => push(s, name, params)), []);
   const back = useCallback(() => {
@@ -297,7 +299,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
       case 'savings':
         return titled(<SavingsView space={current} />);
       case 'home':
-        return titled(<HomeTab space={current} onOpen={go} />);
+        return titled(<HomeTab space={current} people={peopleOf(current)} onOpen={go} />);
       case 'world':
         // Full screen, without header or tab bar (#253).
         return { ...titled(<WorldScreen

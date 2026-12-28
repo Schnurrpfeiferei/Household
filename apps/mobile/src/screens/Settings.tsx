@@ -6,6 +6,8 @@ import { Image, View } from 'react-native';
 import { api, type Profile } from '../api/client';
 import { describe } from '../api/errors';
 import { useHub } from '../data/hub';
+import { HOUSEHOLD_FOCUS } from '../nav';
+import { allowReminders, loadReminderSetting, saveReminderSetting } from '../platform/reminders';
 import { MAX_PICTURE_BYTES, initials, pictureMime } from '../region';
 import { Button, Card, Choice, ErrorText, Field, Text, colors, space, styles, type Scheme } from '../ui/kit';
 import { RegionForm } from './RegionForm';
@@ -76,7 +78,8 @@ export function SettingsScreen({
           <Text style={styles.meta}>{t('settings-saved-on-device')}</Text>
         </Card>
       ) : null}
-      {page === 'appearance' ? <WorldModeCard /> : null}
+      {page === 'appearance' ? <ReminderCard /> : null}
+      {page === 'appearance' && !HOUSEHOLD_FOCUS ? <WorldModeCard /> : null}
       {page === 'about' ? (
         <Card>
           <Text style={styles.label}>{t('settings-font-licences')}</Text>
@@ -94,6 +97,37 @@ export function SettingsScreen({
       {page === 'gallery' && __DEV__ ? <Gallery /> : null}
       {page === 'world' && __DEV__ ? <WorldPrototype /> : null}
     </View>
+  );
+}
+
+/** The evening reminder: off until the person turns it on, which is when the system asks for permission. */
+function ReminderCard() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(false);
+  const [denied, setDenied] = useState(false);
+  useEffect(() => {
+    void loadReminderSetting().then(setOn);
+  }, []);
+  const choose = async (next: 'on' | 'off') => {
+    const wanted = next === 'on';
+    if (wanted && !(await allowReminders())) return setDenied(true);
+    setDenied(false);
+    setOn(wanted);
+    await saveReminderSetting(wanted);
+  };
+  return (
+    <Card>
+      <Text style={styles.label}>{t('notify-evening-title')}</Text>
+      <Choice
+        value={on ? 'on' : 'off'}
+        options={[
+          { value: 'off', label: t('settings-off') },
+          { value: 'on', label: t('settings-on') },
+        ]}
+        onChange={(v) => void choose(v)}
+      />
+      <Text style={styles.meta}>{t(denied ? 'notify-evening-denied' : 'notify-evening-note')}</Text>
+    </Card>
   );
 }
 

@@ -1,5 +1,6 @@
 //! The REST handlers. Each is a thin wrapper over a [`HouseholdService`] method.
 
+use crate::protocol::activity::{ActivityQuery, ActivityResponse};
 use crate::protocol::ai::{AiJobSettings, AiJobState, AiSettingsResponse};
 use crate::protocol::avatar::{AvatarLook, AvatarResponse, SetWornRequest};
 use crate::protocol::battle::{Battle, DungeonsResponse, StartBattle, TurnRequest};
@@ -1635,6 +1636,15 @@ pub async fn craft(
 ) -> Result<Json<CraftResponse>, ApiFailure> {
     let Json(request) = body.map_err(|rejection| unreadable(&rejection))?;
     Ok(Json(chat.craft(&token, request).await?))
+}
+
+pub async fn activity(
+    chat: Inject<HouseholdService>,
+    Bearer(token): Bearer,
+    query: Result<Query<ActivityQuery>, QueryRejection>,
+) -> Result<Json<ActivityResponse>, ApiFailure> {
+    let Query(ActivityQuery { days }) = query.map_err(|_| ServiceError::BadRequest)?;
+    Ok(Json(chat.activity(&token, days).await?))
 }
 
 pub async fn town(

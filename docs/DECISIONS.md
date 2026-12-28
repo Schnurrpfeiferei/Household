@@ -2054,8 +2054,29 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      the tab bar shows Today, Kitchen and Us (the old Home tab); Money is reached from Us;
      the world, quests, items, creatures, chests, dungeons, battles and Hub play are gone
      from the menu; onboarding asks for the household before the avatar and drops the
-     creature note. Nothing is deleted: set the flag to `false` to bring the game back. Still
-     to do, in order: who did each chore and a weekly bar per person, one shared household
-     pet instead of per-person loot, a store-mode shopping list, evening notifications. See
-     `/docs/research` for the earlier designs this replaces. Revisit the cut parts only if
-     real households ask for them.
+     creature note. Nothing is deleted: set the flag to `false` to bring the game back. Later
+     decisions of this section build the rest of it.
+257. **Who did what is a log, not a field on the task** (`chore_log`, `GET /api/activity`).
+     Ticking a household task, or checking a recurring one, adds a row with the person and
+     the title; taking the tick back removes that person's latest row for the task. Personal
+     tasks are not logged. A log row, not `done_by` on the task, keeps the task's wire type and
+     its sync untouched and lets a chore done five times show five times. The answer holds the
+     latest 50 entries and a count per person and household over 1 to 31 days. Logging
+     failures never stop a tick. A person's chores older than the request are not counted.
+258. **The household has one pet, and it is computed.** Pebble (the `pebblet` creature) shows on
+     the Us tab with a mood from the week's chores and the streak (`features/activity.ts`):
+     sleepy with none, content, happy from 2 days in a row or 8 chores, thriving from 5 days
+     or 20 chores. Nothing is stored and nothing is won; there is no loot. The streak counts
+     days on the device's clock from the server's last 50 entries, and today without a chore
+     does not break it.
+259. **Today shows the household's open chores, and the shop has a store mode.** With the
+     focus on, open household tasks without a due day sit on today's line (personal ones
+     stay in All tasks), so a fresh household's list is not an empty day. A shopping list
+     has an "At the store" switch: bigger rows, nothing to edit, the screen stays awake and
+     ticked items sink into "In the basket".
+260. **The evening reminder is planned, not pushed** (`platform/reminders.ts`). It is off until
+     the person turns it on in Settings, Appearance, which is when the system asks for
+     permission. A local notification cannot look at the data when it fires, so while the app
+     is open it plans the next 18:00 with what is true then: dinner not planned first, else
+     the open chores, else nothing. It says what was true when the app last looked; a server
+     push would be needed to do better. Nothing is scheduled on the web.

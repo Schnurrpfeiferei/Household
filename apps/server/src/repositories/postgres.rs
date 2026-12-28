@@ -18,6 +18,7 @@ use super::{
     NoteChange, Offer, Result, StoreError, TaskChange,
 };
 
+mod activity;
 mod admin;
 mod avatar;
 mod battles;

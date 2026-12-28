@@ -151,6 +151,7 @@ export function CheckRow({
   title,
   meta,
   late,
+  big,
   onPress,
 }: {
   checked: boolean;
@@ -159,6 +160,8 @@ export function CheckRow({
   title: string;
   meta?: string;
   late?: boolean;
+  /** Larger, for use with one hand in a shop. */
+  big?: boolean;
   onPress: () => void;
 }) {
   // The box fills in with a pop and the list glides into its new order (#245).
@@ -169,11 +172,11 @@ export function CheckRow({
       accessibilityState={{ checked }}
       accessibilityLabel={label}
       onPress={() => press(onPress)}
-      style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s3, minHeight: size.row - space.s4 }}
+      style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.s3, minHeight: big ? size.row + space.s2 : size.row - space.s4 }}
     >
       <TickBox fill={fill} pop={pop} size={space.s5} round={space.s5 / 2} border={1.5} open={colors.control} on={colors.inverse} tick={colors['on-inverse']} tickSize={16} />
       <Animated.View style={{ flex: 1, opacity: fill.interpolate({ inputRange: [0, 1], outputRange: [1, 0.7] }) }}>
-        <Text style={checked ? { textDecorationLine: 'line-through', color: colors['ink-soft'] } : undefined}>{title}</Text>
+        <Text style={[big && { fontSize: 20 }, checked ? { textDecorationLine: 'line-through', color: colors['ink-soft'] } : undefined]}>{title}</Text>
       </Animated.View>
       {meta ? <Text style={[styles.meta, late && { color: colors.danger }]}>{meta}</Text> : null}
     </Pressable>

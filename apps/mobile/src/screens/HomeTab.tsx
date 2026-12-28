@@ -7,7 +7,9 @@ import { useHub } from '../data/hub';
 import { today } from '../features/text';
 import { HOUSEHOLD_FOCUS, type RouteName } from '../nav';
 import { sameSpace, type Space } from '../offline/collection';
+import type { Person } from '../ui/Avatar';
 import { SummaryCard } from '../ui/design';
+import { UsActivity } from './UsActivity';
 import { space as gap } from '../ui/kit';
 
 const SECTIONS: { route: RouteName; icon: 'tasks' | 'calendar' | 'routine' | 'library' | 'money'; title: string; note: string }[] = [
@@ -20,7 +22,7 @@ const SECTIONS: { route: RouteName; icon: 'tasks' | 'calendar' | 'routine' | 'li
 /** With the household focus, Money sits here: bills due and who owes whom are things a home shares. */
 const MONEY = { route: 'money' as RouteName, icon: 'money' as const, title: 'area-money', note: 'home-tab-money-note' };
 
-export function HomeTab({ space, onOpen }: { space: Space; onOpen: (route: RouteName) => void }) {
+export function HomeTab({ space, people, onOpen }: { space: Space; people: Person[]; onOpen: (route: RouteName) => void }) {
   const { t } = useTranslation();
   const hub = useHub();
   const day = today();
@@ -44,6 +46,7 @@ export function HomeTab({ space, onOpen }: { space: Space; onOpen: (route: Route
 
   return (
     <View style={{ gap: gap.s4 }}>
+      {HOUSEHOLD_FOCUS ? <UsActivity space={space} people={people} /> : null}
       {(HOUSEHOLD_FOCUS ? [SECTIONS[0], SECTIONS[1], SECTIONS[2], MONEY, SECTIONS[3]] : SECTIONS).map((s) => (
         <SummaryCard key={s.route} icon={s.icon} tone="home" title={t(s.title)} value={values[s.route]} lines={[t(s.note)]} onPress={() => onOpen(s.route)} />
       ))}

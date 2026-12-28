@@ -2,6 +2,7 @@
 
 import { Platform } from 'react-native';
 
+import type { ActivityResponse } from '../features/activity';
 import type { RecipeAddition } from '../features/recipeComplete';
 import type { RecipeFields } from '../features/recipes';
 import type { HttpRequest, Space } from '../offline/collection';
@@ -204,6 +205,8 @@ export const api = {
   logout: () => request<unknown>('POST', '/api/logout'),
   changePassword: (current_password: string, new_password: string) =>
     request<unknown>('POST', '/api/password', { current_password, new_password }),
+
+  activity: (days: number) => request<ActivityResponse>('GET', `/api/activity?days=${days}`),
 
   profile: () => request<Profile>('GET', '/api/profile'),
   updateProfile: (update: ProfileUpdate) => request<Profile>('POST', '/api/profile', update),
