@@ -2044,3 +2044,18 @@ _The preview page is gone: the editor of decision 177 replaced it, and decision 
      two frames have rendered, so the flat placeholder shapes never flash on screen. The
      placeholders stay for a model that fails to load.
 
+
+## The household focus (rethink, 2026-12)
+
+256. **The app is the shared fridge door, and the game is switched off** (`HOUSEHOLD_FOCUS`
+     in `apps/mobile/src/nav.ts`). The app was five tools and a creature game in one, with
+     nothing deployed and no real user. The target is two to five people who share a home;
+     the loop is Today (what is mine and ours), Shop, Meals and Us. While the flag is on:
+     the tab bar shows Today, Kitchen and Us (the old Home tab); Money is reached from Us;
+     the world, quests, items, creatures, chests, dungeons, battles and Hub play are gone
+     from the menu; onboarding asks for the household before the avatar and drops the
+     creature note. Nothing is deleted: set the flag to `false` to bring the game back. Still
+     to do, in order: who did each chore and a weekly bar per person, one shared household
+     pet instead of per-person loot, a store-mode shopping list, evening notifications. See
+     `/docs/research` for the earlier designs this replaces. Revisit the cut parts only if
+     real households ask for them.

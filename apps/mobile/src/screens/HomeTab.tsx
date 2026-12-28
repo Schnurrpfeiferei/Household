@@ -5,17 +5,20 @@ import { View } from 'react-native';
 
 import { useHub } from '../data/hub';
 import { today } from '../features/text';
-import type { RouteName } from '../nav';
+import { HOUSEHOLD_FOCUS, type RouteName } from '../nav';
 import { sameSpace, type Space } from '../offline/collection';
 import { SummaryCard } from '../ui/design';
 import { space as gap } from '../ui/kit';
 
-const SECTIONS: { route: RouteName; icon: 'tasks' | 'calendar' | 'routine' | 'library'; title: string; note: string }[] = [
+const SECTIONS: { route: RouteName; icon: 'tasks' | 'calendar' | 'routine' | 'library' | 'money'; title: string; note: string }[] = [
   { route: 'tasks', icon: 'tasks', title: 'screen-all-tasks', note: 'home-tab-tasks-note' },
   { route: 'calendar', icon: 'calendar', title: 'home-section-calendar', note: 'home-tab-calendar-note' },
   { route: 'routines', icon: 'routine', title: 'home-section-routines', note: 'home-tab-routines-note' },
   { route: 'library', icon: 'library', title: 'screen-library', note: 'home-tab-library-note' },
 ];
+
+/** With the household focus, Money sits here: bills due and who owes whom are things a home shares. */
+const MONEY = { route: 'money' as RouteName, icon: 'money' as const, title: 'area-money', note: 'home-tab-money-note' };
 
 export function HomeTab({ space, onOpen }: { space: Space; onOpen: (route: RouteName) => void }) {
   const { t } = useTranslation();
@@ -36,11 +39,12 @@ export function HomeTab({ space, onOpen }: { space: Space; onOpen: (route: Route
     calendar: events ? t('home-tab-calendar-today', { count: events }) : t('home-tab-calendar-none'),
     routines: due ? t('home-tab-routines-due', { count: due }) : t('home-tab-routines-none'),
     library: t('library-count', { count: kept }),
+    money: t('home-tab-money-value'),
   };
 
   return (
     <View style={{ gap: gap.s4 }}>
-      {SECTIONS.map((s) => (
+      {(HOUSEHOLD_FOCUS ? [SECTIONS[0], SECTIONS[1], SECTIONS[2], MONEY, SECTIONS[3]] : SECTIONS).map((s) => (
         <SummaryCard key={s.route} icon={s.icon} tone="home" title={t(s.title)} value={values[s.route]} lines={[t(s.note)]} onPress={() => onOpen(s.route)} />
       ))}
     </View>

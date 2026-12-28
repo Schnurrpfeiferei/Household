@@ -5,6 +5,19 @@
 export const TABS = ['today', 'kitchen', 'money', 'home'] as const;
 export type TabKey = (typeof TABS)[number];
 
+/**
+ * The household focus (docs/DECISIONS.md): the app is the shared fridge door for the people of
+ * one home. Money moves under "Us" (the Home tab) and the game (world, quests, chests, creatures,
+ * dungeons, Hub play) is switched off. The code stays; turn the flag off to bring it back.
+ */
+export const HOUSEHOLD_FOCUS = true;
+
+/** The tabs drawn in the tab bar. Money stays a tab in the state but is reached from Us. */
+export const shownTabs = (focus: boolean = HOUSEHOLD_FOCUS): readonly TabKey[] => (focus ? TABS.filter((t) => t !== 'money') : TABS);
+
+/** Screens of the game, hidden while the household focus is on. */
+export const GAME_ROUTES: readonly RouteName[] = ['world', 'house', 'quests', 'items', 'creatures', 'chests', 'chest-open', 'dungeons', 'dungeon', 'battle', 'online'];
+
 /** Screens that can be pushed onto a tab. A tab's root has the tab's name. */
 export type RouteName =
   | TabKey
@@ -106,6 +119,9 @@ export function switchTab(s: NavState, tab: TabKey): NavState {
 }
 
 /** Shows a tab at its root, then opens a screen on it (a shortcut from elsewhere). */
+/** The tab that holds a Money screen: Us while the household focus is on, else Money. */
+export const moneyTab = (focus: boolean = HOUSEHOLD_FOCUS): TabKey => (focus ? 'home' : 'money');
+
 export function openIn(s: NavState, tab: TabKey, name?: RouteName, params?: Record<string, string>): NavState {
   const shown = { ...s, tab, opened: s.opened.includes(tab) ? s.opened : [...s.opened, tab], stacks: { ...s.stacks, [tab]: s.stacks[tab].slice(0, 1) } };
   return name ? push(shown, name, params) : shown;

@@ -12,6 +12,7 @@ import { describe } from './api/errors';
 import { useHub } from './data/hub';
 import { inviteOf, suggestHandle } from './features/onboarding';
 import { LANGUAGES, normalizeHandle } from './region';
+import { HOUSEHOLD_FOCUS } from './nav';
 import { AvatarEditor } from './screens/AvatarEditor';
 import { AvatarPicture } from './avatar3d/pictures';
 import { ChipFilter } from './ui/design';
@@ -19,7 +20,8 @@ import { Button, ErrorText, Field, Heading, Text, colors, radius, size, space, s
 import { ease, motion, useReducedMotion } from './ui/motion';
 import { CreatureArt } from './ui/CreatureArt';
 
-export const STEPS = ['welcome', 'you', 'avatar', 'household'] as const;
+// The household comes before the avatar: the app is for the people of one home, and the avatar is optional.
+export const STEPS = ['welcome', 'you', 'household', 'avatar'] as const;
 type Step = (typeof STEPS)[number];
 
 export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: string | null) => void; joinToken?: string | null }) {
@@ -61,13 +63,14 @@ export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: strin
     Animated.timing(slide, { toValue: 1, duration: motion.sheet + 60, easing: ease, useNativeDriver: true }).start();
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
   // Someone who came with an invite link joins that household right after, so the household step is left out.
-  const last: Step = joinToken ? 'avatar' : 'household';
+  const steps: readonly Step[] = joinToken ? STEPS.filter((x) => x !== 'household') : STEPS;
+  const last: Step = 'avatar';
   const finish = () => {
     hub.onboarding = false;
     hub.changed();
   };
-  const next = () => (step === last ? finish() : go(STEPS[STEPS.indexOf(step) + 1]));
-  const back = () => go(STEPS[Math.max(0, STEPS.indexOf(step) - 1)]);
+  const next = () => (step === last ? finish() : go(steps[steps.indexOf(step) + 1]));
+  const back = () => go(steps[Math.max(0, steps.indexOf(step) - 1)]);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -122,8 +125,8 @@ export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: strin
     next();
   };
 
-  const number = STEPS.indexOf(step) + 1;
-  const total = STEPS.indexOf(last) + 1;
+  const number = steps.indexOf(step) + 1;
+  const total = steps.length;
   const skippable = step === 'avatar' || step === 'household';
 
   const progress = (number / total) * 100;
@@ -197,10 +200,12 @@ export function Onboarding({ onLanguage, joinToken }: { onLanguage: (code: strin
         <>
           <Heading>{t('onboarding-avatar-title')}</Heading>
           <Text style={styles.note}>{t('onboarding-avatar-note')}</Text>
-          <View style={[styles.row, { alignItems: 'center', padding: space.s3, borderRadius: 24, backgroundColor: colors['world-wash'] }]}>
-            <CreatureArt species="sprout" rarity="common" size={72} />
-            <Text style={[styles.note, { flex: 1 }]}>{t('onboarding-world-note')}</Text>
-          </View>
+          {HOUSEHOLD_FOCUS ? null : (
+            <View style={[styles.row, { alignItems: 'center', padding: space.s3, borderRadius: 24, backgroundColor: colors['world-wash'] }]}>
+              <CreatureArt species="sprout" rarity="common" size={72} />
+              <Text style={[styles.note, { flex: 1 }]}>{t('onboarding-world-note')}</Text>
+            </View>
+          )}
           <AvatarEditor lookOnly />
         </>
       ) : null}

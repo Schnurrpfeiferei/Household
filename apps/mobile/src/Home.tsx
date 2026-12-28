@@ -11,7 +11,7 @@ import { useHub } from './data/hub';
 import { clearLink, offerLink, useSharedLink } from './features/sharedLink';
 import type { Kind } from './features/quickadd';
 import { dungeonTextKey, type Battle } from './features/battle';
-import { TABS, back as goBack, depth, initialNav, openIn, push, replaceTop, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
+import { HOUSEHOLD_FOCUS, back as goBack, depth, initialNav, moneyTab, openIn, push, replaceTop, shownTabs, switchTab, top, type NavState, type Route, type RouteName, type TabKey } from './nav';
 import { Onboarding } from './Onboarding';
 import { personal, type Space } from './offline/collection';
 import { AvatarEditor } from './screens/AvatarEditor';
@@ -119,7 +119,7 @@ const TITLES: Record<RouteName, string> = {
   dungeon: 'screen-dungeons',
   battle: 'screen-dungeons',
   online: 'screen-online',
-  home: 'area-home',
+  home: HOUSEHOLD_FOCUS ? 'area-us' : 'area-home',
   tasks: 'screen-all-tasks',
   routines: 'home-section-routines',
   calendar: 'home-section-calendar',
@@ -234,13 +234,13 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const tabs: Tab[] = useMemo(() => TABS.map((k) => ({ key: k, icon: TAB_ICONS[k], label: t(`area-${k}`) })), [t]);
+  const tabs: Tab[] = useMemo(() => shownTabs().map((k) => ({ key: k, icon: TAB_ICONS[k], label: t(k === 'home' && HOUSEHOLD_FOCUS ? 'area-us' : `area-${k}`) })), [t]);
 
   const screen = (route: Route): { title: string; body: ReactNode; scroll?: boolean; bare?: boolean } => {
     const titled = (body: ReactNode, title?: string) => ({ title: title ?? t(TITLES[route.name]), body });
     switch (route.name) {
       case 'today':
-        return titled(<TodayScreen onAdd={() => setQuick(true)} onBills={() => setNav((s) => openIn(s, 'money', 'bills'))} onTasks={() => go('tasks')} onCalendar={() => go('calendar')} />);
+        return titled(<TodayScreen onAdd={() => setQuick(true)} onBills={() => setNav((s) => openIn(s, moneyTab(), 'bills'))} onTasks={() => go('tasks')} onCalendar={() => go('calendar')} />);
       case 'kitchen':
         return titled(<KitchenScreen space={current} onOpen={(place, params) => go(place, params)} />);
       case 'plan':
@@ -480,7 +480,7 @@ function Shell({ appearance, onAppearance, onSignOut, onLanguage }: ShellProps) 
           onRecipeLink={importRecipe}
           onScan={(s) => {
             setChosen(s);
-            setNav((n) => openIn(n, 'money', 'receipts', { start: 'scan' }));
+            setNav((n) => openIn(n, moneyTab(), 'receipts', { start: 'scan' }));
           }}
           onMore={(kind, text, s) => {
             setQuick(false);

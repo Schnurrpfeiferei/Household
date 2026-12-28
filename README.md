@@ -5,6 +5,8 @@ home and life. The apps are one React Native app (Expo, TypeScript) for iOS and
 Android; the server is Rust (axum, Postgres) and shares no code with the app
 except the REST API.
 
+**Household focus:** the app is built for the people of one home (Today, Kitchen and Us). The creature game, the world and the Hub's online play are switched off with `HOUSEHOLD_FOCUS` in `apps/mobile/src/nav.ts` (decision 256); the code is still there.
+
 **Early days:** people can form [households](#households) and keep a shared
 to-do list, [contact list](#contacts), [home inventory](#home-inventory), [notes](#notes) and [calendar](#shared-calendar) that work [offline](#to-do-tasks),
 in the [mobile app](#mobile-app-react-native). It has sign-in, a light or dark

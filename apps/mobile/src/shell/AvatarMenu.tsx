@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 
 import { avatarSplit } from '../region';
 import { sameSpace, type Space } from '../offline/collection';
-import type { RouteName } from '../nav';
+import { GAME_ROUTES, HOUSEHOLD_FOCUS, type RouteName } from '../nav';
 import { AvatarStack, type Person } from '../ui/Avatar';
 import { BottomSheet, ListRow, SpaceChip } from '../ui/design';
 import { Icon, colors, radius, size, space, styles, Text } from '../ui/kit';
@@ -77,7 +77,7 @@ export function AvatarMenu({
       </View>
       <View style={{ height: 1, backgroundColor: colors.line, marginVertical: space.s1 }} />
       <View>
-        {PLACES.map((p) => (
+        {PLACES.filter((p) => !HOUSEHOLD_FOCUS || !GAME_ROUTES.includes(p.route)).map((p) => (
           <ListRow key={p.route} icon={p.icon} title={t(p.label)} onPress={() => onOpen(p.route)} />
         ))}
       </View>

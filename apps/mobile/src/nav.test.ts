@@ -57,3 +57,15 @@ describe('navigation', () => {
     expect(s.stacks.today.length).toBe(2);
   });
 });
+
+describe('household focus', () => {
+  it('hides the Money tab and the game screens, and puts Money under Us', async () => {
+    const { shownTabs, moneyTab, GAME_ROUTES } = await import('./nav');
+    expect(shownTabs(true)).toEqual(['today', 'kitchen', 'home']);
+    expect(shownTabs(false)).toEqual(['today', 'kitchen', 'money', 'home']);
+    expect(moneyTab(true)).toBe('home');
+    expect(moneyTab(false)).toBe('money');
+    expect(GAME_ROUTES).toContain('dungeons');
+    expect(GAME_ROUTES).not.toContain('avatar');
+  });
+});
